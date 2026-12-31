@@ -1,0 +1,166 @@
+# Fires every base wand once into a fresh crowd, with a screenshot each. Every wand is put on the left mouse button.
+# Paths of screenshots are filled in by run.ps1.
+4 rpg.God
+4 rpg.XP 3000
+4.5 rpg.ResetWands
+4.6 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+# Twig of Mild Menace: ArcaneBolt
+5.50 rpg.Kill Enemies
+5.55 rpg.Teleport 30 1300
+5.57 rpg.ResetWands
+5.60 rpg.GiveWand StaffTwig 1
+5.70 rpg.Spawn Oathbroken 7 430
+6.40 Input.+key LeftMouseButton 1
+6.60 shot showui filename="@OUT@/01-StaffTwig.png"
+6.70 Input.-key LeftMouseButton
+# Altar Candle: Fireball
+8.70 rpg.Kill Enemies
+8.75 rpg.Teleport 30 1300
+8.77 rpg.ResetWands
+8.80 rpg.GiveWand WandCandle 1
+8.90 rpg.Spawn Oathbroken 7 430
+9.60 Input.+key LeftMouseButton 1
+10.05 shot showui filename="@OUT@/02-WandCandle.png"
+10.15 Input.-key LeftMouseButton
+# Coffin Nail: NailSpray
+12.15 rpg.Kill Enemies
+12.20 rpg.Teleport 30 1300
+12.22 rpg.ResetWands
+12.25 rpg.GiveWand WandNail 1
+12.35 rpg.Spawn Oathbroken 7 430
+13.05 Input.+key LeftMouseButton 1
+13.25 shot showui filename="@OUT@/03-WandNail.png"
+13.35 Input.-key LeftMouseButton
+# Butcher's Crook: BoneReturn
+15.35 rpg.Kill Enemies
+15.40 rpg.Teleport 30 1300
+15.42 rpg.ResetWands
+15.45 rpg.GiveWand StaffButcher 1
+15.55 rpg.Spawn Oathbroken 7 430
+16.25 Input.+key LeftMouseButton 1
+16.70 shot showui filename="@OUT@/04-StaffButcher.png"
+16.80 Input.-key LeftMouseButton
+# Jar of Late Visitors: CorpseFlies
+18.80 rpg.Kill Enemies
+18.85 rpg.Teleport 30 1300
+18.87 rpg.ResetWands
+18.90 rpg.GiveWand WandFlies 1
+19.00 rpg.Spawn Oathbroken 7 430
+19.70 Input.+key LeftMouseButton 1
+20.20 shot showui filename="@OUT@/05-WandFlies.png"
+20.30 Input.-key LeftMouseButton
+# Everfrozen Drumstick: FrostNova
+22.30 rpg.Kill Enemies
+22.35 rpg.Teleport 30 1300
+22.37 rpg.ResetWands
+22.40 rpg.GiveWand StaffIcicle 1
+22.50 rpg.Spawn Oathbroken 7 430
+23.20 Input.+key LeftMouseButton 1
+23.45 shot showui filename="@OUT@/06-StaffIcicle.png"
+23.55 Input.-key LeftMouseButton
+# Repurposed Broom: Blink
+25.55 rpg.Kill Enemies
+25.60 rpg.Teleport 30 1300
+25.62 rpg.ResetWands
+25.65 rpg.GiveWand StaffBroom 1
+25.75 rpg.Spawn Oathbroken 7 430
+26.45 Input.+key LeftMouseButton 1
+26.60 shot showui filename="@OUT@/07-StaffBroom.png"
+26.70 Input.-key LeftMouseButton
+# Someone's Spine: ChainLightning
+28.70 rpg.Kill Enemies
+28.75 rpg.Teleport 30 1300
+28.77 rpg.ResetWands
+28.80 rpg.GiveWand StaffSpine 1
+28.90 rpg.Spawn Oathbroken 7 430
+29.60 Input.+key LeftMouseButton 1
+29.80 shot showui filename="@OUT@/08-StaffSpine.png"
+29.90 Input.-key LeftMouseButton
+# Lantern of Borrowed Souls: ArcaneShield
+31.90 rpg.Kill Enemies
+31.95 rpg.Teleport 30 1300
+31.97 rpg.ResetWands
+32.00 rpg.GiveWand StaffLantern 1
+32.10 rpg.Spawn Oathbroken 7 430
+32.80 Input.+key LeftMouseButton 1
+33.30 shot showui filename="@OUT@/09-StaffLantern.png"
+33.40 Input.-key LeftMouseButton
+# Choirboy's Tuning Fork: ShrillNote
+35.40 rpg.Kill Enemies
+35.45 rpg.Teleport 30 1300
+35.47 rpg.ResetWands
+35.50 rpg.GiveWand WandFork 1
+35.60 rpg.Spawn Oathbroken 7 430
+36.30 Input.+key LeftMouseButton 1
+36.65 shot showui filename="@OUT@/10-WandFork.png"
+36.75 Input.-key LeftMouseButton
+# The Sexton's Straw: BloodStream
+38.75 rpg.Kill Enemies
+38.80 rpg.Teleport 30 1300
+38.82 rpg.ResetWands
+38.85 rpg.GiveWand WandStraw 1
+38.95 rpg.Spawn Oathbroken 7 430
+39.65 Input.+key LeftMouseButton 1
+40.15 shot showui filename="@OUT@/11-WandStraw.png"
+40.25 Input.-key LeftMouseButton
+# Gravedigger's Spade: VoidRift
+42.25 rpg.Kill Enemies
+42.30 rpg.Teleport 30 1300
+42.32 rpg.ResetWands
+42.35 rpg.GiveWand WandSpade 1
+42.45 rpg.Spawn Oathbroken 7 430
+43.15 Input.+key LeftMouseButton 1
+44.45 shot showui filename="@OUT@/12-WandSpade.png"
+44.55 Input.-key LeftMouseButton
+45.45 shot showui filename="@OUT@/12-WandSpade-later.png"
+# Hook of the Smiling Abattoir: HelpingHand
+47.55 rpg.Kill Enemies
+47.60 rpg.Teleport 30 1300
+47.62 rpg.ResetWands
+47.65 rpg.GiveWand StaffMeatHook 1
+47.75 rpg.Spawn Oathbroken 7 430
+48.45 Input.+key LeftMouseButton 1
+48.80 shot showui filename="@OUT@/13-StaffMeatHook.png"
+48.90 Input.-key LeftMouseButton
+# Thurible of Warm Ash: MeteorStorm
+50.90 rpg.Kill Enemies
+50.95 rpg.Teleport 30 1300
+50.97 rpg.ResetWands
+51.00 rpg.GiveWand WandThurible 1
+51.10 rpg.Spawn Oathbroken 7 430
+51.80 Input.+key LeftMouseButton 1
+53.70 shot showui filename="@OUT@/14-WandThurible.png"
+53.80 Input.-key LeftMouseButton
+54.70 shot showui filename="@OUT@/14-WandThurible-later.png"
+# The Red Vow: CrimsonOath
+56.80 rpg.Kill Enemies
+56.85 rpg.Teleport 30 1300
+56.87 rpg.ResetWands
+56.90 rpg.GiveWand WandRedVow 1
+57.00 rpg.Spawn Oathbroken 7 430
+57.70 Input.+key LeftMouseButton 1
+58.30 shot showui filename="@OUT@/15-WandRedVow.png"
+58.40 Input.-key LeftMouseButton
+# Rotroot, the Weeping Bough: GraspingRoots
+60.40 rpg.Kill Enemies
+60.45 rpg.Teleport 30 1300
+60.47 rpg.ResetWands
+60.50 rpg.GiveWand StaffRotroot 1
+60.60 rpg.Spawn Oathbroken 7 430
+61.30 Input.+key LeftMouseButton 1
+62.50 shot showui filename="@OUT@/16-StaffRotroot.png"
+62.60 Input.-key LeftMouseButton
+63.50 shot showui filename="@OUT@/16-StaffRotroot-later.png"
+# The Tyrant's Good Leg: TyrantStride
+65.60 rpg.Kill Enemies
+65.65 rpg.Teleport 30 1300
+65.67 rpg.ResetWands
+65.70 rpg.GiveWand StaffTyrantFemur 1
+65.80 rpg.Spawn Oathbroken 7 430
+66.50 Input.+key LeftMouseButton 1
+67.20 shot showui filename="@OUT@/17-StaffTyrantFemur.png"
+67.30 Input.-key LeftMouseButton
+69.30 rpg.Kill Enemies
+69.50 rpg.ResetWands
+70.30 quit

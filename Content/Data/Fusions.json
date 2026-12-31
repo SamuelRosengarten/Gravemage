@@ -1,0 +1,155 @@
+[
+	{
+		"Id": "HiveOfCinders",
+		"DisplayName": "Hive of Cinders",
+		"Description": "The scattered bolts are alive, and they hunt.",
+		"Ingredients": ["ArcaneBolt", "Fireball"],
+		"Twist": "HomingShards",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "CinderWinter",
+		"DisplayName": "Cinder Winter",
+		"Description": "Enemies that are already slowed crack open and take 60% more.",
+		"Ingredients": ["Fireball", "FrostNova"],
+		"Twist": "ThermalShock",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "NervousSystem",
+		"DisplayName": "The Nervous System",
+		"Description": "The lightning may come back to the same enemy, again and again, even if only one is left.",
+		"Ingredients": ["ArcaneBolt", "ChainLightning"],
+		"Twist": "ChainReturns",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "BrokenChoir",
+		"DisplayName": "Choir of Broken Glass",
+		"Description": "The lightning grows stronger with every leap.",
+		"Ingredients": ["ChainLightning", "FrostNova"],
+		"Twist": "Superconduct",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "LongNo",
+		"DisplayName": "The Long No",
+		"Description": "It goes through everything it meets.",
+		"Ingredients": ["ArcaneBolt", "ShrillNote"],
+		"Twist": "Pierce",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "ThreeOmens",
+		"DisplayName": "Three Bad Omens",
+		"Description": "The whole impact happens three times.",
+		"Ingredients": ["Fireball", "FrostNova", "ChainLightning"],
+		"Twist": "Echo",
+		"DamageScale": 0.9,
+		"ManaScale": 1.05
+	},
+	{
+		"Id": "GlassCoffin",
+		"DisplayName": "Glass Coffin",
+		"Description": "When it ends, everything close by freezes solid for two seconds.",
+		"Ingredients": ["ArcaneShield", "FrostNova"],
+		"Twist": "DeepFreeze",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "Grudge",
+		"DisplayName": "The Grudge",
+		"Description": "When it ends, it gives back one and a half times the damage it absorbed.",
+		"Ingredients": ["ArcaneShield", "Fireball"],
+		"Twist": "Vengeance",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "ExitWound",
+		"DisplayName": "Exit Wound",
+		"Description": "Every kill takes three seconds off its cooldown.",
+		"Ingredients": ["Blink", "VoidRift"],
+		"Twist": "RefundOnKill",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "OpenGrave",
+		"DisplayName": "The Sky's Open Grave",
+		"Description": "The rocks fall straight into the hole, and its collapse is stronger for every enemy inside.",
+		"Ingredients": ["MeteorStorm", "VoidRift"],
+		"Twist": "Convergence",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "SecondOpinion",
+		"DisplayName": "Second Opinion",
+		"Description": "Every rock explodes twice.",
+		"Ingredients": ["Fireball", "MeteorStorm"],
+		"Twist": "Aftershock",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "FunnyBone",
+		"DisplayName": "The Funny Bone",
+		"Description": "The lightning may come back to the same enemy, again and again.",
+		"Ingredients": ["BoneReturn", "ChainLightning"],
+		"Twist": "ChainReturns",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "IronWinter",
+		"DisplayName": "Iron Maiden in Winter",
+		"Description": "Enemies that are already slowed crack open and take 60% more.",
+		"Ingredients": ["FrostNova", "NailSpray"],
+		"Twist": "ThermalShock",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "BurningGuests",
+		"DisplayName": "Burning Guests",
+		"Description": "They come back for seconds, and then for thirds.",
+		"Ingredients": ["CorpseFlies", "Fireball"],
+		"Twist": "Echo",
+		"DamageScale": 0.8,
+		"ManaScale": 1.15
+	},
+	{
+		"Id": "LongDrink",
+		"DisplayName": "The Long Drink",
+		"Description": "Every kill takes three seconds off its cooldown.",
+		"Ingredients": ["BloodStream", "VoidRift"],
+		"Twist": "RefundOnKill",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "RedWeather",
+		"DisplayName": "Red Weather",
+		"Description": "Every rock explodes twice.",
+		"Ingredients": ["CrimsonOath", "MeteorStorm"],
+		"Twist": "Aftershock",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	},
+	{
+		"Id": "Martyr",
+		"DisplayName": "The Martyr",
+		"Description": "When it ends, it gives back one and a half times the damage it absorbed.",
+		"Ingredients": ["ArcaneShield", "CrimsonOath"],
+		"Twist": "Vengeance",
+		"DamageScale": 1.0,
+		"ManaScale": 1.0
+	}
+]

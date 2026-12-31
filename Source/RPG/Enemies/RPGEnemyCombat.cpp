@@ -1,0 +1,126 @@
+#include "Enemies/RPGEnemyCombat.h"
+
+#include "CollisionQueryParams.h"
+#include "CollisionShape.h"
+#include "Components/StaticMeshComponent.h"
+#include "Core/RPGHealthComponent.h"
+#include "Engine/HitResult.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "RPG.h"
+
+bool FRPGEnemyTarget::IsValidTarget() const
+{
+	return Pawn && Health && Health->IsAlive();
+}
+
+UStaticMesh* RPGEnemyCombat::LoadShape(ERPGEnemyShape Shape)
+{
+	const TCHAR* Path = TEXT("/Engine/BasicShapes/Cube.Cube");
+	switch (Shape)
+	{
+	case ERPGEnemyShape::Sphere: Path = TEXT("/Engine/BasicShapes/Sphere.Sphere"); break;
+	case ERPGEnemyShape::Cylinder: Path = TEXT("/Engine/BasicShapes/Cylinder.Cylinder"); break;
+	case ERPGEnemyShape::Cone: Path = TEXT("/Engine/BasicShapes/Cone.Cone"); break;
+	default: break;
+	}
+	return LoadObject<UStaticMesh>(nullptr, Path);
+}
+
+UMaterialInterface* RPGEnemyCombat::LoadShapeMaterial()
+{
+	return LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+}
+
+UStaticMeshComponent* RPGEnemyCombat::AddShape(AActor* Actor, USceneComponent* Parent, ERPGEnemyShape Shape, const FLinearColor& Color)
+{
+	UStaticMeshComponent* Component = NewObject<UStaticMeshComponent>(Actor);
+	Component->SetupAttachment(Parent);
+	Component->SetStaticMesh(LoadShape(Shape));
+	Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Component->SetGenerateOverlapEvents(false);
+	Component->SetCastShadow(false);
+	Component->SetAffectDistanceFieldLighting(false);
+	Component->SetVisibleInRayTracing(false);
+	Component->RegisterComponent();
+	Component->SetMaterial(0, LoadShapeMaterial());
+	Component->CreateDynamicMaterialInstance(0);
+	SetShapeColor(Component, Color);
+	return Component;
+}
+
+void RPGEnemyCombat::SetShapeColor(UStaticMeshComponent* Shape, const FLinearColor& Color)
+{
+	if (UMaterialInstanceDynamic* Material = Shape ? Cast<UMaterialInstanceDynamic>(Shape->GetMaterial(0)) : nullptr)
+	{
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+}
+
+FRPGEnemyTarget RPGEnemyCombat::FindTarget(const UObject* WorldContext)
+{
+	FRPGEnemyTarget Target;
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const APlayerController* PlayerController = World ? World->GetFirstPlayerController() : nullptr;
+	if (PlayerController)
+	{
+		Target.Pawn = PlayerController->GetPawn();
+	}
+	Target.Health = URPGHealthComponent::Find(Target.Pawn);
+	return Target;
+}
+
+float RPGEnemyCombat::GetRadius(const AActor* Actor)
+{
+	const float Radius = Actor ? Actor->GetSimpleCollisionRadius() : 0.f;
+	return Radius > 1.f ? Radius : DefaultPlayerRadius;
+}
+
+bool RPGEnemyCombat::SweepObstacles(const UObject* WorldContext, const FVector& Start, const FVector& End, float Radius, FHitResult& OutHit)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World)
+	{
+		return false;
+	}
+
+	// Pawns block the WorldStatic channel by default, so they have to be filtered out here.
+	FCollisionResponseParams Responses(ECR_Block);
+	Responses.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+	Responses.CollisionResponse.SetResponse(ECC_RPGProjectile, ECR_Ignore);
+	Responses.CollisionResponse.SetResponse(ECC_RPGPickup, ECR_Ignore);
+
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGEnemyObstacle), false);
+	return World->SweepSingleByChannel(OutHit, Start, End, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(Radius), Params, Responses);
+}
+
+float RPGEnemyCombat::DistanceToSegment2D(const FVector& Point, const FVector& Start, const FVector& End)
+{
+	const FVector2D Flat(Point);
+	const FVector2D Closest = FMath::ClosestPointOnSegment2D(Flat, FVector2D(Start), FVector2D(End));
+	return static_cast<float>(FVector2D::Distance(Flat, Closest));
+}
+
+float RPGEnemyCombat::HitTarget(const FRPGEnemyTarget& Target, const FRPGEnemyAttack& Attack, const FVector& Direction)
+{
+	if (!Target.IsValidTarget())
+	{
+		return 0.f;
+	}
+
+	const FVector Push = Direction.GetSafeNormal2D();
+	FRPGDamageInfo Info;
+	Info.Amount = Attack.Damage;
+	Info.Element = Attack.Element;
+	Info.SourceTeam = ERPGTeam::Enemy;
+	Info.SourceId = Attack.SourceId;
+	Info.HitLocation = Target.Pawn->GetActorLocation() - Push * GetRadius(Target.Pawn);
+	// Barely lifted: the player must be able to walk again almost at once.
+	Info.Knockback = Push * Attack.Knockback + FVector(0.f, 0.f, 60.f);
+	Info.Instigator = Attack.Source;
+	return Target.Health->ApplyDamage(Info);
+}

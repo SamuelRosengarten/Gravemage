@@ -1,0 +1,10 @@
+# Cycles DLSS (the default on NVIDIA cards), FSR and TSR with F8.
+4 stat unit
+5 shot showui filename="@OUT@/1-dlss.png"
+6 Input.+key F8 1
+6.2 Input.-key F8
+9 shot showui filename="@OUT@/2-fsr.png"
+10 Input.+key F8 1
+10.2 Input.-key F8
+13 shot showui filename="@OUT@/3-tsr.png"
+14 quit

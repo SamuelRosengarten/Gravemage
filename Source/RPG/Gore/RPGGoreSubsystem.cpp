@@ -1,0 +1,128 @@
+#include "Gore/RPGGoreSubsystem.h"
+
+#include "Core/RPGHealthComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "Gore/RPGGoreField.h"
+#include "HAL/IConsoleManager.h"
+
+namespace RPGGore
+{
+	static TAutoConsoleVariable<int32> CVarGore(
+		TEXT("rpg.Gore"), 2,
+		TEXT("0: none, 1: blood, 2: extreme (dismemberment on every kill)"));
+
+	/** A killing hit at least this large, relative to the victim's maximum health, tears it apart at level 1. */
+	constexpr float OverkillFraction = 0.4f;
+
+	FVector HitDirection(const AActor* Victim, const FRPGDamageInfo& Info)
+	{
+		if (!Info.Knockback.IsNearlyZero())
+		{
+			return Info.Knockback.GetSafeNormal2D();
+		}
+		if (const AActor* Attacker = Info.Instigator.Get(); Attacker && Victim)
+		{
+			return (Victim->GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
+		}
+		return FVector::ZeroVector;
+	}
+}
+
+bool URPGGoreSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void URPGGoreSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+
+	if (URPGEventSubsystem* Events = Collection.InitializeDependency<URPGEventSubsystem>())
+	{
+		Events->OnDamageDealt.AddUObject(this, &URPGGoreSubsystem::HandleDamage);
+		Events->OnEnemyKilled.AddUObject(this, &URPGGoreSubsystem::HandleKill);
+		Events->OnZoneEntered.AddUObject(this, &URPGGoreSubsystem::HandleZoneEntered);
+	}
+}
+
+void URPGGoreSubsystem::Deinitialize()
+{
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		Events->OnDamageDealt.RemoveAll(this);
+		Events->OnEnemyKilled.RemoveAll(this);
+		Events->OnZoneEntered.RemoveAll(this);
+	}
+	Super::Deinitialize();
+}
+
+void URPGGoreSubsystem::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	Field = InWorld.SpawnActor<ARPGGoreField>();
+}
+
+void URPGGoreSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, float Applied)
+{
+	const int32 Level = RPGGore::CVarGore.GetValueOnGameThread();
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(Victim);
+	if (Level <= 0 || !Field || !Health)
+	{
+		return;
+	}
+
+	const FVector Location = Info.HitLocation.IsZero() ? Victim->GetActorLocation() : Info.HitLocation;
+	const FVector Direction = RPGGore::HitDirection(Victim, Info);
+	const float Severity = FMath::Clamp(Applied / FMath::Max(1.f, Health->GetMaxHealth()), 0.02f, 1.f);
+
+	Field->Spray(Location, Direction, FMath::CeilToInt((6.f + 40.f * Severity) * Level * (Info.bCritical ? 1.5f : 1.f)), 1.f + Severity);
+	if (Info.bCritical)
+	{
+		Field->HitStop(0.035f);
+	}
+	if (Level >= 2 && (Info.bCritical || Severity > 0.25f))
+	{
+		Field->ThrowChunks(Location, Direction, 2, ERPGGoreChunk::Meat, 0.6f);
+	}
+}
+
+void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
+{
+	const int32 Level = RPGGore::CVarGore.GetValueOnGameThread();
+	if (Level <= 0 || !Field)
+	{
+		return;
+	}
+
+	AActor* Enemy = Event.Enemy.Get();
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(Enemy);
+	const float MaxHealth = Health ? Health->GetMaxHealth() : 1.f;
+	const FVector Direction = RPGGore::HitDirection(Enemy, Event.KillingBlow);
+
+	const bool bTearApart = Level >= 2 || Event.bBoss || Event.KillingBlow.bCritical
+		|| Event.KillingBlow.Amount >= MaxHealth * RPGGore::OverkillFraction;
+	if (bTearApart)
+	{
+		if (Enemy)
+		{
+			// The corpse actor stays alive for its own cleanup. Only its body disappears.
+			Enemy->SetActorHiddenInGame(true);
+		}
+		Field->Dismember(Event.Location, Direction, Event.KillingBlow.Element, Event.bBoss ? 3.f : 1.f);
+	}
+	else
+	{
+		Field->AddFountain(Event.Location + FVector(0.f, 0.f, 60.f), Direction, 2.f);
+	}
+	Field->AddPool(Event.Location, Event.bBoss ? 420.f : 130.f);
+	Field->HitStop(Event.bBoss ? 0.25f : 0.05f);
+}
+
+void URPGGoreSubsystem::HandleZoneEntered(FName ZoneId)
+{
+	if (Field)
+	{
+		Field->Clear();
+	}
+}

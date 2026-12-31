@@ -1,0 +1,71 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/RPGTypes.h"
+
+class APawn;
+class UMaterialInterface;
+class URPGHealthComponent;
+class USceneComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+struct FHitResult;
+
+/** Everything an enemy attack needs to hurt the player, copied so that it outlives the attacker. */
+struct FRPGEnemyAttack
+{
+	float Damage = 0.f;
+	ERPGElement Element = ERPGElement::Physical;
+	FName SourceId;
+	/** Horizontal launch speed given to the player. */
+	float Knockback = 300.f;
+	FLinearColor Color = FLinearColor::White;
+	TWeakObjectPtr<AActor> Source;
+};
+
+/** The player's pawn, looked up again every time it is needed because enemies may spawn before it does. */
+struct FRPGEnemyTarget
+{
+	APawn* Pawn = nullptr;
+	URPGHealthComponent* Health = nullptr;
+
+	/** True when there is a living player. */
+	bool IsValidTarget() const;
+};
+
+enum class ERPGEnemyShape : uint8
+{
+	Cube,
+	Sphere,
+	Cylinder,
+	Cone
+};
+
+/** Helpers shared by enemies, bosses, projectiles and hazards. */
+namespace RPGEnemyCombat
+{
+	/** Fallback when the player has no collision radius. */
+	constexpr float DefaultPlayerRadius = 38.f;
+
+	UStaticMesh* LoadShape(ERPGEnemyShape Shape);
+	UMaterialInterface* LoadShapeMaterial();
+
+	/** Adds a coloured engine shape without collision or shadow to Actor, attached to Parent. */
+	UStaticMeshComponent* AddShape(AActor* Actor, USceneComponent* Parent, ERPGEnemyShape Shape, const FLinearColor& Color);
+	void SetShapeColor(UStaticMeshComponent* Shape, const FLinearColor& Color);
+
+	FRPGEnemyTarget FindTarget(const UObject* WorldContext);
+	float GetRadius(const AActor* Actor);
+
+	/** Sweeps a sphere against props and walls. Pawns, projectiles and pickups are ignored. */
+	bool SweepObstacles(const UObject* WorldContext, const FVector& Start, const FVector& End, float Radius, FHitResult& OutHit);
+
+	/** Horizontal distance from Point to the segment Start-End. */
+	float DistanceToSegment2D(const FVector& Point, const FVector& Start, const FVector& End);
+
+	/**
+	 * Hurts the target and pushes it along Direction. Returns the damage applied, which is 0 when it dashed through.
+	 * Callers must treat the contact as used either way, so that a dodge stays a dodge.
+	 */
+	float HitTarget(const FRPGEnemyTarget& Target, const FRPGEnemyAttack& Attack, const FVector& Direction);
+}

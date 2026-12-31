@@ -1,0 +1,46 @@
+# A full toolbar in the courtyard, every key once on fresh enemies, then the boss's own attacks. wands.txt shows every wand.
+4 rpg.God
+4 rpg.XP 3000
+4.2 rpg.ResetWands
+4.25 rpg.GiveWand StaffIcicle 3
+4.3 rpg.GiveWand StaffLantern 4
+4.35 rpg.GiveWand StaffSpine 5
+4.4 rpg.GiveWand WandSpade 6
+4.5 rpg.Teleport -250 1500
+5 Input.+key Gamepad_RightY 1
+5.2 rpg.Spawn Oathbroken 5 480
+5.4 Input.+key LeftMouseButton 1
+6 shot showui filename="@OUT@/01-bolt.png"
+6.2 Input.-key LeftMouseButton
+6.5 Input.+key RightMouseButton 1
+6.85 shot showui filename="@OUT@/02-fireball.png"
+7 Input.-key RightMouseButton
+8 rpg.Spawn Oathbroken 6 330
+8.8 Input.+key Q 1
+9.05 shot showui filename="@OUT@/03-frost.png"
+9.3 Input.-key Q
+11 rpg.Spawn GraveArcher 6 420
+11.8 Input.+key R 1
+11.95 shot showui filename="@OUT@/04-lightning.png"
+12.3 Input.-key R
+13.5 rpg.Spawn OathVeteran 5 560
+14 Input.+key F 1
+15.2 shot showui filename="@OUT@/05-rift.png"
+15.4 Input.-key F
+17.8 Input.+key E 1
+18.6 shot showui filename="@OUT@/06-shield.png"
+18.7 Input.-key E
+19 rpg.GiveWand WandThurible 6
+19.1 rpg.Spawn CarrionHound 8 600
+19.5 Input.+key F 1
+21 shot showui filename="@OUT@/07-meteors.png"
+21.3 Input.-key F
+24 rpg.Kill Enemies
+24.2 rpg.SkipToBoss
+32 shot showui filename="@OUT@/08-boss-a.png"
+34 shot showui filename="@OUT@/09-boss-b.png"
+36 shot showui filename="@OUT@/10-boss-c.png"
+36.5 stat unit
+38 shot showui filename="@OUT@/11-frametime.png"
+38.5 rpg.ResetWands
+39 quit

@@ -1,0 +1,30 @@
+# Unreal generated output (large, always rebuildable)
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved*/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.VC.db
+*.opensdf
+*.sdf
+*.suo
+# Blender backups and generated exports
+*.blend1
+*.blend2
+Tools/Blender/out/
+__pycache__/
+*.pyc
+# Vendor upscalers: licensed and large, installed per machine (see docs/UPSCALERS.md)
+Plugins/DLSS/
+Plugins/StreamlineNGXCommon/
+Plugins/FSR/
+# Editor leftovers
+Content/Collections/
+Content/Developers/
+# Packaged games
+/Packaged/

@@ -1,0 +1,854 @@
+#include "Magic/RPGWandBeltComponent.h"
+
+#include "Components/CapsuleComponent.h"
+#include "Core/RPGDataSubsystem.h"
+#include "Core/RPGEventSubsystem.h"
+#include "Core/RPGHealthComponent.h"
+#include "Core/RPGStatsComponent.h"
+#include "Core/RPGVisualComponent.h"
+#include "Crafting/RPGSpellFusion.h"
+#include "Crafting/RPGWandCraft.h"
+#include "Crafting/RPGWandFX.h"
+#include "Engine/HitResult.h"
+#include "Engine/World.h"
+#include "EnhancedInputComponent.h"
+#include "InputAction.h"
+#include "InputCoreTypes.h"
+#include "InputMappingContext.h"
+#include "Magic/RPGSpellFXManager.h"
+#include "Magic/RPGSpellGroundArea.h"
+#include "Magic/RPGSpellProjectile.h"
+#include "Magic/RPGSpellShield.h"
+#include "Player/RPGMageCharacter.h"
+#include "RPG.h"
+#include "TimerManager.h"
+
+namespace RPGWandBeltTuning
+{
+	struct FKeys
+	{
+		FKey Key;
+		FKey GamepadKey;
+	};
+
+	/** Built on first use, once the engine's keys exist. The core uses the sticks and the bottom face button; the D-pad is left to the UI. */
+	static const TArray<FKeys>& GetKeys()
+	{
+		static const TArray<FKeys> Keys = {
+			{ EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger },
+			{ EKeys::RightMouseButton, EKeys::Gamepad_RightShoulder },
+			{ EKeys::Q, EKeys::Gamepad_FaceButton_Left },
+			{ EKeys::E, EKeys::Gamepad_FaceButton_Right },
+			{ EKeys::R, EKeys::Gamepad_LeftShoulder },
+			{ EKeys::F, EKeys::Gamepad_LeftTrigger },
+		};
+		return Keys;
+	}
+
+	constexpr float MaxCooldownReduction = 0.6f;
+	/** Used while no progression component exists, so that every slot can be tested. */
+	constexpr int32 LevelWithoutProgression = 10;
+	constexpr double NotifyInterval = 0.8;
+
+	/** Chains prefer enemies this close to the cursor over everything else in range. */
+	constexpr float ChainAimRadius = 350.f;
+	constexpr float ChainAimDot = 0.55f;
+	constexpr float MinBlinkDistance = 200.f;
+	constexpr int32 BlinkAttempts = 6;
+
+	constexpr float CopyInterval = 0.2f;
+	constexpr float CopyOffset = 260.f;
+	constexpr float ArcaneCrit = 0.1f;
+
+	constexpr double OverchargePause = 2.5;
+	constexpr float OverchargePower = 1.6f;
+	constexpr double FrenzyPause = 1.5;
+	constexpr float FrenzyPerStack = 0.07f;
+	constexpr int32 MaxFrenzyStacks = 5;
+	constexpr float EchoChance = 0.2f;
+	constexpr float LeechMana = 3.f;
+	constexpr float HealthPerMana = 0.45f;
+	constexpr double KillEchoInterval = 1.2;
+	constexpr float KillEchoDelay = 0.15f;
+	constexpr float KillEchoPower = 0.6f;
+	/** A stream releases its payloads this often. */
+	constexpr float StreamPayloadInterval = 0.5f;
+	constexpr float StreamPayloadDamage = 0.5f;
+	constexpr float LancePayloadDamage = 0.9f;
+	/** A fan of projectiles carries its payloads on this many of them. */
+	constexpr int32 MaxCarriers = 3;
+	/** Taken off the cooldown per kill. */
+	constexpr double RefundSeconds = 3.0;
+}
+
+URPGWandBeltComponent::URPGWandBeltComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
+}
+
+void URPGWandBeltComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		Events->OnEnemyKilled.AddUObject(this, &URPGWandBeltComponent::OnEnemyKilled);
+	}
+	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+	{
+		Health->OnDeath.AddUObject(this, &URPGWandBeltComponent::OnOwnerDeath);
+	}
+	if (!GetMage())
+	{
+		UE_LOG(LogRPG, Error, TEXT("The wand belt only works on ARPGMageCharacter"));
+	}
+}
+
+void URPGWandBeltComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		Events->OnEnemyKilled.RemoveAll(this);
+	}
+	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+	{
+		Health->OnDeath.RemoveAll(this);
+	}
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CastTimer);
+		World->GetTimerManager().ClearTimer(QueueTimer);
+	}
+	Super::EndPlay(EndPlayReason);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Input and slots
+
+void URPGWandBeltComponent::SetupPlayerInput(UEnhancedInputComponent& Input, UInputMappingContext& Context)
+{
+	const TArray<RPGWandBeltTuning::FKeys>& Keys = RPGWandBeltTuning::GetKeys();
+	static_assert(RPGWandBelt::SlotCount == 6, "Every slot needs its keys");
+
+	if (SlotActions.IsEmpty())
+	{
+		for (int32 Index = 0; Index < Keys.Num(); ++Index)
+		{
+			UInputAction* Action = NewObject<UInputAction>(this, FName(*FString::Printf(TEXT("IA_Wand_%s"), RPGWandBelt::GetKeyLabel(Index))));
+			Action->ValueType = EInputActionValueType::Boolean;
+			SlotActions.Add(Action);
+		}
+	}
+
+	// The context outlives possessions and keeps its keys. The input component is new every time.
+	if (MappedContext.Get() != &Context)
+	{
+		MappedContext = &Context;
+		for (int32 Index = 0; Index < Keys.Num(); ++Index)
+		{
+			Context.MapKey(SlotActions[Index], Keys[Index].Key);
+			Context.MapKey(SlotActions[Index], Keys[Index].GamepadKey);
+		}
+	}
+
+	for (int32 Index = 0; Index < Keys.Num(); ++Index)
+	{
+		// Any wand can be on any key, so every key casts again for as long as it is held.
+		Input.BindAction(SlotActions[Index].Get(), ETriggerEvent::Started, this, &URPGWandBeltComponent::OnSlotPressed, Index);
+		Input.BindAction(SlotActions[Index].Get(), ETriggerEvent::Triggered, this, &URPGWandBeltComponent::OnSlotHeld, Index);
+	}
+}
+
+void URPGWandBeltComponent::OnSlotPressed(int32 SlotIndex)
+{
+	TryCast(SlotIndex, true);
+}
+
+void URPGWandBeltComponent::OnSlotHeld(int32 SlotIndex)
+{
+	TryCast(SlotIndex, false);
+}
+
+int32 URPGWandBeltComponent::GetSpellSlotCount() const
+{
+	return RPGWandBelt::SlotCount;
+}
+
+FRPGSpellSlotView URPGWandBeltComponent::GetSpellSlot(int32 Index) const
+{
+	FRPGSpellSlotView View;
+	const UWorld* World = GetWorld();
+	if (!World || Index < 0 || Index >= RPGWandBelt::SlotCount)
+	{
+		return View;
+	}
+
+	View.UnlockLevel = RPGWandBelt::GetUnlockLevel(Index);
+	View.bUnlocked = GetPlayerLevel() >= View.UnlockLevel;
+	const FRPGItemRow* Wand = GetBeltWand(Index);
+	const FRPGSpellRow* Attack = FindAttack(Wand);
+	if (!Attack)
+	{
+		return View;
+	}
+
+	View.bEmpty = false;
+	View.WandId = Wand->Id;
+	View.DisplayName = Wand->DisplayName;
+	View.Rarity = Wand->Rarity;
+	View.SpellId = Attack->Id;
+	View.PrimaryElement = Attack->Element;
+	View.SecondaryElement = RPGSpellFusion::GetSecondElement(*Attack);
+	View.Color = Attack->Color;
+	if (const FWandState* State = WandStates.Find(Wand->Id))
+	{
+		View.CooldownRemaining = FMath::Max(0.f, static_cast<float>(State->ReadyTime - World->GetTimeSeconds()));
+		View.CooldownTotal = State->CooldownTotal;
+	}
+	View.bEnoughMana = CanPay(RPGWandCraft::GetNumbers(*Wand, *Attack).Mana, Wand->Wand.Has(ERPGWandTrait::Blood));
+	return View;
+}
+
+const FRPGItemRow* URPGWandBeltComponent::GetBeltWand(int32 SlotIndex) const
+{
+	if (!WandSource.IsValid() && GetOwner())
+	{
+		for (UActorComponent* Component : GetOwner()->GetComponents())
+		{
+			if (Cast<IRPGWandSource>(Component))
+			{
+				WandSource = Component;
+				break;
+			}
+		}
+	}
+	const IRPGWandSource* Source = Cast<IRPGWandSource>(WandSource.Get());
+	return Source ? Source->GetBeltWand(SlotIndex) : nullptr;
+}
+
+const FRPGSpellRow* URPGWandBeltComponent::FindAttack(const FRPGItemRow* Wand) const
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	return Data && Wand ? Data->FindSpell(Wand->Wand.SpellId) : nullptr;
+}
+
+int32 URPGWandBeltComponent::GetPlayerLevel() const
+{
+	if (!ProgressSource.IsValid() && GetOwner())
+	{
+		for (UActorComponent* Component : GetOwner()->GetComponents())
+		{
+			if (Cast<IRPGProgressSource>(Component))
+			{
+				ProgressSource = Component;
+				break;
+			}
+		}
+	}
+
+	const IRPGProgressSource* Source = Cast<IRPGProgressSource>(ProgressSource.Get());
+	return Source ? Source->GetProgress().Level : RPGWandBeltTuning::LevelWithoutProgression;
+}
+
+void URPGWandBeltComponent::OnOwnerDeath(const FRPGDamageInfo& Info)
+{
+	bCasting = false;
+	QueuedSlot = INDEX_NONE;
+	BeamRemaining = 0.f;
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(CastTimer);
+		World->GetTimerManager().ClearTimer(QueueTimer);
+	}
+}
+
+void URPGWandBeltComponent::ResetCooldowns()
+{
+	WandStates.Reset();
+	NextCastTime = 0.0;
+}
+
+void URPGWandBeltComponent::Notify(const FText& Message)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	if (Events && Now >= NextNotifyTime)
+	{
+		NextNotifyTime = Now + RPGWandBeltTuning::NotifyInterval;
+		Events->OnNotification.Broadcast(Message);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Casting
+
+ARPGMageCharacter* URPGWandBeltComponent::GetMage() const
+{
+	return Cast<ARPGMageCharacter>(GetOwner());
+}
+
+FVector URPGWandBeltComponent::GetMuzzle() const
+{
+	const ARPGMageCharacter* Mage = GetMage();
+	return Mage->GetActorLocation() + Mage->GetAimDirection() * 55.f + FVector(0.f, 0.f, 15.f);
+}
+
+FRPGSpellCast URPGWandBeltComponent::MakeCast(const FCastOrder& Order, const FRPGSpellRow& Row) const
+{
+	const URPGStatsComponent* Stats = GetMage()->GetStats();
+	const auto GetTotal = [Stats, &Order](ERPGStat Stat) { return Stats->GetStat(Stat) + Order.WandStats.FindRef(Stat); };
+
+	FRPGSpellCast Spell;
+	Spell.Row = Row;
+	Spell.Look = RPGWandFX::MakeLook(Row);
+	Spell.WandId = Order.WandId;
+	Spell.Caster = GetOwner();
+	Spell.SpellPower = FMath::Max(0.f, GetTotal(ERPGStat::SpellPower)) * Order.Power;
+	const float ArcaneCrit = Row.Infusions.Contains(ERPGElement::Arcane) ? RPGWandBeltTuning::ArcaneCrit : 0.f;
+	Spell.CritChance = FMath::Clamp(GetTotal(ERPGStat::CritChance) + ArcaneCrit, 0.f, 1.f);
+	Spell.CritDamage = FMath::Max(1.f, GetTotal(ERPGStat::CritDamage));
+	Spell.Pierces = Order.Wand.Has(ERPGWandTrait::Piercing) ? 1 : 0;
+	Spell.bSplits = Order.Wand.Has(ERPGWandTrait::Splitting);
+	Spell.CritMana = Order.Wand.Has(ERPGWandTrait::Leech) ? RPGWandBeltTuning::LeechMana : 0.f;
+
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	if (Data && Row.Payloads.Num() > 0)
+	{
+		TArray<FRPGSpellRow> Payloads;
+		for (const FRPGSpellPayload& Payload : Row.Payloads)
+		{
+			const FRPGSpellRow* Base = Data->FindSpell(Payload.SpellId);
+			if (Base && !Base->IsFused())
+			{
+				FRPGSpellRow Grown = RPGSpellFusion::Grow(*Base, Payload.Copies);
+				Grown.Damage *= Payload.Power;
+				Payloads.Add(MoveTemp(Grown));
+			}
+		}
+		Spell.Payloads = MakeShared<TArray<FRPGSpellRow>>(MoveTemp(Payloads));
+	}
+	return Spell;
+}
+
+bool URPGWandBeltComponent::CanPay(float Mana, bool bBlood) const
+{
+	const ARPGMageCharacter* Mage = GetMage();
+	if (!Mage)
+	{
+		return false;
+	}
+	if (!bBlood)
+	{
+		return Mage->GetStats()->GetMana() >= Mana;
+	}
+	// The wand never kills its owner.
+	const URPGHealthComponent* Health = Mage->GetHealth();
+	return Mana <= 0.f || Health->GetHealth() + Health->GetShield() > Mana * RPGWandBeltTuning::HealthPerMana + 1.f;
+}
+
+bool URPGWandBeltComponent::PayForCast(float Mana, bool bBlood, bool bExplain)
+{
+	if (!CanPay(Mana, bBlood))
+	{
+		if (bExplain)
+		{
+			Notify(bBlood ? NSLOCTEXT("RPGWandBelt", "NoBlood", "Not enough blood left") : NSLOCTEXT("RPGWandBelt", "NoMana", "Not enough mana"));
+		}
+		return false;
+	}
+	const ARPGMageCharacter* Mage = GetMage();
+	if (!bBlood)
+	{
+		return Mage->GetStats()->TrySpendMana(Mana);
+	}
+	if (Mana <= 0.f)
+	{
+		return true;
+	}
+
+	URPGHealthComponent* Health = Mage->GetHealth();
+	FRPGDamageInfo Wound;
+	// Armor does not make the drink cheaper.
+	Wound.Amount = Mana * RPGWandBeltTuning::HealthPerMana * (100.f + FMath::Max(0.f, Health->Armor)) / 100.f;
+	Wound.Element = ERPGElement::Physical;
+	Wound.SourceTeam = ERPGTeam::Neutral;
+	Wound.SourceId = TEXT("BloodWand");
+	Wound.HitLocation = GetMuzzle();
+	Wound.Instigator = GetOwner();
+	// The price is due even while nothing else can hurt the mage.
+	const bool bProtected = Health->IsInvulnerable();
+	Health->SetInvulnerable(false);
+	Health->ApplyDamage(Wound);
+	Health->SetInvulnerable(bProtected);
+	return true;
+}
+
+void URPGWandBeltComponent::QueueCast(int32 SlotIndex, float Delay)
+{
+	QueuedSlot = SlotIndex;
+	GetWorld()->GetTimerManager().SetTimer(QueueTimer, this, &URPGWandBeltComponent::CastQueued, FMath::Max(0.01f, Delay), false);
+}
+
+void URPGWandBeltComponent::CastQueued()
+{
+	const int32 SlotIndex = QueuedSlot;
+	QueuedSlot = INDEX_NONE;
+	if (SlotIndex != INDEX_NONE)
+	{
+		TryCast(SlotIndex, false);
+	}
+}
+
+void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
+{
+	ARPGMageCharacter* Mage = GetMage();
+	UWorld* World = GetWorld();
+	if (!Mage || !World || !Mage->GetHealth()->IsAlive())
+	{
+		return;
+	}
+	// A key that waits for the cast delay goes first. A held button retries every frame and would always win otherwise.
+	if (!bExplain && QueuedSlot != INDEX_NONE)
+	{
+		return;
+	}
+
+	const int32 UnlockLevel = RPGWandBelt::GetUnlockLevel(SlotIndex);
+	const FRPGItemRow* Wand = GetBeltWand(SlotIndex);
+	const FRPGSpellRow* Row = FindAttack(Wand);
+	if (!Row || GetPlayerLevel() < UnlockLevel)
+	{
+		if (bExplain)
+		{
+			Notify(GetPlayerLevel() < UnlockLevel
+				? FText::Format(NSLOCTEXT("RPGWandBelt", "Locked", "[{0}] opens at level {1}"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex)), UnlockLevel)
+				: FText::Format(NSLOCTEXT("RPGWandBelt", "Empty", "No wand on [{0}]. Open your bag with I"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex))));
+		}
+		return;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	const FWandState* Known = WandStates.Find(Wand->Id);
+	if (Known && Now < Known->ReadyTime)
+	{
+		return;
+	}
+	if (bCasting || Now < NextCastTime)
+	{
+		if (bExplain)
+		{
+			QueueCast(SlotIndex, static_cast<float>(NextCastTime - Now) + 0.01f);
+		}
+		return;
+	}
+
+	FCastOrder Order;
+	Order.WandId = Wand->Id;
+	Order.SpellId = Row->Id;
+	Order.Wand = Wand->Wand;
+	Order.WandStats = Wand->Stats;
+	const FRPGWandProps& Props = Order.Wand;
+	const RPGWandCraft::FAttackNumbers Numbers = RPGWandCraft::GetNumbers(*Wand, *Row);
+
+	const bool bFree = Props.Has(ERPGWandTrait::ThirdFree) && Known && Known->Casts % 3 == 2;
+	if (!PayForCast(bFree ? 0.f : Numbers.Mana, Props.Has(ERPGWandTrait::Blood), bExplain))
+	{
+		return;
+	}
+
+	const double Pause = Now - LastCastTime;
+	FrenzyStacks = Pause < RPGWandBeltTuning::FrenzyPause ? FMath::Min(FrenzyStacks + 1, RPGWandBeltTuning::MaxFrenzyStacks) : 0;
+	const float Haste = Props.Has(ERPGWandTrait::Frenzy) ? 1.f - RPGWandBeltTuning::FrenzyPerStack * FrenzyStacks : 1.f;
+	const bool bOvercharged = Props.Has(ERPGWandTrait::Overcharge) && Pause >= RPGWandBeltTuning::OverchargePause;
+	Order.Power = bOvercharged ? RPGWandBeltTuning::OverchargePower : 1.f;
+	Order.bRepeats = Props.Has(ERPGWandTrait::Echoing) && FMath::FRand() < RPGWandBeltTuning::EchoChance;
+	LastCastTime = Now;
+
+	const float Reduction = FMath::Clamp(Mage->GetStats()->GetStat(ERPGStat::CooldownReduction), 0.f, RPGWandBeltTuning::MaxCooldownReduction);
+	const float CastTime = FMath::Max(0.f, Row->CastTime);
+	FWandState& State = WandStates.FindOrAdd(Order.WandId);
+	State.CooldownTotal = Numbers.Cooldown * Haste * (1.f - Reduction);
+	State.ReadyTime = Now + State.CooldownTotal;
+	++State.Casts;
+	NextCastTime = Now + CastTime + Props.CastDelay * Haste;
+
+	// Held wands keep facing the cursor until the next shot, or the body would swing back between two bolts.
+	Mage->FaceAim(FMath::Max(CastTime + 0.25f, FMath::Min(State.CooldownTotal + 0.1f, 0.7f)));
+	Mage->GetVisual()->PlayAction(TEXT("Cast"), CastTime + 0.22f);
+
+	if (CastTime <= 0.01f)
+	{
+		Release(Order);
+		return;
+	}
+
+	PendingCast = Order;
+	bCasting = true;
+	World->GetTimerManager().SetTimer(CastTimer, this, &URPGWandBeltComponent::ReleasePendingCast, CastTime, false);
+	if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
+	{
+		FX->BeginCast(GetMuzzle(), RPGWandFX::MakeLook(*Row), CastTime, (Row->IsFused() ? 1.45f : 1.f) * Order.Power);
+	}
+}
+
+void URPGWandBeltComponent::ReleasePendingCast()
+{
+	bCasting = false;
+	const ARPGMageCharacter* Mage = GetMage();
+	if (Mage && Mage->GetHealth()->IsAlive())
+	{
+		Release(PendingCast);
+	}
+}
+
+void URPGWandBeltComponent::Release(const FCastOrder& Order)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGSpellRow* Row = Data ? Data->FindSpell(Order.SpellId) : nullptr;
+	if (!Row)
+	{
+		return;
+	}
+
+	const int32 Copies = RPGWandCraft::GetCopies(Order.Wand, *Row);
+	FRPGSpellCast Spell = MakeCast(Order, *Row);
+	Spell.SpellPower *= RPGWandCraft::GetCopyPower(Copies);
+
+	RPGSpellCombat::RememberLook(Spell, GetWorld());
+	if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
+	{
+		const FVector Direction = GetMage()->GetAimDirection();
+		const float Power = (Row->IsFused() ? 2.f : Row->CastTime > 0.01f ? 1.6f : 0.8f) * Order.Power;
+		FX->CastFlash(GetMuzzle(), Direction, Spell.Look, Power);
+		if (Row->IsFused())
+		{
+			FX->Shake(0.35f);
+		}
+		FX->SpawnNiagara(Row->CastFX, GetMuzzle(), Direction.Rotation());
+	}
+
+	ReleaseShape(Spell, Copies, Order.Wand.Spread, 0);
+	// Projectiles leave as a fan, everything else follows one after the other.
+	const bool bFan = Row->Shape == ERPGSpellShape::Projectile;
+	int32 Later = 0;
+	for (int32 Index = 1; Index < Copies && !bFan; ++Index)
+	{
+		ReleaseLater(Spell, Order.Wand.Spread, Index, RPGWandBeltTuning::CopyInterval * ++Later);
+	}
+	// The trait can only be on a wand whose attack may be repeated, but a merge may have put it into another one.
+	if (Order.bRepeats && Row->Shape != ERPGSpellShape::Blink && Row->Shape != ERPGSpellShape::Shield && Row->Shape != ERPGSpellShape::Beam)
+	{
+		ReleaseLater(Spell, Order.Wand.Spread, 0, RPGWandBeltTuning::CopyInterval * ++Later);
+	}
+}
+
+void URPGWandBeltComponent::ReleaseLater(const FRPGSpellCast& Spell, float Spread, int32 CopyIndex, float Delay)
+{
+	FTimerHandle Handle;
+	GetWorld()->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(this, [this, Spell, Spread, CopyIndex]()
+	{
+		const ARPGMageCharacter* Mage = GetMage();
+		if (Mage && Mage->GetHealth()->IsAlive())
+		{
+			ReleaseShape(Spell, 1, Spread, CopyIndex);
+		}
+	}), Delay, false);
+}
+
+void URPGWandBeltComponent::ReleaseShape(const FRPGSpellCast& Spell, int32 Copies, float Spread, int32 CopyIndex)
+{
+	switch (Spell.Row.Shape)
+	{
+	case ERPGSpellShape::Projectile:
+		ReleaseProjectiles(Spell, Copies, Spread);
+		break;
+	case ERPGSpellShape::Nova:
+		ReleaseNova(Spell);
+		break;
+	case ERPGSpellShape::GroundArea:
+		ReleaseGroundArea(Spell, CopyIndex);
+		break;
+	case ERPGSpellShape::Chain:
+		ReleaseChain(Spell);
+		break;
+	case ERPGSpellShape::Beam:
+		ReleaseBeam(Spell);
+		break;
+	case ERPGSpellShape::Blink:
+		ReleaseBlink(Spell);
+		break;
+	case ERPGSpellShape::Shield:
+		// Shields have no damage to deal, so Damage is how much they absorb.
+		ARPGSpellShield::Raise(GetOwner(), Spell, Spell.Row.Damage * Spell.SpellPower);
+		break;
+	}
+}
+
+void URPGWandBeltComponent::OnEnemyKilled(const FRPGEnemyKilledEvent& Event)
+{
+	// Damage names the wand that dealt it.
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGItemRow* Wand = Data ? Data->FindItem(Event.KillingBlow.SourceId) : nullptr;
+	const FRPGSpellRow* Row = FindAttack(Wand);
+	const UWorld* World = GetWorld();
+	if (!Row || !World || !GetMage())
+	{
+		return;
+	}
+
+	const double Now = World->GetTimeSeconds();
+	if (Row->Twist == ERPGSpellTwist::RefundOnKill)
+	{
+		if (FWandState* State = WandStates.Find(Wand->Id))
+		{
+			State->ReadyTime -= RPGWandBeltTuning::RefundSeconds;
+		}
+	}
+
+	if (!Wand->Wand.Has(ERPGWandTrait::KillEcho) || Now < NextKillEchoTime || Row->Shape == ERPGSpellShape::Blink || Row->Shape == ERPGSpellShape::Shield)
+	{
+		return;
+	}
+	NextKillEchoTime = Now + RPGWandBeltTuning::KillEchoInterval;
+
+	FCastOrder Order;
+	Order.SpellId = Row->Id;
+	Order.WandStats = Wand->Stats;
+	Order.Power = RPGWandBeltTuning::KillEchoPower;
+	// Without a wand id, so that a kill by the echo cannot set off another one.
+	FRPGSpellCast Echo = MakeCast(Order, *Row);
+	Echo.Payloads.Reset();
+	// The killer is still in the middle of its own hits, so the echo waits a moment.
+	const TWeakObjectPtr<UWorld> WeakWorld(GetWorld());
+	const FVector Location = Event.Location + FVector(0.f, 0.f, 60.f);
+	const FVector Direction = Event.KillingBlow.Knockback.GetSafeNormal2D();
+	FTimerHandle Handle;
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([WeakWorld, Echo, Location, Direction]()
+	{
+		RPGSpellCombat::CastAt(Echo, WeakWorld.Get(), Location, Direction, nullptr, 6);
+	}), RPGWandBeltTuning::KillEchoDelay, false);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Shapes
+
+void URPGWandBeltComponent::ReleaseProjectiles(const FRPGSpellCast& Spell, int32 Copies, float Spread)
+{
+	const ARPGMageCharacter* Mage = GetMage();
+	const int32 Number = FMath::Clamp(Spell.Row.Count * Copies, 1, 16);
+	const bool bCarries = Spell.GetPayloadCount() > 0;
+	// The payloads are divided among a few of a fan, evenly from the middle outwards, or every nail would set off a nova.
+	const int32 Carriers = FMath::Min(Number, RPGWandBeltTuning::MaxCarriers);
+	const int32 Every = FMath::DivideAndRoundUp(Number, Carriers);
+	FRPGSpellCast Plain = Spell;
+	Plain.Payloads.Reset();
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		const float Yaw = (Index - (Number - 1) * 0.5f) * Spell.Row.FanDegrees + FMath::FRandRange(-Spread, Spread);
+		const FVector Direction = Mage->GetAimDirection().RotateAngleAxis(Yaw, FVector::UpVector);
+		const bool bCarrier = bCarries && FMath::Abs(Index - Number / 2) % Every == 0;
+		// From the centre of the body, so that enemies touching the mage are hit too.
+		ARPGSpellProjectile::Launch(GetWorld(), bCarrier ? Spell : Plain, Mage->GetActorLocation() + FVector(0.f, 0.f, 10.f), Direction);
+	}
+}
+
+void URPGWandBeltComponent::ReleaseNova(const FRPGSpellCast& Spell)
+{
+	const FVector Center = GetMage()->GetActorLocation();
+	const FVector Direction = GetMage()->GetAimDirection();
+	RPGSpellCombat::Nova(Spell, GetWorld(), Center, Direction);
+	for (int32 Index = 0; Index < Spell.GetPayloadCount(); ++Index)
+	{
+		RPGSpellCombat::CastPayload(Spell, Index, GetWorld(), Center, Direction, 0.85f);
+	}
+}
+
+void URPGWandBeltComponent::ReleaseGroundArea(const FRPGSpellCast& Spell, int32 CopyIndex)
+{
+	const ARPGMageCharacter* Mage = GetMage();
+	const FVector Origin = Mage->GetActorLocation();
+	const FVector Offset = (Mage->GetAimPoint() - Origin) * FVector(1.f, 1.f, 0.f);
+	FVector Target = Origin + Offset.GetClampedToMaxSize(Spell.Row.Range);
+	if (CopyIndex > 0)
+	{
+		// Copies open to the left and to the right of the first.
+		const FVector Side = Mage->GetAimDirection().RotateAngleAxis(CopyIndex % 2 == 0 ? 90.f : -90.f, FVector::UpVector);
+		Target += Side * RPGWandBeltTuning::CopyOffset;
+	}
+	ARPGSpellGroundArea::Open(GetWorld(), Spell, FVector(Target.X, Target.Y, 0.0), CopyIndex > 0);
+}
+
+void URPGWandBeltComponent::ReleaseChain(const FRPGSpellCast& Spell)
+{
+	const ARPGMageCharacter* Mage = GetMage();
+	const FVector Origin = Mage->GetActorLocation();
+	const FVector AimPoint = Mage->GetAimPoint();
+	const FVector AimDirection = Mage->GetAimDirection();
+	ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this);
+
+	AActor* Next = nullptr;
+	double BestDistance = UE_BIG_NUMBER;
+	for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargets(GetWorld(), Origin, Spell.Row.Range))
+	{
+		AActor* Candidate = Target.Get();
+		if (!Candidate)
+		{
+			continue;
+		}
+		const FVector Location = Candidate->GetActorLocation();
+		const double Distance = FVector::Dist2D(Location, AimPoint);
+		const bool bInCone = FVector::DotProduct((Location - Origin).GetSafeNormal2D(), AimDirection) > RPGWandBeltTuning::ChainAimDot;
+		if ((bInCone || Distance < RPGWandBeltTuning::ChainAimRadius) && Distance < BestDistance)
+		{
+			BestDistance = Distance;
+			Next = Candidate;
+		}
+	}
+
+	const FVector From = GetMuzzle();
+	if (!Next)
+	{
+		// Nothing to hit: the bolt still cracks into the ground under the cursor.
+		if (FX)
+		{
+			const FVector Offset = ((AimPoint - Origin) * FVector(1.f, 1.f, 0.f)).GetClampedToMaxSize(Spell.Row.Range);
+			const FVector End(Origin.X + Offset.X, Origin.Y + Offset.Y, 5.0);
+			FX->Lightning(From, End, Spell.Look, 9.f);
+			FX->Explosion(End, 70.f, Spell.Look, 1.f);
+			FX->Shake(0.25f);
+		}
+		return;
+	}
+
+	RPGSpellCombat::Chain(Spell, GetWorld(), From, Next, AimDirection);
+}
+
+void URPGWandBeltComponent::ReleaseBeam(const FRPGSpellCast& Spell)
+{
+	ActiveBeam = Spell;
+	BeamRemaining = Spell.Row.Duration;
+	BeamNextTick = FMath::Max(0.05f, Spell.Row.TickInterval);
+	BeamNextPayload = 0.f;
+	FireBeam();
+	if (BeamRemaining > 0.f)
+	{
+		SetComponentTickEnabled(true);
+	}
+}
+
+void URPGWandBeltComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	// Only runs while a beam with a duration is being channelled.
+	BeamRemaining -= DeltaTime;
+	if (BeamRemaining <= 0.f || !GetMage())
+	{
+		SetComponentTickEnabled(false);
+		return;
+	}
+	BeamNextPayload -= DeltaTime;
+	BeamNextTick -= DeltaTime;
+	if (BeamNextTick <= 0.f)
+	{
+		BeamNextTick += FMath::Max(0.05f, ActiveBeam.Row.TickInterval);
+		GetMage()->FaceAim(ActiveBeam.Row.TickInterval + 0.1f);
+		FireBeam();
+	}
+}
+
+void URPGWandBeltComponent::FireBeam()
+{
+	const ARPGMageCharacter* Mage = GetMage();
+	const bool bStream = ActiveBeam.Row.Duration > 0.f;
+	const FVector Direction = Mage->GetAimDirection();
+	const float Lifetime = bStream ? FMath::Max(0.05f, ActiveBeam.Row.TickInterval) * 1.1f : 0.3f;
+	const RPGSpellCombat::FBeamHit Result = RPGSpellCombat::BeamLine(ActiveBeam, GetWorld(), Mage->GetActorLocation(), GetMuzzle(), Direction, Mage, Lifetime);
+
+	// A lance releases its payloads once, at the first enemy or where it ends. A stream does it again and again, but only into someone.
+	AActor* First = Result.First.Get();
+	if (ActiveBeam.GetPayloadCount() == 0 || BeamNextPayload > 0.f || (bStream && !First))
+	{
+		return;
+	}
+	BeamNextPayload = RPGWandBeltTuning::StreamPayloadInterval;
+	const FVector Location = First ? First->GetActorLocation() : Result.End;
+	for (int32 Index = 0; Index < ActiveBeam.GetPayloadCount(); ++Index)
+	{
+		RPGSpellCombat::CastPayload(ActiveBeam, Index, GetWorld(), Location, Direction,
+			bStream ? RPGWandBeltTuning::StreamPayloadDamage : RPGWandBeltTuning::LancePayloadDamage, Result.First.Get(), bStream ? 3 : 6);
+	}
+	RPGSpellCombat::RememberLook(ActiveBeam, GetWorld());
+}
+
+void URPGWandBeltComponent::ReleaseBlink(const FRPGSpellCast& Spell)
+{
+	ARPGMageCharacter* Mage = GetMage();
+	const FVector Start = Mage->GetActorLocation();
+	const FVector Direction = Mage->GetAimDirection();
+	const float Wanted = static_cast<float>(FVector::Dist2D(Mage->GetAimPoint(), Start));
+	float Distance = FMath::Clamp(Wanted, FMath::Min(RPGWandBeltTuning::MinBlinkDistance, Spell.Row.Range), Spell.Row.Range);
+
+	// Slightly smaller than the body and lifted, so the sweep does not catch on the floor. Enemies do not block it, walls do.
+	float BodyRadius = 0.f;
+	float BodyHalfHeight = 0.f;
+	Mage->GetCapsuleComponent()->GetScaledCapsuleSize(BodyRadius, BodyHalfHeight);
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(BodyRadius * 0.9f, BodyHalfHeight * 0.85f);
+	const FVector Lift(0.f, 0.f, BodyHalfHeight * 0.2f);
+
+	FHitResult Wall;
+	if (RPGSpellCombat::SweepWorld(GetWorld(), Start + Lift, Start + Lift + Direction * Distance, Shape, Mage, Wall))
+	{
+		Distance = Wall.bStartPenetrating ? 0.f : FMath::Max(0.f, Wall.Distance - 12.f);
+	}
+
+	// Another body may stand at the destination. TeleportTo looks for room around it, otherwise come up a little shorter.
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	for (int32 Attempt = 0; Attempt < RPGWandBeltTuning::BlinkAttempts && Distance > 1.f; ++Attempt)
+	{
+		const float Fraction = 1.f - static_cast<float>(Attempt) / RPGWandBeltTuning::BlinkAttempts;
+		const FVector Landing = Start + Direction * Distance * Fraction;
+		// Never into the river or the abyss.
+		if (Events && !Events->HasFloor(Landing))
+		{
+			continue;
+		}
+		if (Mage->TeleportTo(Landing, Direction.Rotation()))
+		{
+			break;
+		}
+	}
+	const FVector Exit = Mage->GetActorLocation();
+
+	if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
+	{
+		FX->Blink(Start, Exit, Spell.Row.Radius, Spell.Look);
+		FX->FlashLight(Start, Spell.Look.LightColor(), 260.f, 800.f, 0.2f);
+		if (Spell.GetPayloadCount() > 0)
+		{
+			RPGSpellCombat::ShowBlast(Spell, GetWorld(), Exit, Spell.Row.Radius, 1.2f);
+		}
+	}
+	if (Spell.Row.Damage > 0.f)
+	{
+		RPGSpellCombat::HitArea(Spell, GetWorld(), Exit, Spell.Row.Radius, Direction);
+	}
+
+	for (int32 Index = 0; Index < Spell.GetPayloadCount(); ++Index)
+	{
+		switch ((*Spell.Payloads)[Index].Shape)
+		{
+		case ERPGSpellShape::GroundArea:
+			RPGSpellCombat::CastPayload(Spell, Index, GetWorld(), Start, Direction, 0.9f);
+			break;
+		case ERPGSpellShape::Nova:
+			RPGSpellCombat::CastPayload(Spell, Index, GetWorld(), Start, Direction, 0.7f);
+			RPGSpellCombat::CastPayload(Spell, Index, GetWorld(), Exit, Direction, 0.7f);
+			break;
+		default:
+			RPGSpellCombat::CastPayload(Spell, Index, GetWorld(), Exit, Direction, 0.85f, nullptr, 8);
+			break;
+		}
+	}
+}

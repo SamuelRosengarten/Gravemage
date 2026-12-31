@@ -1,0 +1,236 @@
+#include "CoreMinimal.h"
+
+#if !UE_BUILD_SHIPPING
+
+#include "Core/RPGDataSubsystem.h"
+#include "Core/RPGInterfaces.h"
+#include "Core/RPGStatsComponent.h"
+#include "Crafting/RPGSpellFusion.h"
+#include "Crafting/RPGWandCraft.h"
+#include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "Loot/RPGInventoryComponent.h"
+#include "Magic/RPGWandBeltComponent.h"
+#include "RPG.h"
+
+namespace RPGCraftingDev
+{
+	APawn* GetPlayerPawn(const UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		return PC ? PC->GetPawn() : nullptr;
+	}
+
+	URPGInventoryComponent* GetInventory(const UWorld* World)
+	{
+		const APawn* Player = GetPlayerPawn(World);
+		return Player ? Player->FindComponentByClass<URPGInventoryComponent>() : nullptr;
+	}
+
+	/** Full mana and no cooldowns, so that a script can fire at once. */
+	void MakeReady(const UWorld* World)
+	{
+		const APawn* Player = GetPlayerPawn(World);
+		if (URPGStatsComponent* Stats = URPGStatsComponent::Find(Player))
+		{
+			Stats->RestoreMana(Stats->GetMaxMana());
+		}
+		if (URPGWandBeltComponent* Belt = Player ? Player->FindComponentByClass<URPGWandBeltComponent>() : nullptr)
+		{
+			Belt->ResetCooldowns();
+		}
+	}
+
+	/** Slots are counted from 1 on the console. */
+	int32 ParseSlot(const TArray<FString>& Args, int32 Index)
+	{
+		return Args.IsValidIndex(Index) ? FCString::Atoi(*Args[Index]) - 1 : INDEX_NONE;
+	}
+
+	/** Gives a freshly rolled wand of this base and returns its id. */
+	FName GiveBase(URPGInventoryComponent& Inventory, const URPGDataSubsystem& Data, const FString& BaseId)
+	{
+		const FRPGItemRow* Row = Data.FindItem(FName(*BaseId));
+		if (!Row || !RPGWandCraft::IsWand(*Row))
+		{
+			UE_LOG(LogRPG, Warning, TEXT("'%s' is not a wand in Items.json"), *BaseId);
+			return FName();
+		}
+		const TArray<FName> Before = Inventory.GetWands();
+		Inventory.AddItem(Row->Id, 1);
+		for (const FName& Id : Inventory.GetWands())
+		{
+			if (!Before.Contains(Id))
+			{
+				return Id;
+			}
+		}
+		UE_LOG(LogRPG, Warning, TEXT("No room for %s"), *BaseId);
+		return FName();
+	}
+
+	void LogWand(const URPGDataSubsystem& Data, FName WandId)
+	{
+		const FRPGItemRow* Wand = Data.FindItem(WandId);
+		const FRPGSpellRow* Attack = Wand ? Data.FindSpell(Wand->Wand.SpellId) : nullptr;
+		if (Attack)
+		{
+			const RPGWandCraft::FAttackNumbers Numbers = RPGWandCraft::GetNumbers(*Wand, *Attack);
+			UE_LOG(LogRPG, Display, TEXT("%s | %s | damage %d, mana %d, cooldown %.1f | %s"), *Wand->DisplayName, *Attack->DisplayName,
+				FMath::RoundToInt(Numbers.Damage), FMath::RoundToInt(Numbers.Mana), Numbers.Cooldown, *Attack->Description);
+		}
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs GiveWandCommand(TEXT("rpg.GiveWand"), TEXT("rpg.GiveWand <ItemId> [Slot 1-6]. Also refills mana and clears cooldowns"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			if (!Inventory || !Data || Args.IsEmpty())
+			{
+				return;
+			}
+			const FName WandId = GiveBase(*Inventory, *Data, Args[0]);
+			if (!WandId.IsNone() && Args.IsValidIndex(1))
+			{
+				Inventory->PlaceOnBelt(WandId, ParseSlot(Args, 1));
+			}
+			LogWand(*Data, WandId);
+			MakeReady(World);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs MergeWandsCommand(TEXT("rpg.MergeWands"),
+		TEXT("Merges the first two wands in the bag, or gives and merges: rpg.MergeWands <ItemId> <ItemId> [ItemId] <Slot 1-6>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			if (!Inventory || !Data)
+			{
+				return;
+			}
+
+			TArray<FName> Wands;
+			if (Args.Num() >= 3)
+			{
+				for (int32 Index = 0; Index < Args.Num() - 1; ++Index)
+				{
+					Wands.Add(GiveBase(*Inventory, *Data, Args[Index]));
+				}
+			}
+			else
+			{
+				Wands = Inventory->GetWands();
+				Wands.RemoveAll([Inventory](const FName& Id)
+				{
+					for (int32 SlotIndex = 0; SlotIndex < RPGWandBelt::SlotCount; ++SlotIndex)
+					{
+						if (Inventory->GetBeltWandId(SlotIndex) == Id)
+						{
+							return true;
+						}
+					}
+					return false;
+				});
+				Wands.SetNum(FMath::Min(Wands.Num(), 2));
+			}
+			FName Merged = Wands.Num() > 1 ? Wands[0] : FName();
+			for (int32 Index = 1; Index < Wands.Num() && !Merged.IsNone(); ++Index)
+			{
+				Merged = Inventory->MergeWands(Merged, Wands[Index]);
+			}
+			if (Merged.IsNone())
+			{
+				UE_LOG(LogRPG, Warning, TEXT("rpg.MergeWands: these cannot be merged"));
+				return;
+			}
+			if (Args.Num() >= 3)
+			{
+				Inventory->PlaceOnBelt(Merged, ParseSlot(Args, Args.Num() - 1));
+			}
+			LogWand(*Data, Merged);
+			MakeReady(World);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs TakeApartCommand(TEXT("rpg.TakeApart"), TEXT("rpg.TakeApart <Slot 1-6>. Splits the merged wand on this key"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			const bool bDone = Inventory && Inventory->TakeApart(Inventory->GetBeltWandId(ParseSlot(Args, 0)));
+			UE_LOG(LogRPG, Display, TEXT("rpg.TakeApart: %s"), bDone ? TEXT("both wands are back") : TEXT("nothing to take apart"));
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs ResetWandsCommand(TEXT("rpg.ResetWands"), TEXT("Throws all wands away and gives the two of a new game"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (URPGInventoryComponent* Inventory = GetInventory(World))
+			{
+				Inventory->ResetWands();
+				MakeReady(World);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs CraftTableCommand(TEXT("rpg.CraftTable"),
+		TEXT("rpg.CraftTable [Slot] [Slot]. Opens the crafting table with the wands of these keys on it, or closes it"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			if (!Inventory)
+			{
+				return;
+			}
+			if (Args.Num() > 0)
+			{
+				for (int32 Index = 0; Index < 2; ++Index)
+				{
+					Inventory->SetCraftSocket(Index, Inventory->GetBeltWandId(ParseSlot(Args, Index)));
+				}
+			}
+			if (Args.IsEmpty() || !Inventory->IsCraftingOpen())
+			{
+				Inventory->ToggleCrafting();
+			}
+		}));
+
+	/** Every pair and every triple of attacks, to read through names, prices and sentences in the log. */
+	FAutoConsoleCommandWithWorldAndArgs ListAttacksCommand(TEXT("rpg.ListAttacks"), TEXT("Writes every possible fused attack to the log"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			if (!Data)
+			{
+				return;
+			}
+			const TArray<FName>& Ids = Data->GetSpellIds();
+			const auto Print = [](const FRPGSpellRow& Row)
+			{
+				UE_LOG(LogRPG, Display, TEXT("%s | %s | damage %d, mana %d, cooldown %.1f | %s"), *Row.Id.ToString(), *Row.DisplayName,
+					FMath::RoundToInt(Row.Damage), FMath::RoundToInt(Row.ManaCost), Row.Cooldown, *Row.Description);
+			};
+			for (int32 A = 0; A < Ids.Num(); ++A)
+			{
+				for (int32 B = A; B < Ids.Num(); ++B)
+				{
+					FRPGSpellRow Pair;
+					if (!RPGSpellFusion::Combine(*Data, Ids[A], Ids[B], Pair))
+					{
+						continue;
+					}
+					Print(Pair);
+					for (int32 C = B; C < Ids.Num(); ++C)
+					{
+						FRPGSpellRow Triple;
+						// The pair is not registered. Its id is enough.
+						if (RPGSpellFusion::Combine(*Data, Pair.Id, Ids[C], Triple))
+						{
+							Print(Triple);
+						}
+					}
+				}
+			}
+		}));
+}
+
+#endif

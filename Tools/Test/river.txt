@@ -1,0 +1,8 @@
+# Kills on the bridge: what flies over the edge must fall into the river.
+4 rpg.God
+5 rpg.Teleport 0 60
+5.5 rpg.Spawn Oathbroken 6 170
+6.6 rpg.Kill Enemies
+7.2 shot showui filename="@OUT@/1-fall.png"
+9.5 shot showui filename="@OUT@/2-after.png"
+10 quit
