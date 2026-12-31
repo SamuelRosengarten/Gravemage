@@ -24,7 +24,7 @@ Demo builds are published on the [Releases page](https://github.com/SamuelRoseng
 | Bag | I |
 | Joining table (merge wands) | K |
 | Health potion, mana potion | H, G |
-| Pause (map and settings) | Esc |
+| Pause (settings) | Esc |
 | Graphics preset, photo mode, gore level, upscaler, pixel look | F5, F6, F7, F8, F9 |
 
 ## Build it yourself
