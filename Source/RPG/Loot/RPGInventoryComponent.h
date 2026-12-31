@@ -1,0 +1,154 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Core/RPGDataRows.h"
+#include "Core/RPGInterfaces.h"
+#include "Loot/RPGSaveGame.h"
+#include "RPGInventoryComponent.generated.h"
+
+class UInputAction;
+
+DECLARE_MULTICAST_DELEGATE(FRPGOnInventoryChanged);
+DECLARE_MULTICAST_DELEGATE(FRPGOnEquipmentChanged);
+
+/**
+ * The player's toolbar of wands, bag, worn items, gold and potions. The only owner of gold.
+ * Every wand in here is one of a kind: a crafted row in URPGDataSubsystem whose Id is the item id of its stack. A merged wand
+ * names its two originals, which stay registered and are saved with it, so that they can be taken out again.
+ */
+UCLASS(ClassGroup = (RPG))
+class RPG_API URPGInventoryComponent : public UActorComponent, public IRPGPlayerExtension, public IRPGWandSource
+{
+	GENERATED_BODY()
+
+public:
+	static constexpr int32 SlotCount = 40;
+	/** Hat, Robe, Ring. Wands go to the toolbar instead. */
+	static constexpr int32 EquipmentSlotCount = 3;
+	/** What GetEquipmentIndex says about wands. Not a slot of GetEquipped. */
+	static constexpr int32 WandEquipmentIndex = EquipmentSlotCount;
+	static constexpr float PotionCooldown = 1.5f;
+
+	URPGInventoryComponent();
+
+	virtual void SetupPlayerInput(UEnhancedInputComponent& Input, UInputMappingContext& Context) override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual const FRPGItemRow* GetBeltWand(int32 SlotIndex) const override;
+
+	/** 0 to 2 for worn items, WandEquipmentIndex for wands, INDEX_NONE for everything that is only carried. */
+	static int32 GetEquipmentIndex(ERPGItemType Type);
+
+	/**
+	 * Takes as many as fit and returns the rest. Worn items go straight into an empty equipment slot, and wands onto the first
+	 * free key of the toolbar. A row of Items.json becomes a wand of its own here, a finished wand is taken as it is.
+	 */
+	int32 AddItem(FName ItemId, int32 Count);
+
+	/** Default action of a bag slot: wears equipment, drinks potions, puts wands on a free key. Returns false when nothing happened. */
+	bool UseSlot(int32 SlotIndex);
+
+	/** Moves worn equipment to the bag. Fails when the bag is full. */
+	bool Unequip(int32 EquipmentIndex);
+
+	/** Sells one item or the whole stack and returns the gold earned. The last wand is not for sale. */
+	int32 SellSlot(int32 SlotIndex, bool bWholeStack);
+
+	// Wands
+
+	/** Ids of all wands, the toolbar first and then in bag order. */
+	TArray<FName> GetWands() const;
+	/** By toolbar slot. NAME_None is a free key. */
+	FName GetBeltWandId(int32 SlotIndex) const { return Belt.IsValidIndex(SlotIndex) ? Belt[SlotIndex] : FName(); }
+	bool IsBeltSlotOpen(int32 SlotIndex) const;
+	/** Puts an owned wand on an open key. Whatever was there takes the place that the wand came from. */
+	bool PlaceOnBelt(FName WandId, int32 SlotIndex);
+	/** Moves a wand from the toolbar to the bag. Fails when the bag is full. */
+	bool TakeOffBelt(int32 SlotIndex);
+	/** Uses both wands up and makes the one that RPGWandCraft::Merge shows. It takes the place of the first. Returns its id. */
+	FName MergeWands(FName First, FName Second);
+	/** Gives both originals of a merged wand back and removes it. Needs one free place. */
+	bool TakeApart(FName WandId);
+	/** Throws all wands away and gives the two of a new game. For test scripts. */
+	void ResetWands();
+	/** The two wands that every mage starts with. Does nothing for someone who has a wand. */
+	void GiveStarterWands();
+
+	void AddGold(int32 Amount);
+	int32 GetGold() const { return Gold; }
+
+	/** Always SlotCount entries. Free slots are empty stacks. */
+	const TArray<FRPGItemStack>& GetSlots() const { return Slots; }
+	/** NAME_None when nothing is worn. */
+	FName GetEquipped(int32 EquipmentIndex) const { return Equipped.IsValidIndex(EquipmentIndex) ? Equipped[EquipmentIndex] : NAME_None; }
+
+	void DrinkHealthPotion();
+	void DrinkManaPotion();
+	int32 CountPotions(bool bHealth) const;
+	/** 1 just after drinking, 0 when ready. */
+	float GetPotionCooldownFraction() const;
+
+	/** The bag and the crafting window share the middle of the screen, so only one of them is open. */
+	void ToggleInventory();
+	void ToggleCrafting();
+	/** Closes both windows. */
+	void CloseInventory() { bInventoryOpen = false; bCraftingOpen = false; }
+	bool IsInventoryOpen() const { return bInventoryOpen; }
+	bool IsCraftingOpen() const { return bCraftingOpen; }
+
+	/** The wands in the two sockets of the crafting table. Kept here so that they survive closing the window. */
+	FName GetCraftSocket(int32 Index) const { return Index == 0 ? FirstSocket : SecondSocket; }
+	void SetCraftSocket(int32 Index, FName Id) { (Index == 0 ? FirstSocket : SecondSocket) = Id; }
+
+	void ExportTo(URPGSaveGame& Save) const;
+	/** Replaces everything. Unknown items and impossible counts are dropped. Does not trigger pickup events. */
+	void ImportFrom(const URPGSaveGame& Save);
+
+	/** Any change to the bag, the equipment or the gold. */
+	FRPGOnInventoryChanged OnInventoryChanged;
+	FRPGOnEquipmentChanged OnEquipmentChanged;
+
+private:
+	void OnLevelUp(int32 NewLevel);
+	int32 GetPlayerLevel() const;
+
+	const FRPGItemRow* FindRow(FName ItemId) const;
+	int32 AddToBag(const FRPGItemRow& Row, int32 Count);
+	int32 AddWands(const FRPGItemRow& Row, int32 Count);
+	/** Registers a finished wand under its own id, or under a new one when it has none yet or is owned already. */
+	const FRPGItemRow* RegisterWand(const FRPGItemRow& Row) const;
+	/** Gives an old or damaged wand of a save a valid attack and valid parents. False when nothing can be done. */
+	bool RepairWand(FRPGItemRow& Wand) const;
+	/** Finds the item of a save, turning old staves into wands. Null when it has to be dropped. */
+	const FRPGItemRow* ImportItem(FName ItemId, TSet<FName>& SeenWands) const;
+	int32 FindBagSlot(FName ItemId) const;
+	int32 FindFreeBagSlot() const;
+	int32 FindFreeBeltSlot() const;
+	void PutInBag(int32 SlotIndex, FName ItemId);
+	/** Tells everyone. Progression saves after it, so that two used-up wands never come back. */
+	void BroadcastWandsChanged();
+	bool EquipSlot(int32 SlotIndex, const FRPGItemRow& Row);
+	bool DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row);
+	void DrinkBest(bool bHealth);
+	void RemoveFromSlot(int32 SlotIndex, int32 Count);
+	void ApplyEquipmentStats(int32 EquipmentIndex);
+	void Notify(const FString& Message) const;
+
+	UPROPERTY(Transient) TArray<FRPGItemStack> Slots;
+	UPROPERTY(Transient) TArray<FName> Equipped;
+	UPROPERTY(Transient) TArray<FName> Belt;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> InventoryAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> CraftingAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> HealthPotionAction;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> ManaPotionAction;
+
+	mutable TWeakObjectPtr<UActorComponent> ProgressSource;
+	int32 Gold = 0;
+	double PotionReadyTime = 0.0;
+	double NextFullMessageTime = 0.0;
+	bool bInventoryOpen = false;
+	bool bCraftingOpen = false;
+	FName FirstSocket;
+	FName SecondSocket;
+};

@@ -1,0 +1,529 @@
+[
+	{
+		"Id": "Gold",
+		"DisplayName": "Gold",
+		"Description": "Slightly sticky. Do not ask why.",
+		"Type": "Gold",
+		"Rarity": "Common",
+		"MaxStack": 999999,
+		"GoldValue": 1
+	},
+	{
+		"Id": "HealthPotionSmall",
+		"DisplayName": "Thimble of Red",
+		"Description": "Tastes of cherries and someone else.",
+		"Type": "Potion",
+		"Rarity": "Common",
+		"MaxStack": 20,
+		"GoldValue": 6,
+		"HealAmount": 35
+	},
+	{
+		"Id": "ManaPotionSmall",
+		"DisplayName": "Thimble of Blue",
+		"Description": "Blueberry, legally speaking.",
+		"Type": "Potion",
+		"Rarity": "Common",
+		"MaxStack": 20,
+		"GoldValue": 6,
+		"ManaAmount": 40
+	},
+	{
+		"Id": "HealthPotionMedium",
+		"DisplayName": "Flask of Red",
+		"Description": "Now with fewer teeth at the bottom.",
+		"Type": "Potion",
+		"Rarity": "Uncommon",
+		"MaxStack": 20,
+		"GoldValue": 16,
+		"HealAmount": 80
+	},
+	{
+		"Id": "ManaPotionMedium",
+		"DisplayName": "Flask of Blue",
+		"Description": "Side effects include knowing things.",
+		"Type": "Potion",
+		"Rarity": "Uncommon",
+		"MaxStack": 20,
+		"GoldValue": 16,
+		"ManaAmount": 90
+	},
+	{
+		"Id": "HealthPotionLarge",
+		"DisplayName": "Bucket of Red",
+		"Description": "The donor was very brave. And very large.",
+		"Type": "Potion",
+		"Rarity": "Rare",
+		"MaxStack": 20,
+		"GoldValue": 40,
+		"HealAmount": 180
+	},
+	{
+		"Id": "ManaPotionLarge",
+		"DisplayName": "Bucket of Blue",
+		"Description": "Swim in it, drink it, forget your own name.",
+		"Type": "Potion",
+		"Rarity": "Rare",
+		"MaxStack": 20,
+		"GoldValue": 40,
+		"ManaAmount": 200
+	},
+	{
+		"Id": "StaffTwig",
+		"DisplayName": "Twig of Mild Menace",
+		"Description": "A stick. The slimes have agreed to pretend.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 8,
+		"Wand": {"SpellId": "ArcaneBolt", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 2, "SpellsPerCast": 1, "NameFront": "Mildly Menacing", "NameBack": "Twig"}
+	},
+	{
+		"Id": "WandCandle",
+		"DisplayName": "Altar Candle",
+		"Description": "Lit for someone who never came back. Someone else did.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 9,
+		"Wand": {"SpellId": "Fireball", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 1, "SpellsPerCast": 1, "NameFront": "Guttering", "NameBack": "Candle"}
+	},
+	{
+		"Id": "WandNail",
+		"DisplayName": "Coffin Nail",
+		"Description": "Pulled out from the inside.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 12,
+		"Stats": {"CritChance": 0.04},
+		"Wand": {"SpellId": "NailSpray", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 2, "SpellsPerCast": 1, "NameFront": "Unburied", "NameBack": "Nail"}
+	},
+	{
+		"Id": "StaffButcher",
+		"DisplayName": "Butcher's Crook",
+		"Description": "Herds sheep into smaller, neater sheep.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 12,
+		"Stats": {"CritDamage": 0.15},
+		"Wand": {"SpellId": "BoneReturn", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 1, "SpellsPerCast": 1, "NameFront": "Butcher's", "NameBack": "Crook"}
+	},
+	{
+		"Id": "WandFlies",
+		"DisplayName": "Jar of Late Visitors",
+		"Description": "They came for the funeral and stayed for the food.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 12,
+		"Wand": {"SpellId": "CorpseFlies", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 4, "SpellsPerCast": 1, "NameFront": "Buzzing", "NameBack": "Jar"}
+	},
+	{
+		"Id": "StaffIcicle",
+		"DisplayName": "Everfrozen Drumstick",
+		"Description": "It was a leg. Nobody remembers whose.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 12,
+		"Wand": {"SpellId": "FrostNova", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 0.95, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Everfrozen", "NameBack": "Drumstick"}
+	},
+	{
+		"Id": "StaffBroom",
+		"DisplayName": "Repurposed Broom",
+		"Description": "Still sweeps. Mostly you, these days.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 12,
+		"Wand": {"SpellId": "Blink", "CastDelay": 0.05, "Recharge": 0.95, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sweeping", "NameBack": "Broom"}
+	},
+	{
+		"Id": "StaffSpine",
+		"DisplayName": "Someone's Spine",
+		"Description": "They were not using it any more. They are not using anything any more.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 14,
+		"Stats": {"CritChance": 0.03},
+		"Wand": {"SpellId": "ChainLightning", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Borrowed", "NameBack": "Spine"}
+	},
+	{
+		"Id": "StaffLantern",
+		"DisplayName": "Lantern of Borrowed Souls",
+		"Description": "Overdue since the third age. The fines are terrible.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 14,
+		"Wand": {"SpellId": "ArcaneShield", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Overdue", "NameBack": "Lantern"}
+	},
+	{
+		"Id": "WandFork",
+		"DisplayName": "Choirboy's Tuning Fork",
+		"Description": "He reached the high note. It reached him back.",
+		"Type": "Staff",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 14,
+		"Stats": {"CritChance": 0.05},
+		"Wand": {"SpellId": "ShrillNote", "CastDelay": 0.18, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Choirboy's", "NameBack": "Fork"}
+	},
+	{
+		"Id": "WandStraw",
+		"DisplayName": "The Sexton's Straw",
+		"Description": "For drinks that object.",
+		"Type": "Staff",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 30,
+		"Wand": {"SpellId": "BloodStream", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sexton's", "NameBack": "Straw"}
+	},
+	{
+		"Id": "WandSpade",
+		"DisplayName": "Gravedigger's Spade",
+		"Description": "Digs both ways.",
+		"Type": "Staff",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 34,
+		"Wand": {"SpellId": "VoidRift", "CastDelay": 0.22, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Gravedigger's", "NameBack": "Spade", "DropLevel": 2}
+	},
+	{
+		"Id": "StaffMeatHook",
+		"DisplayName": "Hook of the Smiling Abattoir",
+		"Description": "Customer satisfaction guaranteed. Customer survival is not.",
+		"Type": "Staff",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 36,
+		"Stats": {"CritDamage": 0.2},
+		"Wand": {"SpellId": "HelpingHand", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Smiling", "NameBack": "Hook", "DropLevel": 2}
+	},
+	{
+		"Id": "WandThurible",
+		"DisplayName": "Thurible of Warm Ash",
+		"Description": "Swing gently. The ash remembers its name.",
+		"Type": "Staff",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 40,
+		"Wand": {"SpellId": "MeteorStorm", "CastDelay": 0.25, "Recharge": 0.95, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Smouldering", "NameBack": "Thurible", "DropLevel": 4}
+	},
+	{
+		"Id": "WandRedVow",
+		"DisplayName": "The Red Vow",
+		"Description": "Signed in red. Countersigned in redder.",
+		"Type": "Staff",
+		"Rarity": "Epic",
+		"MaxStack": 1,
+		"GoldValue": 280,
+		"Stats": {"SpellPower": 0.4, "CritDamage": 0.25},
+		"Wand": {"SpellId": "CrimsonOath", "CastDelay": 0.18, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Red-Sworn", "NameBack": "Vow"}
+	},
+	{
+		"Id": "StaffRotroot",
+		"DisplayName": "Rotroot, the Weeping Bough",
+		"Description": "It cries sap when you kill. It cries more when you stop.",
+		"Type": "Staff",
+		"Rarity": "Legendary",
+		"MaxStack": 1,
+		"GoldValue": 700,
+		"Stats": {"SpellPower": 0.6, "CritChance": 0.05},
+		"Wand": {"SpellId": "GraspingRoots", "CastDelay": 0.14, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho"], "NameFront": "Weeping", "NameBack": "Bough"}
+	},
+	{
+		"Id": "StaffTyrantFemur",
+		"DisplayName": "The Tyrant's Good Leg",
+		"Description": "Still warm. Still kicking. Still furious.",
+		"Type": "Staff",
+		"Rarity": "Legendary",
+		"MaxStack": 1,
+		"GoldValue": 950,
+		"Stats": {"SpellPower": 0.7, "CritDamage": 0.5},
+		"Wand": {"SpellId": "TyrantStride", "CastDelay": 0.3, "Recharge": 0.9, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge"], "NameFront": "Tyrant's", "NameBack": "Femur"}
+	},
+	{
+		"Id": "HatFelt",
+		"DisplayName": "Felt Pointy Hat",
+		"Description": "Pointy enough for the guild, floppy enough for the rain.",
+		"Type": "Hat",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 7,
+		"Stats": {"MaxMana": 10}
+	},
+	{
+		"Id": "HatBucket",
+		"DisplayName": "Bucket",
+		"Description": "It is a bucket. Rinse before wearing.",
+		"Type": "Hat",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 26,
+		"Stats": {"MaxHealth": 15, "Armor": 5}
+	},
+	{
+		"Id": "HatMushroom",
+		"DisplayName": "Sporecap Bonnet",
+		"Description": "It whispers fashion advice. The advice is always spores.",
+		"Type": "Hat",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 28,
+		"Stats": {"MaxMana": 20, "ManaRegen": 1}
+	},
+	{
+		"Id": "HatSkull",
+		"DisplayName": "Previous Owner's Skull",
+		"Description": "One size fits all, after some filing.",
+		"Type": "Hat",
+		"Rarity": "Rare",
+		"MaxStack": 1,
+		"GoldValue": 90,
+		"Stats": {"MaxMana": 30, "CritChance": 0.04, "Armor": 6}
+	},
+	{
+		"Id": "HatEyes",
+		"DisplayName": "Hat of Too Many Eyes",
+		"Description": "None of them blink at the same time. All of them judge.",
+		"Type": "Hat",
+		"Rarity": "Epic",
+		"MaxStack": 1,
+		"GoldValue": 240,
+		"Stats": {"CritChance": 0.08, "Luck": 0.15, "MaxMana": 40}
+	},
+	{
+		"Id": "HatMotherMaw",
+		"DisplayName": "Mother's Loving Maw",
+		"Description": "She only bites because she cares. She cares a lot.",
+		"Type": "Hat",
+		"Rarity": "Legendary",
+		"MaxStack": 1,
+		"GoldValue": 800,
+		"Stats": {"MaxHealth": 60, "MaxMana": 60, "ManaRegen": 5, "CooldownReduction": 0.08}
+	},
+	{
+		"Id": "HatPrismHalo",
+		"DisplayName": "Halo of the Shattered Core",
+		"Description": "Holy, in the sense that it makes holes.",
+		"Type": "Hat",
+		"Rarity": "Legendary",
+		"MaxStack": 1,
+		"GoldValue": 1200,
+		"Stats": {"CooldownReduction": 0.15, "SpellPower": 0.25, "MaxMana": 80, "CritChance": 0.06}
+	},
+	{
+		"Id": "RobeApprentice",
+		"DisplayName": "Apprentice's Apron",
+		"Description": "The stains are older than you are.",
+		"Type": "Robe",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 8,
+		"Stats": {"MaxHealth": 12}
+	},
+	{
+		"Id": "RobeQuilt",
+		"DisplayName": "Grandma's Quilted Robe",
+		"Description": "Knitted with love and a suspicious amount of hair.",
+		"Type": "Robe",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 30,
+		"Stats": {"MaxHealth": 25, "Armor": 6}
+	},
+	{
+		"Id": "RobeBandage",
+		"DisplayName": "Robe of Used Bandages",
+		"Description": "Previously worn by nine people. Briefly.",
+		"Type": "Robe",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 28,
+		"Stats": {"MaxHealth": 20, "ManaRegen": 1.2}
+	},
+	{
+		"Id": "RobeHide",
+		"DisplayName": "Beast-Hide Mantle",
+		"Description": "The beast disagrees with the word 'was'.",
+		"Type": "Robe",
+		"Rarity": "Rare",
+		"MaxStack": 1,
+		"GoldValue": 95,
+		"Stats": {"MaxHealth": 45, "Armor": 12, "MoveSpeed": 20}
+	},
+	{
+		"Id": "RobeExecutioner",
+		"DisplayName": "Executioner's Day Off",
+		"Description": "Pyjamas, technically. Off with your bed.",
+		"Type": "Robe",
+		"Rarity": "Epic",
+		"MaxStack": 1,
+		"GoldValue": 250,
+		"Stats": {"MaxHealth": 65, "Armor": 16, "CritDamage": 0.25}
+	},
+	{
+		"Id": "RobeLastWinter",
+		"DisplayName": "Shroud of the Last Winter",
+		"Description": "Sewn from frostbite. Dry clean only.",
+		"Type": "Robe",
+		"Rarity": "Legendary",
+		"MaxStack": 1,
+		"GoldValue": 780,
+		"Stats": {"MaxHealth": 90, "Armor": 28, "ManaRegen": 3, "CooldownReduction": 0.08}
+	},
+	{
+		"Id": "RingCopper",
+		"DisplayName": "Copper Band",
+		"Description": "Turns your finger green. Then your hand. Keep an eye on that.",
+		"Type": "Ring",
+		"Rarity": "Common",
+		"MaxStack": 1,
+		"GoldValue": 9,
+		"Stats": {"Luck": 0.05}
+	},
+	{
+		"Id": "RingTooth",
+		"DisplayName": "Molar Ring",
+		"Description": "From the tooth fairy. Not a gift: a warning.",
+		"Type": "Ring",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 32,
+		"Stats": {"CritChance": 0.04}
+	},
+	{
+		"Id": "RingWorm",
+		"DisplayName": "Affectionate Ringworm",
+		"Description": "It has accepted you as its host. Congratulations.",
+		"Type": "Ring",
+		"Rarity": "Uncommon",
+		"MaxStack": 1,
+		"GoldValue": 30,
+		"Stats": {"MoveSpeed": 25, "Luck": 0.06}
+	},
+	{
+		"Id": "RingFinger",
+		"DisplayName": "Ring, Finger Included",
+		"Description": "Buy one, get one attached.",
+		"Type": "Ring",
+		"Rarity": "Rare",
+		"MaxStack": 1,
+		"GoldValue": 100,
+		"Stats": {"CritChance": 0.05, "CritDamage": 0.2, "Luck": 0.1}
+	},
+	{
+		"Id": "RingHourglass",
+		"DisplayName": "Hourglass of Ground Bones",
+		"Description": "Time flies when it is terrified.",
+		"Type": "Ring",
+		"Rarity": "Epic",
+		"MaxStack": 1,
+		"GoldValue": 270,
+		"Stats": {"CooldownReduction": 0.12, "MoveSpeed": 35, "ManaRegen": 2}
+	},
+	{
+		"Id": "RingRevenantKnuckle",
+		"DisplayName": "The Revenant's Knuckle",
+		"Description": "Cracks itself at night. Wants its hand back.",
+		"Type": "Ring",
+		"Rarity": "Legendary",
+		"MaxStack": 1,
+		"GoldValue": 880,
+		"Stats": {"CritDamage": 0.6, "CritChance": 0.1, "Armor": 15, "Luck": 0.15}
+	},
+	{
+		"Id": "MatSlimeGland",
+		"DisplayName": "Wobbling Slime Gland",
+		"Description": "Still wobbling. Still hopeful.",
+		"Type": "Material",
+		"Rarity": "Common",
+		"MaxStack": 99,
+		"GoldValue": 3
+	},
+	{
+		"Id": "MatKnuckleBones",
+		"DisplayName": "Handful of Knuckles",
+		"Description": "Good for soup, dice and applause.",
+		"Type": "Material",
+		"Rarity": "Common",
+		"MaxStack": 99,
+		"GoldValue": 3
+	},
+	{
+		"Id": "MatBloodThimble",
+		"DisplayName": "Clotted Blood Cube",
+		"Description": "Pocket-sized. Keep away from pockets.",
+		"Type": "Material",
+		"Rarity": "Common",
+		"MaxStack": 99,
+		"GoldValue": 4
+	},
+	{
+		"Id": "MatStringySinew",
+		"DisplayName": "Stringy Sinew",
+		"Description": "Fiddle strings for a very sad fiddle.",
+		"Type": "Material",
+		"Rarity": "Common",
+		"MaxStack": 99,
+		"GoldValue": 4
+	},
+	{
+		"Id": "MatStaringEye",
+		"DisplayName": "Staring Eyeball",
+		"Description": "It saw what you did. It is quite impressed.",
+		"Type": "Material",
+		"Rarity": "Uncommon",
+		"MaxStack": 99,
+		"GoldValue": 9
+	},
+	{
+		"Id": "MatPickledTongue",
+		"DisplayName": "Pickled Tongue",
+		"Description": "Mutters recipes when the jar is shaken.",
+		"Type": "Material",
+		"Rarity": "Uncommon",
+		"MaxStack": 99,
+		"GoldValue": 10
+	},
+	{
+		"Id": "MatWarmLiver",
+		"DisplayName": "Suspiciously Warm Liver",
+		"Description": "Room temperature would have been worse.",
+		"Type": "Material",
+		"Rarity": "Uncommon",
+		"MaxStack": 99,
+		"GoldValue": 11
+	},
+	{
+		"Id": "MatScreamingTooth",
+		"DisplayName": "Screaming Tooth",
+		"Description": "Quiet at last, once you bite it back.",
+		"Type": "Material",
+		"Rarity": "Rare",
+		"MaxStack": 99,
+		"GoldValue": 24
+	},
+	{
+		"Id": "MatBeatingHeart",
+		"DisplayName": "Still-Beating Heart",
+		"Description": "It skips a beat when you walk in. How sweet.",
+		"Type": "Material",
+		"Rarity": "Rare",
+		"MaxStack": 99,
+		"GoldValue": 28
+	},
+	{
+		"Id": "MatBottledLastWords",
+		"DisplayName": "Bottled Last Words",
+		"Description": "Mostly 'wait' and 'please'. One 'oops'.",
+		"Type": "Material",
+		"Rarity": "Epic",
+		"MaxStack": 99,
+		"GoldValue": 70
+	}
+]

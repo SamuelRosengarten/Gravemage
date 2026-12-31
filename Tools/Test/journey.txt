@@ -1,0 +1,21 @@
+# Dies, respawns, kills the boss, collects the loot, walks through the portal and takes a path traced photo.
+3 rpg.Zone Forest
+4 rpg.Kill Player
+5.5 shot showui filename="@OUT@/1-death.png"
+9 shot showui filename="@OUT@/2-respawn.png"
+9.5 rpg.GotoBoss
+12 rpg.Kill Enemies
+12.25 shot showui filename="@OUT@/3-boss-kill.png"
+14 shot showui filename="@OUT@/4-boss-loot.png"
+16 rpg.GotoPortal
+17 shot showui filename="@OUT@/5-portal.png"
+17.2 Input.+key W 1
+18.4 Input.-key W
+20 shot showui filename="@OUT@/6-next-zone.png"
+21 Input.+key F6 1
+21.2 Input.-key F6
+33 shot showui filename="@OUT@/7-path-traced.png"
+34 Input.+key F6 1
+34.2 Input.-key F6
+35 shot showui filename="@OUT@/8-back-to-game.png"
+36 quit

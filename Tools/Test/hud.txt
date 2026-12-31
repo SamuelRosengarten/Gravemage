@@ -1,0 +1,48 @@
+# The player's bars in every state, then with everything else on the screen. rpg.God comes last, because it stops all damage.
+# At other sizes: .\Tools\Test\run.ps1 hud -Width 1600 -Height 900, or 2560 1440, or 3840 2160
+4 rpg.ResetWands
+4.5 shot showui filename="@OUT@/01-full.png"
+# A hit: the flash, the lost part that waits, and the half that is left
+5 rpg.Health 50
+5.1 shot showui filename="@OUT@/02-hit.png"
+5.7 shot showui filename="@OUT@/03-trail.png"
+7.2 shot showui filename="@OUT@/04-half.png"
+7.4 rpg.Shield 40
+8 shot showui filename="@OUT@/05-shield.png"
+8.2 rpg.Shield 0
+# Low health pulses, so two pictures half a beat apart
+8.5 rpg.Health 15
+10.4 shot showui filename="@OUT@/06-low.png"
+10.92 shot showui filename="@OUT@/07-low-pulse.png"
+11.2 rpg.Health 80
+11.35 shot showui filename="@OUT@/08-healed.png"
+12 rpg.Health 100
+# Too little mana for an expensive wand: shown quietly at first, and loudly while the key is down
+12.8 rpg.GiveWand WandThurible 1
+13 rpg.Mana 0
+13.4 shot showui filename="@OUT@/09-no-mana.png"
+14.3 rpg.Mana 0
+14.4 Input.+key LeftMouseButton 1
+14.7 shot showui filename="@OUT@/10-refused.png"
+15 Input.-key LeftMouseButton
+15.5 rpg.Mana 100
+# A level. The character of the test runs is saved and may have the highest one already, so it is only shown again.
+16 rpg.XP 3000
+18.5 rpg.ShowLevelUp
+18.6 shot showui filename="@OUT@/11-xp-fills.png"
+19.1 shot showui filename="@OUT@/12-level.png"
+19.7 shot showui filename="@OUT@/13-level-later.png"
+20 rpg.GiveWand WandNail
+20.1 rpg.GiveWand StaffIcicle
+20.2 rpg.GiveWand WandFlies
+20.3 rpg.GiveWand StaffLantern
+20.6 rpg.MergeWands StaffSpine WandFlies 1
+21.5 shot showui filename="@OUT@/14-six-wands.png"
+# Boss, messages, pickups and a low bar together
+21.7 rpg.Health 30
+21.8 rpg.God
+22 rpg.SkipToBoss
+22.2 rpg.Teleport -330 1900
+29.2 rpg.GiveWand WandRedVow
+29.4 shot showui filename="@OUT@/15-boss.png"
+30 quit

@@ -1,0 +1,10 @@
+# A pack is torn apart in the middle of the court, seen from the usual camera.
+4 rpg.God
+5 rpg.Teleport -200 1500
+6 rpg.Spawn Oathbroken 4 330
+6 rpg.Spawn GraveArcher 3 520
+7.5 rpg.Kill Enemies
+7.75 shot showui filename="@OUT@/1-burst.png"
+8.3 shot showui filename="@OUT@/2-fall.png"
+11 shot showui filename="@OUT@/3-aftermath.png"
+12 quit

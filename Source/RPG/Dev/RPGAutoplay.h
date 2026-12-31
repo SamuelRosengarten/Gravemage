@@ -1,0 +1,150 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+#if !UE_BUILD_SHIPPING
+
+#include "InputCoreTypes.h"
+#include "Templates/SharedPointer.h"
+
+class AActor;
+class APlayerController;
+class ARPGEnemyCharacter;
+class ARPGMageCharacter;
+class UInputAction;
+class URPGEncounterComponent;
+struct FInputActionValue;
+struct FRPGDamageInfo;
+struct FRPGEnemyKilledEvent;
+
+/**
+ * Plays the Red Courtyard the way a person would, to find out whether it can be won and how long it takes. It presses the normal
+ * keys through Enhanced Input, sees only what is on the screen, reacts late, misses some attacks and aims badly, all by its skill.
+ * It never changes health, mana, positions or cooldowns. It does not merge wands or change what it wears.
+ * Started with rpg.Autoplay. Everything it logs begins with "Autoplay:".
+ */
+class FRPGAutoplay : public TSharedFromThis<FRPGAutoplay>
+{
+public:
+	FRPGAutoplay(UWorld& InWorld, const FString& SkillName, bool bInQuitAtEnd);
+
+	/** Separate from the constructor, because the bot listens to events as a shared pointer. */
+	void Start();
+	void Tick(float DeltaTime);
+
+private:
+	struct FSkill
+	{
+		const TCHAR* Name = TEXT("average");
+		/** Share of the attacks that it notices at all. */
+		float Notice = 0.75f;
+		/** Seconds from the first sign of an attack to the first step aside. */
+		float Reaction = 0.3f;
+		/** Largest error in degrees. */
+		float AimError = 7.f;
+		/** Share of the time spent attacking. */
+		float Uptime = 0.7f;
+		/** Drinks below this share of its health. */
+		float Drink = 0.45f;
+	};
+
+	/** An attack it has seen, or overlooked. */
+	struct FNotice
+	{
+		double ReactAt = 0.0;
+		bool bNoticed = false;
+	};
+
+	/** A wave or the boss fight. */
+	struct FStage
+	{
+		FString Name;
+		double Start = 0.0;
+		int32 Level = 1;
+		int32 Kills = 0;
+		int32 Deaths = 0;
+		int32 Potions = 0;
+		float Damage = 0.f;
+		float LowestHealth = 1.f;
+	};
+
+	// Log
+	void Track(const ARPGMageCharacter& Mage);
+	void BeginStage(const FString& Name);
+	void EndStage(const TCHAR* Result);
+	void ReportStuck(const ARPGMageCharacter& Mage);
+	void Finish(const TCHAR* Result);
+	int32 GetLevel() const;
+	void HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
+	void HandleKill(const FRPGEnemyKilledEvent& Event);
+	void HandleNotification(const FText& Message);
+
+	// Decisions
+	void Think(ARPGMageCharacter& Mage);
+	void Look(ARPGMageCharacter& Mage);
+	/** Where to go to get out of everything it has noticed, or zero. Sets bWantsDash when walking is too slow. */
+	FVector FindWayOut(const FVector& Me);
+	bool Notices(const AActor* Threat);
+	FVector ChooseWalk(const FVector& Me);
+	FVector ChooseErrand(const FVector& Me);
+	/** Turns away from walls. */
+	FVector Steer(const FVector& Me, const FVector& Wanted, bool bStayOnFloor) const;
+	void ChooseWand(const ARPGMageCharacter& Mage);
+	bool CanSee(const FVector& Me, const AActor* Other) const;
+
+	// Keys
+	void PressKeys(ARPGMageCharacter& Mage);
+	void Inject(const ARPGMageCharacter& Mage, const FKey& Key, const FInputActionValue& Value);
+
+	double Now() const;
+	APlayerController* GetController() const;
+	const URPGEncounterComponent* FindEncounter() const;
+
+	TWeakObjectPtr<UWorld> World;
+	FSkill Skill;
+	bool bQuitAtEnd = false;
+
+	FStage Stage;
+	FStage Total;
+	bool bStageOpen = false;
+	bool bBossStage = false;
+	bool bWasDead = false;
+	bool bFinished = false;
+	int32 KnownWave = 0;
+	double EndedAt = 0.0;
+	/** The last time an enemy was hurt, and the last time it complained that nobody was. */
+	double LastProgress = 0.0;
+	double LastReport = 0.0;
+
+	TArray<TWeakObjectPtr<ARPGEnemyCharacter>> Foes;
+	TWeakObjectPtr<ARPGEnemyCharacter> Target;
+	TMap<TWeakObjectPtr<const AActor>, FNotice> Noticed;
+	/** Things on the floor it has given up on, because they do not fit into the bag. */
+	TSet<TWeakObjectPtr<const AActor>> Ignored;
+	TWeakObjectPtr<const AActor> Errand;
+	double ErrandSince = 0.0;
+
+	double NextThink = 0.0;
+	FVector Walk = FVector::ZeroVector;
+	double WalkLockedUntil = 0.0;
+	bool bWantsDash = false;
+	double DashAt = 0.0;
+	double NextDash = 0.0;
+	float StrafeSide = 1.f;
+	double NextStrafe = 0.0;
+	FVector ProgressPoint = FVector::ZeroVector;
+	double NextProgress = 0.0;
+
+	float AimError = 0.f;
+	double NextAimError = 0.0;
+	/** Looks away from the enemies until then, to blink out of a corner. */
+	double AimAwayUntil = 0.0;
+
+	int32 HeldSlot = INDEX_NONE;
+	double HoldFrom = 0.0;
+	double HoldUntil = 0.0;
+	double NextCast = 0.0;
+	double NextPotion = 0.0;
+};
+
+#endif

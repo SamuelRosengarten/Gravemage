@@ -1,0 +1,25 @@
+# A new character of level 1 plays the Red Courtyard from the bridge to the ending, by itself and without cheating.
+#   .\Tools\Test\run.ps1 autoplay -TimeoutSeconds 3000
+# The bot quits after the ending, or when nothing has moved for five minutes. What it writes is printed last: one line per wave,
+# the boss, the messages of the ending and the total. For another player, change average to weak or strong.
+0 fresh
+4 shot showui filename="@OUT@/01-start.png"
+5 rpg.Autoplay 1 average quit
+20 shot showui filename="@OUT@/02-after-20s.png"
+60 shot showui filename="@OUT@/03-after-60s.png"
+120 shot showui filename="@OUT@/04-after-120s.png"
+180 shot showui filename="@OUT@/05-after-180s.png"
+240 shot showui filename="@OUT@/06-after-240s.png"
+300 shot showui filename="@OUT@/07-after-300s.png"
+360 shot showui filename="@OUT@/08-after-360s.png"
+420 shot showui filename="@OUT@/09-after-420s.png"
+480 shot showui filename="@OUT@/10-after-480s.png"
+540 shot showui filename="@OUT@/11-after-540s.png"
+600 shot showui filename="@OUT@/12-after-600s.png"
+660 shot showui filename="@OUT@/13-after-660s.png"
+720 shot showui filename="@OUT@/14-after-720s.png"
+780 shot showui filename="@OUT@/15-after-780s.png"
+840 shot showui filename="@OUT@/16-after-840s.png"
+900 shot showui filename="@OUT@/17-after-900s.png"
+1200 shot showui filename="@OUT@/18-after-1200s.png"
+2900 quit

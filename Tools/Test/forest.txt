@@ -1,0 +1,44 @@
+# Forest tour with the six wands of the toolbar: fights a pack, meets the boss. Not part of the demo, but the old lands must still work.
+# Paths of screenshots are filled in by run.ps1.
+4 rpg.Zone Forest
+5 rpg.God
+5 rpg.XP 3000
+5.2 rpg.ResetWands
+5.3 rpg.GiveWand StaffIcicle 3
+5.4 rpg.GiveWand WandThurible 4
+5.5 rpg.GiveWand StaffSpine 5
+5.6 rpg.GiveWand WandSpade 6
+7 shot showui filename="@OUT@/01-start.png"
+7.2 rpg.Spawn ThornWolf 6 420
+7.3 rpg.Spawn Slime 6 650
+8 Input.+key Gamepad_RightY 1
+8.2 Input.+key LeftMouseButton 1
+9 shot showui filename="@OUT@/02-arcane.png"
+9.2 Input.-key LeftMouseButton
+9.3 Input.+key Q 1
+9.55 shot showui filename="@OUT@/03-frostnova.png"
+9.7 Input.-key Q
+10.2 Input.+key F 1
+11.2 shot showui filename="@OUT@/04-voidrift.png"
+11.4 Input.-key F
+12 Input.+key RightMouseButton 1
+12.35 shot showui filename="@OUT@/05-fireball.png"
+12.6 Input.-key RightMouseButton
+13 rpg.Spawn ThornWolf 8 450
+13.5 Input.+key R 1
+13.65 shot showui filename="@OUT@/06-chain.png"
+13.9 Input.-key R
+14.5 Input.+key E 1
+15.9 shot showui filename="@OUT@/07-meteors.png"
+17 Input.-key E
+18.5 shot showui filename="@OUT@/08-aftermath.png"
+19 rpg.GotoBoss
+21.5 shot showui filename="@OUT@/09-boss.png"
+24 shot showui filename="@OUT@/10-boss-attack.png"
+25 Input.+key I 1
+25.2 Input.-key I
+26 shot showui filename="@OUT@/11-inventory.png"
+27.5 stat unit
+28.5 shot showui filename="@OUT@/12-frametime.png"
+29 rpg.ResetWands
+30 quit

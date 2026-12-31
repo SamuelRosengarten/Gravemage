@@ -1,0 +1,386 @@
+#include "Player/RPGMageCharacter.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Core/RPGHealthComponent.h"
+#include "Core/RPGInterfaces.h"
+#include "Core/RPGStatsComponent.h"
+#include "Core/RPGVisualComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "RPG.h"
+#include "TimerManager.h"
+
+namespace
+{
+	constexpr float CapsuleHalfHeight = 70.f;
+	constexpr float MinZoom = 1800.f;
+	constexpr float MaxZoom = 4400.f;
+	constexpr float StickAimDistance = 800.f;
+	/** After a hit by an enemy, so that a volley or a crowd costs one wound and not five. */
+	constexpr float HitMercy = 0.35f;
+	/** Pushes closer together than this are ignored. Otherwise a crowd could keep the mage in the air. */
+	constexpr float PushInterval = 0.7f;
+	constexpr float RespawnMercy = 2.5f;
+}
+
+ARPGMageCharacter::ARPGMageCharacter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	GetCapsuleComponent()->InitCapsuleSize(38.f, CapsuleHalfHeight);
+
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->bOrientRotationToMovement = true;
+	Movement->RotationRate = FRotator(0.f, 900.f, 0.f);
+	Movement->MaxAcceleration = 4000.f;
+	Movement->BrakingDecelerationWalking = 3500.f;
+
+	// Long lens from above: the flattened view of a classic 2D RPG, low enough to see faces under hats and helmets.
+	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+	CameraBoom->SetupAttachment(RootComponent);
+	CameraBoom->SetUsingAbsoluteRotation(true);
+	CameraBoom->SetRelativeRotation(FRotator(-42.f, 0.f, 0.f));
+	CameraBoom->TargetArmLength = 3000.f;
+	CameraBoom->bDoCollisionTest = false;
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 8.f;
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+	Camera->SetFieldOfView(35.f);
+
+	Health = CreateDefaultSubobject<URPGHealthComponent>(TEXT("Health"));
+	Health->Team = ERPGTeam::Player;
+	Stats = CreateDefaultSubobject<URPGStatsComponent>(TEXT("Stats"));
+
+	Visual = CreateDefaultSubobject<URPGVisualComponent>(TEXT("Visual"));
+	Visual->SetupAttachment(RootComponent);
+	Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight));
+
+	StaffLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("StaffLight"));
+	StaffLight->SetupAttachment(RootComponent);
+	// Always on the side of the camera, whichever way the mage turns
+	StaffLight->SetUsingAbsoluteRotation(true);
+	StaffLight->SetRelativeLocation(FVector(30.f, 45.f, 95.f));
+	StaffLight->SetIntensityUnits(ELightUnits::Candelas);
+	StaffLight->SetIntensity(5.f);
+	StaffLight->SetLightColor(FLinearColor(0.62f, 0.6f, 1.f));
+	StaffLight->SetAttenuationRadius(620.f);
+	StaffLight->SetCastShadows(false);
+}
+
+void ARPGMageCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	const UWorld* World = GetWorld();
+	if (!World || !World->IsGameWorld())
+	{
+		return;
+	}
+
+	for (const FSoftClassPath& Path : ExtensionComponentClasses)
+	{
+		if (UClass* ExtensionClass = Path.TryLoadClass<UActorComponent>())
+		{
+			UActorComponent* Extension = NewObject<UActorComponent>(this, ExtensionClass);
+			Extension->RegisterComponent();
+			Extensions.Add(Extension);
+		}
+		else
+		{
+			UE_LOG(LogRPG, Warning, TEXT("Player extension not found: %s"), *Path.ToString());
+		}
+	}
+}
+
+void ARPGMageCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	SpawnLocation = GetActorLocation();
+	AimPoint = SpawnLocation + GetActorForwardVector() * StickAimDistance;
+	Visual->InitVisual(TEXT("Mage"), CapsuleHalfHeight * 2.f, FLinearColor(0.16f, 0.1f, 0.5f), true);
+
+	Health->OnDamaged.AddUObject(this, &ARPGMageCharacter::HandleDamaged);
+	Health->OnDeath.AddUObject(this, &ARPGMageCharacter::HandleDeath);
+	Stats->OnStatsChanged.AddUObject(this, &ARPGMageCharacter::ApplyStats);
+	Health->InitHealth(Stats->GetStat(ERPGStat::MaxHealth));
+	ApplyStats();
+
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetShowMouseCursor(true);
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		// Or aiming while firing slips onto a second monitor, where the next click takes the focus away in the middle of a fight.
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockOnCapture);
+		PC->SetInputMode(Mode);
+	}
+}
+
+void ARPGMageCharacter::ApplyStats()
+{
+	Health->SetMaxHealth(Stats->GetStat(ERPGStat::MaxHealth));
+	Health->Armor = Stats->GetStat(ERPGStat::Armor);
+	GetCharacterMovement()->MaxWalkSpeed = Stats->GetStat(ERPGStat::MoveSpeed);
+}
+
+void ARPGMageCharacter::BuildInput()
+{
+	if (InputContext)
+	{
+		return;
+	}
+
+	const auto MakeAction = [this](const TCHAR* Name, EInputActionValueType Type)
+	{
+		UInputAction* Action = NewObject<UInputAction>(this, Name);
+		Action->ValueType = Type;
+		return Action;
+	};
+	MoveAction = MakeAction(TEXT("IA_Move"), EInputActionValueType::Axis2D);
+	StickAimAction = MakeAction(TEXT("IA_StickAim"), EInputActionValueType::Axis2D);
+	DashAction = MakeAction(TEXT("IA_Dash"), EInputActionValueType::Boolean);
+	ZoomAction = MakeAction(TEXT("IA_Zoom"), EInputActionValueType::Axis1D);
+
+	InputContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Player"));
+
+	// X is right, Y is up the screen.
+	const auto MapDirection = [this](const FKey& Key, bool bVertical, bool bNegative)
+	{
+		FEnhancedActionKeyMapping& Mapping = InputContext->MapKey(MoveAction, Key);
+		if (bVertical)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(InputContext));
+		}
+		if (bNegative)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(InputContext));
+		}
+	};
+	MapDirection(EKeys::D, false, false);
+	MapDirection(EKeys::A, false, true);
+	MapDirection(EKeys::W, true, false);
+	MapDirection(EKeys::S, true, true);
+	InputContext->MapKey(MoveAction, EKeys::Gamepad_Left2D);
+	InputContext->MapKey(StickAimAction, EKeys::Gamepad_Right2D);
+	InputContext->MapKey(DashAction, EKeys::SpaceBar);
+	InputContext->MapKey(DashAction, EKeys::Gamepad_FaceButton_Bottom);
+	InputContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
+}
+
+void ARPGMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!Input || !PC)
+	{
+		return;
+	}
+
+	BuildInput();
+	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ARPGMageCharacter::Move);
+	Input->BindAction(StickAimAction, ETriggerEvent::Triggered, this, &ARPGMageCharacter::StickAim);
+	Input->BindAction(DashAction, ETriggerEvent::Started, this, &ARPGMageCharacter::Dash);
+	Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &ARPGMageCharacter::Zoom);
+
+	for (UActorComponent* Component : Extensions)
+	{
+		if (IRPGPlayerExtension* Extension = Cast<IRPGPlayerExtension>(Component))
+		{
+			Extension->SetupPlayerInput(*Input, *InputContext);
+		}
+	}
+
+	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+	{
+		Subsystem->ClearAllMappings();
+		Subsystem->AddMappingContext(InputContext, 0);
+	}
+}
+
+void ARPGMageCharacter::Move(const FInputActionValue& Value)
+{
+	// The camera never yaws, so world +X is always up the screen.
+	const FVector2D Axis = Value.Get<FVector2D>();
+	AddMovementInput(FVector::ForwardVector, Axis.Y);
+	AddMovementInput(FVector::RightVector, Axis.X);
+}
+
+void ARPGMageCharacter::StickAim(const FInputActionValue& Value)
+{
+	const FVector2D Axis = Value.Get<FVector2D>();
+	if (Axis.SizeSquared() > 0.1f)
+	{
+		LastStickAim = Axis.GetSafeNormal();
+		bUsingStick = true;
+	}
+}
+
+void ARPGMageCharacter::Zoom(const FInputActionValue& Value)
+{
+	CameraBoom->TargetArmLength = FMath::Clamp(CameraBoom->TargetArmLength - Value.Get<float>() * 150.f, MinZoom, MaxZoom);
+}
+
+void ARPGMageCharacter::Dash()
+{
+	if (!IsDashReady())
+	{
+		return;
+	}
+	NextDashTime = GetWorld()->GetTimeSeconds() + DashCooldown;
+
+	const FVector Input = GetLastMovementInputVector();
+	const FVector Direction = Input.IsNearlyZero() ? GetActorForwardVector() : Input.GetSafeNormal2D();
+	LaunchCharacter(Direction * DashSpeed, true, false);
+
+	Protect(DashInvulnerability);
+}
+
+bool ARPGMageCharacter::IsDashReady() const
+{
+	return GetWorld()->GetTimeSeconds() >= NextDashTime && Health->IsAlive();
+}
+
+void ARPGMageCharacter::Protect(float Seconds)
+{
+	// Less than nothing remains when no protection is running.
+	if (GetWorldTimerManager().GetTimerRemaining(ProtectionTimer) < Seconds)
+	{
+		Health->SetInvulnerable(true);
+		GetWorldTimerManager().SetTimer(ProtectionTimer, this, &ARPGMageCharacter::EndProtection, Seconds, false);
+	}
+}
+
+void ARPGMageCharacter::EndProtection()
+{
+	Health->SetInvulnerable(false);
+}
+
+FVector ARPGMageCharacter::GetAimDirection() const
+{
+	const FVector Direction = (AimPoint - GetActorLocation()).GetSafeNormal2D();
+	return Direction.IsNearlyZero() ? GetActorForwardVector() : Direction;
+}
+
+void ARPGMageCharacter::FaceAim(float Duration)
+{
+	FaceAimUntil = GetWorld()->GetTimeSeconds() + Duration;
+	GetCharacterMovement()->bOrientRotationToMovement = false;
+	SetActorRotation(GetAimDirection().Rotation());
+}
+
+void ARPGMageCharacter::UpdateAim()
+{
+	const APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC)
+	{
+		return;
+	}
+
+	// Whichever device moved last wins.
+	FVector2D Mouse;
+	if (PC->GetMousePosition(Mouse.X, Mouse.Y) && !Mouse.Equals(LastMousePosition, 2.0))
+	{
+		LastMousePosition = Mouse;
+		bUsingStick = false;
+	}
+
+	if (bUsingStick)
+	{
+		AimPoint = GetActorLocation() + FVector(LastStickAim.Y, LastStickAim.X, 0.f) * StickAimDistance;
+		return;
+	}
+
+	FVector Origin, Direction;
+	if (PC->DeprojectMousePositionToWorld(Origin, Direction) && Direction.Z < -UE_KINDA_SMALL_NUMBER)
+	{
+		AimPoint = Origin + Direction * ((GetActorLocation().Z - Origin.Z) / Direction.Z);
+	}
+}
+
+void ARPGMageCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (!Health->IsAlive())
+	{
+		return;
+	}
+	UpdateAim();
+
+	if (FaceAimUntil > 0.f)
+	{
+		if (GetWorld()->GetTimeSeconds() < FaceAimUntil)
+		{
+			SetActorRotation(GetAimDirection().Rotation());
+		}
+		else
+		{
+			FaceAimUntil = 0.f;
+			GetCharacterMovement()->bOrientRotationToMovement = true;
+		}
+	}
+}
+
+void ARPGMageCharacter::HandleDamaged(const FRPGDamageInfo& Info, float Applied)
+{
+	Visual->Flash(FLinearColor::Red, 0.12f);
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (!Info.Knockback.IsNearlyZero() && Now >= NextPushTime)
+	{
+		NextPushTime = Now + PushInterval;
+		LaunchCharacter(Info.Knockback, true, false);
+	}
+	// Not for the price of a blood wand, which must not buy safety. The dead need none.
+	if (Info.SourceTeam == ERPGTeam::Enemy && Health->IsAlive())
+	{
+		Protect(HitMercy);
+	}
+}
+
+void ARPGMageCharacter::HandleDeath(const FRPGDamageInfo& Info)
+{
+	Visual->PlayAction(TEXT("Death"), 0.8f);
+	GetCharacterMovement()->DisableMovement();
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		DisableInput(PC);
+	}
+	GetWorldTimerManager().SetTimer(RespawnTimer, this, &ARPGMageCharacter::Respawn, RespawnDelay, false);
+}
+
+void ARPGMageCharacter::Respawn()
+{
+	GetCharacterMovement()->StopMovementImmediately();
+	if (!TeleportTo(SpawnLocation, FRotator::ZeroRotator))
+	{
+		// Someone stands there. Coming back to life among them would be worse than pushing them aside.
+		SetActorLocation(SpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	Visual->ResetActions();
+	Health->InitHealth(Stats->GetStat(ERPGStat::MaxHealth));
+	Stats->RestoreMana(Stats->GetMaxMana());
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	Protect(RespawnMercy);
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		EnableInput(PC);
+	}
+}

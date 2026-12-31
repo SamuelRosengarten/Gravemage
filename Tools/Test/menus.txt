@@ -1,0 +1,27 @@
+# Pause, all pages of the settings, the end of the demo and the title.
+3 rpg.Pause
+5 shot showui filename="@OUT@/01-pause.png"
+5.5 rpg.Pause
+6.5 rpg.Settings 0
+8 shot showui filename="@OUT@/02-settings-0.png"
+8.3 rpg.Pause
+8.8 rpg.Pause
+9.5 rpg.Settings 1
+11 shot showui filename="@OUT@/03-settings-1.png"
+11.3 rpg.Pause
+11.8 rpg.Pause
+12.5 rpg.Settings 2
+14 shot showui filename="@OUT@/04-settings-2.png"
+14.3 rpg.Pause
+14.8 rpg.Pause
+15.5 rpg.Settings 3
+17 shot showui filename="@OUT@/05-settings-3.png"
+17.3 rpg.Pause
+17.8 rpg.Pause
+19 rpg.Ending
+25 shot showui filename="@OUT@/06-ending.png"
+26 rpg.Title
+29 shot showui filename="@OUT@/07-title.png"
+30 rpg.Credits
+32 shot showui filename="@OUT@/08-credits.png"
+33 quit

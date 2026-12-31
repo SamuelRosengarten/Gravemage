@@ -1,0 +1,24 @@
+# The course of the courtyard fight: the first two waves, every kind of attacker, and the boss rising from the circle.
+# A wave only sends in the next ones when there is room, so it takes three blows to end the first.
+4 rpg.God
+5 rpg.Teleport -60 900
+8.2 shot showui filename="@OUT@/1-first-wave.png"
+8.5 rpg.Kill Enemies
+12.6 rpg.Kill Enemies
+16.7 rpg.Kill Enemies
+30 shot showui filename="@OUT@/2-second-wave.png"
+30.5 rpg.Kill Enemies
+30.6 rpg.Spawn OathCaptain 1 420
+30.6 rpg.Spawn OathVeteran 1 -420
+30.6 rpg.Spawn CarrionHound 2 620
+31.6 shot showui filename="@OUT@/3-captain-veteran-hounds.png"
+32 rpg.Kill Enemies
+32.1 rpg.SkipToBoss
+# Standing in the circle, to be thrown out of it
+32.2 rpg.Teleport 30 1880
+37.6 shot showui filename="@OUT@/4-circle-flares.png"
+40 shot showui filename="@OUT@/5-boss.png"
+40.5 rpg.Kill Enemies
+40.9 shot showui filename="@OUT@/6-boss-dies.png"
+45.5 shot showui filename="@OUT@/7-ending.png"
+46.5 quit

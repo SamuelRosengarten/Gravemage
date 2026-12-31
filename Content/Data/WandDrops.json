@@ -1,0 +1,74 @@
+[
+	{
+		"Id": "Courtyard",
+		"EnemyIds": ["Oathbroken", "GraveArcher", "OathVeteran", "CarrionHound"],
+		"FirstKills": 2,
+		"MinKills": 5,
+		"MaxKills": 7,
+		"RarityWeights": [50, 34, 14, 2, 0],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
+	},
+	{
+		"Id": "Captain",
+		"EnemyIds": ["OathCaptain"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 40, 45, 15, 0],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
+	},
+	{
+		"Id": "RedRevenant",
+		"EnemyIds": ["RedRevenant"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 90, 10],
+		"WandIds": ["WandRedVow"]
+	},
+	{
+		"Id": "Common",
+		"LootTables": ["Loot_Common"],
+		"FirstKills": 3,
+		"MinKills": 7,
+		"MaxKills": 10,
+		"RarityWeights": [45, 35, 16, 4, 0],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
+	},
+	{
+		"Id": "Elite",
+		"LootTables": ["Loot_Elite"],
+		"FirstKills": 1,
+		"MinKills": 2,
+		"MaxKills": 3,
+		"RarityWeights": [10, 40, 35, 14, 1],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
+	},
+	{
+		"Id": "RotTreant",
+		"LootTables": ["Loot_RotTreant"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 0, 100],
+		"WandIds": ["StaffRotroot"]
+	},
+	{
+		"Id": "AshTyrant",
+		"LootTables": ["Loot_AshTyrant"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 0, 100],
+		"WandIds": ["StaffTyrantFemur"]
+	},
+	{
+		"Id": "Bosses",
+		"LootTables": ["Loot_FrostWarden", "Loot_BogMother", "Loot_IronRevenant", "Loot_PrismCore"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 55, 38, 7],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
+	}
+]

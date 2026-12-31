@@ -1,0 +1,342 @@
+"""Every sound of the game: which recordings it is cut from, and how. build_sounds.py turns this into files.
+
+    sound(name, loudness, group, space, when it plays, what it should feel like, a=[...], b=[...], pick="a")
+
+To use another candidate, change the letter behind pick. Two letters, such as pick="ab", put the takes of both into the game.
+
+A candidate is a list of takes, and the game plays a different take each time. A take is one or more layers, separated by |, and a layer
+is a recording of recordings.json with its treatment:
+
+    name          the first sound in the recording        name#3        the third one that stands alone
+    name@1.5      from 1.5 seconds on, up to its end      name@1.5+0.4  0.4 seconds from there
+    g-6           6 dB quieter than the other layers      p0.8          slower and lower, like a tape
+    d0.12         starts 0.12 seconds later               h200 l4000    without what lies below 200 Hz or above 4000 Hz
+    f0.3          fades out over the last 0.3 seconds     i0.2          fades in          rev  backwards
+    s0.5          gets steadily slower, down to half the speed at the end
+
+All layers are brought to the same loudness first, so g compares what the ear hears. loop=2.4 closes the take into a loop of that
+length. wrap=0.98 does too, but lets layers run over the end into the start, for rhythms. For music, loop="repeat" means that name@7+88
+repeats itself after about 88 seconds. The builder finds the exact sample. With t0.6 it starts
+again at full strength on the beat, while the last notes ring on for 0.6 seconds, for places where other music follows.
+
+loudness is in LUFS, group and space are explained in mix_rules.py. space=None plays flat, for the interface and music.
+"""
+
+import re
+
+# Everything that answers a blow, a step or a key. The builder starts all layers of these right at their attack.
+SUDDEN = re.compile(r"Hit[A-Z]|WandHit|FleshHit|BoneCrack|GoreBurst|ArmorHit|Click|Hover|Step|BossStep|PlayerHurt|KnightHurt|ArcaneBolt|LightningZap|FireExplosion|FrostNova|BossSlam"
+                    r"|MeteorImpact|HazardStrike|MergeSuccess|WandWeight|WandBlow|WandErupt|ArrowHit|ShieldHit|WandCast_NailSpray|BossVolley|ItemPlace")
+
+SOUNDS = {}
+
+
+def sound(name, loudness, group, space, when, feel, pick="a", sound_class="Effects", loop=None, wrap=None, stereo=False, **candidates):
+    SOUNDS[name] = dict(loudness=loudness, group=group, space=space, when=when, feel=feel, pick=pick, sound_class=sound_class,
+                        loop=loop, wrap=wrap, stereo=stereo, candidates=candidates)
+
+
+# Music
+
+# Where the pieces repeat themselves was measured: harmony, beat and loudness are alike at the start and one length later.
+MUSIC = dict(sound_class="Music", stereo=True)
+
+sound("MusicTitle", -17, "Music", None, "Title screen, looping", "Quiet, cold and lonely. A chapel at night, something old is waiting", loop="repeat", **MUSIC,
+      a=["macleod-rites@3.40+61.42"], b=["macleod-night-vigil@11.32+47.70"], c=["macleod-past-the-edge@21.32+39.21"])
+sound("MusicExplore", -16, "Music", None, "Walking and fighting ordinary enemies in the castle courtyard, looping", "Dark orchestra and choir, dread and grandeur, never in the way", pick="b", loop="repeat", **MUSIC,
+      a=["macleod-halls-of-the-undead@66.22+87.01"], b=["macleod-oppressive-gloom@3.62+81.36"], c=["macleod-intrepid@73.07+64.37"])
+sound("MusicBoss", -15, "Music", None, "The boss fight against a giant undead knight, looping", "Aggressive and driving, brass, drums and choir, no hope", pick="i", loop="repeat", **MUSIC,
+      a=["macleod-corruption@167.45+71.99"], b=["macleod-clash-defiant@7.02+88.93"], c=["macleod-black-vortex@62.50+76.49"],
+      d=["buckley-juggernaut@124.87+61.44 t0.6"], e=["macleod-death-and-axes@0.012+75.43 t0.6"], f=["macleod-obliteration@12.875+48.0"],
+      g=["macleod-wretched-destroyer@39.625+68.57"], h=["macleod-final-count@102.355+55.39 t0.6"], i=["buckley-the-endurance@180.07+52.5 t0.6"])
+sound("StingVictory", -14, "Music", None, "The boss is dead, 2 seconds after his last scream", "Grim triumph, a choir over the battlefield", pick="b", **MUSIC,
+      a=["macleod-agnus-dei-x@0+11 f4"], b=["macleod-private-reflection@44+8.1 i0.15 f3"])
+sound("StingDeath", -15, "Music", None, "The player dies", "Hopeless and final", **MUSIC,
+      a=["macleod-epic-unease@18+9 f4"], b=["soundiron-6-stinger-elder-gods-04@0+6.7 f3 | macleod-past-the-edge@20+7 g-4 f4"])
+
+# The first eight wands
+
+sound("ArcaneBolt", -20, "Casts", "Near", "The starter wand fires a quick bolt, several times a second", "Small, sharp, magical, not annoying when repeated",
+      a=["cb-w-p-spell-19@0.2+0.45 p1.25 f0.2 | david-impact-creation-20@0+0.35 g-7 f0.2", "cb-w-p-spell-19@0.2+0.45 p1.4 f0.2 | david-impact-creation-20@0+0.35 g-7 p1.1 f0.2", "cb-w-p-spell-19@0.2+0.45 p1.15 f0.2 | david-impact-creation-20@0+0.35 g-7 p0.92 f0.2"],
+      b=["david-cast-short-push-14@0+0.5 f0.3", "david-cast-short-push-14@0+0.5 p1.12 f0.3", "david-cast-short-push-14@0+0.5 p0.9 f0.3"],
+      c=["sound-arcane-spell-doppler-shift-03#1 p1.2 f0.2 | airborne-whoosh-fabric-glove-airy-breathy-punc g-5", "sound-arcane-spell-doppler-shift-03#1 p1.35 f0.2 | airborne-whoosh-fabric-glove-airy-breathy-punc g-5 p1.1", "sound-arcane-spell-doppler-shift-03#1 p1.08 f0.2 | airborne-whoosh-fabric-glove-airy-breathy-punc g-5 p0.93"])
+sound("FireCast", -18, "Casts", "Near", "A wand gathers fire before it throws a fireball or calls meteors", "Real flame that flares up in the hand",
+      a=["soundrange-torch-whoosh-20 f0.3", "soundrange-torch-whoosh-20 p0.88 f0.3", "soundrange-torch-whoosh-20 p1.12 f0.3"],
+      b=["bluezone-0261-texture-fire-whoosh-003@0+0.9 f0.4", "bluezone-0261-texture-fire-whoosh-003@0+0.9 p1.12 f0.4", "bluezone-0261-texture-fire-whoosh-003@0+0.9 p0.9 f0.4"],
+      c=["gregor-winds-binaural-swoosh-waves-02@3.4+0.9 i0.15 f0.4", "gregor-winds-binaural-swoosh-waves-02@5.6+0.9 i0.15 f0.4", "gregor-winds-binaural-swoosh-waves-02@8.2+0.9 i0.15 f0.4"])
+sound("FireExplosion", -13, "Explosions", "Far", "A fireball bursts among enemies", "Heavy blast of real fire, weight in the chest, a short tail",
+      a=["bluezoneco-0277-urban-004-02@0+1.5 f0.8 | gregor-impacts-large-ignition-03@0+1.3 g-6 f0.7 | soundrange-torch-whoosh-20 g-7", "bluezone-0271-outdoors-large-005@0+1.5 f0.8 | gregor-impacts-large-ignition-03@0+1.3 g-6 p0.9 f0.7 | soundrange-torch-whoosh-20 g-7 p0.9", "gamemaster-explosion-large-07@0+1.5 f0.8 | gregor-impacts-large-ignition-03@0+1.3 g-6 p1.1 f0.7 | soundrange-torch-whoosh-20 g-7 p1.1"],
+      b=["gamemaster-large-08@0+1.5 f0.8 | soundrange-torch-whoosh-20 g-5 d0.03", "gamemaster-med-long-tail-01@0+1.5 f0.8 | soundrange-torch-whoosh-20 g-5 p0.9 d0.03", "gamemaster-large-08@0+1.5 p0.9 f0.8 | soundrange-torch-whoosh-20 g-5 p1.1 d0.03"],
+      c=["daviddumai-explreal-medium-realistic-15@0+1.5 f0.8 | bluezone-0261-texture-fire-whoosh-003@0+0.8 g-4 f0.4", "daviddumai-explreal-medium-realistic-15@0+1.5 p0.9 f0.8 | bluezone-0261-texture-fire-whoosh-003@0+0.8 g-4 p1.1 f0.4"],
+      d=["sound-fire-spell-dragon-trap-03@0.05+1.7 f0.7", "sound-fire-spell-dragon-trap-03@0.05+1.7 p0.9 f0.7"])
+sound("FrostNova", -14, "Explosions", "Far", "A ring of ice spikes bursts out of the ground around the mage", "Ice that cracks and shatters, cold and wide",
+      a=["articulate-ice-whoosh-ice-bloc-debris-01@0.95+1.0 f0.5", "articulate-ice-whoosh-ice-bloc-debris-01@0.95+1.0 p0.9 f0.5", "articulate-ice-whoosh-ice-bloc-debris-01@0.95+1.0 p1.1 f0.5"],
+      b=["flysound-ic-0151-big-chisel-hit-debris-06 f0.4 | bluezoneco-0278-crack-break-189@0+1.3 g-3 f0.5", "flysound-ic-0318-kettlebell-smash-debris-02#1 | bluezoneco-0278-crack-break-189@0.9+1.3 g-3 d0.05 f0.5", "flysound-ic-0151-big-chisel-hit-debris-06 p0.88 f0.4 | bluezoneco-0278-crack-break-189@0+1.3 g-3 p1.1 f0.5"],
+      c=["david-spells-impact-13@0+1.4 f0.6 | gregor-hit-26-rhythmic-crack-impact-6@0+1.2 g-5 f0.6", "david-spells-impact-13@0+1.4 p0.9 f0.6 | gregor-hit-26-rhythmic-crack-impact-6@0+1.2 g-5 p1.1 f0.6"])
+sound("LightningZap", -14, "Casts", "Far", "Lightning leaps from the wand from enemy to enemy", "A violent crack of electricity",
+      a=["soundrange-clap-04@0.06+1.1 p1.15 f0.7 | bluezoneco-discharge-electrical-arc-crackling@0+0.5 g-5 f0.3", "soundrange-clap-04@0.06+1.0 f0.7 | bluezoneco-discharge-electrical-arc-crackling@1.2+0.5 g-5 f0.3", "inspectorj-thun-ins-j-extremely-close-03@1.05+1.0 f0.7 | bluezoneco-discharge-electrical-arc-crackling@2.2+0.5 g-5 f0.3"],
+      b=["soundopoli-crack-016@6.7+1.2 h80 f0.8 | hear-arc-weld-electrical-sparks-3#1 g-5", "soundopoli-crack-016@6.7+1.2 h80 p1.12 f0.8 | hear-arc-weld-electrical-sparks-3#4 g-5", "soundopoli-crack-016@6.7+1.2 h80 p0.92 f0.8 | hear-arc-weld-electrical-sparks-3#1 g-5 p0.9"],
+      c=["david-spells-cast-long-11@0+0.8 f0.4", "david-spells-cast-short-general-08@0+0.8 f0.4", "david-spells-impact-25@0+0.9 f0.5"],
+      d=["sound-arc-reverberant-shock-long-05@0+1.0 f0.5 | hear-arc-weld-electrical-sparks-3@0.36+0.4 g-3 f0.2", "sound-arc-reverberant-shock-long-05@0+1.0 p1.15 f0.5 | hear-arc-weld-electrical-sparks-3@6.2+0.4 g-3 f0.2"])
+sound("VoidOpen", -15, "Explosions", "Far", "A void rift tears open on the ground", "The air is sucked into a black hole, deep and wrong",
+      a=["gamemaster-dark-portal-effect-04@0+1.9 f0.8", "gamemaster-dark-portal-effect-04@0+1.9 p0.88 f0.8"], b=["sound-dark-spell-life-tap-03#1 f0.5", "sound-dark-spell-life-tap-03#1 p0.88 f0.5"], c=["rogue-spell-dark-energy-attack-rogue-waves f0.6", "rogue-spell-dark-energy-attack-rogue-waves p0.9 f0.6"], d=["rock-magic-black-summon-necromancer@0+2.2 f0.9"])
+sound("VoidLoop", -19, "Loops", "Far", "The rift stays open and drags enemies in, looping", "A low growling pull, uneasy", loop=4.0,
+      a=["alexander-growl-energy-entity-drone-quad-lr@20+5.5"], b=["smartsound-drone-hell-swarm@30+5.5"], c=["david-ambience-menacing-05@4+5.5"])
+sound("VoidCollapse", -13, "Explosions", "Far", "The rift falls in on itself", "Implosion, then a deep dead blow",
+      a=["david-cast-long-combo-dark-02@0+1.6 f0.6 | bluezone-0217-impact-014@0+1.6 g-2 d0.15 f0.8", "david-cast-long-combo-dark-02@0+1.6 p0.9 f0.6 | bluezone-0217-impact-014@0+1.6 g-2 p0.9 d0.15 f0.8"],
+      b=["gamemaster-dark-portal-effect-04@0+0.5 rev i0.3 | bluezone-0212-impact-007@0+1.7 d0.48 f0.9", "gamemaster-dark-portal-effect-04@1+0.5 rev i0.3 | bluezone-0212-impact-007@0+1.7 p0.88 d0.48 f0.9"],
+      c=["3maze-med-dark-001@0+1.8 f0.9 | bluezone-0261-texture-fire-whoosh-003@0+0.9 g-6 f0.4"])
+sound("ShieldUp", -18, "Casts", "Near", "The mage raises a shield of lost souls", "Breath of ghosts closing around the body",
+      a=["david-ambience-19@0.5+1.4 i0.1 f0.6", "david-ambience-19@2+1.4 i0.1 f0.6"], b=["fox-05@0.36+1.6 f0.6", "fox-03@0.05+1.6 f0.6"], c=["articulate-tremor-disturbed-aura-lr@2.54+1.5 i0.1 f0.6"])
+sound("ShieldHit", -17, "Impacts", "Near", "An enemy hits the shield", "Glass that holds",
+      a=["bluezoneco-0274-impact-break-002 l7000 f0.3", "bluezoneco-0274-impact-break-falling-debris-00 l7000 f0.3", "bluezoneco-0274-impact-break-002 p0.88 l7000 f0.3", "bluezoneco-0274-impact-break-falling-debris-00 p0.88 l7000 f0.3"])
+sound("ShieldBreak", -14, "Important", "Near", "The shield breaks", "Thick glass bursts",
+      a=["airborne-plate-thick-break-topple-schoeps f0.4 | chris-medium-impact-large-amount-clinking-piec#1 g-3", "soundopoli-glass-break-pane-702-t-004 f0.5 | chris-bottle-break-smash-messy#1 g-3"])
+sound("MeteorWhistle", -21, "Whistles", "Far", "A burning rock falls for 0.6 seconds", "Something heavy comes down fast",
+      a=["articulate-whistling-door-gap-moan-argentina-l@12+0.85 p2.2 s0.45 i0.25 f0.05 | soundrange-torch-whoosh-20@0.12+0.55 g-3 p0.9 | bluezone-0271-shell-trajectory-004@5.9+0.62 g-6 i0.2 f0.05", "articulate-whistling-door-gap-moan-argentina-l@31+0.85 p2.5 s0.45 i0.25 f0.05 | soundrange-torch-whoosh-20@0.12+0.55 g-3 | bluezone-0271-shell-trajectory-004@5.4+0.62 g-6 i0.2 f0.05", "articulate-whistling-door-gap-moan-argentina-l@52+0.85 p2.0 s0.45 i0.25 f0.05 | soundrange-torch-whoosh-20@0.12+0.55 g-3 p1.1 | bluezone-0271-shell-trajectory-004@5.9+0.62 g-6 i0.2 f0.05"])
+sound("MeteorImpact", -12, "Explosions", "Far", "The burning rock hits the courtyard", "Stone and fire, the ground shakes",
+      a=["articulate-ground-impact-large-falling-rocks-v@0.05+2.0 f0.8", "articulate-ground-impact-large-falling-rocks-v@0.05+2.0 p0.9 f0.8", "articulate-ground-impact-large-falling-rocks-v@0.05+2.0 p1.1 f0.8"],
+      b=["stefano-deep-explosion-02@0+2.0 f0.9 | mechanical-drop-on-debris-rbd-03#1 g-4 | soundrange-torch-whoosh-20 g-7", "stefano-deep-explosion-02@0+2.0 p0.9 f0.9 | mechanical-smash-on-debris-rbd-04#1 g-4 | soundrange-torch-whoosh-20 p0.9 g-7", "stefano-deep-explosion-02@0+2.0 p1.1 f0.9 | mechanical-drop-on-debris-rbd-03#2 g-4"],
+      c=["gamemaster-med-long-tail-01@0+1.8 f0.8 | alexander-rock-tumble-down-debris-long-06@0+1.8 g-3 f0.8", "gamemaster-large-08@0+1.8 f0.8 | alexander-rock-tumble-down-debris-long-06@1.2+1.8 g-3 f0.8"])
+sound("Blink", -17, "Casts", "Near", "The mage tears through space to another place", "A gust that rips and closes",
+      a=["pmsfx-fn-spawns-portals-teleports-1 f0.3", "pmsfx-fn-spawns-portals-teleports-1 p1.12 f0.3", "pmsfx-fn-spawns-portals-teleports-1 p0.9 f0.3"], b=["fox-03@0.05+0.9 p1.35 f0.4", "fox-05@0.5+0.9 p1.35 f0.4"], c=["soundbits-cloth-leather-fight-174 | david-transformation-03@0+0.9 g-4 f0.4", "soundbits-cloth-leather-fight-174 p0.9 | david-transformation-03@0.4+0.9 g-4 f0.4"])
+
+# What the wands of the courtyard say. WandCast_, WandFly_ and so on, see Source/RPG/Audio/RPGAudioWands.cpp.
+
+FLIGHT = dict(group="Flights")
+
+sound("WandCast_NailSpray", -19, "Casts", "Near", "A fan of seven coffin nails leaves the wand", "Whistling iron, quick and mean",
+      a=["eiravaein-atbow-snap-buzz-airy-bright-alt g-2 | gamemaster-bullet-flyby-fast-06 p1.1 | gamemaster-bullet-flyby-fast-06 p1.3 g-3 d0.03 | gamemaster-bullet-flyby-fast-06 p0.95 g-4 d0.05", "eiravaein-atbow-snap-buzz-airy-bright-alt g-2 p1.1 | gamemaster-bullet-flyby-fast-06 p1.2 | gamemaster-bullet-flyby-fast-06 p1.4 g-3 d0.025 | gamemaster-bullet-flyby-fast-06 p1.0 g-4 d0.055"],
+      b=["timothy-metal-knife-swing-17 h300 p1.2 | timothy-large-metal-knife-muted-ring-13 g-6 | soundbits-swoosh-rope-whip-075 g-3 p1.3", "timothy-metal-knife-swing-17 h300 p1.35 | timothy-large-metal-knife-muted-ring-34 g-6 | soundbits-swoosh-rope-whip-075 g-3 p1.45", "timothy-metal-knife-swing-17 h300 p1.1 | timothy-large-metal-knife-muted-ring-13 g-6 p0.9 | soundbits-swoosh-rope-whip-075 g-3 p1.2"],
+      c=["344-sword-scrapes-multiple-metal-slash-draw#1 f0.2 | soundbits-swoosh-rope-whip-075 g-2 p1.2", "344-sword-scrapes-multiple-metal-slash-draw#2 f0.3 | soundbits-swoosh-rope-whip-075 g-2 p1.35", "344-sword-scrapes-multiple-metal-slash-draw#4 f0.2 | soundbits-swoosh-rope-whip-075 g-2 p1.1"])
+sound("WandFly_NailSpray", -27, space="Near", when="The nails are in the air, looping for a third of a second", feel="Thin whistle of wind around iron", loop=0.8, **FLIGHT,
+      a=["hzandbits-howl-tonal-mumble@8+2.2 p1.8 h900"])
+sound("WandHit_NailSpray", -19, "Hits", "Near", "A nail goes into an enemy", "Iron into meat and bone",
+      a=["game-01-horror-stab-medium-10 h250 p1.15 | timothy-large-metal-knife-muted-ring-34 g-3 p1.2", "timothy-impact-in-to-flesh-removed-6 h250 p1.3 | timothy-large-metal-knife-muted-ring-13 g-3 p1.1", "timothy-slash-remove-from-flesh-medium-14 h250 p1.25 | timothy-large-metal-knife-muted-ring-1#1 g-4 p1.2", "game-01-horror-stab-medium-10 h250 p1.3 | timothy-large-metal-knife-ring-8@0.15+0.35 g-4 p1.3 f0.2"])
+sound("WandEnd_NailSpray", -26, "Impacts", "Near", "A nail misses and hits the stones", "Small iron clatter",
+      a=["bluezoneco-0277-cartridge-case-handling-018 f0.2", "mechanical-chain-metal-drop-on-floor-vs-02 f0.2 p1.15", "bluezoneco-0277-cartridge-case-handling-018 p0.88 f0.2"])
+sound("WandCast_BoneReturn", -19, "Casts", "Near", "A thighbone is thrown and spins away. Played again when it turns back", "Heavy, slow whooshes",
+      a=["soundholde-slow-long-swings-stereo-ortf-8040#3 | soundholde-slow-long-swings-stereo-ortf-8040#6 g-5 d0.24", "soundholde-slow-long-swings-stereo-ortf-8040#9 | soundholde-slow-long-swings-stereo-ortf-8040#12 g-5 d0.24", "soundholde-slow-long-swings-stereo-ortf-8040#5 p0.92 | soundholde-slow-long-swings-stereo-ortf-8040#8 g-5 d0.26"],
+      b=["noizboy-hkap-2-spin-whoosh-2 p0.85 | noizboy-hkap-2-spin-1#5 g-6 d0.22", "noizboy-hkap-2-spin-whoosh-2 p0.95 | noizboy-hkap-2-spin-1#1 g-6 d0.2"],
+      c=["soundholde-tshirt-fast-short-swings-stereo-ort#2 p0.75 f0.2 | soundholde-tshirt-fast-short-swings-stereo-ort#4 p0.75 g-5 d0.25 f0.2", "soundholde-tshirt-fast-short-swings-stereo-ort#7 p0.75 f0.2 | soundholde-tshirt-fast-short-swings-stereo-ort#9 p0.75 g-5 d0.25 f0.2"])
+sound("WandFly_BoneReturn", -22, space="Near", when="The bone spins through the air, looping", feel="A large bone turning, whoosh after whoosh", wrap=0.98, **FLIGHT,
+      a=["rock-ck-rope-whoosh-fast-light-01#1 p0.8 | rock-ck-rope-whoosh-fast-light-01#2 p0.72 g-3 d0.163 | rock-ck-rope-whoosh-fast-light-01#3 p0.8 d0.327 | rock-ck-rope-whoosh-fast-light-01#4 p0.72 g-3 d0.49 | rock-ck-rope-whoosh-fast-light-01#5 p0.8 d0.653 | rock-ck-rope-whoosh-fast-light-01#6 p0.72 g-3 d0.817"])
+sound("WandHit_BoneReturn", -18, "Hits", "Near", "The bone smashes into an enemy", "Hard bone on armour and ribs",
+      a=["the-stick-hit-07-defend#1 p0.62 | pmsfx-lb-punch-simple-clean-deep-48 g-5 | mattia-leeks-break-bone-crack-body-arm-13 g-6", "the-stick-hit-13-wild p0.62 | pmsfx-lettuce-withcontactmic-enhanced-mkh-8040 g-5 | timothy-flesh-bone-crunch-hard-5 g-6 f0.2", "the-hit-11 p0.55 | pmsfx-lb-punch-simple-clean-deep-48 g-5 p0.9 | membrans-cracking-34 g-8"])
+sound("WandEnd_BoneReturn", -21, "Impacts", "Near", "The mage catches the bone", "Slap of a bone in an open hand",
+      a=["pmsfx-lb-grab-block-throw-7 p1.1 | the-hit-11 g-8 p0.8", "pmsfx-lb-grab-block-throw-7 p1.2 | the-stick-hit-13-wild g-9 p0.8"])
+sound("WandCast_HelpingHand", -19, "Casts", "Near", "A severed arm is thrown at an enemy", "Torn flesh and a wet throw",
+      a=["sound-attack-flesh-rip-01@0.06+0.6 f0.3 | soundbits-cloth-leather-fight-174 g-3 d0.05", "sound-attack-flesh-rip-01@0.06+0.6 p1.12 f0.3 | soundbits-swoosh-rope-whip-075 g-4 d0.05"],
+      b=["rdgsfx007-humanoid-guts-04@0+0.7 f0.3 | soundholde-slow-long-swings-stereo-ortf-8040#4 g-4 d0.08", "rdgsfx007-humanoid-guts-04@1.0+0.7 f0.3 | soundholde-slow-long-swings-stereo-ortf-8040#7 g-4 d0.08"],
+      c=["soundbits-crunch-rip-024@0.08+0.6 f0.3 | soundholde-tshirt-fast-short-swings-stereo-ort#5 g-3 d0.06 f0.2", "soundbits-crunch-rip-024@0.7+0.6 f0.3 | soundholde-tshirt-fast-short-swings-stereo-ort#8 g-3 d0.06 f0.2"])
+sound("WandFly_HelpingHand", -23, space="Near", when="The arm flies on a string of sinew, looping for half a second", feel="Wet flapping flesh", loop=1.2, **FLIGHT,
+      a=["articulate-wriggle-tortured-squishy-slime@11.2+2.0"])
+sound("WandHit_HelpingHand", -17.5, "Hits", "Near", "The hand grabs an enemy and drags them over the stones to the mage", "A hard grab, bones close, then a body is dragged",
+      a=["pmsfx-lb-grab-block-throw-7 | mattia-impact-slime-various-16 g-3 | timothy-bone-break-wet-juicy-hard-2 g-7 d0.05 | joshua-tackle-heavy-3-scrape-long#1 g-13 p0.8 d0.2", "pmsfx-lb-grab-block-throw-7 p0.9 | mattia-impact-slime-various-05 g-3 | timothy-bone-break-flesh-tear-soft-5 g-7 d0.05 | joshua-tackle-heavy-3-scrape-long#3 g-13 p0.8 d0.2", "pmsfx-lb-grab-block-throw-7 p1.08 | mattia-impact-slime-various-63@0.09+0.5 g-3 f0.2 | membrans-cracking-18 g-11 d0.05 | joshua-tackle-heavy-3-scrape-long#7 g-13 p0.8 d0.2"])
+sound("WandEnd_HelpingHand", -23, "Gore", "Near", "The arm misses and falls on the ground", "A lump of meat on stone",
+      a=["timothy-flesh-wet-blood-splat-soft-14 f0.3", "timothy-flesh-wet-blood-splat-soft-4 f0.3"])
+sound("WandCast_CorpseFlies", -20, "Casts", "Near", "Corpse flies are let out of a jar", "A swarm bursts out, disgusting",
+      a=["red-rl-hornet-swarm-internal-dense-01@3+0.9 i0.03 f0.4 h150 | audionym-insect-31-buzzing-around-pass-by-land@3+0.9 p1.2 g-1 i0.02 f0.4 | audionym-insect-02-take-off-flying-away-landin@0.4+0.9 g-4 f0.4", "red-rl-hornet-swarm-internal-dense-01@12+0.9 i0.03 f0.4 h150 | audionym-insect-31-buzzing-around-pass-by-land@6.5+0.9 p1.3 g-1 i0.02 f0.4 | audionym-insect-12-take-off-flying-away-landin@0.4+0.9 g-4 f0.4"],
+      b=["red-rl-hornet-swarm-internal-dense-01@3+0.9 i0.03 f0.4 h200", "red-rl-hornet-swarm-internal-dense-01@9+0.9 i0.03 f0.4 h200", "red-rl-hornet-swarm-internal-dense-01@15+0.9 i0.03 f0.4 h200"],
+      c=["audionym-taking-off-buzzing-around-landing-clo@3.0+0.9 i0.02 f0.4 | audionym-insect-02-take-off-flying-away-landin@0.4+0.9 g-2 f0.4", "audionym-taking-off-buzzing-around-landing-clo@6.5+0.9 i0.02 f0.4 | audionym-insect-02-take-off-flying-away-landin@2+0.9 g-2 f0.4"])
+sound("WandFly_CorpseFlies", -22, space="Near", when="The swarm hunts through the air, looping", feel="Dense buzzing of fat flies", loop=2.4, **FLIGHT,
+      a=["red-rl-hornet-swarm-internal-dense-01@10+3.4 h150 | audionym-insect-31-buzzing-around-pass-by-land@4+3.4 p1.15 g-2"], b=["audionym-taking-off-buzzing-around-landing-clo@6+3.4 | audionym-taking-off-buzzing-around-landing-clo@7.4+3.4 p1.12 g-2"])
+sound("WandHit_CorpseFlies", -22, "Hits", "Near", "Flies bite into an enemy", "Tiny wet bites",
+      a=["344-zombie-bite-04#1 p1.4 h400 | red-rl-hornet-swarm-internal-dense-01@4+0.3 g-1 f0.15 h300", "344-zombie-bite-04#2 p1.4 h400 | red-rl-hornet-swarm-internal-dense-01@11+0.3 g-1 f0.15 h300", "mattia-liquid-splat-impact-slime-various-09 p1.35 h400 | red-rl-hornet-swarm-internal-dense-01@18+0.3 g-1 f0.15 h300"])
+sound("WandCast_BloodStream", -18, "Casts", "Near", "A vein is opened and a jet of blood begins", "A cut, then pressure",
+      a=["timothy-slash-remove-from-flesh-hard-1#1 g-3 | soundbits-blood-squeeze-drip-045@0+0.7 d0.08 f0.3", "timothy-slash-remove-from-flesh-hard-4#1 g-3 | soundbits-blood-squeeze-drip-045@0.3+0.7 d0.08 f0.3"],
+      b=["coll-blood-spurt-on-carcass-01-b@0.5+0.8 i0.02 f0.3 | timothy-slash-remove-from-flesh-medium-14 g-3", "coll-blood-spurt-on-carcass-01-b@4+0.8 i0.02 f0.3 | game-01-horror-stab-medium-10 g-3"],
+      c=["soundopoli-punch-spurt-blood-001 | timothy-impact-blood-squirt-wet-hard-49#1 g-2 d0.04", "timothy-crunchy-flesh-impact-blood-squirt-hard#1 | timothy-impact-blood-squirt-wet-medium-104 g-2 d0.04"])
+sound("WandFly_BloodStream", -19.5, space="Near", when="The jet of blood runs for as long as the key is held, looping", feel="Thick, wet, pulsing stream of blood", loop=2.4, pick="a", **FLIGHT,
+      a=["theworkroo-pour-0203@1.2+3.6 p0.8 h60 l5000 | coll-blood-spurt-on-carcass-01-b@2+3.4 g-8 p0.85 h80"], b=["game-guts-flowed-on-wood-surface-light@4.7+3.4 h60"], c=["sound-water-pouring-02@0.8+3.4 p0.7 h80 l5000 | coll-blood-spurt-on-carcass-01-b@5+3.4 g-3 p0.9 h80"])
+sound("WandEnd_BloodStream", -20, "Impacts", "Near", "The jet of blood dries up", "Last spurts and drips",
+      a=["soundbits-blood-squeeze-drip-045@0.5+1.0 f0.4 | matiasmacs-blood-drips#4 g-8 d0.6", "soundbits-blood-squeeze-drip-045@0.2+1.0 p0.9 f0.4 | matiasmacs-blood-drips#6 g-8 d0.6"])
+sound("WandHit_BloodStream", -23, "Hits", "Near", "The jet hits an enemy, eight times a second", "Soft wet spatter",
+      a=["soundbits-splatter-splat-153#1 h300 f0.1", "soundbits-blood-squeeze-drip-045@0.1+0.25 h300 f0.1", "mattia-liquid-splat-impact-slime-various-09@0.02+0.25 h300 f0.1", "soundbits-splatter-splat-153@0.5+0.25 h300 f0.1"])
+sound("WandGather_ShrillNote", -24, "Casts", "Near", "The tuning fork is struck, 0.2 seconds before the scream", "One pure cold note",
+      a=["raconteur-glass-tall-narrow-tone-rubbing-music@2+0.6 p1.5 i0.01 f0.4"])
+sound("WandCast_ShrillNote", -17, "Casts", "Far", "The tuning fork screams a line through everything", "The glassy scream of a choirboy, sharp but bearable",
+      a=["raconteur-glass-tall-narrow-tone-rubbing-music@3+0.9 p2.0 i0.01 f0.4 | 344-voxscrm-male-in-shock-4-344-audio g-3 p1.35 | soundopoli-glass-break-pane-702-t-004@0+0.8 g-5 d0.2 f0.4", "raconteur-glass-tall-narrow-tone-rubbing-music@6+0.9 p2.1 i0.01 f0.4 | 344-voxscrm-male-in-shock-4-344-audio g-3 p1.45 | chris-smash-medium-impact-lots-large g-5 d0.2 f0.3"],
+      b=["articulate-processed-glass-reversed-layer-dist@15+1.1 i0.01 f0.5 l9000 | chris-smash-medium-impact-lots-large g-3 d0.05", "articulate-processed-glass-reversed-layer-dist@8+1.1 i0.01 f0.5 l9000 | chris-bottle-break-smash-messy#1 g-3 d0.05"],
+      c=["344-pain-agony-wounded-2-344-audio p1.5 f0.3 | raconteur-glass-tall-narrow-tone-rubbing-music@4+1.0 g-2 p2.2 i0.01 f0.5", "344-pain-agony-wounded-2-344-audio p1.6 f0.3 | raconteur-glass-tall-narrow-tone-rubbing-music@7+1.0 g-2 p2.3 i0.01 f0.5"])
+sound("WandHit_ShrillNote", -19, "Hits", "Near", "The note cuts through an enemy", "Glass in flesh",
+      a=["bluezoneco-0274-impact-break-small-014 | game-01-horror-stab-medium-10 g-7", "chris-smash-medium-impact-lots-large f0.3 | timothy-impact-in-to-flesh-removed-6 g-7", "chris-bottle-break-smash-messy#1 f0.3 | timothy-slash-remove-from-flesh-medium-14 g-7"])
+sound("WandGather_CrimsonOath", -18, "Casts", "Far", "A vow is spoken before blood spears break out of the ground", "A demonic whisper, blood wakes up",
+      a=["sound-vocalization-textures-reverse-delay-demo@1.06+0.9 p0.8 i0.05 f0.3 | mattia-meat-blood-medium-movement-various-09 g-5", "sound-vocalization-textures-reverse-delay-demo@1.7+0.9 p0.75 i0.05 f0.3 | mattia-meat-blood-medium-movement-various-09 g-5 p0.9"], b=["articulate-spell-hocus-pocus-2-lr@0.5+1.0 p0.8 i0.1 f0.4 | articulate-spell-hocus-pocus-2-lr@2+0.9 p0.65 g-3 i0.1 f0.4"], c=["rock-magic-black-summon-necromancer@0+1.1 f0.4 | c2caudio-alien-evil-1@1+1.0 g-3 i0.1 f0.4"])
+sound("WandFly_CrimsonOath", -22, space="Near", when="The line of spears races through the ground, looping for half a second", feel="Stone and flesh split open", loop=1.2, **FLIGHT,
+      a=["alexander-stream-down-heavy-02@2+2.0 | articulate-wriggle-tortured-squishy-slime@4+2.0 g-3"])
+sound("WandErupt_CrimsonOath", -17, "Impacts", "Far", "One blood spear shoots out of the ground, several in a row", "Wet and hard, a blade of blood",
+      a=["timothy-slash-remove-from-flesh-hard-1#1 | mattia-impact-slime-various-22@0+0.6 g-2 f0.3 | mechanical-hit-debris-rbd-02@0+0.5 g-9 f0.2", "timothy-slash-remove-from-flesh-hard-4#1 | mattia-impact-slime-various-63@0.09+0.6 g-2 f0.3 | mechanical-hit-debris-rbd-02@0+0.5 g-9 p1.12 f0.2", "timothy-slash-remove-from-flesh-hard-1#2 | mattia-impact-slime-various-22@0+0.6 g-2 p1.15 f0.3 | soundrange-boulder-impact-on-stones-14@0+0.5 g-8 f0.2", "timothy-impact-in-to-flesh-removed-6 | mattia-impact-slime-various-63@0.09+0.6 g-2 p0.88 f0.3 | mechanical-drop-on-debris-rbd-03#1 g-9"])
+sound("WandHit_CrimsonOath", -17.5, "Hits", "Near", "A blood spear goes through an enemy", "Run through, bones and all",
+      a=["timothy-slash-remove-from-flesh-hard-4#1 p0.85 | timothy-flesh-bone-crunch-hard-5 g-4 | the-deep-punch-02 g-3 p0.9", "timothy-slash-remove-from-flesh-hard-1#1 p0.85 | timothy-bone-break-wet-juicy-hard-2 g-6 d0.03 | the-deep-punch-02 g-3", "344-beheading-02@0+0.7 p0.9 f0.2 | timothy-impact-in-to-flesh-removed-6 g-3 p0.85"])
+sound("WandGather_GraspingRoots", -20, "Casts", "Near", "Roots wake up under the ground", "Old wood groans",
+      a=["bluezone-0254-creaking-tree-005@0.05+0.9 f0.3", "bluezone-0254-creaking-tree-005@1.3+0.9 f0.3"])
+sound("WandCast_GraspingRoots", -14.5, "Explosions", "Far", "A wide circle of roots breaks out of the ground", "Wood and earth burst open",
+      a=["bluezone-0269-wood-texture-crack-heavy-rumble#1 f0.8", "bluezone-0269-wood-texture-crack-heavy-rumble#1 p0.9 f0.8"], b=["rock-wood-break-small#1 f0.8 | alexander-soil-dirt-debris-heavy-13@0+1.6 g-4 f0.6", "rock-wood-break-small#2 f0.8 | alexander-soil-dirt-debris-heavy-13@0+1.6 g-4 p0.9 f0.6"], c=["alexander-soil-dirt-debris-heavy-13@0+1.6 f0.6 | inmotionau-woodbrk-snap-09-in-motion-audio#2 | eneas-compact-wood-branches-eneas-mentzel-14@0+1.4 g-3 f0.5"])
+sound("WandFly_GraspingRoots", -22, space="Far", when="The roots hold enemies for four seconds, looping", feel="Slow wood creaking, groping in the earth", loop=2.2, **FLIGHT,
+      a=["bluezone-0269-wood-texture-crack-heavy-rumble@0.35+2.8 p0.95 | effectswor-jacket-biker-file-3-takes-7@2.62+1.5 p0.5 g-4", "bluezone-0269-wood-texture-crack-heavy-rumble@0.2+2.9 p1.0 | effectswor-jacket-biker-file-3-takes-7@7.66+1.35 p0.45 g-4"])
+sound("WandErupt_GraspingRoots", -20, "Impacts", "Far", "A single root lashes out, again and again", "Crack of living wood",
+      a=["bluezone-0254-crushing-branches-001-001 f0.2 | alexander-soil-dirt-debris-heavy-13@0+0.5 g-6 f0.2", "inmotionau-woodbrk-snap-09-in-motion-audio#2 | alexander-soil-dirt-debris-heavy-13@0.4+0.5 g-6 f0.2", "bluezoneco-branch-leaf-foliage-impact-short-01 f0.3 | inmotionau-woodbrk-snap-09-in-motion-audio#1 g-3", "inmotionau-woodbrk-snap-09-in-motion-audio#3 | bluezoneco-branch-leaf-foliage-impact-short-01 g-3 p0.9 f0.3"])
+sound("WandEnd_GraspingRoots", -19, "Impacts", "Far", "The roots sink back", "Earth falls into holes",
+      a=["alexander-soil-dirt-debris-heavy-13 f0.6 | bluezoneco-0279-tree-branch-texture-1-004@0+1.2 g-5 f0.4", "alexander-soil-dirt-debris-heavy-13 p0.9 f0.6 | bluezoneco-0279-tree-branch-texture-1-004@0.6+1.2 g-5 f0.4"])
+sound("WandHit_GraspingRoots", -21, "Hits", "Near", "Roots squeeze an enemy", "Slow crushing, ribs give in",
+      a=["inmotionau-woodbrk-snap-09-in-motion-audio#1 p0.7 | mattia-bone-break-stick-creak-various-07 g-2 p0.8 f0.2", "bluezone-0254-crushing-branches-001-001@0+0.6 p0.8 f0.2 | justsounde-gorebone-bone-breaks-celery-01-gmp#3 g-4 p0.8 f0.15", "inmotionau-woodbrk-snap-09-in-motion-audio#3 p0.65 | mattia-bone-break-stick-creak-various-07 g-3 p0.7 f0.2"])
+sound("WandGather_TyrantStride", -17, "Casts", "Far", "The tyrant's leg gathers fire", "A furnace growls",
+      a=["olivier-fire-vocals-6@0.2+1.1 p0.85 i0.03 f0.4", "olivier-fire-vocals-6@2.4+1.1 p0.85 i0.03 f0.4"], b=["bluezone-0261-texture-fire-whoosh-003@0+1.0 f0.4 | articulate-grumble-02 g-3 p0.7"], c=["sound-fire-spell-dragon-trap-03@0+1.0 f0.4 | lukas-6-black-boss-scream-04@0+0.9 g-4 p0.7 f0.3"])
+sound("WandFly_TyrantStride", -20, space="Near", when="A line of fire splits the ground, looping for half a second", feel="Rushing fire and stone", loop=1.4, **FLIGHT,
+      a=["gregor-winds-binaural-swoosh-waves-02@4.5+2.4 | alexander-stream-down-heavy-02@3+2.4 g-4"])
+sound("WandErupt_TyrantStride", -14.5, "Explosions", "Far", "One giant burning footstep, several in a row", "Something very large walks, fire comes up",
+      a=["gregor-impacts-large-ignition-03@0+0.9 f0.4 | soundrange-boulder-impact-on-stones-14 g-2", "gregor-impacts-large-ignition-03@0+0.9 p0.9 f0.4 | mechanical-smash-on-debris-rbd-04#1 g-2", "sound-fire-spell-dragon-trap-03@0.05+0.9 f0.4 | mechanical-drop-on-debris-rbd-03#1 g-2"])
+sound("WandFly_ArcaneBolt", -28, space="Near", when="A small magic bolt is in the air, looping for half a second", feel="Faint magical hum", loop=1.0, **FLIGHT,
+      a=["david-ambience-05@6+1.8 p1.2"])
+sound("WandFly_Fireball", -21, space="Near", when="The fireball is in the air, looping for a second", feel="Roaring flame rushing past", loop=1.6, **FLIGHT,
+      a=["gregor-textures-rumbling-glitch@12+2.6 g-4 | pole-low-intensity-with-crackling-mkh-8060@30+4.0 p0.75 h120"])
+sound("WandWeight", -17, "Casts", "Far", "Added to every attack of a merged wand", "A short deep blow that adds weight",
+      a=["bluezone-0212-impact-007@0+0.7 f0.4", "baxter-03-hit-big-drum@0+0.7 f0.4", "shapeforms-impact-low-thud-10 | bluezone-0212-impact-007@0+0.7 g-3 p1.15 f0.4"])
+sound("WandBlow", -13.5, "Explosions", "Far", "A large attack without an element explodes", "Bones, flesh and stone",
+      a=["344-heavy-body-crunch-02@0+1.0 f0.4 | mechanical-drop-on-debris-rbd-03#1 g-2 | baxter-03-hit-big-drum@0+0.9 g-2 f0.5", "sound-smash-juicy-smash-07#1 f0.3 | mechanical-smash-on-debris-rbd-04#1 g-2 | baxter-03-hit-big-drum@0+0.9 g-2 p1.1 f0.5"])
+sound("WandPickup", -19, "Pickups", None, "The player picks up a new wand", "Carved wood in the hand, something in it breathes in",
+      a=["the-hit-11 p0.6 | airborne-exhale-ghost-evil-hostile-snarl-1@0.4+0.9 g-6 p0.8 i0.2 f0.4 | prismo-bowl-strike-sustain-d-02@0+1.0 g-7 d0.05 f0.6", "the-stick-hit-13-wild p0.6 | airborne-exhale-ghost-evil-hostile-snarl-1@1.6+0.9 g-6 p0.8 i0.2 f0.4 | prismo-bowl-strike-sustain-d-02@0+1.0 g-7 p0.75 d0.05 f0.6"])
+sound("WandPlace", -22, "Interface", None, "A wand is put on a key of the toolbar", "Wood into an iron bracket",
+      a=["thelibrary-hotel-door-metal-deadbolt-unlock-02 | the-hit-11 g-3 p0.7", "thelibrary-hotel-door-metal-deadbolt-unlock-02 p1.1 | the-stick-hit-13-wild g-3 p0.7", "thelibrary-hotel-door-metal-deadbolt-unlock-02 p0.92 | the-stick-hit-07-defend#1 g-3 p0.7"])
+sound("WandApart", -16, "Important", None, "A merged wand is torn apart into its two parents", "Flesh stretches and rips, two sticks fall",
+      a=["344-skin-peel-04@0.99+1.0 f0.3 | timothy-bone-break-wet-juicy-hard-2 g-4 d0.7 | the-hit-11 g-4 p0.6 d0.95 | the-stick-hit-13-wild g-5 p0.65 d1.08", "rdgsfx007-humanoid-guts-04@0.3+1.0 f0.3 | timothy-bone-break-flesh-tear-soft-5 g-3 d0.6 | the-stick-hit-13-wild g-4 p0.6 d0.95 | the-hit-11 g-5 p0.65 d1.1"])
+sound("WandSlotOpen", -17, "Important", None, "A new key of the toolbar opens at a new level", "An iron bolt is drawn, a door stands open",
+      a=["thelibrary-hotel-door-metal-deadbolt-unlock-02 p0.7 | soundmorph-door-medieval-open-16@0.2+1.3 g-3 d0.12 f0.5 | inspectorj-movement-distant-very-short-03-01 g-9 d0.2"])
+
+# Hits by element, on top of the sounds of flesh and armour
+
+sound("HitArcane", -22, "Hits", "Near", "Magic hits an enemy", "A small magical snap", a=["david-impact-creation-20@0+0.4 p1.2 f0.2", "david-impact-creation-20@0+0.4 p1.35 f0.2", "david-impact-creation-20@0+0.4 p1.05 f0.2"])
+sound("HitFire", -21, "Hits", "Near", "Fire hits or burns an enemy", "Skin that sizzles", a=["articulate-chemical-acid-sizzle-burn-short-02@0+0.5 f0.3", "articulate-chemical-acid-sizzle-burn-short-02@0.6+0.5 f0.3", "articulate-chemical-acid-sizzle-burn-short-02@1.15+0.5 f0.3"])
+sound("HitFrost", -21, "Hits", "Near", "Ice hits an enemy", "A crack of ice", a=["stuart-impact-lite-02", "stuart-smash-light-02@0+0.4 f0.15", "gamemaster-bullet-impact-ice-06@0+0.4 f0.2"])
+sound("HitLightning", -21, "Hits", "Near", "Electricity hits an enemy", "A short spark", a=["hear-arc-weld-electrical-sparks-3#1", "hear-arc-weld-electrical-sparks-3#4", "hear-arc-weld-electrical-sparks-3@0.36+0.25 f0.1"])
+sound("HitNature", -21, "Hits", "Near", "Poison or thorns hit an enemy", "Snapping twigs, wet", a=["bluezone-0254-crushing-branches-001-001@0+0.4 f0.15", "inmotionau-woodbrk-snap-09-in-motion-audio#1 | mattia-liquid-splat-impact-slime-various-09 g-4", "bluezoneco-branch-leaf-foliage-impact-short-01@0+0.4 f0.15"])
+sound("HitVoid", -20, "Hits", "Near", "Void magic hits an enemy", "A dull inward blow", a=["bluezone-0217-impact-014@0+0.6 f0.4 p1.2", "bluezone-0217-impact-014@0+0.6 f0.4 p1.35", "bluezone-0217-effect-004@0+0.6 f0.4 p1.2"])
+sound("HitPhysical", -20, "Hits", "Near", "A blunt blow hits", "A plain hard punch", a=["the-deep-punch-02", "pmsfx-lb-punch-simple-clean-deep-48", "coll-punch-02-b#1 | shapeforms-impact-low-thud-10 g-3"])
+
+# Gore
+
+sound("FleshHit", -18, "Gore", "Near", "Any attack hits a living enemy, many times a second", "Wet, meaty and short",
+      a=["timothy-impact-blood-squirt-wet-medium-104", "timothy-flesh-wet-blood-splat-medium-11#1", "timothy-flesh-wet-blood-splat-soft-4@0+0.45 f0.2", "timothy-crunchy-flesh-impact-blood-squirt-hard#1", "timothy-flesh-bone-crunch-wet-hard-4@0.17+0.5 f0.2"],
+      b=["mattia-impact-slime-various-05", "mattia-impact-slime-various-16", "mattia-liquid-splat-impact-slime-various-09", "mattia-impact-slime-various-22@0+0.5 f0.2", "mattia-impact-slime-various-63@0.09+0.5 f0.2"],
+      c=["soundbits-splatter-splat-153#1", "soundbits-stab-punch-hit-136", "coll-punch-02-b#2 | soundbits-splatter-splat-153@0.5+0.3 g-4 f0.1", "soundopoli-punch-spurt-blood-001 | sound-smash-juicy-smash-07@0+0.4 g-3 f0.2", "coll-punch-02-b#4 | mattia-liquid-splat-impact-slime-various-09 g-3"])
+sound("BoneCrack", -18, "Gore", "Near", "Critical hits and deaths", "Bones break inside the body",
+      a=["timothy-bone-break-wet-juicy-hard-2 h60", "timothy-bone-break-flesh-tear-soft-5", "timothy-flesh-bone-crunch-hard-5@0+0.5 f0.15", "membrans-cracking-18@0.17+0.3", "membrans-cracking-34"],
+      b=["mattia-leeks-break-bone-crack-body-arm-13", "mattia-bone-break-stick-creak-various-07@0+0.5 f0.15", "submerged-snap-bone-break-quick-fast-sharp#1", "submerged-snap-bone-break-quick-fast-sharp#2", "soundbits-crunch-rip-024@0.08+0.5 f0.15"],
+      c=["justsounde-gorebone-bone-breaks-celery-01-gmp#2", "justsounde-gorebone-bone-breaks-celery-01-gmp#3", "justsounde-gorebone-bone-breaks-celery-01-gmp#5", "justsounde-gorebone-bone-breaks-celery-01-gmp#7", "articulate-crack-crush-break-with-tension#6 f0.15"])
+sound("GoreBurst", -14, "Gore", "Far", "An enemy bursts apart", "Guts, blood and bone fly through the courtyard",
+      a=["timothy-impact-blood-squirt-wet-hard-49#1 | timothy-flesh-bone-crunch-wet-hard-4 g-2 | baxter-03-hit-big-drum@0+0.7 g-6 f0.4 | matiasmacs-blood-drips#1 g-12 d0.4", "timothy-impact-blood-squirt-wet-hard-49#2 | timothy-flesh-bone-crunch-hard-5 g-2 | baxter-03-hit-big-drum@0+0.7 g-6 p1.1 f0.4 | matiasmacs-blood-drips#3 g-12 d0.4", "timothy-impact-blood-squirt-wet-hard-49#1 p0.88 | timothy-bone-break-wet-juicy-hard-2 g-4 d0.03 | baxter-03-hit-big-drum@0+0.7 g-6 f0.4 | matiasmacs-blood-drips#2 g-12 d0.4"],
+      b=["344-heavy-body-crunch-02@0+1.5 f0.6 | sound-smash-juicy-smash-07#1 g-2", "sound-smash-juicy-smash-07#1 p0.9 | 344-heavy-body-crunch-02@0.8+1.4 g-1 f0.6", "sound-smash-juicy-smash-07#1 p1.08 | 344-heavy-body-crunch-02#2 g-1"],
+      c=["rdgsfx007-humanoid-guts-04@0+1.3 f0.5 | game-01-horror-hammer-impact-huge#2 g-2", "sound-attack-flesh-rip-01 | mattia-meat-blood-long-movement-various-19@0.1+1.2 g-3 f0.5 | game-01-horror-hammer-impact-huge#3 g-3", "rdgsfx007-humanoid-guts-04@1.3+1.3 f0.5 | game-01-horror-hammer-impact-huge#1 g-2"])
+sound("BloodDrip", -30, "Drips", "Near", "Blood drips after a kill", "Quiet drops on stone", a=["matiasmacs-blood-drips#4", "matiasmacs-blood-drips#5", "matiasmacs-blood-drips#6", "matiasmacs-blood-drips#7", "matiasmacs-blood-drips#8"])
+
+# The player
+
+sound("StepStone", -28, "Steps", "Near", "The mage walks over the flagstones, twice a second", "Soft boots on stone, never annoying",
+      a=["levan-fs-concrete-crouch-n-02 f0.2", "levan-fs-concrete-crouch-n-05 f0.2", "levan-fs-concrete-crouch-n-02 p1.08 f0.2", "levan-fs-concrete-crouch-n-05 p1.08 f0.2", "levan-fs-concrete-crouch-n-02 p0.94 f0.2"],
+      b=["tovusound-boot-walk-fast-run-jog-close#1", "tovusound-boot-walk-fast-run-jog-close#2", "tovusound-boot-walk-fast-run-jog-close#3", "tovusound-boot-walk-fast-run-jog-close#5", "tovusound-boot-walk-fast-run-jog-close#8"],
+      c=["studio-23-footsteps-gravel-loafers-loops-walk#2 h80", "studio-23-footsteps-gravel-loafers-loops-walk#4 h80", "studio-23-footsteps-gravel-loafers-loops-walk#6 h80", "studio-23-footsteps-gravel-loafers-loops-walk#8 h80", "studio-23-footsteps-gravel-loafers-loops-walk#10 h80"])
+sound("Dash", -19, "Casts", "Near", "The mage dashes", "Cloth and air", a=["airborne-whoosh-fabric-glove-airy-breathy-punc | soundholde-tshirt-fast-short-swings-stereo-ort#1 g-3 f0.15", "airborne-whoosh-fabric-glove-airy-breathy-punc p0.9 | soundholde-tshirt-fast-short-swings-stereo-ort#3 g-3 f0.15", "airborne-whoosh-fabric-glove-airy-breathy-punc p1.1 | soundholde-tshirt-fast-short-swings-stereo-ort#6 g-3 f0.15"])
+sound("PlayerHurt", -15, "Important", None, "The mage is hit", "Human pain, short and believable, with a blow under it",
+      a=["pole-getting-hit-medium-intensity-ehrlund-1#2 | the-deep-punch-02 g-5", "pole-getting-hit-medium-intensity-ehrlund-1#6 | the-deep-punch-02 g-5 p0.9", "pole-getting-hit-medium-intensity-ehrlund-1#9 | the-deep-punch-02 g-5", "pole-getting-hit-medium-intensity-ehrlund-1#14 | the-deep-punch-02 g-5 p1.1"],
+      b=["articulate-man-pain-hurt-grunt-big-03 | pmsfx-lb-punch-simple-clean-deep-48 g-6", "soundbits-male-shout-pain-132 | pmsfx-lb-punch-simple-clean-deep-48 g-6", "articulate-man-pain-hurt-grunt-big-03 p0.94 | pmsfx-lettuce-withcontactmic-enhanced-mkh-8040 g-6", "soundbits-male-shout-pain-132 p0.94 | pmsfx-lettuce-withcontactmic-enhanced-mkh-8040 g-6"],
+      c=["bottle-grunt-pain-male-10-library-004 | the-deep-punch-02 g-5", "344-grunts-16 | the-deep-punch-02 g-5", "bottle-grunt-pain-male-10-library-004 p0.93 | the-deep-punch-02 g-5", "344-grunts-16 p0.93 | the-deep-punch-02 g-5"])
+sound("Heartbeat", -19, "Important", None, "Health is low", "A tired heart, close to the ear", a=["airborne-pulse-throb-steady-accelerate-panic-f#6 l400 f0.1", "airborne-pulse-throb-steady-accelerate-panic-f#8 l400 f0.1"])
+
+# Loot and interface
+
+sound("Gold", -22, "Pickups", None, "Gold is picked up", "A few old coins", a=["effectswor-coins-hand-jingle-movement-takes-6#1", "effectswor-coins-hand-jingle-movement-takes-6#2", "shapeforms-in-sack-held-by-drawstring-06", "cb-many-12"])
+sound("PickupCommon", -25, "Pickups", None, "An ordinary item is picked up", "Cloth and leather", a=["double-leather-rustle-03 f0.3", "3maze-put-book-on-shelf-013", "double-leather-rustle-03 p1.15 f0.3"])
+sound("PickupUncommon", -23, "Pickups", None, "A better item is picked up", "Leather and a small dark bell", a=["double-leather-rustle-03 g-2 f0.3 | prismo-bowl-strike-sustain-d-02@0+1.0 g-3 p1.5 f0.7", "3maze-put-book-on-shelf-013 g-2 | prismo-bowl-strike-sustain-d-02@0+1.0 g-3 p1.33 f0.7"])
+sound("PickupRare", -21, "Pickups", None, "A rare item is picked up", "A deep bowl rings", a=["double-leather-rustle-03 g-4 f0.3 | prismo-bowl-strike-sustain-d-02@0+1.8 f1.2", "3maze-put-book-on-shelf-013 g-4 | prismo-bowl-strike-sustain-d-02@0+1.8 p1.12 f1.2"])
+sound("PickupEpic", -18, "Important", None, "An epic item is picked up", "Dark bells, something precious", stereo=True, a=["prismo-bowl-strike-sustain-d-02@0+3.0 p0.75 f2 | cb-enchanting-bells-4@0.5+3 g-3 f2"])
+sound("PickupLegendary", -15, "Important", None, "A legendary item is picked up", "Harp, bells and a deep blow, awe", stereo=True, a=["cb-harp-glissando-10-b@0+4.0 f2 | prismo-bowl-strike-sustain-d-02@0+4 p0.5 g-2 f2 | bluezone-0212-impact-007@0+1.5 g-3 f0.8"])
+sound("Potion", -19, "Interface", None, "A potion is drunk", "Cork, then two gulps", a=["eiravaein-liquid-remove-squeak-slosh-alt-4 | eiravaein-sipping-slurp-swallow-mouthclicks-al#1 d0.35", "eiravaein-liquid-remove-squeak-slosh-alt-4 p1.08 | eiravaein-sipping-slurp-swallow-mouthclicks-al#1 p0.93 d0.35", "eiravaein-liquid-remove-squeak-slosh-alt-4 p0.94 | eiravaein-sipping-slurp-swallow-mouthclicks-al#1 p1.06 d0.35"])
+sound("Equip", -20, "Interface", None, "Armour or clothes are put on", "Leather and buckles", a=["double-leather-rustle-03 | inspectorj-movement-distant-very-short-03-01 g-9 d0.15", "effectswor-jacket-biker-file-3-takes-7#1 f0.3 | double-leather-rustle-03 g-4", "double-leather-rustle-03 p0.9 | inspectorj-metal-movement-distant-short-01-02#2 g-9 d0.1"])
+sound("MenuOpen", -22, "Interface", None, "The bag or the crafting table opens", "An old book is opened", a=["pmsfx-ba-book-0-29-book-open-paper | articulate-grimoire-open-flip-through-close-01@0.15+0.7 g-3 f0.3"])
+sound("MenuClose", -23, "Interface", None, "The window closes", "The book falls shut", a=["3maze-shut-small-book-002"])
+sound("Click", -27, "Interface", None, "A button is pressed", "Dry little knock of wood", a=["the-hit-11 p0.9", "the-stick-hit-07-defend#2 p0.9", "the-stick-hit-13-wild p1.1"])
+sound("Hover", -34, "Interface", None, "The mouse moves over a button", "Barely there", a=["navi-paper-dust@0+0.12 f0.08 h500", "thelibrary-libraryby-mtc-glass-ticks-25 l4000"])
+sound("Denied", -22, "Interface", None, "Not enough mana, or not allowed", "A dull closed thud", a=["baxter-10-hit-deep-thud@0+0.4 p1.5 f0.25 | thelibrary-hotel-door-metal-deadbolt-unlock-02 g-6 p0.8", "baxter-10-hit-deep-thud@0+0.4 p1.35 f0.25 | thelibrary-hotel-door-metal-deadbolt-unlock-02 g-6 p0.75"])
+sound("ItemPlace", -24, "Interface", None, "An item is put down on the table", "Wood on stone", a=["3maze-put-book-on-shelf-013", "soundopoli-knife-sword-drop-wood-001#1 g-2 p0.8 f0.2", "3maze-put-book-on-shelf-013 p0.88"])
+sound("MergeCharge", -17, "Important", None, "Two wands are pressed into each other on the crafting table for 0.7 seconds", "Flesh and wood squeezed together, tension rises", stereo=True,
+      a=["articulate-squeeze-flesh-with-squealing-air-pr@1.5+0.75 i0.3 f0.03 | articulate-wriggle-tortured-squishy-slime@15+0.75 g-2 i0.3 f0.03"],
+      b=["articulate-crack-crush-break-with-tension@7.05+0.75 i0.25 f0.03 | mattia-meat-blood-medium-movement-various-09 g-3 | gamemaster-dark-portal-effect-04@0+0.75 rev g-2 i0.4 f0.02"],
+      c=["soundmorph-risers-02@8.4+0.75 i0.3 f0.03 | mattia-meat-blood-long-movement-various-19@0.2+0.75 g-1 i0.2 f0.03"])
+sound("MergeSuccess", -13.5, "Important", None, "The two wands have become one stronger wand", "A big wet ritual moment: a blow, guts, and something holy and wrong", stereo=True,
+      a=["timothy-impact-blood-squirt-wet-hard-49#1 | 344-heavy-body-crunch-02@0+2.2 g-1 f1 | jake-hit-boom-trailer-sub-1-60@0+2.6 g-1 f1.5 | macleod-agnus-dei-x@0+2.8 g-6 d0.1 i0.3 f1.5"],
+      b=["sound-smash-juicy-smash-07#1 | rdgsfx007-humanoid-guts-04@0+2 g-2 f0.8 | soundiron-6-stinger-elder-gods-04@0+3 g-2 f1.6 | prismo-bowl-strike-sustain-d-02@0+2.8 p0.5 g-4 f1.6"],
+      c=["timothy-flesh-bone-crunch-wet-hard-4 | mattia-meat-blood-long-movement-various-19@0.1+2 g-2 f0.8 | baxter-03-hit-big-drum@0+2.4 g-1 f1.4 | macleod-private-reflection@0.2+2.8 g-4 d0.15 i0.2 f1.5"])
+sound("TitleStart", -13, "Important", None, "The game starts from the title screen", "The castle gate falls shut", stereo=True, a=["soundmorph-door-medieval-open-16@0.1+2.8 f1 | bluezone-0251-large-tank-01-03@0+3 g-2 d0.9 f1.5 | bell@2.45+3 g-3 d0.9 f1.8"])
+sound("LevelUp", -14, "Important", None, "The mage reaches a new level", "Dark triumph, power fills the body", stereo=True,
+      a=["macleod-agnus-dei-x@0+3.2 f1.8 | baxter-03-hit-big-drum@0+1.6 g-4 f0.9"],
+      b=["bluezoneco-0273-synth-chimes-texture-001@0.2+3 f1.6 | certified-church-choir-dm g-2 | bluezone-0212-impact-007@0+1.6 g-3 f0.9"],
+      c=["prismo-bowl-strike-sustain-d-02@0+3.2 p0.67 f1.8 | cb-harp-glissando-10-b@0+2.6 g-3 f1.4 | baxter-03-hit-big-drum@0+1.6 g-4 f0.9"])
+
+# Knights and archers
+
+sound("KnightStep", -29, "EnemySteps", "Near", "A knight in plate walks, many at once", "Iron boots, quiet", a=["tovusound-237-foley-metal-boot-walk-normal-clo#1", "tovusound-237-foley-metal-boot-walk-normal-clo#3", "tovusound-237-foley-metal-boot-walk-normal-clo#7", "tovusound-237-foley-metal-boot-walk-normal-clo#9", "tovusound-237-foley-metal-boot-walk-normal-clo#12"])
+sound("KnightWindup", -21, "Warnings", "Near", "A knight raises his sword to strike", "A blade is drawn back", a=["rock-sword-unsheathe#1 f0.5", "rock-sword-unsheathe#2 f0.5", "344-sword-scrapes-multiple-metal-slash-draw#2"])
+sound("KnightSwing", -17, "Hazards", "Near", "The heavy sword comes down on the stones", "Weight and steel",
+      a=["david-slash-impact-v-2-assorted-18 | soundholde-slow-long-swings-stereo-ortf-8040#10 g-4", "david-slash-impact-v-2-assorted-18 p0.9 | soundholde-slow-long-swings-stereo-ortf-8040#14 g-4", "david-swsh-swing-3-large-03 p0.9 | bluezone-0261-tool-axe-whoosh-impact-003 g-4 d0.12", "david-melee-pack-96-khz-stereo-normal-39 p0.75 | smartsound-sword-hit-metal-02 g-6 p0.8 d0.24 f0.25"])
+sound("ArmorHit", -19, "Hits", "Near", "An attack hits a knight in plate and mail, often", "Steel on steel with weight, not a tin can",
+      a=["double-plate-impact-hard-02 | double-chainmail-impact-hard-03 g-4", "double-plate-impact-hard-02 p0.9 | double-chainmail-impact-hard-03 g-4 p1.1", "double-chainmail-impact-hard-03 | double-weapon-impact-parry-01 g-5", "double-weapon-impact-parry-01 p0.92 f0.25", "double-plate-impact-hard-02 p1.1 | double-weapon-impact-parry-01 g-6 f0.25"],
+      b=["smartsound-sword-hit-metal-02 f0.25", "soundopoli-knife-sword-hit-multiple-003#1", "soundopoli-knife-sword-hit-multiple-003#2", "2496sounde-captain-shield-metal-hit-5@0.4+0.6 f0.3", "smartsound-impact-metal-short-slam-03 f0.25"],
+      c=["justsounde-weaparmr-metal-shield-block-hits-mw#1 f0.3", "justsounde-weaparmr-metal-shield-block-hits-mw#2 f0.3", "justsounde-weaparmr-metal-shield-block-hits-mw#3 f0.3", "justsounde-weaparmr-metal-shield-block-hits-mw#4 f0.3", "justsounde-weaparmr-metal-shield-block-hits-mw#5 f0.3"])
+sound("KnightHurt", -20, "Voices", "Near", "A knight is wounded", "A man grunts inside a helmet", pick="b",
+      a=["pole-getting-hit-medium-intensity-ehrlund-1#3 p0.86", "pole-getting-hit-medium-intensity-ehrlund-1#7 p0.86", "pole-getting-hit-medium-intensity-ehrlund-1#11 p0.86", "pole-getting-hit-medium-intensity-ehrlund-1#17 p0.86"],
+      b=["soundbits-male-grunt-shout-317 p0.85", "soundbits-male-shout-pain-132 p0.85", "articulate-man-pain-hurt-grunt-big-03 p0.82", "soundbits-male-grunt-shout-317 p0.78"],
+      c=["gamemaster-voice-male-b-battle-shout-short-09 p0.8", "344-grunts-16 p0.8", "gamemaster-voice-male-b-death-low-09@0+0.6 p0.88 f0.2", "344-scream-war-cry-fight-shout-3@0+0.6 p0.8 f0.2"])
+sound("KnightDeath", -15, "Deaths", "Far", "A knight dies and falls in his armour", "A last cry and iron on stone",
+      a=["gamemaster-voice-male-b-death-low-09@0+0.95 p0.9 f0.35 | smartsound-armor-body-drop-chain-leather-short@0.2+1.0 d0.65 f0.2 | double-plate-impact-hard-02 g-7 d1.04", "344-voxscrm-male-in-shock-4-344-audio p0.8 f0.2 | smartsound-armor-body-drop-chain-leather-short@0.2+1.0 p0.95 d0.22 f0.2 | double-chainmail-impact-hard-03 g-6 d0.62"],
+      b=["344-pain-agony-wounded-2-344-audio p0.85 f0.3 | red-feet-mid-mono-med-impact-02 g-2 d0.7 | double-plate-impact-hard-02 g-3 d0.72", "344-voxscrm-male-in-shock-4-344-audio p0.8 | red-feet-mid-mono-med-impact-02 g-2 d0.5 | double-chainmail-impact-hard-03 g-3 d0.52"],
+      c=["soundbits-male-shout-pain-132 p0.75 | smartsound-armor-body-drop-chain-leather-short@0.2+1.0 g-1 d0.35 f0.2 | soundopoli-chain-movement-on-variety-001#6 g-10 d0.4", "soundbits-male-grunt-shout-317 p0.72 | smartsound-armor-body-drop-chain-leather-short@0.2+1.0 g-1 d0.4 f0.2 | soundopoli-chain-movement-on-variety-001#5 g-10 d0.45"])
+sound("BowDraw", -23, "Warnings", "Near", "A dead archer draws his bow", "Wood and string under tension", a=["effectswor-jacket-biker-file-3-takes-7#2 p0.9 f0.4 l6000", "effectswor-jacket-biker-file-3-takes-7#4 p0.9 f0.4 l6000", "effectswor-jacket-biker-file-3-takes-7#6 p0.9 f0.4 l6000"])
+sound("ArrowShot", -18, "Hazards", "Far", "An arrow is shot at the player", "String snaps, arrow leaves", a=["2496sounde-hawk-arrow-flies-bow-arrow-shoot-2@0.14+0.8 f0.3", "2496sounde-hawk-arrow-flies-bow-arrow-shoot-2@0.14+0.8 p1.1 f0.3", "eiravaein-atbow-snap-buzz-airy-bright-alt | soundbits-swoosh-rope-whip-075 g-3 p1.4", "eiravaein-atbow-snap-buzz-airy-bright-alt p0.9 | soundbits-swoosh-rope-whip-075 g-3 p1.25"])
+sound("ArrowHit", -22, "Hazards", "Near", "An arrow hits stone or wood", "A hard short thunk", a=["smartsound-bow-arrow-hit-05@0.12+0.5 f0.2", "soundmorph-3-crossbow-arrow-hit-2 f0.3", "smartsound-bow-arrow-hit-05@0.12+0.5 p1.1 f0.2", "soundmorph-3-crossbow-arrow-hit-2 p1.1 f0.3"])
+sound("ArcherHurt", -21, "Voices", "Near", "A dead archer is wounded", "Dry hiss of something without lungs", a=["rdgsfx002-creature-hiss-4@0.31+0.6 f0.2", "rdgsfx002-hisses-11@0.2+0.6 f0.2", "rdgsfx002-hisses-16@0.52+0.7 f0.3"])
+sound("ArcherDeath", -16, "Deaths", "Far", "A dead archer falls apart", "A shriek and rattling bones",
+      a=["rdgsfx002-creature-screeches-12@0.97+1.2 f0.4 | justsounde-gorebone-bone-breaks-celery-01-gmp#4 g-3 d0.4", "sounds-pain-scream-5#1 p1.15 | articulate-crack-crush-break-with-tension@7.05+1.0 g-2 d0.4 f0.3", "coll-aggressive-02-c@6.7+1.2 f0.3 | rock-wood-break-small#3 g-5 d0.4 f0.6"])
+
+# The Red Revenant, a giant dead knight in red armour
+
+sound("BossRoar_RedRevenant", -11.5, "Important", "Boss", "The boss appears, and at each third of his health", "Deep, huge, inhuman, rage from an iron helmet",
+      a=["gamemaster-growl-long-05 p0.8 f0.8 | soundbits-monster-roar-growl-009@0+3 p0.75 g-3 f0.8", "gamemaster-taunt-03@0+3.4 p0.78 f0.8 | soundbits-monster-roar-growl-009@0+3 p0.7 g-3 f0.8"],
+      b=["coll-rage-13-b p0.85 f0.5", "coll-voices-11@2.95+3.4 p0.8 f0.6"],
+      c=["thelibrary-growl-monster-roar-26-96-k p0.75 f0.6 | fox-t-rex-roar-03 p0.8 g-3", "thelibrary-screech-monster-roar-34-96-k@0+3 p0.65 f0.8 | thelibrary-growl-monster-roar-26-96-k p0.7 g-2 f0.6"],
+      d=["varazuvi-dragon-roaring-4@0.2+4 p0.8 f0.9 | lukas-6-black-boss-scream-04 p0.65 g-2"])
+sound("BossWindup", -17, "Warnings", "Far", "The boss raises his weapon", "Heavy breath and steel", a=["articulate-grumble-02 p0.8 | rock-sword-unsheathe#3 g-6 p0.8 f0.6", "soundbits-monster-pain-death-121#1 p0.6 g-1 f0.3 | rock-sword-unsheathe#1 g-6 p0.8 f0.6"])
+sound("BossCharge", -14, "Explosions", "Boss", "The boss charges at the player", "Tons of iron at a run", a=["lukas-6-black-boss-scream-04 p0.7 | studio-23-footsteps-metal-boots-loop-jogging@0+1.5 g-1 p0.7 f0.4", "matiasmacs-creature-monster-attack-09 p0.6 | studio-23-footsteps-metal-boots-loop-jogging@3+1.5 g-1 p0.7 f0.4 | justsounde-whsh-whoosh-low-07-tw-1#1 g-3 f0.6"])
+sound("BossVolley", -17, "Hazards", "Far", "The boss throws shards of blood and iron", "Blades through the air, wet", a=["bluezone-0236-whoosh-021@0.17+0.9 f0.4 | timothy-slash-remove-from-flesh-hard-1#2 g-5", "david-slash-impact-v-2-assorted-18 | timothy-slash-remove-from-flesh-hard-4#2 g-4 | soundbits-swoosh-rope-whip-075 g-4", "bluezone-0236-whoosh-037@0.25+0.9 f0.4 | timothy-impact-in-to-flesh-removed-6 g-5"])
+sound("BossStep", -22, "EnemySteps", "Far", "The boss walks", "Each step shakes the ground", a=["soundrange-boulder-impact-on-stones-14 p0.7 f0.4 | tovusound-237-foley-metal-boot-walk-normal-clo#5 g-3 p0.7", "baxter-10-hit-deep-thud@0+0.7 p1.2 f0.4 | tovusound-237-foley-metal-boot-walk-normal-clo#7 g-2 p0.7", "soundrange-boulder-impact-on-stones-14 p0.62 f0.4 | tovusound-237-foley-metal-boot-walk-normal-clo#11 g-3 p0.7"])
+sound("BossHurt", -17, "Voices", "Far", "The boss takes a heavy hit", "Angry pain of something huge",
+      a=["gamemaster-hurt-pain-01 p0.8", "gamemaster-growl-long-05@0+0.7 p0.85 f0.3"], b=["soundbits-monster-pain-death-121#1 p0.75", "sounds-pain-scream-5#1 p0.72"], c=["thelibrary-groany-monster-pain-118-96-k@0+0.9 p0.7 i0.02 f0.3", "thelibrary-groany-monster-pain-118-96-k@6+0.9 p0.7 i0.02 f0.3"])
+sound("BossTaunt", -15, "Important", None, "The boss laughs over the dead player", "Slow, cruel, enormous", a=["sound-male-cackling-giggling-03@6.05+1.0 p0.5 | sound-male-cackling-giggling-03@0.38+1.1 p0.5 d1.9 g-1", "gamemaster-taunt-03 p0.72 f0.6"])
+sound("BossDeath", -11.5, "Important", "Boss", "The boss dies, screams and falls", "A long terrible end, then tons of iron fall",
+      a=["gamemaster-death-01 p0.7 f0.6 | smartsound-armor-body-drop-chain-leather-short@0.2+1 p0.7 d2.3 | bluezone-0251-large-tank-01-03@0+3 g-2 d2.4 f1.5"],
+      b=["thelibrary-groany-monster-pain-118-96-k@0+3.6 p0.72 f1 | soundbits-monster-roar-growl-009@0+3 p0.65 g-3 f1 | double-sawblade-drop g-2 p0.6 d3.2 | baxter-03-hit-big-drum@0+2 g-2 d3.2 f1"],
+      c=["lukas-6-twin-head-death-03 p0.55 f0.5 | lukas-6-black-boss-scream-04 p0.5 g-2 d0.1 | bluezone-0258-impact-069 g-1 d2.4 f0.8 | double-chainmail-impact-hard-03 p0.6 g-2 d2.4"])
+sound("BossSlam", -11.5, "Explosions", "Boss", "The boss smashes the ground and a shockwave runs out", "The heaviest blow in the game, stone breaks",
+      a=["articulate-ground-impact-large-falling-rocks-v@0.05+2.4 p0.85 f0.9 | baxter-10-hit-deep-thud@0+1.5 g-3 f0.8", "articulate-ground-impact-large-falling-rocks-v@0.05+2.4 p0.78 f0.9 | baxter-03-hit-big-drum@0+1.5 g-3 f0.8"],
+      b=["game-01-horror-hammer-impact-huge#2 p0.7 | mechanical-drop-on-debris-rbd-03#1 g-1 p0.8 | bluezone-0212-impact-007@0+2 g-1 f0.9", "game-01-horror-hammer-impact-huge#3 p0.7 | mechanical-smash-on-debris-rbd-04#1 g-1 p0.8 | bluezone-0212-impact-007@0+2 g-1 p0.9 f0.9"],
+      c=["jake-hit-boom-trailer-sub-1-02@0.54+2.4 f1.2 | soundrange-boulder-impact-on-stones-14 g-1 p0.75", "jake-hit-boom-trailer-sub-1-78@0.04+2.4 f1.2 | mechanical-smash-on-debris-rbd-04#2 g-1 p0.8"])
+sound("HazardStrike", -16, "Hazards", "Far", "Spikes or rocks hit the ground where a warning was", "Stone breaks", a=["mechanical-hit-debris-rbd-02 f0.4", "soundrange-boulder-impact-on-stones-14 f0.4", "mechanical-smash-on-debris-rbd-04#1 f0.3"])
+sound("Telegraph", -22, "Warnings", "Far", "A warning before a dangerous blow, often", "Dread that swells, never an alarm", a=["bluezone-0217-effect-004@0.8+0.6 p1.3 i0.3 f0.15", "bluezone-0212-effect-004@1+0.6 i0.3 f0.15", "david-ambience-menacing-05@2+0.6 p1.2 i0.3 f0.15"])
+sound("EnemyShot", -22, "Hazards", "Far", "A creature spits a projectile", "Wet spit through the air", a=["david-spells-cast-short-whistling-04@0+0.5 f0.25 | mattia-liquid-splat-impact-slime-various-09 g-4", "david-spells-cast-short-whistling-04@0+0.5 p1.12 f0.25 | soundbits-splatter-splat-153#1 g-5"])
+
+# The courtyard
+
+sound("PortalOpen", -13, "Important", "Boss", "The way out opens after the boss", "A gate into another place", a=["rock-magic-black-summon-necromancer@0+4 f1.8 | gamemaster-dark-portal-effect-04@0+3.6 g-2 f1.5"])
+sound("PortalLoop", -24, "Loops", "Near", "The portal stands open, looping", "A calm magical draught", loop=4.5, a=["david-ambience-05@4+6.5 p0.9"])
+sound("FireLoop", -26, "Loops", "Near", "Torches and braziers burn, looping", "Real fire, crackling", loop=9.0, sound_class="Ambience", a=["pole-low-intensity-with-crackling-mkh-8060@20+11.5"])
+sound("RiverLoop", -25, "Loops", "Far", "A thick red river runs past the courtyard, looping", "Slow, dark water", loop=8.0, sound_class="Ambience", a=["west-cave-ambience-drops-river-t-05@8+10.5 p0.85"])
+AMBIENCE = dict(sound_class="Ambience", stereo=True)
+sound("AmbCourtyard", -28, "Loops", None, "The background of the castle courtyard at night, always there, looping", "Night wind around old walls, lonely, no birds, no modern noise", loop=16.0, **AMBIENCE,
+      a=["hzandbits-howl-tonal-mumble@4+19 h60 | articulate-whistling-door-gap-moan-argentina-l@12+19 g-9 p0.8 h120"], b=["hzandbits-howl-tonal-mumble@4+19"], c=["olivier-atmosphere-2-loop@30+19"])
+SPOT = dict(sound_class="Ambience", group="Spots", space="Boss")
+sound("SpotCrow", -29, when="Now and then, far away", feel="A crow in the dark", **SPOT, a=["gamemaster-bird-crow-call-caw-squawk-close-01#1", "gamemaster-bird-crow-call-caw-squawk-close-01#2 p0.94"])
+sound("SpotWolf", -29, when="Now and then, far away", feel="Wolves howl beyond the walls", **SPOT, a=["wolves@1+5 i0.5 f1.5", "wolves@12+5 i0.5 f1.5"])
+sound("SpotBell", -29, when="Now and then, far away", feel="The death bell of a chapel", **SPOT, a=["bell@2.49+3.6 f1.5", "bell@10.69+3.4 f1.5"])
+sound("SpotChain", -29, when="Now and then, far away", feel="Chains move in the wind", **SPOT, a=["inspectorj-metal-movement-distant-moderate-02", "articulate-metal-chain-old-barn-manipulation-c@0.4+1.1"])
+sound("SpotCreak", -29, when="Now and then, far away", feel="An old iron door", **SPOT, a=["rz-fast-metal-creak-02@0+2.4 p0.85 f0.6", "rz-slow-creak-03@2+2.6 i0.1 f0.6"])
+sound("SpotWhisper", -29, when="Now and then, far away", feel="Words nobody can understand", **SPOT, a=["articulate-male-whisper-breathe-language-short", "344-hide-creepy-air-spirit-ethereal-wet@0.9+2.4 f0.6"])

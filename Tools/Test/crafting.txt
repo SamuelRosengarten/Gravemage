@@ -1,0 +1,134 @@
+# The crafting table, then nine merged wands on the left mouse button, each into a fresh crowd.
+# Paths of screenshots are filled in by run.ps1. Wands are named by their ids in Items.json.
+4 rpg.God
+4 rpg.XP 3000
+4.5 rpg.ResetWands
+4.6 rpg.Teleport 30 1300
+4.8 rpg.GiveWand WandNail
+4.9 rpg.GiveWand StaffIcicle
+5 rpg.GiveWand StaffButcher
+5.1 rpg.GiveWand WandSpade
+5.2 rpg.GiveWand WandRedVow
+5.3 rpg.GiveWand StaffBroom
+5.6 rpg.CraftTable
+6.4 shot showui filename="@OUT@/01-table.png"
+6.6 rpg.CraftTable 1 2
+7.4 shot showui filename="@OUT@/02-preview.png"
+7.6 rpg.CraftTable 3 4
+8.4 shot showui filename="@OUT@/03-preview-named.png"
+8.6 rpg.CraftTable
+8.8 Input.+key I 1
+9 Input.-key I
+9.8 shot showui filename="@OUT@/04-bag.png"
+10 Input.+key I 1
+10.2 Input.-key I
+10.4 rpg.MergeWands StaffTwig WandCandle 1
+10.6 rpg.CraftTable 1
+11.4 shot showui filename="@OUT@/05-take-apart.png"
+11.6 rpg.CraftTable
+11.8 rpg.TakeApart 1
+12 rpg.ListAttacks
+12.2 Input.+key Gamepad_RightY 1
+# The two starter wands: a fireball that scatters bolts that hunt
+13.00 rpg.Kill Enemies
+13.05 rpg.ResetWands
+13.10 rpg.Teleport 30 1300
+13.15 rpg.MergeWands StaffTwig WandCandle 1
+13.25 rpg.Spawn Oathbroken 8 450
+14.00 Input.+key LeftMouseButton 1
+14.45 shot showui filename="@OUT@/06-hive-of-cinders.png"
+14.80 shot showui filename="@OUT@/06-hive-of-cinders-later.png"
+14.90 Input.-key LeftMouseButton
+# Nails that burst into ice
+17.00 rpg.Kill Enemies
+17.05 rpg.ResetWands
+17.10 rpg.Teleport 30 1300
+17.15 rpg.MergeWands WandNail StaffIcicle 1
+17.25 rpg.Spawn Oathbroken 8 450
+18.00 Input.+key LeftMouseButton 1
+18.35 shot showui filename="@OUT@/07-iron-winter.png"
+18.70 shot showui filename="@OUT@/07-iron-winter-later.png"
+18.80 Input.-key LeftMouseButton
+# A bone that comes back, with lightning on every hit
+20.90 rpg.Kill Enemies
+20.95 rpg.ResetWands
+21.00 rpg.Teleport 30 1300
+21.05 rpg.MergeWands StaffButcher StaffSpine 1
+21.15 rpg.Spawn Oathbroken 8 450
+21.90 Input.+key LeftMouseButton 1
+22.35 shot showui filename="@OUT@/08-funny-bone.png"
+22.85 shot showui filename="@OUT@/08-funny-bone-later.png"
+22.95 Input.-key LeftMouseButton
+# A rift that spits corpse flies
+25.05 rpg.Kill Enemies
+25.10 rpg.ResetWands
+25.15 rpg.Teleport 30 1300
+25.20 rpg.MergeWands WandSpade WandFlies 1
+25.30 rpg.Spawn Oathbroken 8 450
+26.05 Input.+key LeftMouseButton 1
+27.25 shot showui filename="@OUT@/09-tempest.png"
+28.45 shot showui filename="@OUT@/09-tempest-later.png"
+28.55 Input.-key LeftMouseButton
+# Leaves a rift where the mage stood
+30.65 rpg.Kill Enemies
+30.70 rpg.ResetWands
+30.75 rpg.Teleport 30 1300
+30.80 rpg.MergeWands StaffBroom WandSpade 1
+30.90 rpg.Spawn Oathbroken 8 450
+31.65 Input.+key LeftMouseButton 1
+32.05 shot showui filename="@OUT@/10-exit-wound.png"
+33.05 shot showui filename="@OUT@/10-exit-wound-later.png"
+33.15 Input.-key LeftMouseButton
+# Meteors that throw up blood spears and explode twice
+35.25 rpg.Kill Enemies
+35.30 rpg.ResetWands
+35.35 rpg.Teleport 30 1300
+35.40 rpg.MergeWands WandRedVow WandThurible 1
+35.50 rpg.Spawn Oathbroken 8 450
+36.25 Input.+key LeftMouseButton 1
+38.05 shot showui filename="@OUT@/11-red-weather.png"
+39.25 shot showui filename="@OUT@/11-red-weather-later.png"
+39.35 Input.-key LeftMouseButton
+# A rift that lashes out with blood
+41.45 rpg.Kill Enemies
+41.50 rpg.ResetWands
+41.55 rpg.Teleport 30 1300
+41.60 rpg.MergeWands WandStraw WandSpade 1
+41.70 rpg.Spawn Oathbroken 8 450
+42.45 Input.+key LeftMouseButton 1
+43.45 shot showui filename="@OUT@/12-long-drink.png"
+44.65 shot showui filename="@OUT@/12-long-drink-later.png"
+44.75 Input.-key LeftMouseButton
+# Fire, frost and lightning, three times over
+46.85 rpg.Kill Enemies
+46.90 rpg.ResetWands
+46.95 rpg.Teleport 30 1300
+47.00 rpg.MergeWands WandCandle StaffIcicle StaffSpine 1
+47.10 rpg.Spawn Oathbroken 8 450
+47.85 Input.+key LeftMouseButton 1
+48.35 shot showui filename="@OUT@/13-three-omens.png"
+48.80 shot showui filename="@OUT@/13-three-omens-later.png"
+48.90 Input.-key LeftMouseButton
+# The same attack twice
+51.00 rpg.Kill Enemies
+51.05 rpg.ResetWands
+51.10 rpg.Teleport 30 1300
+51.15 rpg.MergeWands WandFork WandFork 1
+51.25 rpg.Spawn Oathbroken 8 450
+52.00 Input.+key LeftMouseButton 1
+52.35 shot showui filename="@OUT@/14-giant-note.png"
+52.50 shot showui filename="@OUT@/14-giant-note-later.png"
+52.60 Input.-key LeftMouseButton
+# Shields release what they hold when they end. The mage resists all damage here, so it fades after 7 seconds.
+54.70 rpg.Kill Enemies
+54.75 rpg.ResetWands
+54.80 rpg.MergeWands StaffLantern StaffIcicle 1
+55.20 Input.+key LeftMouseButton 1
+55.50 Input.-key LeftMouseButton
+56.10 shot showui filename="@OUT@/15-glass-coffin.png"
+61.10 rpg.Spawn Oathbroken 8 380
+62.45 shot showui filename="@OUT@/16-glass-coffin-ends.png"
+63.20 stat unit
+64.20 shot showui filename="@OUT@/17-frametime.png"
+64.50 rpg.ResetWands
+65.20 quit

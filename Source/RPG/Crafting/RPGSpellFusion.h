@@ -1,0 +1,45 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Core/RPGDataRows.h"
+
+class URPGDataSubsystem;
+
+/**
+ * The rules for fusing the attacks of two wands. Depends on Core only.
+ *
+ * A fused attack holds two or three simple spells. The shape that is best at carrying (see GetCarrierRank in the .cpp) stays the
+ * outside of the attack and the others become its payloads, released where the carrier hits, ticks, jumps, breaks or arrives.
+ * The same spell twice does not become a payload: it makes that spell bigger. The order of the spells never matters.
+ *
+ * Fusing trades speed for weight. The new attack waits almost as long as its slowest part, and every part hits as hard as that
+ * wait deserves, so a quick little bolt grows into something heavy.
+ */
+namespace RPGSpellFusion
+{
+	constexpr int32 MaxIngredients = 3;
+
+	/** The simple spells inside a spell: the spell itself, or everything a fusion was made from. Empty when any of them is unknown. */
+	TArray<FName> GetIngredients(const URPGDataSubsystem& Data, FName SpellId);
+
+	/** Builds the row of First + Second without registering it. Returns false and says why when they cannot be fused. */
+	bool Combine(const URPGDataSubsystem& Data, FName First, FName Second, FRPGSpellRow& OutRow, FString* OutProblem = nullptr);
+
+	/** Finds a simple or fused spell. A fused one is built from its id and registered when it is not known yet. Null when it cannot exist. */
+	const FRPGSpellRow* FindOrBuild(URPGDataSubsystem& Data, FName SpellId);
+
+	/** A simple spell put in several times. One copy is the spell itself. */
+	FRPGSpellRow Grow(const FRPGSpellRow& Base, int32 Copies);
+
+	/** The hand-named fusion with exactly these ingredients, or null. */
+	const FRPGFusionRow* FindRecipe(const URPGDataSubsystem& Data, const TArray<FName>& Ingredients);
+
+	/** The first element in the spell that is not its own. Its own again when there is no other. */
+	ERPGElement GetSecondElement(const FRPGSpellRow& Row);
+
+	/** The attacks inside a fused one that are not its carrier, for pictures. A giant attack lists itself. Empty for simple ones. */
+	TArray<const FRPGSpellRow*> GetInnerAttacks(const URPGDataSubsystem& Data, const FRPGSpellRow& Row);
+
+	/** What the hits do besides damage, as short words: "Burns", "Slows". */
+	TArray<FString> GetEffectWords(const FRPGSpellRow& Row);
+}

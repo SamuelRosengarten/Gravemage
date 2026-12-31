@@ -1,0 +1,12 @@
+# The courtyard from fixed spots, with and without the interface.
+5 rpg.God
+5 rpg.Teleport -60 1350
+7.5 shot showui filename="@OUT@/1-court.png"
+8 rpg.Teleport 0 60
+10.5 shot showui filename="@OUT@/2-bridge.png"
+11 rpg.Teleport 200 2250
+13.5 shot showui filename="@OUT@/3-east.png"
+14 rpg.Teleport -60 1350
+14.5 stat unit
+17 shot showui filename="@OUT@/4-frametime.png"
+17.5 quit
