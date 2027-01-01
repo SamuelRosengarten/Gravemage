@@ -9,12 +9,13 @@
 
 class ARPGMageCharacter;
 class UInputAction;
+class URPGMeleeComponent;
 struct FRPGDamageInfo;
 struct FRPGEnemyKilledEvent;
 
 /**
- * Casts the wands of the toolbar: six keys, one wand on each, one attack in each wand. Looks after mana, cooldowns, cast time and
- * traits. The inventory owns the wands, this component reads them through IRPGWandSource on every press.
+ * Uses the weapons of the toolbar, which the code calls wands whatever the class: six keys, one wand on each, one attack in each wand. Looks after mana, cooldowns, cast time and
+ * traits, and leaves everything that the body does to URPGMeleeComponent. The inventory owns the wands, this component reads them through IRPGWandSource on every press.
  * Named in Config/DefaultGame.ini and added to the mage at runtime.
  */
 UCLASS(ClassGroup = (RPG))
@@ -47,6 +48,8 @@ private:
 		float CooldownTotal = 0.f;
 		/** Casts that were paid for. */
 		int32 Casts = 0;
+		/** Seconds that the twist Momentum may still take off the cooldown that is running. */
+		float MomentumLeft = 0.f;
 	};
 
 	/** Everything about a cast that was decided when it started. The toolbar may change before it is released. */
@@ -57,6 +60,7 @@ private:
 		FRPGWandProps Wand;
 		TMap<ERPGStat, float> WandStats;
 		float Power = 1.f;
+		int32 Slot = INDEX_NONE;
 		bool bRepeats = false;
 	};
 
@@ -64,6 +68,7 @@ private:
 	void OnSlotHeld(int32 SlotIndex);
 	void OnOwnerDeath(const FRPGDamageInfo& Info);
 	void OnEnemyKilled(const FRPGEnemyKilledEvent& Event);
+	void OnDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 
 	/** bExplain tells the player why a cast was refused. Off for held buttons, which retry every frame. */
 	void TryCast(int32 SlotIndex, bool bExplain);
@@ -97,6 +102,8 @@ private:
 	FVector GetMuzzle() const;
 	void Notify(const FText& Message);
 
+	/** Made together with the belt, on the same player. */
+	UPROPERTY(Transient) TObjectPtr<URPGMeleeComponent> Melee;
 	/** In slot order. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> SlotActions;
 	UPROPERTY(Transient) TWeakObjectPtr<UInputMappingContext> MappedContext;

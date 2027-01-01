@@ -53,6 +53,12 @@ public:
 	void OpenPause();
 	void OpenSettings(int32 Page = 0);
 	void OpenCredits();
+	/** Over the game or the pause menu. False when it has no use for the key. */
+	bool OpenMap();
+	/** U, the pause menu and rpg.Tree. False when it has no use for the key. */
+	bool OpenTree();
+	/** The choice of a class, over the title. */
+	void OpenClasses();
 	void ShowEnding();
 	void ResetHints();
 	/** Without asking, even when it wipes a character. */
@@ -69,6 +75,8 @@ private:
 
 	void OpenTitle();
 	void AskForNewGame();
+	/** Goes on with the character of this class, or makes one. */
+	void ChooseClass(FName ClassId);
 	void ContinueGame();
 	void KeepPlaying();
 	void RestartArea();
@@ -103,6 +111,8 @@ private:
 	EScreen Base = EScreen::None;
 	TArray<TSharedRef<SRPGMenuScreen>> Screens;
 	TWeakPtr<SRPGSettingsScreen> Settings;
+	TWeakPtr<SRPGMenuScreen> Map;
+	TWeakPtr<SRPGMenuScreen> Tree;
 	TSharedPtr<SWidget> Fade;
 	TSharedPtr<FRPGShellInput> Input;
 

@@ -305,10 +305,438 @@ def smoke():
     return flipbook(n, frame)
 
 
+# The Blackwood
+
+def wrapped(n, x, y, reach):
+    """Every place at which a shape near the edge has to be drawn, so that the painting repeats."""
+    return [(x + ox, y + oy) for ox in (-n, 0, n) for oy in (-n, 0, n) if -reach < x + ox < n + reach and -reach < y + oy < n + reach]
+
+
+def cloud_noise(n, seed, slope=1.6, low=1.0):
+    """Clouds without any direction that repeat at the edges. A higher slope makes them softer."""
+    fy, fx = np.fft.fftfreq(n)[:, None] * n, np.fft.fftfreq(n)[None] * n
+    far = np.hypot(fx, fy)
+    weight = np.where(far >= low, 1 / np.maximum(far, 1) ** slope, 0)
+    value = np.real(np.fft.ifft2(np.fft.fft2(np.random.default_rng(seed).standard_normal((n, n))) * weight))
+    edge = np.percentile(value, (1, 99))
+    return np.clip((value - edge[0]) / (edge[1] - edge[0]), 0, 1)
+
+
+def cells(n, count, seed, stretch=1.0):
+    """Repeating Voronoi cells: distance to the nearest edge, number of the cell, and offset from its middle."""
+    rng = np.random.default_rng(seed)
+    points = rng.random((count, 2)) * n
+    y, x = np.mgrid[0:n, 0:n]
+    dx = (x[..., None] - points[:, 0] + n / 2) % n - n / 2
+    dy = ((y[..., None] - points[:, 1] + n / 2) % n - n / 2) / stretch
+    far = np.hypot(dx, dy)
+    order = np.argsort(far, axis=2)[..., :2]
+    near = np.take_along_axis(far, order, 2)
+    first = order[..., :1]
+    return near[..., 1] - near[..., 0], order[..., 0], np.take_along_axis(dx, first, 2)[..., 0], np.take_along_axis(dy, first, 2)[..., 0]
+
+
+def tones(colors, value):
+    colors = np.array(colors, dtype=np.uint8)
+    return colors[np.clip((value * len(colors)).astype(int), 0, len(colors) - 1)]
+
+
+def bark():
+    """Long plates of dead bark with black cracks, lit from the upper left. Old blood has run down some of them."""
+    n = 256
+    bend = wave_noise(n, 6, ((1, 3, 1.0), (4, 9, 0.6)), 0.4)
+    ragged = wave_noise(n, 8, ((6, 14, 1.0), (15, 30, 0.7)), 0.5)
+    y, x = np.mgrid[0:n, 0:n]
+    # Plates are cells, stretched along the trunk, whose edges have been shaken
+    edge, cell, dx, dy = cells(n, 60, 5, 6.5)
+    row, column = (y + (ragged - 0.5) * 26).astype(int) % n, (x + (bend - 0.5) * 22 + (ragged - 0.5) * 9).astype(int) % n
+    edge, cell, dx = edge[row, column], cell[row, column], dx[row, column]
+    grain = np.sin(x / n * math.tau * 38 + bend * 20 + ragged * 5) * 0.5 + 0.5
+    part = np.random.default_rng(2).random(60)[cell]
+    value = 0.36 + 0.16 * part - 0.02 * dx + 0.3 * (grain - 0.5) * (0.4 + ragged) + 0.2 * (bend - 0.5)
+    value[edge < 3.4] -= 0.16
+    value[(np.roll(edge, 1, 1) < 1.4) & (edge >= 1.4)] += 0.2
+    value[edge < 1.4] = 0.0
+    image = tones([(14, 11, 18), (26, 21, 29), (41, 33, 41), (58, 47, 52), (79, 65, 65), (106, 89, 84), (138, 121, 110)], value)
+    blood = (part > 0.8) & (edge > 1.4) & (grain * 0.6 + ragged * 0.5 > 0.62)
+    image[blood] = tones([(26, 6, 12), (44, 8, 16), (66, 12, 20), (90, 18, 24), (112, 26, 28)], value)[blood]
+    return pixels(Image.fromarray(image), 4)
+
+
+def leaf(d, x, y, angle, size, dark, light, vein):
+    """A pointed leaf in two halves, the upper one lit."""
+    c, s = math.cos(angle), math.sin(angle)
+    at = lambda u, v: (x + (u * c - v * s) * size, y + (u * s + v * c) * size)
+    upper, lower = [at(-1, 0), at(-0.25, -0.52), at(0.35, -0.4), at(1.15, 0)], [at(-1, 0), at(-0.25, 0.52), at(0.35, 0.4), at(1.15, 0)]
+    if c < 0:
+        upper, lower = lower, upper
+    d.polygon(lower, fill=dark)
+    d.polygon(upper, fill=light)
+    d.line([at(-1.3, 0), at(0.9, 0)], fill=vein)
+
+
+REDS = ((26, 6, 16), (46, 9, 20), (74, 13, 24), (110, 20, 28), (150, 32, 32), (194, 56, 40), (228, 98, 58))
+
+
+def red_leaves():
+    """The mass of a crown, seen from outside."""
+    n, rng = 256, random.Random(17)
+    image = Image.new("RGB", (n, n), (12, 5, 14))
+    d = ImageDraw.Draw(image)
+    for layer, count, size in ((0, 420, 11), (1, 400, 10), (2, 330, 9), (3, 210, 8.5), (4, 80, 8)):
+        for _ in range(count):
+            x, y, a, s = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0.2, 2.9), size * rng.uniform(0.75, 1.15)
+            for q in wrapped(n, x, y, 20):
+                leaf(d, *q, a, s, REDS[layer], REDS[layer + 1], REDS[max(0, layer - 1)])
+    return pixels(image, 4)
+
+
+def leaf_spray():
+    """Twigs full of leaves that fan out from the bottom centre. The ragged edge of every crown and bush."""
+    n, rng = 192, random.Random(23)
+    image = Image.new("RGB", (n, n), KEY)
+    d = ImageDraw.Draw(image)
+    leaves = []
+    for i in range(17):
+        a = -math.pi / 2 + (i - 8) * 0.185 + rng.uniform(-0.08, 0.08)
+        length, x, y = rng.uniform(0.66, 1.0) * (146 - abs(i - 8) * 8.5), n / 2, n - 22
+        points = [(x, y)]
+        for k in range(int(length / 8)):
+            a += rng.uniform(-0.09, 0.09)
+            x, y = x + math.cos(a) * 8, y + math.sin(a) * 8
+            points.append((x, y))
+            if k > 1:
+                for side in (-1, 1):
+                    leaves.append((x, y, a + side * rng.uniform(0.6, 1.2), rng.uniform(6.5, 10), k * 8 / length))
+        leaves.append((x, y, a, 9, 1.0))
+        d.line(points, fill=(30, 16, 24), width=2)
+    rng.shuffle(leaves)
+    leaves.sort(key=lambda q: q[4] + rng.uniform(0, 0.5))
+    for x, y, a, s, out in leaves:
+        tone = max(0, min(5, int(1 + out * 3 + rng.uniform(-1, 1.3) - (y - n / 2) / 70)))
+        leaf(d, x + math.cos(a) * s, y + math.sin(a) * s, a, s, REDS[tone], REDS[tone + 1], REDS[max(0, tone - 1)])
+    return pixels(image, 5)
+
+
+def forest_floor():
+    """Black earth under fallen leaves, with twigs, pebbles and roots showing."""
+    n, rng = 384, random.Random(31)
+    wet, clods = cloud_noise(n, 12, 1.5, 2), cloud_noise(n, 13, 2.3, 10)
+    grit = np.random.default_rng(4).random((n, n))
+    # Trodden clods, lit from the upper left
+    lit = np.clip((np.roll(clods, 1, (0, 1)) - np.roll(clods, -1, (0, 1))) * -1.1, -0.2, 0.2)
+    image = Image.fromarray(tones([(36, 30, 40), (50, 42, 50), (65, 55, 60), (82, 69, 69), (101, 86, 81), (122, 105, 95)], 0.14 + wet * 0.36 + clods * 0.26 + lit + (grit - 0.5) * 0.12))
+    d = ImageDraw.Draw(image)
+    for _ in range(46):
+        x, y, r = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(3, 9)
+        flat = r * rng.uniform(0.6, 0.85)
+        for px, py in wrapped(n, x, y, 14):
+            d.ellipse([px - r, py - flat + 2, px + r, py + flat + 3], fill=(26, 21, 30))
+            d.ellipse([px - r, py - flat, px + r, py + flat], fill=(84, 85, 100))
+            d.ellipse([px - r * 0.8, py - flat * 0.9, px + r * 0.4, py + flat * 0.3], fill=(122, 125, 138))
+    for _ in range(40):
+        x, y, a, length = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.pi), rng.uniform(9, 30)
+        for px, py in wrapped(n, x, y, 34):
+            end = (px + math.cos(a) * length, py + math.sin(a) * length)
+            d.line([(px, py + 2), (end[0], end[1] + 2)], fill=(14, 11, 17), width=2)
+            d.line([(px, py), end], fill=(118, 97, 84), width=2)
+    # Leaves gather in drifts, where the ground is low
+    placed = 0
+    while placed < 150:
+        x, y = rng.uniform(0, n), rng.uniform(0, n)
+        if wet[int(y) % n, int(x) % n] > 0.62 + rng.uniform(-0.3, 0.2):
+            continue
+        placed += 1
+        tone, a, s = rng.choice((0, 0, 1, 1, 1, 2, 2, 3)), rng.uniform(0, math.tau), rng.uniform(4.5, 8)
+        for px, py in wrapped(n, x, y, 12):
+            leaf(d, px + 1, py + 2, a, s, (14, 9, 16), (14, 9, 16), (14, 9, 16))
+            leaf(d, px, py, a, s, REDS[tone], REDS[tone + 1], REDS[max(0, tone - 1)])
+    return pixels(image, 3)
+
+
+def forest_road():
+    """Old paving that sinks into black mud. Between the stones stands what has run down the road."""
+    n = 384
+    edge, cell, dx, dy = cells(n, 88, 14)
+    rough = cloud_noise(n, 15, 1.2, 4)
+    sunk = cloud_noise(n, 16, 2.0)
+    grit = np.random.default_rng(6).random((n, n))
+    part = np.random.default_rng(7).random(88)[cell]
+    joint = 4.2 + rough * 6 + np.clip(sunk - 0.6, 0, 1) * 62 * (0.5 + part)
+    value = 0.42 + 0.2 * part - 0.009 * dx - 0.012 * dy + 0.3 * (rough - 0.5) + 0.08 * (grit - 0.5)
+    value[(edge - joint) < 3] -= 0.2
+    value[(np.roll(np.roll(edge - joint, 1, 0), 1, 1) < 0) & (edge > joint)] += 0.24
+    image = tones([(28, 25, 36), (42, 40, 54), (58, 57, 72), (76, 76, 92), (96, 97, 112), (120, 121, 134), (146, 147, 156)], value)
+    mud = tones([(28, 23, 32), (40, 33, 41), (55, 45, 50), (72, 59, 60), (90, 75, 71)], 0.12 + rough * 0.6 + (grit - 0.5) * 0.24)
+    low = edge <= joint
+    image[low] = mud[low]
+    puddle = low & (sunk > 0.72) & (rough < 0.56)
+    image[puddle] = tones([(38, 5, 12), (54, 7, 16), (72, 10, 19), (100, 18, 25)], np.clip(rough * 1.7, 0, 1))[puddle]
+    image = Image.fromarray(image)
+    d, rng = ImageDraw.Draw(image), random.Random(9)
+    for _ in range(120):
+        x, y, a, s, tone = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau), rng.uniform(4, 7), rng.choice((1, 2, 3))
+        for px, py in wrapped(n, x, y, 12):
+            leaf(d, px, py, a, s, REDS[tone], REDS[tone + 1], REDS[tone - 1])
+    return pixels(image, 3)
+
+
+def tent_cloth():
+    """Canvas that was patched, slept under, burnt and bled on. The weave runs along the sheet, stains run down."""
+    n, rng = 256, random.Random(41)
+    y, x = np.mgrid[0:n, 0:n]
+    fold = np.sin(x / n * math.tau * 5 + 1.6 * np.sin(y / n * math.tau)) * 0.5 + 0.5
+    dirt = wave_noise(n, 42, ((1, 3, 1.0), (4, 9, 0.6)), 0.6)
+    weave = ((x + y) % 2) * 0.05 + ((y % 4) == 0) * 0.05
+    value = 0.38 + 0.24 * fold + 0.42 * (dirt - 0.5) + weave - 0.05
+    image = Image.fromarray(tones([(40, 32, 38), (62, 50, 50), (88, 72, 64), (116, 97, 80), (144, 124, 98), (172, 152, 120), (196, 178, 146)], value))
+    d = ImageDraw.Draw(image)
+    for _ in range(7):
+        px, py, w, h = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(22, 40), rng.uniform(20, 34)
+        tone = rng.choice(((92, 66, 58), (110, 92, 80), (78, 62, 70)))
+        for qx, qy in wrapped(n, px, py, 44):
+            d.rectangle([qx, qy, qx + w, qy + h], fill=tone, outline=(46, 34, 40))
+            for k in range(0, int(w), 5):
+                d.line([(qx + k, qy - 2), (qx + k, qy + 2)], fill=(200, 184, 150))
+                d.line([(qx + k, qy + h - 2), (qx + k, qy + h + 2)], fill=(200, 184, 150))
+    image = np.asarray(image).copy()
+    burn = wave_noise(n, 44, ((1, 2, 1.0), (4, 7, 0.5), (12, 25, 0.25)))
+    stain = wave_noise(n, 45, ((1, 3, 1.0), (6, 13, 0.5)), 0.4)
+    image[stain > 0.8] = tones([(52, 10, 18), (78, 14, 22), (108, 22, 28), (136, 36, 36)], value)[stain > 0.8]
+    image[burn > 0.8] = (58, 38, 34)
+    image[burn > 0.83] = tones([(12, 9, 14), (20, 15, 20), (32, 24, 28)], value)[burn > 0.83]
+    return pixels(Image.fromarray(image), 4)
+
+
+def blood_pool():
+    """A puddle with splashes around it, for the ground."""
+    n, rng = 192, random.Random(52)
+    y, x = np.mgrid[0:n, 0:n]
+    noise = wave_noise(n, 53, ((1, 3, 1.0), (4, 8, 0.6)))
+    far = np.hypot(x - n / 2, y - n / 2) / (n / 2)
+    body = 0.62 - far + (noise - 0.5) * 0.75
+    for _ in range(46):
+        a, r, s = rng.uniform(0, math.tau), rng.uniform(0.45, 0.9), rng.uniform(1.5, 6.5) * 1.1
+        cx, cy = n / 2 + math.cos(a) * r * n / 2, n / 2 + math.sin(a) * r * n / 2
+        u, v = (x - cx) * math.cos(a) + (y - cy) * math.sin(a), -(x - cx) * math.sin(a) + (y - cy) * math.cos(a)
+        body = np.maximum(body, 0.3 * (1 - np.hypot(u / (s * 1.7), v / s)))
+    image = np.zeros((n, n, 3), dtype=np.uint8) + np.array(KEY, dtype=np.uint8)
+    shine = np.clip(body * 1.5 + (noise - 0.4) * 0.5, 0, 0.7) + 0.4 * (np.abs(noise - 0.62) < 0.018) * (body > 0.1)
+    inside = body > 0
+    image[inside] = tones([(34, 4, 11), (46, 6, 13), (62, 8, 16), (82, 12, 20), (108, 20, 27), (158, 58, 58)], shine)[inside]
+    return pixels(Image.fromarray(image), 5)
+
+
+# The Red Ford
+
+MUD = ((18, 14, 22), (28, 22, 29), (41, 32, 36), (56, 44, 44), (74, 59, 54), (96, 78, 68))
+STAINS = ((38, 5, 12), (54, 7, 16), (74, 11, 20), (104, 20, 27), (150, 44, 44))
+MOSS = ((20, 28, 24), (32, 44, 32), (48, 62, 38), (70, 84, 48))
+
+
+def swamp_mud():
+    """Wet mud that things were dragged through. Red water stands in a few hollows, with a pale rim around it."""
+    n, rng = 384, random.Random(61)
+    soft, clods, grit = cloud_noise(n, 62, 2.0, 2), cloud_noise(n, 63, 2.1, 9), np.random.default_rng(64).random((n, n))
+    drag = wave_noise(n, 65, ((2, 5, 1.0), (7, 13, 0.6)), 0.3)
+    ruts = np.abs(((drag * 5) % 1) - 0.5) * 2
+    lit = np.clip((np.roll(clods, 1, (0, 1)) - np.roll(clods, -1, (0, 1))) * -1.3, -0.22, 0.22)
+    image = tones(MUD, 0.2 + 0.3 * soft + 0.24 * clods + 0.13 * (ruts - 0.5) + lit + (grit - 0.5) * 0.09)
+    low = 0.13 - soft + (clods - 0.5) * 0.12
+    image[(low > -0.028) & (low <= 0)] = MUD[5]
+    image[low > 0] = tones(((24, 8, 14), (36, 9, 16), (52, 11, 19)), np.clip(0.1 + low * 1.8 + 0.4 * (np.abs((clods * 6 % 1) - 0.5) < 0.05), 0, 0.99))[low > 0]
+    moss = (cloud_noise(n, 66, 1.7, 3) > 0.74) & (low < -0.05)
+    image[moss] = tones(MOSS, np.clip(clods * 0.8 + grit * 0.3, 0, 0.99))[moss]
+    image = Image.fromarray(image)
+    d = ImageDraw.Draw(image)
+    for _ in range(34):
+        # Reeds that were trodden flat
+        x, y, a, length = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.pi), rng.uniform(14, 40)
+        for px, py in wrapped(n, x, y, 44):
+            end = (px + math.cos(a) * length, py + math.sin(a) * length)
+            d.line([(px, py + 2), (end[0], end[1] + 2)], fill=MUD[0], width=2)
+            d.line([(px, py), end], fill=rng.choice(((104, 92, 66), (84, 78, 56), (124, 108, 78))), width=2)
+    for _ in range(26):
+        x, y, r = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(2.5, 6)
+        for px, py in wrapped(n, x, y, 14):
+            d.ellipse([px - r, py - r * 0.7 + 2, px + r, py + r * 0.7 + 3], fill=MUD[0])
+            d.ellipse([px - r, py - r * 0.7, px + r, py + r * 0.7], fill=(80, 78, 92))
+            d.ellipse([px - r * 0.8, py - r * 0.6, px + r * 0.3, py + r * 0.2], fill=(118, 116, 128))
+    return pixels(image, 3)
+
+
+def wet_planks():
+    """Boards that have stood in the river for years: grey, swollen, green along the joints. They run along the picture's height."""
+    n, count, rng = 256, 6, random.Random(71)
+    y, x = np.mgrid[0:n, 0:n]
+    wide, board = n / count, (x * count // n)
+    part = np.random.default_rng(72).random(count)[board]
+    inside = x - board * wide
+    wander = wave_noise(n, 73, ((1, 3, 1.0), (4, 9, 0.5)), 0.5)
+    grain = np.sin((x + (wander - 0.5) * 16) * 0.95 + part * 40 + np.sin(y / n * math.tau * 2 + part * 9) * 1.5) * 0.5 + 0.5
+    value = 0.34 + 0.2 * part + 0.26 * (grain - 0.5) + 0.22 * (wander - 0.5)
+    value[inside < 4.5] += 0.2
+    value[inside > wide - 5] -= 0.16
+    image = tones([(20, 17, 24), (34, 30, 36), (52, 46, 50), (72, 65, 65), (95, 87, 83), (122, 113, 104), (150, 140, 126)], value)
+    rot = wave_noise(n, 74, ((1, 4, 1.0), (6, 13, 0.7))) + 0.22 * (np.minimum(inside, wide - inside) < 6)
+    image[rot > 0.8] = tones(MOSS, np.clip(value * 1.3, 0, 0.99))[rot > 0.8]
+    run = wave_noise(n, 75, ((1, 3, 1.0), (5, 11, 0.7)), 0.35)
+    image[run > 0.87] = tones(STAINS, np.clip(value, 0, 0.8))[run > 0.87]
+    image[(inside < 1.6) | (inside > wide - 1.2)] = (9, 7, 13)
+    image = Image.fromarray(image)
+    d = ImageDraw.Draw(image)
+    for i in range(count):
+        end = rng.randrange(20, n - 20)
+        d.line([(i * wide + 1, end), ((i + 1) * wide - 2, end)], fill=(9, 7, 13), width=2)
+        for dy in (-8, 9):
+            for side in (0.25, 0.72):
+                at = (int((i + side) * wide), end + dy)
+                d.rectangle([at[0], at[1], at[0] + 3, at[1] + 3], fill=(26, 18, 22))
+                d.point(at, fill=(142, 92, 74))
+                d.line([(at[0] + 1, at[1] + 4), (at[0] + 1, at[1] + rng.randrange(8, 18))], fill=(84, 44, 36))
+    return pixels(image, 4)
+
+
+def thatch():
+    """Rotten reed in courses that hang over each other, like the roofs of the river people. Down is down."""
+    n, rows, rng = 256, 5, random.Random(81)
+    image = Image.new("RGB", (n, n), (14, 11, 16))
+    d = ImageDraw.Draw(image)
+    straw = ((26, 21, 26), (44, 36, 34), (66, 54, 43), (92, 76, 54), (122, 102, 70), (152, 130, 90))
+    high = n / rows
+    for row in range(rows - 1, -2, -1):
+        for _ in range(460):
+            x, a = rng.uniform(0, n), rng.uniform(-0.12, 0.12)
+            y, length = row * high + rng.uniform(-6, 10), high * rng.uniform(0.9, 1.3)
+            tone = rng.choice((1, 2, 2, 3, 3, 4)) if rng.random() < 0.93 else 5
+            for ox in (-n, 0, n):
+                for oy in (0, n):
+                    p, q = (x + ox, y + oy), (x + ox + math.sin(a) * length, y + oy + length)
+                    d.line([p, q], fill=straw[tone], width=2)
+                    d.line([(p[0] + (q[0] - p[0]) * 0.72, p[1] + (q[1] - p[1]) * 0.72), q], fill=straw[max(0, tone - 1)], width=2)
+    a = np.asarray(image).copy()
+    y = np.mgrid[0:n, 0:n][0]
+    under = (y % high) / high
+    a[under < 0.13] = (a[under < 0.13] * 0.5).astype(np.uint8)
+    moss = cloud_noise(n, 82, 1.8, 2) > 0.72
+    a[moss] = tones(MOSS, np.clip(a[moss].mean(axis=1) / 150, 0, 0.99))
+    return pixels(Image.fromarray(a), 4)
+
+
+def reeds():
+    """A tuft of reeds and bulrushes that fans out from the bottom centre."""
+    n, rng = 192, random.Random(91)
+    image = Image.new("RGB", (n, n), KEY)
+    d = ImageDraw.Draw(image)
+    greens = ((26, 28, 26), (42, 46, 34), (62, 66, 42), (90, 88, 52), (124, 114, 68))
+    stems = []
+    for i in range(70):
+        lean = rng.uniform(-0.62, 0.62)
+        stems.append((n / 2 + rng.uniform(-26, 26), lean, rng.uniform(0.5, 1.0) * 178 * (1 - abs(lean) * 0.36), rng.random()))
+    stems.sort(key=lambda s: -s[2])
+    for i, (x, lean, length, kind) in enumerate(stems):
+        bend, points = rng.uniform(0.0, 0.5) * (1 if lean > 0 else -1), []
+        for k in range(9):
+            t = k / 8
+            points.append((x + math.sin(lean + bend * t) * length * t * 0.62, n - 3 - length * t * math.cos(lean * 0.8) * (1 - 0.13 * abs(bend) * t)))
+        tone = min(3, int(1 + 3 * i / len(stems) * rng.uniform(0.5, 1.1)))
+        for (a, b), (c, e) in zip(points, points[1:]):
+            d.line([(a - 1, b), (c - 1, e)], fill=greens[tone - 1], width=2)
+            d.line([(a + 1, b), (c + 1, e)], fill=greens[tone + (b < n * 0.5)], width=2)
+        if kind > 0.66 and length > 95:
+            # The heads have soaked up what the river carries
+            (a, b), (c, e) = points[-3], points[-1]
+            d.line([(a, b), (c, e)], fill=(44, 12, 18), width=8)
+            d.line([(a - 2, b), (c - 2, e)], fill=(104, 26, 28), width=3)
+            d.line([(c, e), (c + (c - a) * 0.3, e + (e - b) * 0.3)], fill=greens[4], width=2)
+    return pixels(image, 5)
+
+
+def egg_skin():
+    """A wet membrane with veins. Dark shapes lie behind it."""
+    n, rng = 256, random.Random(101)
+    soft, fine = cloud_noise(n, 102, 1.9, 2), cloud_noise(n, 103, 1.5, 7)
+    edge, _, dx, dy = cells(n, 13, 104)
+    value = 0.56 + 0.34 * (soft - 0.5) + 0.2 * (fine - 0.5)
+    curled = np.hypot(dx, dy * 1.3)
+    value -= 0.44 * np.clip(1 - np.abs(curled - 13) / 8, 0, 1) * (np.arctan2(dy, dx) > -2.0)
+    value -= 0.3 * np.clip(1 - np.hypot(dx - 9, dy + 9) / 9, 0, 1)
+    image = Image.fromarray(tones([(62, 20, 34), (98, 36, 46), (138, 66, 66), (174, 104, 90), (204, 146, 116), (226, 184, 146), (242, 216, 182)], value))
+    d = ImageDraw.Draw(image)
+
+    def vein(x, y, a, length, width):
+        for _ in range(int(length / 5)):
+            a += rng.uniform(-0.45, 0.45)
+            to = (x + math.cos(a) * 5, y + math.sin(a) * 5)
+            for px, py in wrapped(n, x, y, 12):
+                d.line([(px, py), (px + to[0] - x, py + to[1] - y)], fill=(122, 20, 36) if width > 1 else (156, 52, 58), width=width)
+            x, y = to[0] % n, to[1] % n
+            if width > 1 and rng.random() < 0.3:
+                vein(x, y, a + rng.choice((-1, 1)) * rng.uniform(0.5, 1.1), length * 0.45, width - 1)
+
+    for _ in range(9):
+        vein(rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau), 120, 3)
+    return pixels(image, 4)
+
+
+def fish_net():
+    """Knotted rope with torn meshes and weed in it."""
+    n, step, rng = 192, 24, random.Random(111)
+    image = Image.new("RGB", (n, n), KEY)
+    d = ImageDraw.Draw(image)
+    knot = lambda i, j: ((i + 0.5 * (j % 2)) * step + 3 * math.sin(i * 2.1 + j), j * step / 2 * 1.02 + 2 * math.sin(i + j * 1.7))
+    ropes = ((58, 47, 42), (112, 94, 72))
+    for j in range(-1, 18):
+        for i in range(-1, 10):
+            for to in ((i + (j % 2), j + 1), (i + (j % 2) - 1, j + 1)):
+                hole = min(math.hypot(knot(i, j)[0] - x, knot(i, j)[1] - y) / r for x, y, r in ((58, 120, 26), (146, 66, 21), (120, 176, 24)))
+                if hole < 1 or rng.random() < 0.035:
+                    continue
+                a, b = knot(i, j), knot(*to)
+                d.line([a, b], fill=ropes[0], width=4)
+                d.line([(a[0] - 1, a[1] - 1), (b[0] - 1, b[1] - 1)], fill=ropes[1], width=2)
+            x, y = knot(i, j)
+            if min(math.hypot(x - a, y - b) / r for a, b, r in ((58, 120, 26), (146, 66, 21), (120, 176, 24))) > 1:
+                d.ellipse([x - 3, y - 3, x + 3, y + 3], fill=(142, 122, 92), outline=ropes[0])
+    for _ in range(34):
+        x, y = rng.uniform(0, n), rng.uniform(0, n)
+        length, color = rng.uniform(8, 24), rng.choice(((44, 56, 38), (66, 76, 44), (92, 20, 26)))
+        d.line([(x, y), (x + rng.uniform(-4, 4), y + length * 0.6), (x + rng.uniform(-5, 5), y + length)], fill=color, width=3)
+    return pixels(image, 5)
+
+
+def web():
+    """Old, dirty silk that hangs in sheets, thick at the top and torn below."""
+    n, rng = 192, random.Random(121)
+    image = Image.new("RGB", (n, n), KEY)
+    d = ImageDraw.Draw(image)
+    silk = ((92, 84, 96), (134, 124, 130), (178, 168, 166), (214, 204, 194))
+    strands = []
+    for i in range(33):
+        x, length = n * (i + rng.uniform(-0.3, 0.3)) / 32, n * rng.uniform(0.5, 1.02)
+        sway = rng.uniform(-14, 14)
+        strands.append([(x + sway * math.sin(k / 10 * math.pi), length * k / 10) for k in range(11)])
+    for k in range(1, 10):
+        for a, b in zip(strands, strands[1:]):
+            if rng.random() < 0.95 - k * 0.075:
+                (x0, y0), (x1, y1) = a[k], b[k]
+                d.line([(x0, y0), ((x0 + x1) / 2, max(y0, y1) + 5), (x1, y1)], fill=silk[rng.choice((0, 1, 1, 2))], width=2)
+    for i, s in enumerate(strands):
+        d.line(s, fill=silk[1 + i % 3], width=2 if i % 3 else 3)
+    # Felted together where it is oldest
+    for _ in range(210):
+        x, y = rng.uniform(0, n), rng.uniform(0, 1) ** 2.2 * n * 0.62
+        d.line([(x - rng.uniform(5, 15), y), (x, y + rng.uniform(2, 7)), (x + rng.uniform(5, 15), y + rng.uniform(-2, 3))], fill=rng.choice(silk[:3]), width=2)
+    return pixels(image, 5)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     jobs = {"decal_rune_circle": rune_circle, "window_stained": stained_window, "door_wood": door, "decal_ivy": ivy,
-            "blood_water": blood_water, "bark_leaves": foliage, "fx_flame": flame, "fx_smoke": smoke}
+            "blood_water": blood_water, "bark_leaves": foliage, "fx_flame": flame, "fx_smoke": smoke,
+            "bark_dead": bark, "leaves_red": red_leaves, "leaf_spray": leaf_spray, "forest_floor": forest_floor, "forest_road": forest_road,
+            "tent_cloth": tent_cloth, "decal_blood": blood_pool,
+            "swamp_mud": swamp_mud, "wet_planks": wet_planks, "thatch": thatch, "reeds": reeds, "egg_skin": egg_skin, "fish_net": fish_net, "web": web}
     names = [a for a in sys.argv[1:] if not a.startswith("--")] or jobs
     for name in names:
         path = OUT / f"{name}.png"

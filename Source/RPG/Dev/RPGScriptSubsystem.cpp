@@ -1,7 +1,10 @@
 #include "Dev/RPGScriptSubsystem.h"
 
+#include "Core/RPGClasses.h"
+#include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGInterfaces.h"
 #include "Dev/RPGAutoplay.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -10,10 +13,11 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
-#include "Kismet/GameplayStatics.h"
 #include "Loot/RPGProgressionComponent.h"
+#include "Loot/RPGSaveGame.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Player/RPGClassComponent.h"
 #include "RPG.h"
 #include "World/RPGZoneGenerator.h"
 
@@ -90,7 +94,7 @@ namespace RPGDev
 			}
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs SkipCommand(TEXT("rpg.SkipToBoss"), TEXT("Ends the waves of a composed area and raises its boss"),
+	FAutoConsoleCommandWithWorldAndArgs SkipCommand(TEXT("rpg.SkipToBoss"), TEXT("Ends the fights of a composed area and raises its boss. On a path the player moves there"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			for (TActorIterator<ARPGZoneGenerator> It(World); It; ++It)
@@ -99,6 +103,38 @@ namespace RPGDev
 				{
 					Encounter->SkipToBoss();
 				}
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs TravelCommand(TEXT("rpg.Travel"), TEXT("rpg.Travel [Id]. Travels like the map does, and logs what is cleared and open"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APawn* Player = FindPlayer(World);
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			IRPGWorldProgress* Progress = nullptr;
+			if (Player && Data)
+			{
+				for (UActorComponent* Component : Player->GetComponents())
+				{
+					Progress = Progress ? Progress : Cast<IRPGWorldProgress>(Component);
+				}
+			}
+			if (!Progress)
+			{
+				return;
+			}
+			for (const FName ZoneId : Data->GetZoneIds())
+			{
+				if (Data->HasStage(ZoneId))
+				{
+					UE_LOG(LogRPG, Display, TEXT("World: %s%s%s%s"), *ZoneId.ToString(), Progress->IsZoneOpen(ZoneId) ? TEXT(", open") : TEXT(", closed"),
+						Progress->IsZoneCleared(ZoneId) ? TEXT(", cleared") : TEXT(""), Progress->GetCurrentZone() == ZoneId ? TEXT(", here") : TEXT(""));
+				}
+			}
+			UE_LOG(LogRPG, Display, TEXT("World: travel is %s"), Progress->CanTravel() ? TEXT("possible") : TEXT("not possible now"));
+			if (Args.Num() == 1)
+			{
+				UE_LOG(LogRPG, Display, TEXT("World: travel to %s %s"), *Args[0], Progress->TravelTo(FName(*Args[0])) ? TEXT("begins") : TEXT("refused"));
 			}
 		}));
 
@@ -161,7 +197,7 @@ namespace RPGDev
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs AutoplayCommand(TEXT("rpg.Autoplay"),
-		TEXT("rpg.Autoplay <0|1> [weak|average|strong] [quit]. A bot plays with the normal keys and logs every wave. quit: closes the game after the ending"),
+		TEXT("rpg.Autoplay <0|1> [weak|average|strong] [quit] [journey]. A bot plays with the normal keys and logs every wave. quit: closes the game after the ending. journey: goes on in the next area"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			URPGScriptSubsystem* Script = World ? World->GetSubsystem<URPGScriptSubsystem>() : nullptr;
@@ -171,35 +207,97 @@ namespace RPGDev
 			}
 			FString Skill = TEXT("average");
 			bool bQuit = false;
+			bool bJourney = false;
 			for (int32 Index = 1; Index < Args.Num(); ++Index)
 			{
 				if (Args[Index] == TEXT("quit"))
 				{
 					bQuit = true;
 				}
+				else if (Args[Index] == TEXT("journey"))
+				{
+					bJourney = true;
+				}
 				else
 				{
 					Skill = Args[Index];
 				}
 			}
-			Script->SetAutoplay(Args.IsEmpty() || Args[0] != TEXT("0"), Skill, bQuit);
+			Script->SetAutoplay(Args.IsEmpty() || Args[0] != TEXT("0"), Skill, bQuit, bJourney);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs ClassCommand(TEXT("rpg.Class"), TEXT("rpg.Class [Id]. Saves the character and goes on as another class, sealed or not. Alone it lists them"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APawn* Player = FindPlayer(World);
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			URPGProgressionComponent* Progression = Player ? Player->FindComponentByClass<URPGProgressionComponent>() : nullptr;
+			if (!Data || !Progression)
+			{
+				return;
+			}
+			const FRPGClassRow* Wanted = Args.Num() == 1 ? Data->FindClass(FName(*Args[0])) : nullptr;
+			if (Wanted && Wanted->StartWeapons.Num() > 0)
+			{
+				Progression->SwitchClass(Wanted->Id);
+				UE_LOG(LogRPG, Display, TEXT("Class: %s, level %d"), *Wanted->DisplayName, Progression->GetProgress().Level);
+				return;
+			}
+			for (const FName& Id : Data->GetClassIds())
+			{
+				const FRPGClassRow* Row = Data->FindClass(Id);
+				UE_LOG(LogRPG, Display, TEXT("Class: %s%s%s"), *Id.ToString(), Row->bPlayable ? TEXT("") : TEXT(", sealed"),
+					URPGSaveGame::Exists(Id) ? TEXT(", has a character") : TEXT(""));
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs UpgradeCommand(TEXT("rpg.Upgrade"), TEXT("rpg.Upgrade <Id|all|reset>. Buys one, gives the whole tree for free, or gives every point back"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APawn* Player = FindPlayer(World);
+			URPGClassComponent* Class = Player ? Player->FindComponentByClass<URPGClassComponent>() : nullptr;
+			if (!Class)
+			{
+				return;
+			}
+			if (Args.Num() == 1 && Args[0] == TEXT("all"))
+			{
+				Class->BuyEverything();
+			}
+			else if (Args.Num() == 1 && Args[0] == TEXT("reset"))
+			{
+				Class->ResetUpgrades();
+			}
+			else if (Args.Num() == 1 && !Class->BuyUpgrade(FName(*Args[0])))
+			{
+				UE_LOG(LogRPG, Display, TEXT("Upgrade: %s cannot be bought now"), *Args[0]);
+			}
+			UE_LOG(LogRPG, Display, TEXT("Upgrade: %d owned, %d points left"), Class->GetOwnedUpgrades().Num(), Class->GetUpgradePoints());
 		}));
 
 	/** When the first step was played. A reload of the map goes on from here instead of starting the script again. */
 	double ScriptStart = 0.0;
 
-	/** The slots of URPGSaveGame. */
-	void DeleteTestSave()
+	/** Only with -saveddirsuffix, which run.ps1 sets. Otherwise these are the saves that someone plays with. */
+	bool HasOwnSaves()
 	{
 		FString Suffix;
-		if (!FParse::Value(FCommandLine::Get(), TEXT("-saveddirsuffix="), Suffix) || Suffix.IsEmpty())
+		return FParse::Value(FCommandLine::Get(), TEXT("-saveddirsuffix="), Suffix) && !Suffix.IsEmpty();
+	}
+
+	void DeleteTestSaves(const UObject* WorldContext)
+	{
+		if (!HasOwnSaves())
 		{
 			UE_LOG(LogRPG, Warning, TEXT("Script: 'fresh' was ignored, because without -saveddirsuffix it would delete a real save"));
 			return;
 		}
-		for (const TCHAR* Slot : { TEXT("RPG_Main"), TEXT("RPG_Backup") })
+		if (const URPGDataSubsystem* Data = URPGDataSubsystem::Get(WorldContext))
 		{
-			UGameplayStatics::DeleteGameInSlot(Slot, 0);
+			for (const FName& ClassId : Data->GetClassIds())
+			{
+				URPGSaveGame::DeleteFromDisk(ClassId);
+			}
 		}
 		UE_LOG(LogRPG, Display, TEXT("Script: starting with a new character"));
 	}
@@ -228,6 +326,11 @@ void URPGScriptSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	{
 		return;
 	}
+	if (RPGDev::ScriptStart == 0.0 && RPGDev::HasOwnSaves())
+	{
+		// Scripts begin as the Mage, whatever the last one played. They change it with rpg.Class.
+		URPGSaveGame::SetLastClass(RPGClasses::GetDefaultClass());
+	}
 	for (const FString& Line : Lines)
 	{
 		FString Time, Command;
@@ -240,7 +343,7 @@ void URPGScriptSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			if (Command == TEXT("fresh"))
 			{
 				// Now, because the player's level is loaded together with the pawn.
-				RPGDev::DeleteTestSave();
+				RPGDev::DeleteTestSaves(this);
 				continue;
 			}
 			Steps.Add({ FCString::Atod(*Time), Command });
@@ -258,13 +361,13 @@ void URPGScriptSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-void URPGScriptSubsystem::SetAutoplay(bool bOn, const FString& SkillName, bool bQuitAtEnd)
+void URPGScriptSubsystem::SetAutoplay(bool bOn, const FString& SkillName, bool bQuitAtEnd, bool bJourney)
 {
 #if !UE_BUILD_SHIPPING
 	Autoplay.Reset();
 	if (bOn)
 	{
-		Autoplay = MakeShared<FRPGAutoplay>(*GetWorld(), SkillName, bQuitAtEnd);
+		Autoplay = MakeShared<FRPGAutoplay>(*GetWorld(), SkillName, bQuitAtEnd, bJourney);
 		Autoplay->Start();
 	}
 	else

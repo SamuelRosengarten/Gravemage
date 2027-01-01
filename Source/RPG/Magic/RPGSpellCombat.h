@@ -32,6 +32,8 @@ struct FRPGSpellCast
 	int32 Pierces = 0;
 	bool bSplits = false;
 	float CritMana = 0.f;
+	/** From the player: makes burning, bleeding and poison stronger, as a share. */
+	float AfflictionPower = 0.f;
 
 	int32 GetPayloadCount() const { return Payloads.IsValid() ? Payloads->Num() : 0; }
 	bool HasInfusion(ERPGElement Element) const { return Row.Infusions.Contains(Element); }

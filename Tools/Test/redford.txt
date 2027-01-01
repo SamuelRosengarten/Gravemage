@@ -1,0 +1,19 @@
+# Every place of the Red Ford, without fights.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone RedFord
+9 rpg.Teleport 1710 -130
+11.4 shot showui filename="@OUT@/01-start.png"
+12 rpg.Teleport 800 1925
+14.4 shot showui filename="@OUT@/02-fight1.png"
+15 rpg.Teleport 1400 6000
+17.4 shot showui filename="@OUT@/03-fight2.png"
+18 rpg.Teleport 2725 10610
+20.4 shot showui filename="@OUT@/04-fight3.png"
+21 rpg.Teleport 5050 12850
+23.4 shot showui filename="@OUT@/05-circle.png"
+24 rpg.Teleport 5450 14900
+26.4 shot showui filename="@OUT@/06-exit.png"
+25.5 stat unit
+27 shot showui filename="@OUT@/09-frametime.png"
+27.5 quit

@@ -1,0 +1,11 @@
+# The bot plays the grey stage from the start through the exit. It must end with "FINISHED, the exit works".
+#   .\Tools\Test\run.ps1 pathbot -TimeoutSeconds 1000
+# To play a real area instead, change the zone. With the word journey behind average it goes on through all areas.
+0 fresh
+3 rpg.Zone TestPath
+4 rpg.XP 800
+5 rpg.Autoplay 1 average quit
+30 shot showui filename="@OUT@/1-after-30s.png"
+90 shot showui filename="@OUT@/2-after-90s.png"
+180 shot showui filename="@OUT@/3-after-180s.png"
+900 quit

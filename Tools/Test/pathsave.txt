@@ -1,0 +1,4 @@
+# After path: the character goes on in TestPath, which is cleared. A new one would begin in the first area.
+2 rpg.Travel
+3 shot showui filename="@OUT@/1-goes-on.png"
+4 quit

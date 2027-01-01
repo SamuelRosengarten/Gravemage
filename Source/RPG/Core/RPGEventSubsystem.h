@@ -26,6 +26,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnItemPickedUp, FName /*ItemId*/, int32
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnLevelUp, int32 /*NewLevel*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnNotification, const FText&);
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnSoundCue, FName /*Cue*/);
+DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnHitStop, float /*RealSeconds*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnTitleScreen, bool /*bShown*/);
 DECLARE_DELEGATE_RetVal_TwoParams(AActor*, FRPGSpawnEnemy, FName /*EnemyId*/, const FTransform&);
 
@@ -53,6 +54,8 @@ public:
 	/** Anyone may ask for a sound by name: Click, Hover, ItemPlace, MenuOpen, MenuClose, MergeCharge, MergeSuccess. Heard by Audio. */
 	FRPGOnSoundCue OnSoundCue;
 	static void PlayCue(const UObject* WorldContext, FName Cue);
+	/** Broadcast by Magic when a heavy blow lands: the game should freeze for a moment. Heard by Gore, which owns the time. */
+	FRPGOnHitStop OnHitStop;
 	/** Broadcast by UI. Heard by Audio. */
 	FRPGOnTitleScreen OnTitleScreen;
 	/** Anyone may broadcast a short on-screen message. */

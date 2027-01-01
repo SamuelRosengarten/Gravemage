@@ -11,6 +11,7 @@ class AActor;
 class APlayerController;
 class ARPGEnemyCharacter;
 class ARPGMageCharacter;
+class ARPGZoneGenerator;
 class UInputAction;
 class URPGEncounterComponent;
 struct FInputActionValue;
@@ -18,15 +19,16 @@ struct FRPGDamageInfo;
 struct FRPGEnemyKilledEvent;
 
 /**
- * Plays the Red Courtyard the way a person would, to find out whether it can be won and how long it takes. It presses the normal
+ * Plays a composed area the way a person would, to find out whether it can be won and how long it takes. It presses the normal
  * keys through Enhanced Input, sees only what is on the screen, reacts late, misses some attacks and aims badly, all by its skill.
  * It never changes health, mana, positions or cooldowns. It does not merge wands or change what it wears.
+ * After the boss it walks through the exit, if there is one. On a journey it goes on in the next area, otherwise it stops there.
  * Started with rpg.Autoplay. Everything it logs begins with "Autoplay:".
  */
 class FRPGAutoplay : public TSharedFromThis<FRPGAutoplay>
 {
 public:
-	FRPGAutoplay(UWorld& InWorld, const FString& SkillName, bool bInQuitAtEnd);
+	FRPGAutoplay(UWorld& InWorld, const FString& SkillName, bool bInQuitAtEnd, bool bInJourney);
 
 	/** Separate from the constructor, because the bot listens to events as a shared pointer. */
 	void Start();
@@ -74,6 +76,8 @@ private:
 	void EndStage(const TCHAR* Result);
 	void ReportStuck(const ARPGMageCharacter& Mage);
 	void Finish(const TCHAR* Result);
+	/** Notices that the zone has changed. False when the run ends with that. */
+	bool WatchZone();
 	int32 GetLevel() const;
 	void HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 	void HandleKill(const FRPGEnemyKilledEvent& Event);
@@ -87,10 +91,18 @@ private:
 	bool Notices(const AActor* Threat);
 	FVector ChooseWalk(const FVector& Me);
 	FVector ChooseErrand(const FVector& Me);
+	/**
+	 * The next point to walk to on the way around walls and closed barriers, for areas with a path. Looks for the way on a grid of
+	 * free spots, and as close to the goal as it gets when there is none.
+	 */
+	FVector FindRoute(const FVector& Me, const FVector& Goal);
+	void PlanRoute(const FVector& Me, const FVector& Goal);
 	/** Turns away from walls. */
 	FVector Steer(const FVector& Me, const FVector& Wanted, bool bStayOnFloor) const;
 	void ChooseWand(const ARPGMageCharacter& Mage);
 	bool CanSee(const FVector& Me, const AActor* Other) const;
+	/** Of a class that has to stand next to its enemies. */
+	bool IsMelee() const;
 
 	// Keys
 	void PressKeys(ARPGMageCharacter& Mage);
@@ -98,11 +110,15 @@ private:
 
 	double Now() const;
 	APlayerController* GetController() const;
+	const ARPGZoneGenerator* FindGenerator() const;
 	const URPGEncounterComponent* FindEncounter() const;
+	/** Whether this area has fights along a path. */
+	bool IsOnPath() const;
 
 	TWeakObjectPtr<UWorld> World;
 	FSkill Skill;
 	bool bQuitAtEnd = false;
+	bool bJourney = false;
 
 	FStage Stage;
 	FStage Total;
@@ -112,6 +128,9 @@ private:
 	bool bFinished = false;
 	int32 KnownWave = 0;
 	double EndedAt = 0.0;
+	FName KnownZone;
+	double ZoneSince = 0.0;
+	bool bExitOpen = false;
 	/** The last time an enemy was hurt, and the last time it complained that nobody was. */
 	double LastProgress = 0.0;
 	double LastReport = 0.0;
@@ -134,6 +153,10 @@ private:
 	double NextStrafe = 0.0;
 	FVector ProgressPoint = FVector::ZeroVector;
 	double NextProgress = 0.0;
+
+	TArray<FVector> Route;
+	FVector RouteGoal = FVector::ZeroVector;
+	double NextRoute = 0.0;
 
 	float AimError = 0.f;
 	double NextAimError = 0.0;

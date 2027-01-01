@@ -17,6 +17,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -28,6 +29,9 @@
 #include "Misc/PackageName.h"
 #include "RPG.h"
 #include "TimerManager.h"
+#include "World/RPGBarrierComponent.h"
+#include "World/RPGPathEncounterComponent.h"
+#include "World/RPGWorldProgressComponent.h"
 
 namespace RPGZoneBuild
 {
@@ -43,6 +47,13 @@ namespace RPGZoneBuild
 	constexpr float PortalArmTime = 1.2f;
 	constexpr float PortalDelay = 2.5f;
 	constexpr float EnterDelay = 0.3f;
+	constexpr float FadeOutTime = 0.5f;
+	/** In a zone without waves, nobody leaves with an enemy this close. */
+	constexpr double EnemyNear = 1500.0;
+	/** Half the side length of the invisible slab under a stage, and the ground that a path needs around it. */
+	constexpr double StageGround = 6000.0;
+	constexpr double StageGroundMargin = 800.0;
+	constexpr double GreyWallHeight = 90.0;
 	constexpr float SmallPropCullDistance = 6500.f;
 	/** Below this height a prop is dressing: it casts no shadow and is culled early. */
 	constexpr float SmallPropHeight = 45.f;
@@ -214,9 +225,11 @@ void ARPGZoneGenerator::BeginPlay()
 
 	FName FirstZone = StartZoneId;
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	if (FirstZone.IsNone() && Data && Data->GetZoneIds().Num() > 0)
+	if (FirstZone.IsNone() && Data)
 	{
-		FirstZone = Data->GetZoneIds()[0];
+		// The pawn exists and has read its save by now, although it has not begun play.
+		const URPGWorldProgressComponent* Progress = FindProgress();
+		FirstZone = Progress ? Progress->GetStartZone() : Data->GetFirstZone();
 	}
 	LoadZone(FirstZone);
 }
@@ -246,6 +259,9 @@ void ARPGZoneGenerator::LoadZone(FName ZoneId)
 		Zone = FRPGZoneRow();
 		Zone.Id = ZoneId;
 	}
+	NextZone = Data ? Data->GetNextZone(ZoneId) : FName();
+	BossId = Zone.BossId;
+	BossDisguise.Reset();
 
 	Theme = RPGZone::MakeTheme(Zone.Theme);
 	Layout.Build(Zone.Seed, Zone.HalfExtent);
@@ -271,10 +287,15 @@ void ARPGZoneGenerator::ClearZone()
 {
 	GetWorldTimerManager().ClearTimer(EnterTimer);
 	GetWorldTimerManager().ClearTimer(PortalTimer);
+	GetWorldTimerManager().ClearTimer(TravelTimer);
+	bTravelling = false;
 	SetActorTickEnabled(false);
 	bPortalOpen = false;
 	bBossDefeated = false;
 	PortalRing.Reset();
+	Barriers.Reset();
+	StartPoint = FVector2D::ZeroVector;
+	ExitArea = FBox2D(ForceInit);
 	StageBuilder.Reset();
 	if (EncounterComponent)
 	{
@@ -392,22 +413,16 @@ void ARPGZoneGenerator::ApplyAtmosphere()
 
 void ARPGZoneGenerator::PlacePlayer()
 {
-	APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	APawn* Pawn = FindPlayer();
 	if (!Pawn)
 	{
 		return;
 	}
 
-	// The first time, this runs before the pawn begins play and so sets its respawn point, which every zone then shares.
-	const bool bTravelling = Pawn->HasActorBegunPlay();
-	if (UPawnMovementComponent* Movement = Pawn->GetMovementComponent())
-	{
-		Movement->StopMovementImmediately();
-	}
-	Pawn->SetActorLocationAndRotation(FVector(0.0, 0.0, Pawn->GetSimpleCollisionHalfHeight() + 2.0), FRotator::ZeroRotator,
-		false, nullptr, ETeleportType::TeleportPhysics);
-	if (!bTravelling)
+	// The first time, this runs before the pawn begins play and so sets its respawn point.
+	const bool bInGame = Pawn->HasActorBegunPlay();
+	MovePlayer(*Pawn, StartPoint);
+	if (!bInGame)
 	{
 		return;
 	}
@@ -419,11 +434,121 @@ void ARPGZoneGenerator::PlacePlayer()
 		Boom->bEnableCameraLag = false;
 		LaggedBoom = Boom;
 	}
-	if (PC->PlayerCameraManager)
+	const APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
+	if (PC && PC->PlayerCameraManager)
 	{
 		PC->PlayerCameraManager->SetGameCameraCutThisFrame();
 		PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, 1.2f, FLinearColor::Black);
 	}
+}
+
+APawn* ARPGZoneGenerator::FindPlayer() const
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	return PC ? PC->GetPawn() : nullptr;
+}
+
+URPGWorldProgressComponent* ARPGZoneGenerator::FindProgress() const
+{
+	const APawn* Pawn = FindPlayer();
+	return Pawn ? Pawn->FindComponentByClass<URPGWorldProgressComponent>() : nullptr;
+}
+
+void ARPGZoneGenerator::MovePlayer(APawn& Pawn, const FVector2D& Point) const
+{
+	if (UPawnMovementComponent* Movement = Pawn.GetMovementComponent())
+	{
+		Movement->StopMovementImmediately();
+	}
+	if (ACharacter* Character = Cast<ACharacter>(&Pawn))
+	{
+		// The slab under the player has another size and place in each area. Whoever still stands on it is carried along.
+		Character->SetBase(static_cast<UPrimitiveComponent*>(nullptr));
+	}
+	Pawn.SetActorLocationAndRotation(FVector(Point, Pawn.GetSimpleCollisionHalfHeight() + 2.0), FRotator::ZeroRotator,
+		false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void ARPGZoneGenerator::WatchPlayer()
+{
+	URPGHealthComponent* Health = URPGHealthComponent::Find(FindPlayer());
+	if (Health && WatchedHealth.Get() != Health)
+	{
+		WatchedHealth = Health;
+		Health->OnDeath.AddUObject(this, &ARPGZoneGenerator::HandlePlayerDeath);
+		Health->OnHealthChanged.AddUObject(this, &ARPGZoneGenerator::HandlePlayerHealth);
+	}
+}
+
+void ARPGZoneGenerator::HandlePlayerDeath(const FRPGDamageInfo& Info)
+{
+	bPlayerDead = true;
+}
+
+void ARPGZoneGenerator::HandlePlayerHealth(float Health, float MaxHealth)
+{
+	if (!bPlayerDead || Health <= 0.f)
+	{
+		return;
+	}
+	// The mage has just moved to its own respawn point and filled its health. Still the same frame, so nobody sees it there.
+	bPlayerDead = false;
+	FVector2D Point = StartPoint;
+	if (EncounterComponent)
+	{
+		EncounterComponent->HandlePlayerRespawn();
+		EncounterComponent->GetCheckpoint(Point);
+	}
+	APawn* Pawn = FindPlayer();
+	if (Pawn && FVector2D::Distance(FVector2D(Pawn->GetActorLocation()), Point) > 150.0)
+	{
+		MovePlayer(*Pawn, Point);
+	}
+}
+
+bool ARPGZoneGenerator::CanLeave() const
+{
+	if (bTravelling)
+	{
+		return false;
+	}
+	if (EncounterComponent)
+	{
+		return !EncounterComponent->IsFightRunning();
+	}
+	const APawn* Player = FindPlayer();
+	for (TActorIterator<APawn> It(GetWorld()); Player && It; ++It)
+	{
+		const URPGHealthComponent* Health = URPGHealthComponent::Find(*It);
+		if (Health && Health->Team == ERPGTeam::Enemy && Health->IsAlive()
+			&& FVector::Dist2D(It->GetActorLocation(), Player->GetActorLocation()) < RPGZoneBuild::EnemyNear)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void ARPGZoneGenerator::Travel(FName ZoneId)
+{
+	if (bTravelling)
+	{
+		return;
+	}
+	bTravelling = true;
+	TravelZone = ZoneId;
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (PC && PC->PlayerCameraManager)
+	{
+		// Stays black until PlacePlayer fades in again.
+		PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, RPGZoneBuild::FadeOutTime, FLinearColor::Black, false, true);
+	}
+	GetWorldTimerManager().SetTimer(TravelTimer, this, &ARPGZoneGenerator::FinishTravel, RPGZoneBuild::FadeOutTime + 0.05f, false);
+}
+
+void ARPGZoneGenerator::FinishTravel()
+{
+	LoadZone(FName(TravelZone));
 }
 
 // Construction
@@ -577,18 +702,105 @@ bool ARPGZoneGenerator::BuildStage()
 		Camp.Radius = 380.f;
 		Layout.Camps.Add(Camp);
 	}
+	if (Encounter.IsPath())
+	{
+		BuildPath(Stage);
+	}
+	if (Stage.Grey)
+	{
+		BuildGreyStage(Stage);
+	}
 	return true;
+}
+
+void ARPGZoneGenerator::BuildPath(const FRPGStageData& Stage)
+{
+	StartPoint = FRPGEncounterData::ToPoint(Encounter.Start);
+	ExitArea = FRPGEncounterData::ToBox(Encounter.Exit);
+	BossId = Encounter.Boss.Enemy.IsNone() ? Zone.BossId : Encounter.Boss.Enemy;
+	BossDisguise = Encounter.Boss.Hides;
+	Layout.Arena = FRPGEncounterData::ToPoint(Encounter.Boss.At);
+	Layout.ArenaRadius = 520.f;
+
+	// A path may be longer than the usual slab.
+	FBox2D Extent(FVector2D(-RPGZoneBuild::StageGround, 1000.0 - RPGZoneBuild::StageGround), FVector2D(RPGZoneBuild::StageGround, 1000.0 + RPGZoneBuild::StageGround));
+	const auto Include = [&Extent](const FBox2D& Area)
+	{
+		if (Area.bIsValid)
+		{
+			Extent += Area.ExpandBy(RPGZoneBuild::StageGroundMargin);
+		}
+	};
+	Include(FBox2D(StartPoint, StartPoint));
+	Include(ExitArea);
+	for (int32 Index = 0; Index <= Encounter.Fights.Num(); ++Index)
+	{
+		Include(FRPGEncounterData::ToBox(Encounter.GetFight(Index).Court));
+	}
+	for (const FRPGStageBlocker& Blocker : Stage.Blockers)
+	{
+		if (Blocker.Min.Num() == 2 && Blocker.Max.Num() == 2)
+		{
+			Include(FBox2D(FRPGEncounterData::ToPoint(Blocker.Min), FRPGEncounterData::ToPoint(Blocker.Max)));
+		}
+	}
+	Ground->SetWorldLocation(FVector(Extent.GetCenter(), -50.0));
+	Ground->SetWorldScale3D(FVector(Extent.GetSize().X / 100.0, Extent.GetSize().Y / 100.0, 1.0));
+
+	for (int32 Index = 0; Index <= Encounter.Fights.Num(); ++Index)
+	{
+		const TArray<double>& Areas = Encounter.GetFight(Index).Barriers;
+		for (int32 First = 0; First + 3 < Areas.Num(); First += 4)
+		{
+			AddBarrier(FRPGEncounterData::ToBox(Areas, First), Index);
+		}
+	}
+	if (ExitArea.bIsValid)
+	{
+		AddBarrier(ExitArea, INDEX_NONE);
+		Barriers.Last()->SetClosed(true);
+	}
+}
+
+void ARPGZoneGenerator::AddBarrier(const FBox2D& Area, int32 Fight)
+{
+	URPGBarrierComponent* Barrier = NewObject<URPGBarrierComponent>(this);
+	Barrier->SetMobility(EComponentMobility::Movable);
+	Barrier->SetupAttachment(SceneRoot);
+	Barrier->RegisterComponent();
+	ZoneComponents.Add(Barrier);
+	Barrier->Setup(Area, Fight, ZoneComponents);
+	Barriers.Add(Barrier);
+}
+
+void ARPGZoneGenerator::BuildGreyStage(const FRPGStageData& Stage)
+{
+	Ground->SetVisibility(true);
+	Ground->SetMaterial(0, GetMaterial(FLinearColor(0.16f, 0.16f, 0.17f), false, 0.95f));
+	TArray<FTransform> Boxes;
+	for (const FRPGStageBlocker& Blocker : Stage.Blockers)
+	{
+		if (Blocker.Min.Num() == 2 && Blocker.Max.Num() == 2)
+		{
+			const FBox2D Area(FRPGEncounterData::ToPoint(Blocker.Min), FRPGEncounterData::ToPoint(Blocker.Max));
+			Boxes.Emplace(FRotator::ZeroRotator, FVector(Area.GetCenter(), RPGZoneBuild::GreyWallHeight * 0.5),
+				FVector(Area.GetSize().X, Area.GetSize().Y, RPGZoneBuild::GreyWallHeight) / 100.0);
+		}
+	}
+	AddInstances(GetShape(RPGZone::EShape::Cube), GetMaterial(FLinearColor(0.4f, 0.4f, 0.42f), false, 0.9f), Boxes, false, true);
 }
 
 void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 {
 	// Moonlight from behind the castle on the left. It draws edges and long shadows, the fires do the rest.
-	Sun->SetWorldRotation(FRotator(-40.f, 148.f, 0.f));
-	Sun->SetLightColor(FLinearColor(0.6f, 0.74f, 1.f));
-	Sun->SetIntensity(4.6f);
+	const FRPGStageLook& Look = Stage.Look;
+	const auto ToColor = [](const TArray<double>& Values) { return Values.Num() == 3 ? FLinearColor(Values[0], Values[1], Values[2]) : FLinearColor::White; };
+	Sun->SetWorldRotation(FRotator(Look.MoonPitch, Look.MoonYaw, 0.f));
+	Sun->SetLightColor(ToColor(Look.MoonColor));
+	Sun->SetIntensity(Look.Moon);
 	Sun->SetForwardShadingPriority(1);
-	Sun->SetVolumetricScatteringIntensity(2.5f);
-	SkyLight->SetIntensity(6.f);
+	Sun->SetVolumetricScatteringIntensity(Look.MoonShafts);
+	SkyLight->SetIntensity(Look.Sky);
 	SkyLight->SetLightColor(FLinearColor(0.7f, 0.8f, 1.f));
 
 	// Skylight that reaches every corner, without shadows: what is dark stays blue and readable instead of black.
@@ -597,16 +809,16 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 	Fill->SetupAttachment(SceneRoot);
 	Fill->SetWorldRotation(FRotator(-58.f, 25.f, 0.f));
 	Fill->SetLightColor(FLinearColor(0.6f, 0.7f, 1.f));
-	Fill->SetIntensity(1.15f);
+	Fill->SetIntensity(Look.Fill);
 	Fill->SetCastShadows(false);
 	Fill->bAtmosphereSunLight = false;
 	Fill->SetSpecularScale(0.25f);
 	Fill->RegisterComponent();
 	ZoneComponents.Add(Fill);
 
-	Fog->SetFogDensity(0.012f);
+	Fog->SetFogDensity(Look.Haze);
 	Fog->SetFogHeightFalloff(0.35f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.03f, 0.05f, 0.11f));
+	Fog->SetFogInscatteringColor(ToColor(Look.HazeColor));
 	Fog->SetVolumetricFogDistance(5500.f);
 	Fog->SetVolumetricFogExtinctionScale(1.3f);
 	Fog->SetVolumetricFogAlbedo(FColor(150, 170, 215));
@@ -618,11 +830,32 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 	// The night stays night: no adaptation.
 	Settings.AutoExposureMinBrightness = 0.f;
 	Settings.AutoExposureMaxBrightness = 0.f;
-	Settings.AutoExposureBias = 0.35f;
-	Settings.BloomIntensity = 0.9f;
-	Settings.VignetteIntensity = 0.5f;
-	Settings.LensFlareIntensity = 0.15f;
-	Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, 0.9);
+	Settings.AutoExposureBias = Look.Exposure;
+	Settings.BloomIntensity = Look.Bloom;
+	if (Look.Glare)
+	{
+		// Bloom in the shape of real glare, with rays, instead of a soft disc.
+		Settings.bOverride_BloomMethod = true;
+		Settings.BloomMethod = BM_FFT;
+	}
+	Settings.VignetteIntensity = Look.Vignette;
+	Settings.LensFlareIntensity = Look.LensFlare;
+	if (Look.Blur > 0.f)
+	{
+		Settings.bOverride_DepthOfFieldFocalDistance = true;
+		Settings.DepthOfFieldFocalDistance = Stage.Camera.Arm;
+		Settings.bOverride_DepthOfFieldFstop = true;
+		Settings.DepthOfFieldFstop = 1.4f / Look.Blur;
+		Settings.bOverride_DepthOfFieldSensorWidth = true;
+		Settings.DepthOfFieldSensorWidth = 60.f;
+	}
+	const FLinearColor Dark = ToColor(Look.ShadowTint);
+	const FLinearColor Bright = ToColor(Look.LightTint);
+	Settings.bOverride_ColorGainShadows = true;
+	Settings.ColorGainShadows = FVector4(Dark.R, Dark.G, Dark.B, 1.0);
+	Settings.bOverride_ColorGainHighlights = true;
+	Settings.ColorGainHighlights = FVector4(Bright.R, Bright.G, Bright.B, 1.0);
+	Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, 1.02);
 	Settings.ColorContrast = FVector4(1.0, 1.0, 1.0, 1.1);
 	Settings.ColorGain = FVector4(1.0, 1.0, 1.0, 1.0);
 }
@@ -1029,6 +1262,7 @@ void ARPGZoneGenerator::EnterZone()
 		Boom->bEnableCameraLag = true;
 	}
 	LaggedBoom.Reset();
+	WatchPlayer();
 
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
@@ -1050,6 +1284,10 @@ AActor* ARPGZoneGenerator::SpawnEnemyAt(FName EnemyId, const FVector2D& Point)
 	if (Enemy)
 	{
 		SpawnedEnemies.Add(Enemy);
+		if (EnemyId == BossId)
+		{
+			StageBuilder.HidePart(BossDisguise);
+		}
 	}
 	return Enemy;
 }
@@ -1064,6 +1302,15 @@ void ARPGZoneGenerator::SpawnEnemies()
 		return;
 	}
 
+	if (Encounter.IsPath())
+	{
+		URPGPathEncounterComponent* PathEncounter = NewObject<URPGPathEncounterComponent>(this);
+		EncounterComponent = PathEncounter;
+		PathEncounter->RegisterComponent();
+		PathEncounter->OnBossMissing.BindUObject(this, &ARPGZoneGenerator::HandleBossMissing);
+		PathEncounter->StartPath(Encounter, BossId, Barriers, FRPGEncounterSpawn::CreateUObject(this, &ARPGZoneGenerator::SpawnEnemyAt));
+		return;
+	}
 	if (Encounter.Waves.Num() > 0)
 	{
 		EncounterComponent = NewObject<URPGEncounterComponent>(this);
@@ -1104,22 +1351,36 @@ void ARPGZoneGenerator::SpawnEnemies()
 
 void ARPGZoneGenerator::HandleBossMissing()
 {
-	if (!Zone.NextZoneId.IsNone())
+	FinishArea();
+	if (!NextZone.IsNone())
 	{
 		OpenPortal();
 	}
 }
 
+void ARPGZoneGenerator::FinishArea()
+{
+	if (EncounterComponent)
+	{
+		EncounterComponent->HandleBossDefeated();
+	}
+	if (URPGWorldProgressComponent* Progress = FindProgress())
+	{
+		Progress->MarkCleared(Zone.Id);
+	}
+}
+
 void ARPGZoneGenerator::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 {
-	if (!Event.bBoss || bBossDefeated || Event.EnemyId != Zone.BossId)
+	if (!Event.bBoss || bBossDefeated || Event.EnemyId != BossId)
 	{
 		return;
 	}
 	bBossDefeated = true;
+	FinishArea();
 
 	// Leaves a moment for the kill. This also keeps the zone untouched while the event is still being broadcast.
-	if (Zone.NextZoneId.IsNone())
+	if (NextZone.IsNone())
 	{
 		GetWorldTimerManager().SetTimer(PortalTimer, this, &ARPGZoneGenerator::Celebrate, RPGZoneBuild::PortalDelay, false);
 	}
@@ -1141,6 +1402,17 @@ void ARPGZoneGenerator::OpenPortal()
 	PortalAge = 0.f;
 	// At the back of the arena, away from the loot of the boss.
 	PortalLocation = FVector(Layout.Arena + FVector2D(Layout.ArenaRadius * 0.68, 0.0), 0.0);
+	if (ExitArea.bIsValid)
+	{
+		PortalLocation = FVector(ExitArea.GetCenter(), 0.0);
+		for (URPGBarrierComponent* Barrier : Barriers)
+		{
+			if (Barrier && Barrier->GetFight() == INDEX_NONE)
+			{
+				Barrier->SetClosed(false);
+			}
+		}
+	}
 
 	const FLinearColor& Glow = Theme.Glow;
 	AddGlow(EShape::Cylinder, RPGZoneBuild::Disc(FVector2D(PortalLocation), 330.0, 300.0, 5.0, 0.0), RPGZoneBuild::Shade(Glow, 0.35f));
@@ -1168,7 +1440,9 @@ void ARPGZoneGenerator::Celebrate()
 		AddLight(FVector(Layout.Arena, 260.0), FLinearColor(1.f, 0.72f, 0.38f), 40.f, 1500.f);
 		if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 		{
-			Events->OnNotification.Broadcast(NSLOCTEXT("RPGZone", "CourtyardFree", "The ritual is broken. The courtyard is silent at last."));
+			Events->OnNotification.Broadcast(Encounter.IsPath()
+				? FText::Format(NSLOCTEXT("RPGZone", "AreaFree", "{0} is silent at last."), FText::FromString(Zone.DisplayName))
+				: NSLOCTEXT("RPGZone", "CourtyardFree", "The ritual is broken. The courtyard is silent at last."));
 		}
 		return;
 	}
@@ -1219,13 +1493,16 @@ void ARPGZoneGenerator::Tick(float DeltaSeconds)
 
 	// A distance check instead of an overlap: it also works for a player who is already standing there,
 	// and the zone is not torn down inside a collision callback.
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+	const APawn* Pawn = FindPlayer();
 	const URPGHealthComponent* Health = URPGHealthComponent::Find(Pawn);
 	const bool bAlive = !Health || Health->IsAlive();
-	if (Pawn && bAlive && PortalAge > RPGZoneBuild::PortalArmTime
-		&& FVector::DistSquared2D(Pawn->GetActorLocation(), PortalLocation) < FMath::Square(RPGZoneBuild::PortalRadius))
+	if (Pawn && bAlive && PortalAge > RPGZoneBuild::PortalArmTime)
 	{
-		LoadZone(FName(Zone.NextZoneId));
+		const FVector Location = Pawn->GetActorLocation();
+		const bool bInExit = ExitArea.bIsValid && ExitArea.IsInsideOrOn(FVector2D(Location));
+		if (bInExit || FVector::DistSquared2D(Location, PortalLocation) < FMath::Square(RPGZoneBuild::PortalRadius))
+		{
+			Travel(NextZone);
+		}
 	}
 }

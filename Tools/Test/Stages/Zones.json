@@ -1,0 +1,13 @@
+[
+	{
+		"Id": "TestPath",
+		"DisplayName": "Test Path",
+		"Theme": "Medieval",
+		"Seed": 1,
+		"BossId": "RotTreant",
+		"NextZoneId": "Courtyard",
+		"Biome": "Test",
+		"OpensAfter": [],
+		"MapText": "Grey boxes for test scripts. Not in the packaged game."
+	}
+]

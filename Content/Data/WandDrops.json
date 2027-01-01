@@ -1,5 +1,23 @@
 [
 	{
+		"Id": "Blackwood",
+		"EnemyIds": ["Slime", "ThornWolf", "SporeShroom", "Straggler"],
+		"FirstKills": 5,
+		"MinKills": 9,
+		"MaxKills": 12,
+		"RarityWeights": [68, 27, 5, 0, 0],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffSpine", "WandFork", "WandStraw"]
+	},
+	{
+		"Id": "HollowGrandfather",
+		"EnemyIds": ["HollowGrandfather"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 0, 100],
+		"WandIds": ["StaffRotroot"]
+	},
+	{
 		"Id": "Courtyard",
 		"EnemyIds": ["Oathbroken", "GraveArcher", "OathVeteran", "CarrionHound"],
 		"FirstKills": 2,
@@ -70,5 +88,30 @@
 		"MaxKills": 1,
 		"RarityWeights": [0, 0, 55, 38, 7],
 		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
+	},
+	{
+		"Id": "GreatswordPool",
+		"bPool": true,
+		"WandIds": ["SwordDoorstop", "SwordHeadstone", "SwordWeathervane", "SwordPlough", "SwordHeirloom", "SwordPoker", "SwordHeadsman"]
+	},
+	{
+		"Id": "SwordShieldPool",
+		"bPool": true,
+		"WandIds": ["ShieldPotlid", "ShieldTombdoor", "ShieldDoorman", "ShieldPlatter", "ShieldCellar", "ShieldRam", "ShieldBanner"]
+	},
+	{
+		"Id": "DaggerPool",
+		"bPool": true,
+		"WandIds": ["DaggerSpoons", "DaggerLetters", "DaggerNeedles", "DaggerCenser", "DaggerIcicles", "DaggerRegret", "DaggerObituary"]
+	},
+	{
+		"Id": "RedRevenantWeapons",
+		"AddTo": "RedRevenant",
+		"WandIds": ["SwordVerdict", "ShieldRefusal", "DaggerBothSides"]
+	},
+	{
+		"Id": "HollowGrandfatherWeapons",
+		"AddTo": "HollowGrandfather",
+		"WandIds": ["SwordGrandfather", "ShieldBark", "DaggerSplinters"]
 	}
 ]

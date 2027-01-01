@@ -9,8 +9,8 @@ class FRPGAutoplay;
 /**
  * Plays console commands at given game times, for automated test runs and screenshots: -RPGScript=<file>.
  * Each line is "<seconds> <command>". Keys are pressed with "Input.+key <Key> <Value>". Not in shipping builds.
- * The command "fresh" is carried out before the world starts, whatever its time: it deletes the save, so that the script plays a
- * new character. Only together with -saveddirsuffix, which run.ps1 sets, so that nobody loses the save they play with.
+ * The command "fresh" is carried out before the world starts, whatever its time: it deletes the saves of all classes, so that the
+ * script plays a new character. Only together with -saveddirsuffix, which run.ps1 sets, so that nobody loses the save they play with.
  */
 UCLASS()
 class RPG_API URPGScriptSubsystem : public UTickableWorldSubsystem
@@ -26,7 +26,7 @@ public:
 	virtual bool IsTickableWhenPaused() const override { return true; }
 
 	/** Lets the play-test bot take over, or gives the keys back. SkillName is weak, average or strong. */
-	void SetAutoplay(bool bOn, const FString& SkillName, bool bQuitAtEnd);
+	void SetAutoplay(bool bOn, const FString& SkillName, bool bQuitAtEnd, bool bJourney);
 
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;

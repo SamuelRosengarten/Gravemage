@@ -1,5 +1,6 @@
 #include "Crafting/SRPGCraftingPanel.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGInterfaces.h"
@@ -76,6 +77,12 @@ namespace RPGCraftingPanelPrivate
 	FVector2f GetBeltCell(int32 Index)
 	{
 		return FVector2f(LeftX + Index * CellStep, BeltY);
+	}
+
+	/** What the player's class calls its weapons. */
+	const TCHAR* GetNoun(const URPGInventoryComponent* Inventory, bool bPlural)
+	{
+		return RPGClasses::GetWeaponNoun(RPGClasses::GetFamily(Inventory ? Inventory->GetOwner() : nullptr), bPlural);
 	}
 
 	bool IsWithin(const FVector2f& Point, float X, float Y, float Width, float Height)
@@ -627,7 +634,7 @@ void SRPGCraftingPanel::DrawWands(RPGPanelSkin::FCanvas& Painter, const FModel& 
 {
 	using namespace RPGCraftingPanelPrivate;
 
-	RPGPanelSkin::Text(Painter, TEXT("All wands"), Origin.X + LeftX, Origin.Y + GridY - 14.f, EText::Heading, ETone::Dim);
+	RPGPanelSkin::Text(Painter, FString::Printf(TEXT("All %s"), GetNoun(Model.Inventory, true)), Origin.X + LeftX, Origin.Y + GridY - 14.f, EText::Heading, ETone::Dim);
 	RPGPanelSkin::Text(Painter, FString::FromInt(Model.Wands.Num()), Origin.X + LeftX + LeftWidth, Origin.Y + GridY - 14.f, EText::Body, ETone::Dim, ERPGTextAlign::Right);
 
 	const int32 MaxScroll = GetMaxScroll(Model.Wands.Num());
@@ -705,7 +712,7 @@ void SRPGCraftingPanel::DrawRecipes(RPGPanelSkin::FCanvas& Painter, const FModel
 
 	const float X = Origin.X + LeftX;
 	const float Top = Origin.Y + RecipesY + 13.f;
-	RPGPanelSkin::Text(Painter, TEXT("Whispers from your wands"), X, Origin.Y + RecipesY, EText::Heading, ETone::Dim);
+	RPGPanelSkin::Text(Painter, FString::Printf(TEXT("Whispers from your %s"), GetNoun(Model.Inventory, true)), X, Origin.Y + RecipesY, EText::Heading, ETone::Dim);
 	for (int32 Row = 0; Row < FMath::Min(Reachable.Num(), MaxShown); ++Row)
 	{
 		// The elements are a hint, not the answer.
@@ -737,8 +744,8 @@ void SRPGCraftingPanel::DrawMerge(RPGPanelSkin::FCanvas& Painter, const FModel& 
 
 	// What to do, or why it does not work.
 	const bool bProblem = !Model.Problem.IsEmpty();
-	const FString Note = bProblem ? Model.Problem : bApart ? FString(TEXT("Gives both wands back as they were. Or add another one."))
-		: bPreview ? FString(TEXT("You can take it apart again for free.")) : FString(TEXT("Put in two wands. Their attacks become one."));
+	const FString Note = bProblem ? Model.Problem : bApart ? FString(TEXT("Gives both back as they were. Or add another one."))
+		: bPreview ? FString(TEXT("You can take it apart again for free.")) : FString::Printf(TEXT("Put in two %s. Their attacks become one."), GetNoun(Model.Inventory, true));
 	RPGPanelSkin::Text(Painter, TEXT("Two become one"), Origin.X + RightX, Origin.Y + HeadY, EText::Heading);
 	const TArray<FString> NoteLines = RPGPanelSkin::Wrap(Note, EText::Body, 104.f);
 	for (int32 Index = 0; Index < FMath::Min(NoteLines.Num(), 8); ++Index)
@@ -845,10 +852,14 @@ void SRPGCraftingPanel::DrawNumbers(RPGPanelSkin::FCanvas& Painter, const FModel
 	if (!Shown)
 	{
 		Y += 10.f;
-		for (const TCHAR* Paragraph : {
-			TEXT("Every wand has one attack. Merge two wands and you get one attack that does both: a bolt that bursts into ice, a shield that explodes, a rift that spits bones."),
-			TEXT("It waits a little longer between two casts and hits much harder. The traits of both wands stay."),
-			TEXT("Two wands with the same attack make a giant one. Three attacks fit into a wand, no more.") })
+		const bool bWands = RPGClasses::GetFamily(Model.Inventory->GetOwner()) == ERPGWeaponFamily::Wand;
+		const FString Paragraphs[] = {
+			FString::Printf(TEXT("Every %s has one attack. Merge two and you get one attack that does both: %s."), GetNoun(Model.Inventory, false),
+				bWands ? TEXT("a bolt that bursts into ice, a shield that explodes, a rift that spits bones")
+					: TEXT("a leap that lands in a whirl, a cut that ends in a shock wave, a mark that bursts into knives")),
+			TEXT("It waits a little longer between two uses and hits much harder. The traits of both stay."),
+			TEXT("Two with the same attack make a giant one. Three attacks fit into one weapon, no more.") };
+		for (const FString& Paragraph : Paragraphs)
 		{
 			for (const FString& Line : RPGPanelSkin::Wrap(Paragraph, EText::Body, RightWidth))
 			{
@@ -985,7 +996,7 @@ void SRPGCraftingPanel::DrawNumbers(RPGPanelSkin::FCanvas& Painter, const FModel
 		{
 			Lines[Room - 2].Text += TEXT("...");
 		}
-		Lines.Last().Text = TEXT("Point at the wand to read the rest.");
+		Lines.Last().Text = TEXT("Point at it to read the rest.");
 		Lines.Last().Tone = ETone::Dim;
 	}
 	DrawLines(Painter, Lines, X, Y, RightWidth, Bottom);

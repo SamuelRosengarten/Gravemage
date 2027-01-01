@@ -1,5 +1,6 @@
 #include "UI/SRPGInventoryPanel.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGInterfaces.h"
@@ -497,7 +498,7 @@ void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGI
 
 	const bool bWand = RPGWandCraft::IsWand(*Row);
 	const int32 EquipmentIndex = bWand ? INDEX_NONE : URPGInventoryComponent::GetEquipmentIndex(Row->Type);
-	const TCHAR* TypeName = bWand ? TEXT("Wand") : EquipmentIndex != INDEX_NONE ? EquipmentNames[EquipmentIndex]
+	const TCHAR* TypeName = bWand ? RPGClasses::GetWeaponNoun(Row->Wand.Family) : EquipmentIndex != INDEX_NONE ? EquipmentNames[EquipmentIndex]
 		: Row->Type == ERPGItemType::Potion ? TEXT("Potion") : TEXT("Material");
 	AddLine(FString::Printf(TEXT("%s %s"), RPGLootStyle::RarityName(Row->Rarity), *FString(TypeName).ToLower()), EText::Small, ETone::Dim);
 	constexpr float Gap = 5.f;

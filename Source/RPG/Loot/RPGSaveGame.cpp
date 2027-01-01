@@ -1,14 +1,16 @@
 #include "Loot/RPGSaveGame.h"
 
+#include "Core/RPGClasses.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/Crc.h"
 #include "RPG.h"
 
 namespace RPGSavePrivate
 {
-	const TCHAR* const MainSlot = TEXT("RPG_Main");
-	const TCHAR* const BackupSlot = TEXT("RPG_Backup");
-	const TCHAR* const RejectedSlot = TEXT("RPG_Rejected");
+	const TCHAR* const Main = TEXT("Main");
+	const TCHAR* const Backup = TEXT("Backup");
+	const TCHAR* const Rejected = TEXT("Rejected");
+	const TCHAR* const ProfileSlot = TEXT("RPG_Profile");
 	constexpr int32 UserIndex = 0;
 
 	struct FFileHeader
@@ -19,14 +21,44 @@ namespace RPGSavePrivate
 	};
 	constexpr uint32 FileMagic = 0x53475052; // "RPGS"
 
-	bool ReadSlot(const TCHAR* Slot, TArray<uint8>& OutBytes)
+	FString MakeSlot(FName ClassId, const TCHAR* Kind)
+	{
+		return FString::Printf(TEXT("RPG_%s_%s"), *ClassId.ToString(), Kind);
+	}
+
+	/** The only save there was before the classes. */
+	FString MakeOldSlot(const TCHAR* Kind)
+	{
+		return FString::Printf(TEXT("RPG_%s"), Kind);
+	}
+
+	bool ReadSlot(const FString& Slot, TArray<uint8>& OutBytes)
 	{
 		return UGameplayStatics::DoesSaveGameExist(Slot, UserIndex)
 			&& UGameplayStatics::LoadDataFromSlot(OutBytes, Slot, UserIndex);
 	}
 
-	/** Null when the bytes are damaged or come from a version that this build cannot read. */
-	URPGSaveGame* Decode(const TArray<uint8>& Bytes)
+	bool WriteSlot(const FString& Slot, USaveGame& Object)
+	{
+		TArray<uint8> Payload;
+		if (!UGameplayStatics::SaveGameToMemory(&Object, Payload) || Payload.IsEmpty())
+		{
+			return false;
+		}
+
+		FFileHeader Header;
+		Header.Magic = FileMagic;
+		Header.PayloadSize = static_cast<uint32>(Payload.Num());
+		Header.PayloadCrc = FCrc::MemCrc32(Payload.GetData(), Payload.Num());
+
+		TArray<uint8> Bytes;
+		Bytes.Append(reinterpret_cast<const uint8*>(&Header), sizeof(Header));
+		Bytes.Append(Payload);
+		return UGameplayStatics::SaveDataToSlot(Bytes, Slot, UserIndex);
+	}
+
+	/** Null when the bytes are damaged. */
+	USaveGame* Unpack(const TArray<uint8>& Bytes)
 	{
 		constexpr int32 HeaderSize = sizeof(FFileHeader);
 		if (Bytes.Num() <= HeaderSize)
@@ -46,7 +78,13 @@ namespace RPGSavePrivate
 
 		TArray<uint8> Payload;
 		Payload.Append(Bytes.GetData() + HeaderSize, PayloadSize);
-		URPGSaveGame* Save = Cast<URPGSaveGame>(UGameplayStatics::LoadGameFromMemory(Payload));
+		return UGameplayStatics::LoadGameFromMemory(Payload);
+	}
+
+	/** Null when the bytes are damaged or come from a version that this build cannot read. */
+	URPGSaveGame* Decode(const TArray<uint8>& Bytes)
+	{
+		URPGSaveGame* Save = Cast<URPGSaveGame>(Unpack(Bytes));
 		if (!Save || Save->SaveVersion < 1 || Save->SaveVersion > URPGSaveGame::CurrentVersion)
 		{
 			return nullptr;
@@ -65,13 +103,108 @@ namespace RPGSavePrivate
 			Save->Belt.Reset();
 			Save->SaveVersion = 3;
 		}
+		if (Save->SaveVersion == 3)
+		{
+			// The Red Courtyard was the whole game. Now three areas lead to it.
+			Save->ClearedZones = { FName(TEXT("Blackwood")), FName(TEXT("RedFord")), FName(TEXT("GallowsGate")) };
+			Save->LastZone = TEXT("Courtyard");
+			Save->SaveVersion = 4;
+		}
+		if (Save->SaveVersion == 4)
+		{
+			// There were only mages. Progression finds out which bosses they must have killed.
+			Save->ClassId = RPGClasses::GetDefaultClass();
+			Save->SaveVersion = 5;
+		}
 		return Save;
+	}
+
+	/** Every way to the saves leads through here, so that the old one has found its new place before anyone looks. */
+	URPGSaveProfile* LoadProfile()
+	{
+		TArray<uint8> Bytes;
+		URPGSaveProfile* Profile = ReadSlot(ProfileSlot, Bytes) ? Cast<URPGSaveProfile>(Unpack(Bytes)) : nullptr;
+		if (!Profile)
+		{
+			Profile = NewObject<URPGSaveProfile>();
+		}
+		if (Profile->bOldSaveCopied)
+		{
+			return Profile;
+		}
+
+		bool bCopied = true;
+		for (const TCHAR* Kind : { Main, Backup })
+		{
+			const FString NewSlot = MakeSlot(RPGClasses::GetDefaultClass(), Kind);
+			if (ReadSlot(MakeOldSlot(Kind), Bytes) && !UGameplayStatics::DoesSaveGameExist(NewSlot, UserIndex))
+			{
+				bCopied &= UGameplayStatics::SaveDataToSlot(Bytes, NewSlot, UserIndex);
+				UE_LOG(LogRPG, Log, TEXT("The save from before the classes now belongs to %s"), *NewSlot);
+			}
+		}
+		// Tried again the next time when the disk was full.
+		if (bCopied)
+		{
+			Profile->bOldSaveCopied = true;
+			WriteSlot(ProfileSlot, *Profile);
+		}
+		return Profile;
 	}
 }
 
-URPGSaveGame* URPGSaveGame::LoadFromDisk()
+FName URPGSaveGame::GetLastClass()
+{
+	return RPGSavePrivate::LoadProfile()->LastClass;
+}
+
+void URPGSaveGame::SetLastClass(FName ClassId)
+{
+	URPGSaveProfile* Profile = RPGSavePrivate::LoadProfile();
+	if (Profile->LastClass != ClassId)
+	{
+		Profile->LastClass = ClassId;
+		RPGSavePrivate::WriteSlot(RPGSavePrivate::ProfileSlot, *Profile);
+	}
+}
+
+bool URPGSaveGame::Exists(FName ClassId)
 {
 	using namespace RPGSavePrivate;
+
+	LoadProfile();
+	return UGameplayStatics::DoesSaveGameExist(MakeSlot(ClassId, Main), UserIndex) || UGameplayStatics::DoesSaveGameExist(MakeSlot(ClassId, Backup), UserIndex);
+}
+
+void URPGSaveGame::DeleteFromDisk(FName ClassId)
+{
+	using namespace RPGSavePrivate;
+
+	LoadProfile();
+	for (const TCHAR* Kind : { Main, Backup })
+	{
+		const FString Slot = MakeSlot(ClassId, Kind);
+		if (UGameplayStatics::DoesSaveGameExist(Slot, UserIndex))
+		{
+			UGameplayStatics::DeleteGameInSlot(Slot, UserIndex);
+		}
+	}
+}
+
+void URPGSaveGame::BeginNewGame(FName ClassId)
+{
+	DeleteFromDisk(ClassId);
+	SetLastClass(ClassId);
+	UE_LOG(LogRPG, Log, TEXT("New game: %s"), *ClassId.ToString());
+}
+
+URPGSaveGame* URPGSaveGame::LoadFromDisk(FName ClassId)
+{
+	using namespace RPGSavePrivate;
+
+	LoadProfile();
+	const FString MainSlot = MakeSlot(ClassId, Main);
+	const FString BackupSlot = MakeSlot(ClassId, Backup);
 
 	TArray<uint8> Bytes;
 	if (ReadSlot(MainSlot, Bytes))
@@ -81,7 +214,8 @@ URPGSaveGame* URPGSaveGame::LoadFromDisk()
 			UGameplayStatics::SaveDataToSlot(Bytes, BackupSlot, UserIndex);
 			return Save;
 		}
-		UE_LOG(LogRPG, Warning, TEXT("The save is damaged or from a newer version. It was copied to slot %s."), RejectedSlot);
+		const FString RejectedSlot = MakeSlot(ClassId, Rejected);
+		UE_LOG(LogRPG, Warning, TEXT("The save is damaged or from a newer version. It was copied to slot %s."), *RejectedSlot);
 		UGameplayStatics::SaveDataToSlot(Bytes, RejectedSlot, UserIndex);
 	}
 
@@ -90,22 +224,6 @@ URPGSaveGame* URPGSaveGame::LoadFromDisk()
 
 bool URPGSaveGame::SaveToDisk()
 {
-	using namespace RPGSavePrivate;
-
 	SaveVersion = CurrentVersion;
-	TArray<uint8> Payload;
-	if (!UGameplayStatics::SaveGameToMemory(this, Payload) || Payload.IsEmpty())
-	{
-		return false;
-	}
-
-	FFileHeader Header;
-	Header.Magic = FileMagic;
-	Header.PayloadSize = static_cast<uint32>(Payload.Num());
-	Header.PayloadCrc = FCrc::MemCrc32(Payload.GetData(), Payload.Num());
-
-	TArray<uint8> Bytes;
-	Bytes.Append(reinterpret_cast<const uint8*>(&Header), sizeof(Header));
-	Bytes.Append(Payload);
-	return UGameplayStatics::SaveDataToSlot(Bytes, MainSlot, UserIndex);
+	return !ClassId.IsNone() && RPGSavePrivate::WriteSlot(RPGSavePrivate::MakeSlot(ClassId, RPGSavePrivate::Main), *this);
 }

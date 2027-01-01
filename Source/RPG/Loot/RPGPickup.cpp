@@ -5,6 +5,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGHealthComponent.h"
+#include "Crafting/RPGWeaponModel.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -165,6 +166,12 @@ void ARPGPickup::AddCount(int32 Amount)
 
 void ARPGPickup::BuildModel(const FRPGItemRow& Row)
 {
+	if (Row.Type == ERPGItemType::Staff && Row.Wand.Family != ERPGWeaponFamily::Wand)
+	{
+		RPGWeaponModel::AddPile(*this, *Body, Row);
+		RestHeight = 34.f;
+		return;
+	}
 	UStaticMesh* Mesh = RPGPickupPrivate::LoadLoot(RPGLootStyle::ModelName(Row, Count));
 	if (!Mesh)
 	{

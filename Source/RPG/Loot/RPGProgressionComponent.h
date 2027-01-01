@@ -5,11 +5,21 @@
 #include "Core/RPGInterfaces.h"
 #include "RPGProgressionComponent.generated.h"
 
+class URPGClassComponent;
 class URPGInventoryComponent;
 class URPGSaveGame;
 struct FRPGEnemyKilledEvent;
 
-/** Experience, levels and the save file of the player. Gold and wands belong to the inventory. */
+/** The way through the world, as it is saved. URPGWorldProgressComponent gives it its meaning. */
+struct FRPGWorldRecord
+{
+	/** Areas whose boss is dead. */
+	TArray<FName> Cleared;
+	/** The area to go on in. None for a new character. */
+	FName LastZone;
+};
+
+/** Experience, levels and the save file of the player. Gold and wands belong to the inventory, the class and its upgrades to URPGClassComponent. */
 UCLASS(ClassGroup = (RPG))
 class RPG_API URPGProgressionComponent : public UActorComponent, public IRPGProgressSource
 {
@@ -36,14 +46,28 @@ public:
 	void RequestSave();
 	void SaveNow();
 
+	/** Saves the character and goes on as that of another class, or as a new one when it has none. In place, for the console. */
+	void SwitchClass(FName ClassId);
+
+	/** Known before any BeginPlay, like the level. */
+	const FRPGWorldRecord& GetWorldRecord() const { return WorldRecord; }
+	/** Also asks for a save. */
+	void SetWorldRecord(const FRPGWorldRecord& InRecord);
+
 private:
 	void HandleEnemyKilled(const FRPGEnemyKilledEvent& Event);
 	void ApplyLevelStats();
+	/** The level, the way through the world and the class. The items wait in PendingLoad. */
+	void ReadSave(FName ClassId);
+	void HandOverItems();
+	void FillUp();
+	URPGClassComponent* FindClassComponent() const;
 	URPGInventoryComponent* FindInventory() const;
 
-	/** Kept from InitializeComponent until BeginPlay hands the items to the inventory. */
+	/** Kept from InitializeComponent until BeginPlay hands the items to the inventory. Empty for a new character. */
 	UPROPERTY(Transient) TObjectPtr<URPGSaveGame> PendingLoad;
 
+	FRPGWorldRecord WorldRecord;
 	FTimerHandle SaveTimer;
 	int32 Level = 1;
 	int32 XP = 0;

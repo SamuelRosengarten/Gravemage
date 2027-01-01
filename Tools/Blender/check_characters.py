@@ -1,9 +1,10 @@
-"""Checks what the game expects of the characters of the Red Courtyard, without Blender.
+"""Checks what the game expects of the characters of the Red Courtyard and the Blackwood, without Blender.
 
     python Tools/Blender/check_characters.py [Mage IronRevenant ...]
 """
 
 import math
+import multiprocessing
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ sys.dont_write_bytecode = True
 
 import acting
 import animations
+import characters
 import courtiers
 
 # Clips and lengths that URPGVisualComponent and the enemies' timing were made for, and the bones of the first skeletons:
@@ -19,60 +21,76 @@ import courtiers
 CLIPS = {"Idle": (60, True), "Walk": (20, True), "Attack": (18, False), "Cast": (20, False), "Hit": (10, False), "Death": (28, False)}
 BIPED = [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body"), ("arm_l", "body"), ("arm_r", "body"), ("leg_l", "hips"), ("leg_r", "hips")]
 QUAD = [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body"), ("tail", "body"), ("leg_fl", "hips"), ("leg_fr", "hips"), ("leg_bl", "hips"), ("leg_br", "hips")]
-TRIANGLES = 75000
+BASES = {"Slime": [("root", None), ("hips", "root"), ("head", "hips")], "HollowGrandfather": [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body")]}
+# Of the courtiers together, and of each figure of the Blackwood.
+TRIANGLES, FIGURE, BOSS = 75000, 10500, 21000
 
 
 def difference(a, b, height):
-    """Largest rotation in degrees and largest shift in cm between two poses."""
+    """Largest rotation in degrees and largest shift in cm between two poses. A change of scale counts as a shift of its bone."""
     turn = shift = 0.0
     for bone in a:
         m = acting.matrix(a[bone][0]).T @ acting.matrix(b[bone][0])
         turn = max(turn, math.degrees(math.acos(max(-1.0, min(1.0, (m.trace() - 1) / 2)))))
-        shift = max(shift, math.dist(a[bone][1], b[bone][1]) * height)
+        shift = max(shift, math.dist(a[bone][1], b[bone][1]) * height, math.dist(a[bone][2], b[bone][2]) * height)
     return turn, shift
 
 
-def main():
-    problems, total = [], 0
-    if animations.ACTIONS != CLIPS:
-        problems.append("the clips or their lengths have changed")
-    for name, (_, _, tall, _) in courtiers.COURTIERS.items():
-        if sys.argv[1:] and name not in sys.argv[1:]:
-            continue
-        model, rig = courtiers.build(name)
-        total += model.triangles()
-        bones = [(n, p) for n, _, p in model.bones]
-        base = QUAD if ("tail", "body") in bones else BIPED
-        if bones[:len(base)] != base:
-            problems.append(f"{name}: the first bones are not those of its old skeleton")
-        height = model.bounds()[1][2]
-        clip = lambda action: acting.clip(model, rig, action, *CLIPS[action])
-        idle = clip("Idle")[0]
-        rigid = {n for n, _ in bones} - {b for c in model.chains for b in c["bones"]}
-        for action, (_, loops) in CLIPS.items():
-            poses = clip(action)
-            for label, a, b in (("start", poses[0], idle), ("end", poses[-1], poses[0])):
-                if action == "Death" and label == "end" or action == "Walk" and label == "start":
-                    continue
-                turn, shift = difference({b: a[b] for b in a if b in rigid}, b, height)
-                if turn > 1 or shift > 0.5:
-                    problems.append(f"{name}: {action} is off by {turn:.0f} degrees and {shift:.1f} cm at its {label}")
+def check(name):
+    """Triangles, a line about the character, and its problems."""
+    problems = []
+    figure = characters.FIGURES.get(name)
+    model, rig = characters.build(name)
+    tall = (figure or courtiers.COURTIERS[name])[2]
+    count, clips = model.triangles(), animations.actions(rig)
+    if figure and count > (BOSS if tall > 250 else FIGURE):
+        problems.append(f"{name}: {count} triangles are too many")
+    bones = [(n, p) for n, _, p in model.bones]
+    base = BASES.get(name) or (QUAD if ("tail", "body") in bones else BIPED)
+    if bones[:len(base)] != base:
+        problems.append(f"{name}: the first bones are not those of its old skeleton")
+    height = model.bounds()[1][2]
+    poses = {action: [animations.sample(model, rig, action, i / frames) for i in range(frames + 1)] for action, (frames, _) in clips.items()}
+    idle = poses["Idle"][0]
+    rigid = {n for n, _ in bones} - {b for c in model.chains for b in c["bones"]}
+    for action, clip in poses.items():
+        first = poses["Sleep"][0] if action in ("Sleep", "Wake") else idle
+        last = idle if action == "Wake" else clip[0]
+        for label, a, b in (("start", clip[0], first), ("end", clip[-1], last)):
+            if action == "Death" and label == "end" or action == "Walk" and label == "start":
+                continue
+            turn, shift = difference({k: a[k] for k in a if k in rigid}, b, height)
+            if turn > 1 or shift > 0.5:
+                problems.append(f"{name}: {action} is off by {turn:.0f} degrees and {shift:.1f} cm at its {label}")
+    feet = [b for b, _ in bones if b.startswith("foot")]
+    if feet:
         stage, actor = acting.Stage(model), acting.ACTORS[rig]()
-        feet = [b for b, _ in bones if b.startswith("foot")]
         for action in ("Idle", "Walk", "Attack", "Cast"):
             lows = []
-            for frame in range(CLIPS[action][0] + 1):
-                world = stage.solve(actor.pose(action, frame / CLIPS[action][0]))
+            for frame in range(clips[action][0] + 1):
+                world = stage.solve(actor.pose(action, frame / clips[action][0]))
                 lows.append(min(world[f][1][2] - stage.rest[f][2] for f in feet))
             if min(lows) < -6 or (action in ("Idle", "Walk") and max(lows) > 6):
                 problems.append(f"{name}: the lower foot is between {min(lows):.0f} and {max(lows):.0f} cm in {action}")
-        print(f"{name}: {model.triangles()} triangles, {len(bones)} bones, {height:.0f} cm high for a body of {tall}")
+    return count, f"{name}: {count} triangles, {len(bones)} bones, {height:.0f} cm high for a body of {tall}", problems
+
+
+def main():
+    problems = [] if animations.ACTIONS == CLIPS else ["the clips or their lengths have changed"]
+    names = [n for n in [*courtiers.COURTIERS, *characters.FIGURES] if not sys.argv[1:] or n in sys.argv[1:]]
+    with multiprocessing.Pool(min(4, len(names))) as pool:
+        results = pool.map(check, names, chunksize=1)
+    for _, line, found in results:
+        print(line)
+        problems += found
+    total = sum(count for name, (count, _, _) in zip(names, results) if name in courtiers.COURTIERS)
     if total > TRIANGLES:
-        problems.append(f"{total} triangles are more than {TRIANGLES}")
-    print(f"{total} triangles in all")
+        problems.append(f"{total} triangles of the courtiers are more than {TRIANGLES}")
+    print(f"{sum(r[0] for r in results)} triangles in all")
     for line in problems:
         print("PROBLEM " + line)
     sys.exit(bool(problems))
 
 
-main()
+if __name__ == "__main__":
+    main()

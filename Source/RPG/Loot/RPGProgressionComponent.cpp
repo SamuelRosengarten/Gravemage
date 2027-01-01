@@ -1,5 +1,7 @@
 #include "Loot/RPGProgressionComponent.h"
 
+#include "Core/RPGClasses.h"
+#include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
@@ -7,6 +9,7 @@
 #include "GameFramework/Actor.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGSaveGame.h"
+#include "Player/RPGClassComponent.h"
 #include "RPG.h"
 #include "TimerManager.h"
 
@@ -26,12 +29,87 @@ void URPGProgressionComponent::InitializeComponent()
 	Super::InitializeComponent();
 
 	// Before any BeginPlay, so that the toolbar and the HUD never see a wrong level.
-	PendingLoad = URPGSaveGame::LoadFromDisk();
-	if (PendingLoad)
+	const FName LastClass = URPGSaveGame::GetLastClass();
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGClassRow* Row = Data ? Data->FindClass(LastClass) : nullptr;
+	ReadSave(Row && Row->bPlayable ? LastClass : RPGClasses::GetDefaultClass());
+}
+
+void URPGProgressionComponent::ReadSave(FName ClassId)
+{
+	PendingLoad = URPGSaveGame::LoadFromDisk(ClassId);
+	if (!PendingLoad)
 	{
-		Level = FMath::Clamp(PendingLoad->Level, 1, MaxLevel);
-		XP = Level < MaxLevel ? FMath::Clamp(PendingLoad->XP, 0, GetXPToNext(Level) - 1) : 0;
+		PendingLoad = NewObject<URPGSaveGame>(this);
 	}
+	Level = FMath::Clamp(PendingLoad->Level, 1, MaxLevel);
+	XP = Level < MaxLevel ? FMath::Clamp(PendingLoad->XP, 0, GetXPToNext(Level) - 1) : 0;
+	WorldRecord.Cleared = PendingLoad->ClearedZones;
+	WorldRecord.LastZone = PendingLoad->LastZone;
+
+	// An area is cleared by the death of its boss, also in saves that did not count bosses yet.
+	TArray<FName> Bosses = PendingLoad->KilledBosses;
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	for (const FName ZoneId : WorldRecord.Cleared)
+	{
+		const FRPGZoneRow* Zone = Data ? Data->FindZone(ZoneId) : nullptr;
+		if (Zone && !Zone->BossId.IsNone())
+		{
+			Bosses.AddUnique(Zone->BossId);
+		}
+	}
+	if (URPGClassComponent* Class = FindClassComponent())
+	{
+		Class->Restore(ClassId, PendingLoad->Upgrades, Bosses);
+	}
+	// Only here: a world that ends must not overrule the class that was chosen for the next one.
+	URPGSaveGame::SetLastClass(ClassId);
+}
+
+void URPGProgressionComponent::HandOverItems()
+{
+	if (URPGInventoryComponent* Inventory = FindInventory())
+	{
+		Inventory->ImportFrom(*PendingLoad);
+		// A new game, or a save from someone who had none left.
+		Inventory->GiveStarterWands();
+	}
+	PendingLoad = nullptr;
+}
+
+void URPGProgressionComponent::FillUp()
+{
+	// Heal does nothing on a dead player, so a late kill cannot cancel the respawn.
+	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+	{
+		Health->Heal(Health->GetMaxHealth());
+	}
+	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
+	{
+		Stats->RestoreMana(Stats->GetMaxMana());
+	}
+}
+
+void URPGProgressionComponent::SwitchClass(FName ClassId)
+{
+	if (!bReadyToSave || !FindClassComponent())
+	{
+		return;
+	}
+	SaveNow();
+	// Nothing in between may write the new class with the items of the old one.
+	bReadyToSave = false;
+	ReadSave(ClassId);
+	ApplyLevelStats();
+	HandOverItems();
+	FillUp();
+	bReadyToSave = true;
+	RequestSave();
+}
+
+URPGClassComponent* URPGProgressionComponent::FindClassComponent() const
+{
+	return GetOwner() ? GetOwner()->FindComponentByClass<URPGClassComponent>() : nullptr;
 }
 
 void URPGProgressionComponent::BeginPlay()
@@ -39,17 +117,15 @@ void URPGProgressionComponent::BeginPlay()
 	Super::BeginPlay();
 
 	ApplyLevelStats();
+	HandOverItems();
 	if (URPGInventoryComponent* Inventory = FindInventory())
 	{
-		if (PendingLoad)
-		{
-			Inventory->ImportFrom(*PendingLoad);
-		}
-		// A new game, or a save from someone who had none left.
-		Inventory->GiveStarterWands();
 		Inventory->OnEquipmentChanged.AddUObject(this, &URPGProgressionComponent::RequestSave);
 	}
-	PendingLoad = nullptr;
+	if (URPGClassComponent* Class = FindClassComponent())
+	{
+		Class->OnUpgradesChanged().AddUObject(this, &URPGProgressionComponent::RequestSave);
+	}
 
 	// The stats component may already have filled mana up to the maximum without equipment.
 	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
@@ -72,6 +148,10 @@ void URPGProgressionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (URPGInventoryComponent* Inventory = FindInventory())
 	{
 		Inventory->OnEquipmentChanged.RemoveAll(this);
+	}
+	if (URPGClassComponent* Class = FindClassComponent())
+	{
+		Class->OnUpgradesChanged().RemoveAll(this);
 	}
 	SaveNow();
 	bReadyToSave = false;
@@ -134,15 +214,7 @@ void URPGProgressionComponent::AddXP(int32 Amount)
 	}
 
 	ApplyLevelStats();
-	// Heal does nothing on a dead player, so a late kill cannot cancel the respawn.
-	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
-	{
-		Health->Heal(Health->GetMaxHealth());
-	}
-	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
-	{
-		Stats->RestoreMana(Stats->GetMaxMana());
-	}
+	FillUp();
 
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
@@ -177,6 +249,12 @@ void URPGProgressionComponent::ApplyLevelStats()
 	Stats->SetModifiers(TEXT("Level"), Bonus);
 }
 
+void URPGProgressionComponent::SetWorldRecord(const FRPGWorldRecord& InRecord)
+{
+	WorldRecord = InRecord;
+	RequestSave();
+}
+
 void URPGProgressionComponent::RequestSave()
 {
 	UWorld* World = GetWorld();
@@ -198,9 +276,18 @@ void URPGProgressionComponent::SaveNow()
 		World->GetTimerManager().ClearTimer(SaveTimer);
 	}
 
+	const URPGClassComponent* Class = FindClassComponent();
 	URPGSaveGame* Save = NewObject<URPGSaveGame>(this);
+	Save->ClassId = Class ? Class->GetClassId() : RPGClasses::GetDefaultClass();
+	if (Class)
+	{
+		Save->Upgrades = Class->GetOwnedUpgrades();
+		Save->KilledBosses = Class->GetKilledBosses();
+	}
 	Save->Level = Level;
 	Save->XP = XP;
+	Save->ClearedZones = WorldRecord.Cleared;
+	Save->LastZone = WorldRecord.LastZone;
 	Inventory->ExportTo(*Save);
 	if (!Save->SaveToDisk())
 	{

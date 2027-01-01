@@ -57,7 +57,34 @@ enum class ERPGStat : uint8
 	CooldownReduction,
 	MoveSpeed,
 	Armor,
-	Luck
+	Luck,
+	/** Shorter casts and swings, as a share. */
+	AttackSpeed,
+	/** Share of all damage that heals. */
+	LifeSteal,
+	/** Radius and reach of all attacks, as a share. */
+	AreaSize,
+	/** Health and damage of servants, as a share. */
+	SummonPower,
+	/** Burning, bleeding, poison: damage over time, as a share. */
+	AfflictionPower,
+	/** What potions give, as a share. */
+	PotionPower,
+	HealthRegen
+};
+
+/** The kinds of weapons. A class uses one of them, and only weapons of one kind merge. */
+UENUM(BlueprintType)
+enum class ERPGWeaponFamily : uint8
+{
+	Wand,
+	Greatsword,
+	SwordShield,
+	Dagger,
+	Bell,
+	Scythe,
+	Bow,
+	Flask
 };
 
 /** One hit. Everything that hurts anything goes through URPGHealthComponent::ApplyDamage with one of these. */

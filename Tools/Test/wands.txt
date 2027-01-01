@@ -1,5 +1,6 @@
 # Fires every base wand once into a fresh crowd, with a screenshot each. Every wand is put on the left mouse button.
 # Paths of screenshots are filled in by run.ps1.
+0.5 rpg.Zone Courtyard
 4 rpg.God
 4 rpg.XP 3000
 4.5 rpg.ResetWands

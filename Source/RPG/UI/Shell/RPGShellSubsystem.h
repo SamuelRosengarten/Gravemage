@@ -22,7 +22,7 @@ public:
 	 * too when it ends.
 	 */
 	UPROPERTY(Config) bool bStarted = false;
-	/** The end of the demo was shown. From then on the courtyard starts over by itself. */
+	/** The end of the demo was shown. From then on the last area starts over by itself. */
 	UPROPERTY(Config) bool bEndSeen = false;
 	UPROPERTY(Config) float Seconds = 0.f;
 	UPROPERTY(Config) int32 Kills = 0;
@@ -65,7 +65,11 @@ public:
 
 	/** All of these reload the map. Call them with a black screen. */
 	void StartNewGame(const UObject* WorldContext);
-	/** The first area again, with new waves and a new boss. The old world saves the character while it ends. */
+	/** Whom StartNewGame makes. */
+	void ChooseClass(FName ClassId);
+	/** Goes on with the character of another class. */
+	void ContinueAs(const UObject* WorldContext, FName ClassId);
+	/** The area of the character again, with new waves and a new boss. The old world saves both while it ends. */
 	void RestartArea(const UObject* WorldContext);
 	void ReturnToTitle(const UObject* WorldContext);
 
@@ -84,4 +88,7 @@ private:
 	FDelegateHandle WorldHandle;
 	bool bShowTitle = true;
 	bool bWipePending = false;
+	/** ChosenClass becomes the last played one as soon as the next world begins. */
+	bool bClassPending = false;
+	FName ChosenClass;
 };

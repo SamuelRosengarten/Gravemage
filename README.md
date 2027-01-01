@@ -1,12 +1,14 @@
 # Gravemage
 
-A dark gothic mage action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, wands that merge into bigger wands, and very bloody combat. **For adults: the game is very gory.**
+A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons that merge into bigger weapons, and very bloody combat. **For adults: the game is very gory.**
 
-The demo is one area, the Red Courtyard. The C++ module and the project file are still called `RPG`.
+The demo has two areas, the Blackwood and the Red Courtyard, and four classes: Mage, Warrior, Guardian and Assassin. The C++ module and the project file are still called `RPG`.
 
 ![The title screen](docs/pictures/title.jpg)
 
 ![Meteors in the Red Courtyard](docs/pictures/courtyard.jpg)
+
+![The Blackwood](docs/pictures/blackwood.jpg)
 
 ## Get the demo
 
@@ -18,11 +20,13 @@ Demo builds are published on the [Releases page](https://github.com/SamuelRoseng
 | --- | --- |
 | Walk | W A S D |
 | Aim | Mouse |
-| Cast, one key per wand | Left mouse, right mouse, Q, E, R, F |
+| Attack, one key per weapon | Left mouse, right mouse, Q, E, R, F |
 | Dash | Space |
 | Zoom | Mouse wheel |
 | Bag | I |
-| Joining table (merge wands) | K |
+| Joining table (merge weapons) | K |
+| Upgrades | U |
+| Map | M |
 | Health potion, mana potion | H, G |
 | Pause (settings) | Esc |
 | Graphics preset, photo mode, gore level, upscaler, pixel look | F5, F6, F7, F8, F9 |

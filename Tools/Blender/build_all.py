@@ -38,12 +38,12 @@ def build_character(name, out):
     folder = out / "Characters" / name
     files = [folder / f"SK_{name}.fbx"]
     rpg_blender.export(files[0], [armature, mesh])
-    for action in animations.ACTIONS:
+    for action in animations.actions(rig):
         rpg_blender.key_action(armature, model, rig, action)
         files.append(folder / f"A_{name}_{action}.fbx")
         rpg_blender.export(files[-1], [armature], animated=True)
         rpg_blender.rest_pose(armature)
-    entry = {"mesh": files[0].relative_to(out).as_posix(), "animations": {a: f.relative_to(out).as_posix() for a, f in zip(animations.ACTIONS, files[1:])}}
+    entry = {"mesh": files[0].relative_to(out).as_posix(), "animations": {a: f.relative_to(out).as_posix() for a, f in zip(animations.actions(rig), files[1:])}}
     return model, files, entry
 
 

@@ -22,12 +22,16 @@ for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np
 
-from sound_table import SOUNDS, SUDDEN
+from sound_table import AREAS, SOUNDS, SUDDEN
 from studio import SR, integrated, k_weight, level_curve, loudest
 
 HERE = Path(__file__).resolve().parent
 CODE = HERE.parents[1] / "Source" / "RPG" / "Audio"
 SPELLS = HERE.parents[1] / "Content" / "Data" / "Spells.json"
+ENEMIES = HERE.parents[1] / "Content" / "Data" / "Enemies.json"
+LIST = HERE.parents[1] / "Content" / "Data" / "Sounds.txt"
+# Bosses that have their sounds before they have a row in Enemies.json.
+PLANNED_BOSSES = {"HollowGrandfather"}
 
 # Attacks that speak with the voice of their shape and element, on purpose: those sounds are made for them.
 OLD_VOICES = {"ArcaneBolt", "Fireball", "FrostNova", "Blink", "ChainLightning", "VoidRift", "ArcaneShield", "MeteorStorm"}
@@ -46,7 +50,7 @@ LOOP_ENDS = 90
 ALIKE = 2.0
 # All imported sounds together. The editor packs them to about two thirds.
 BUDGET = 60e6
-PACKED = 0.75
+PACKED = 0.64
 
 
 def read(path):
@@ -158,21 +162,37 @@ def draw(path, items, columns, width, height):
     sheet.save(path)
 
 
+def asked_by_data(used):
+    """Cues that the code puts together: what an area names, the voices of the enemies, and a boss's own version of a common sound."""
+    rows = json.loads(ENEMIES.read_text(encoding="utf-8"))
+    foes = {row["Id"] for row in rows} | {row.get("VisualId", row["Id"]) for row in rows} | PLANNED_BOSSES
+    asked = {foe + moment for foe in foes for moment in ("Voice", "Step", "Windup", "Attack", "Shot", "Hurt", "Death")}
+    asked |= {f"{cue}_{foe}" for cue in used for foe in foes}
+    for area in AREAS.values():
+        asked |= set(area.get("beds", {})) | set(area.get("spots", [])) | {area[key] for key in ("step", "fire", "music", "bossmusic") if key in area}
+    return asked
+
+
 def compare_names():
-    """The code names cues with Cue("Name") or, for families such as Pickup + rarity, with JoinCue("Pickup", ...)."""
-    used, families, loaded = set(), set(), set()
+    """The code names cues with Cue("Name") or, for families such as Pickup + rarity, with JoinCue("Pickup", ...). The mixer loads
+    what Content/Data/Sounds.txt lists."""
+    used, families, known = set(), set(), set()
     for path in CODE.glob("*.cpp"):
         text = path.read_text(encoding="utf-8")
         used |= set(re.findall(r'\bCue\("([A-Za-z_]+)"\)', text))
         families |= set(re.findall(r'\bJoinCue\("([A-Za-z_]+)"', text))
         block = re.search(r"Names\[\] = \{(.*?)\};", text, re.S)
-        loaded |= set(re.findall(r'"([A-Za-z_]+)"', block.group(1))) if block else set()
+        known |= set(re.findall(r'"([A-Za-z_]+)"', block.group(1))) if block else set()
     cues = set(SOUNDS)
-    wanted = {name for name in used | loaded if not LANDS.fullmatch(name) and not LANDS.match(name)}
+    listed = {line.split()[0] for line in LIST.read_text(encoding="utf-8").splitlines() if line and not line.startswith("area ")}
+    wanted = {name for name in used | known if not LANDS.fullmatch(name) and not LANDS.match(name)}
+    data = asked_by_data(used)
     problems = [f"the game asks for {name}, which has no sound" for name in sorted(wanted - cues)]
-    problems += [f"the mixer does not load {name}" for name in sorted(cues - loaded)]
+    problems += [f"{name} is missing in Sounds.txt, run build_sounds.py" for name in sorted(cues - listed)]
+    problems += [f"an area asks for {name}, which has no sound" for area in AREAS.values()
+                 for name in [*area.get("beds", {}), *area.get("spots", []), *(area[key] for key in ("step", "fire", "music", "bossmusic") if key in area)] if name not in cues]
     problems += [f"no sound starts with {family}" for family in sorted(families) if not any(cue.startswith(family) for cue in cues)]
-    return problems + [f"nothing in the code plays {cue}" for cue in sorted(cues - used - ASKED_ELSEWHERE) if not cue.startswith(tuple(families) or "?")]
+    return problems + [f"nothing in the code plays {cue}" for cue in sorted(cues - used - ASKED_ELSEWHERE - data) if not cue.startswith(tuple(families) or "?")]
 
 
 def wand_voices():

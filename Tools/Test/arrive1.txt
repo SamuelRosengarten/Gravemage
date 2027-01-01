@@ -1,0 +1,5 @@
+0 fresh
+1 log LogRPG Verbose
+2 rpg.Zone Courtyard
+8 rpg.Autoplay 1 average
+14 quit

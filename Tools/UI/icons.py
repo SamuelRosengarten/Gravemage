@@ -6,7 +6,8 @@ import pixel as px
 from pixel import Art, box, circle, curve, ellipse, noise, polygon, polyline, segment
 
 ELEMENTS = ["Arcane", "Fire", "Frost", "Lightning", "Nature", "Void", "Physical"]
-SHAPES = ["Projectile", "Nova", "GroundArea", "Chain", "Beam", "Blink", "Shield"]
+SHAPES = ["Projectile", "Nova", "GroundArea", "Chain", "Beam", "Blink", "Shield",
+          "Swing", "Slam", "Whirl", "Lunge", "Leap", "Guard", "Shelter", "Mark"]
 RAMP = {"Arcane": "arcane", "Fire": "fire", "Frost": "frost", "Lightning": "lightning", "Nature": "nature",
         "Void": "void", "Physical": "steel"}
 
@@ -97,7 +98,7 @@ def crystal(a, base, tip, width, ramp="frost", seed=0):
     a.put(segment(a.X, a.Y, (bx + dx * 0.15, by + dy * 0.15), tip, 0.22), ramp, 0.95)
 
 
-# --- the seven shapes, each in the colours of any element -----------------------------------------------------------
+# --- the shapes, each in the colours of any element -----------------------------------------------------------
 
 def shape_projectile(a, ramp, seed=11):
     backdrop(a, ramp, 13, 19, 0.3, seed)
@@ -188,7 +189,114 @@ def shape_shield(a, ramp, seed=17):
     a.add(0.36, (rune < 0) & (inner < -0.6))
 
 
-SHAPE_PAINTERS = dict(zip(SHAPES, [shape_projectile, shape_nova, shape_area, shape_chain, shape_beam, shape_blink, shape_shield]))
+# --- the shapes of weapons that are swung ----------------------------------------------------------------------------
+
+def edge(a, ramp, cx, cy, r, inner, shift, power=0.95):
+    """A crescent of light: what a blade leaves in the air."""
+    d = np.maximum(circle(a.X, a.Y, cx, cy, r), -circle(a.X, a.Y, cx + shift[0], cy + shift[1], inner))
+    a.add(0.4 * soft(d, 1.5))
+    rim = np.clip(1 + circle(a.X, a.Y, cx, cy, r) / 5.0, 0, 1)
+    a.put(d, ramp, np.clip(0.35 + power * 0.6 * rim, 0, 1))
+
+
+def small_blade(a, tip, end, half=1.7, ramp="steel"):
+    """A sword from end, where the hand is, to tip."""
+    (x0, y0), (x1, y1) = end, tip
+    n = np.hypot(x1 - x0, y1 - y0)
+    u, v = ((a.X - x0) * (x1 - x0) + (a.Y - y0) * (y1 - y0)) / n, (-(a.X - x0) * (y1 - y0) + (a.Y - y0) * (x1 - x0)) / n
+    parts = ((box(u, v, 0, -0.9, n * 0.26, 0.9, 0.5), "leather", 0.6), (box(u, v, n * 0.24, -half * 2.1, n * 0.3, half * 2.1, 0.4), "gold", 0.75),
+             (polygon(u, v, [(n * 0.3, -half), (n * 0.84, -half), (n, 0), (n * 0.84, half), (n * 0.3, half)]), ramp, np.where(v < 0, 0.95, 0.62)))
+    for d, r, value in parts:
+        a.put(d - 0.6, "dark", 0.0)
+    for d, r, value in parts:
+        a.put(d, r, value)
+
+
+def shape_swing(a, ramp, seed=71):
+    backdrop(a, ramp, 14, 18, 0.3, seed)
+    edge(a, ramp, 12, 20, 15.5, 14.6, (-4, 4.4))
+    small_blade(a, (26.5, 19), (6, 26))
+    sparks(a, [(27, 9, .8), (22, 4, .7), (29, 24, .6), (13, 3, .4)])
+
+
+def shape_slam(a, ramp, seed=72):
+    backdrop(a, ramp, 16, 24, 0.36, seed, 18)
+    ring = np.hypot(a.X - 16, (a.Y - 25) / 0.42)
+    a.add(0.85 * np.exp(-((ring - 12.4) / 1.0) ** 2) + 0.5 * np.exp(-(ring / 6) ** 2))
+    for x, y in ((4, 14), (8.4, 9.6), (23.6, 9.6), (28, 14)):
+        a.add(0.8 * np.exp(-(segment(a.X, a.Y, (16 + (x - 16) * 0.5, 23 + (y - 23) * 0.35), (x, y)) / 0.8) ** 2))
+    small_blade(a, (16, 25.4), (16, 2), 2.4)
+
+
+def shape_whirl(a, ramp, seed=73):
+    backdrop(a, ramp, 16, 16, 0.32, seed, 19)
+    edge(a, ramp, 16, 16, 13.6, 12.4, (-3.4, 3.4))
+    edge(a, ramp, 16, 16, 13.6, 12.4, (3.4, -3.4), 0.75)
+    a.put(circle(a.X, a.Y, 16, 16, 8.4), ramp, 0.12)
+    small_blade(a, (25, 9.4), (9, 21))
+
+
+def shape_lunge(a, ramp, seed=74):
+    backdrop(a, ramp, 20, 14, 0.3, seed)
+    for offset, start, power in ((-6, 9, 0.5), (-3, 4, 0.75), (3.4, 6, 0.7), (6.4, 12, 0.45)):
+        a.add(power * np.exp(-(segment(a.X, a.Y, (start, 28 - start + offset * 1.4), (start + 11, 17 - start + offset * 1.4)) / 0.75) ** 2))
+    small_blade(a, (29, 4), (9, 23), 1.9)
+    flare(a, 28.6, 4.4, 7, 0.8)
+
+
+def shape_leap(a, ramp, seed=75):
+    backdrop(a, ramp, 21, 23, 0.32, seed)
+    ring = np.hypot(a.X - 21.5, (a.Y - 26) / 0.4)
+    a.add(0.8 * np.exp(-((ring - 8.6) / 0.9) ** 2) + 0.4 * np.exp(-(ring / 5) ** 2))
+    way = polyline(a.X, a.Y, curve([(4, 26), (9, 3), (19, 6), (21.4, 17)], 24), 0.3)
+    a.add(0.75 * np.exp(-(way / 0.8) ** 2) * (np.sin((a.X + a.Y * 0.4) * 2.1) > -0.35))
+    arrow = polygon(a.X, a.Y, [(16.4, 15), (26.6, 15), (21.5, 25)])
+    a.put(arrow - 0.7, "dark", 0.0)
+    a.put(arrow, ramp, np.where(a.X < 21.5, 0.92, 0.66))
+
+
+def shape_guard(a, ramp, seed=76):
+    backdrop(a, ramp, 14, 16, 0.34, seed, 17)
+    d = polygon(a.X, a.Y, shield_outline(13, 6, 7.8, 19.5))
+    a.add(0.35 * soft(d, 1.4))
+    a.put(d - 0.7, "dark", 0.05)
+    a.solid(d, "steel", 1.7, 0.6, 0.7)
+    a.put(d + 2.1, ramp, 0.5 + np.where(a.X < 13, 0.16, -0.1))
+    front = np.maximum(np.abs(circle(a.X, a.Y, 11, 16, 14.6)) - 0.9, 17 - a.X)
+    a.add(0.95 * np.exp(-(np.maximum(front, 0) / 0.6) ** 2))
+    for y in (8, 16, 24):
+        flare(a, 27.4 - abs(y - 16) * 0.35, y, 4.6, 0.8)
+
+
+def shape_shelter(a, ramp, seed=77):
+    backdrop(a, ramp, 16, 20, 0.22, seed, 18)
+    puffs = [(6, 23, 5), (12, 19, 6), (20, 18.4, 6.4), (27, 22.6, 5), (9, 13.6, 4), (16, 10.6, 4.8), (22.6, 12, 4)]
+    cloud = np.minimum.reduce([circle(a.X, a.Y, *p) for p in puffs]) + 1.4 * (noise(a.X, a.Y, seed, 3) - 0.5)
+    a.put(cloud - 0.6, ramp, 0.08)
+    a.put(np.maximum(cloud, a.Y - 27), ramp, np.clip(0.62 - 0.022 * (a.Y - 8) + 0.36 * (noise(a.X, a.Y, seed + 1, 3.4) - 0.5) - 0.03 * (a.X - 16), 0.15, 0.85))
+    body = np.minimum(circle(a.X, a.Y, 16, 16.6, 2.9), polygon(a.X, a.Y, [(11.6, 28), (13.4, 19.6), (18.6, 19.6), (20.4, 28)]))
+    a.put(body, ramp, 0.05)
+    for x in (14.8, 17.2):
+        a.add(0.95 * np.exp(-(np.hypot(a.X - x, a.Y - 16.6) / 0.7) ** 2))
+
+
+def shape_mark(a, ramp, seed=78):
+    backdrop(a, ramp, 16, 16, 0.4, seed, 17)
+    r = np.hypot(a.X - 16, a.Y - 16)
+    a.add(0.85 * np.exp(-((r - 11.4) / 0.85) ** 2))
+    for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        a.add(0.9 * np.exp(-(segment(a.X, a.Y, (16 + 9 * x, 16 + 9 * y), (16 + 14.4 * x, 16 + 14.4 * y)) / 0.8) ** 2))
+    skull = np.minimum(ellipse(a.X, a.Y, 16, 14.6, 5.4, 5.2), box(a.X, a.Y, 13, 17, 19, 21.6, 0.9))
+    a.put(skull - 0.7, "dark", 0.0)
+    a.solid(skull, "bone", 2.4, 0.66, 0.7)
+    holes = np.minimum.reduce([ellipse(a.X, a.Y, 13.8, 15.2, 1.5, 1.7), ellipse(a.X, a.Y, 18.2, 15.2, 1.5, 1.7), polygon(a.X, a.Y, [(16, 16.8), (17, 18.8), (15, 18.8)])])
+    a.put(holes, ramp, 0.55)
+    for x in (14.6, 16, 17.4):
+        a.put(segment(a.X, a.Y, (x, 20), (x, 21.8), 0.25), "dark", 0.2)
+
+
+SHAPE_PAINTERS = dict(zip(SHAPES, [shape_projectile, shape_nova, shape_area, shape_chain, shape_beam, shape_blink, shape_shield,
+                                   shape_swing, shape_slam, shape_whirl, shape_lunge, shape_leap, shape_guard, shape_shelter, shape_mark]))
 
 
 # --- the elements by themselves -------------------------------------------------------------------------------------
@@ -547,6 +655,51 @@ def spell_tyrant_stride(a):
     sparks(a, [(6, 14, .7), (25, 21, .7), (10, 3, .5), (20, 28, .6), (3, 5, .4)])
 
 
+def painted(shape, ramp):
+    """The picture of a shape in other colours than those of its element."""
+    return lambda a: SHAPE_PAINTERS[shape](a, ramp)
+
+
+def spell_knives(a, ramp, number, seed):
+    backdrop(a, ramp, 10, 24, 0.32, seed, 24)
+    for i in range(number):
+        t = np.radians(12 + 66 * (i + 0.5) / number)
+        c, s = np.cos(t), -np.sin(t)
+        a.add(0.45 * np.exp(-(segment(a.X, a.Y, (4 + 4 * c, 29 + 4 * s), (4 + 13 * c, 29 + 13 * s)) / 0.8) ** 2))
+        small_blade(a, (4 + 29 * c, 29 + 29 * s), (4 + 14 * c, 29 + 14 * s), 1.5, "steel" if ramp in ("steel", "blood") else ramp)
+
+
+def spell_thrown_sword(a):
+    backdrop(a, "void", 16, 16, 0.34, 81, 19)
+    edge(a, "void", 16, 16, 14, 12.6, (-3, 3))
+    edge(a, "void", 16, 16, 14, 12.6, (3, -3), 0.7)
+    small_blade(a, (25.6, 6.4), (6.4, 25.6), 2.0, "iron")
+
+
+def spell_thrown_shield(a):
+    backdrop(a, "gold", 18, 16, 0.3, 82, 18)
+    for y, start in ((9, 3), (16, 1), (23, 3)):
+        a.add(0.6 * np.exp(-(segment(a.X, a.Y, (start, y), (start + 12, y)) / 0.8) ** 2))
+    d = ellipse(a.X, a.Y, 19.5, 16, 9.6, 9.6)
+    a.put(d - 0.7, "dark", 0.0)
+    a.solid(d, "steel", 2, 0.62, 0.8)
+    a.put(d + 2.4, "steel", 0.2)
+    a.solid(d + 2.9, "gold", 4, 0.56, 0.7)
+    a.put(np.maximum(ellipse(a.X, a.Y, 21, 17.4, 4, 3) + noise(a.X, a.Y, 83, 2), d + 3), "blood", 0.55)
+
+
+def spell_banner(a):
+    backdrop(a, "arcane", 16, 24, 0.36, 84, 18)
+    ring = np.hypot(a.X - 13, (a.Y - 27) / 0.36)
+    a.add(0.8 * np.exp(-((ring - 11.6) / 0.9) ** 2))
+    pole = segment(a.X, a.Y, (10, 27), (10, 3), 0.8)
+    cloth = polygon(a.X, a.Y, [(10.8, 4.6), (26, 6), (23.4, 11), (26.6, 16.4), (20.4, 18.4), (18.6, 22), (15, 18.4), (10.8, 19.6)])
+    a.put(np.minimum(pole, cloth) - 0.7, "dark", 0.0)
+    a.put(cloth, "arcane", 0.52 + 0.16 * np.sin(a.X * 0.8 + a.Y * 0.2))
+    a.put(pole, "wood", 0.7)
+    a.put(np.minimum(circle(a.X, a.Y, 18, 11, 2.8), box(a.X, a.Y, 16.6, 12.6, 19.4, 15, 0.4)), "bone", 0.85)
+
+
 SPELLS = {
     "ArcaneBolt": (spell_arcane_bolt, "Arcane"), "Fireball": (spell_fireball, "Fire"), "FrostNova": (spell_frost_nova, "Frost"),
     "Blink": (spell_blink, "Arcane"), "ChainLightning": (spell_chain_lightning, "Lightning"), "VoidRift": (spell_void_rift, "Void"),
@@ -554,6 +707,12 @@ SPELLS = {
     "NailSpray": (spell_nail_spray, "Physical"), "BoneReturn": (spell_bone_return, "Physical"), "HelpingHand": (spell_helping_hand, "Physical"),
     "CorpseFlies": (spell_corpse_flies, "Nature"), "BloodStream": (spell_blood_stream, "Physical"), "ShrillNote": (spell_shrill_note, "Arcane"),
     "CrimsonOath": (spell_crimson_oath, "Physical"), "GraspingRoots": (spell_grasping_roots, "Nature"), "TyrantStride": (spell_tyrant_stride, "Fire"),
+    # Two attacks of one class with the same shape and element need two pictures. The rest has the picture of its shape.
+    "LastCourtesy": (painted("Slam", "blood"), "Physical"), "CrimsonVerdict": (painted("Leap", "blood"), "Physical"),
+    "RedRefusal": (painted("Guard", "blood"), "Physical"), "RedCrossing": (painted("Lunge", "blood"), "Physical"),
+    "ReturnedHeirloom": (spell_thrown_sword, "Void"), "HeadOnAPlatter": (spell_thrown_shield, "Physical"), "LostCause": (spell_banner, "Arcane"),
+    "SpecialDelivery": (lambda a: spell_knives(a, "steel", 4, 85), "Physical"), "MeltingEvidence": (lambda a: spell_knives(a, "frost", 3, 86), "Frost"),
+    "Splinters": (lambda a: spell_knives(a, "nature", 5, 87), "Nature"),
 }
 
 

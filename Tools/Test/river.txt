@@ -1,4 +1,5 @@
 # Kills on the bridge: what flies over the edge must fall into the river.
+0.5 rpg.Zone Courtyard
 4 rpg.God
 5 rpg.Teleport 0 60
 5.5 rpg.Spawn Oathbroken 6 170

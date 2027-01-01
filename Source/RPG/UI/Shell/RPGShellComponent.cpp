@@ -1,4 +1,8 @@
 #include "UI/Shell/RPGShellComponent.h"
+#include "UI/Map/SRPGMapScreen.h"
+#include "UI/Tree/SRPGClassScreen.h"
+#include "UI/Tree/SRPGUpgradeScreen.h"
+#include "Loot/RPGSaveGame.h"
 
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
@@ -34,7 +38,7 @@ namespace RPGShellTuning
 	constexpr int32 FadeZOrder = 200;
 	/** Time for the loot of the boss. */
 	constexpr float EndDelay = 12.f;
-	/** Before the courtyard starts over in endless play. */
+	/** Before the last area starts over in endless play. */
 	constexpr float RestartDelay = 14.f;
 	constexpr float SaveInterval = 30.f;
 	constexpr float StickThreshold = 0.35f;
@@ -69,6 +73,14 @@ public:
 			// In the editor Escape ends the session, as everywhere else.
 			const UWorld* World = Target->GetWorld();
 			return (Key != EKeys::Escape || World->WorldType == EWorldType::Game) && Target->HandleBack(true);
+		}
+		if (Key == EKeys::M)
+		{
+			return Target->OpenMap();
+		}
+		if (Key == EKeys::U)
+		{
+			return Target->OpenTree();
 		}
 		return Key == EKeys::Gamepad_FaceButton_Right && Target->HandleBack(false);
 	}
@@ -150,6 +162,24 @@ namespace RPGShellCommands
 		{
 			const int32 Page = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
 			Run(World, [Page](URPGShellComponent& Shell) { Shell.OpenPause(); Shell.OpenSettings(Page); });
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs MapCommand(TEXT("rpg.Map"), TEXT("The same as M"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			Run(World, [](URPGShellComponent& Shell) { Shell.OpenMap(); });
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs TreeCommand(TEXT("rpg.Tree"), TEXT("The same as U"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			Run(World, [](URPGShellComponent& Shell) { Shell.OpenTree(); });
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs ClassesCommand(TEXT("rpg.Classes"), TEXT("The choice of a class, over the title"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			Run(World, [](URPGShellComponent& Shell) { Shell.OpenClasses(); });
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CreditsCommand(TEXT("rpg.Credits"), TEXT("Shows the credits, over the title or another menu"),
@@ -486,6 +516,8 @@ void URPGShellComponent::OpenPause()
 	Base = EScreen::Pause;
 	PushScreen(SNew(SRPGPauseMenu)
 		.OnResume(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); }))
+		.OnMap(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenMap(); }))
+		.OnUpgrades(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenTree(); }))
 		.OnSettings(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenSettings(); }))
 		.OnTitleScreen(FSimpleDelegate::CreateWeakLambda(this, [this]() { GoToTitle(false); }))
 		.OnQuit(FSimpleDelegate::CreateUObject(this, &URPGShellComponent::Quit)));
@@ -506,6 +538,125 @@ void URPGShellComponent::OpenSettings(int32 Page)
 	Screen->ShowPage(Page);
 	Settings = Screen;
 	PushScreen(Screen);
+}
+
+bool URPGShellComponent::OpenMap()
+{
+	URPGGraphicsComponent* Graphics = GetGraphics();
+	const TSharedPtr<SRPGMenuScreen> Open = Map.Pin();
+	// Over the running game or the pause menu, never over the title or another menu.
+	const bool bRoom = Screens.IsEmpty() || (Screens.Num() == 1 && Base == EScreen::Pause && Screens[0] != Open && Screens[0] != Tree.Pin());
+	if (AfterFade || !bRoom || (Graphics && Graphics->IsPhotoMode()))
+	{
+		return false;
+	}
+	if (Screens.IsEmpty())
+	{
+		if (URPGInventoryComponent* Inventory = GetInventory())
+		{
+			Inventory->CloseInventory();
+		}
+		Base = EScreen::Pause;
+	}
+	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
+	const TSharedRef<SRPGMapScreen> Screen = SNew(SRPGMapScreen)
+		.World(GetWorld())
+		.CurrentZone(ZoneId)
+		.OnBack(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); }))
+		.OnTravelled(FSimpleDelegate::CreateWeakLambda(this, [this]() { CloseScreens(); }));
+	Map = Screen;
+	PushScreen(Screen);
+	return true;
+}
+
+bool URPGShellComponent::OpenTree()
+{
+	URPGGraphicsComponent* Graphics = GetGraphics();
+	// Over the running game or the pause menu. A second U goes to the screen itself, which closes.
+	const bool bRoom = Screens.IsEmpty()
+		|| (Screens.Num() == 1 && Base == EScreen::Pause && Screens[0] != Tree.Pin() && Screens[0] != Map.Pin());
+	if (AfterFade || !bRoom || (Graphics && Graphics->IsPhotoMode()))
+	{
+		return false;
+	}
+	if (Screens.IsEmpty())
+	{
+		if (URPGInventoryComponent* Inventory = GetInventory())
+		{
+			Inventory->CloseInventory();
+		}
+		Base = EScreen::Pause;
+	}
+	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
+	const TSharedRef<SRPGUpgradeScreen> Screen = SNew(SRPGUpgradeScreen)
+		.World(GetWorld())
+		.OnBack(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); }))
+		.OnAskReset(SRPGUpgradeScreen::FOnAskReset::CreateWeakLambda(this, [this](FSimpleDelegate Reset)
+		{
+			PushScreen(SNew(SRPGConfirmMenu)
+				.Title(LOCTEXT("ResetTitle", "Reset the tree?"))
+				.Message(LOCTEXT("ResetMessage", "All points come back to you. It costs nothing."))
+				.ConfirmLabel(LOCTEXT("ResetYes", "Reset"))
+				.CancelLabel(LOCTEXT("ResetNo", "Keep it"))
+				.OnConfirm(FSimpleDelegate::CreateWeakLambda(this, [this, Reset]() { Reset.ExecuteIfBound(); HandleBack(true); }))
+				.OnCancel(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); })));
+		}));
+	Tree = Screen;
+	PushScreen(Screen);
+	return true;
+}
+
+void URPGShellComponent::OpenClasses()
+{
+	if (AfterFade || Screens.Num() != 1 || Base != EScreen::Title)
+	{
+		return;
+	}
+	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	TMap<FName, int32> Levels;
+	for (const FName ClassId : Data ? Data->GetClassIds() : TArray<FName>())
+	{
+		if (const URPGSaveGame* Save = URPGSaveGame::Exists(ClassId) ? URPGSaveGame::LoadFromDisk(ClassId) : nullptr)
+		{
+			Levels.Add(ClassId, Save->Level);
+		}
+	}
+	PushScreen(SNew(SRPGClassScreen)
+		.World(GetWorld())
+		.SavedLevels(Levels)
+		.OnChosen(SRPGClassScreen::FOnClassChosen::CreateWeakLambda(this, [this](FName ClassId) { ChooseClass(ClassId); }))
+		.OnBack(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); })));
+}
+
+void URPGShellComponent::ChooseClass(FName ClassId)
+{
+	if (URPGShellSubsystem* Shell = URPGShellSubsystem::Get(this))
+	{
+		Shell->ChooseClass(ClassId);
+	}
+	if (!URPGSaveGame::Exists(ClassId))
+	{
+		BeginNewGame();
+		return;
+	}
+	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
+	PushScreen(SNew(SRPGConfirmMenu)
+		.Title(LOCTEXT("ClassTitle", "Go on or start over?"))
+		.Message(LOCTEXT("ClassMessage", "Starting over buries this character, the weapons and the gold for good."))
+		.ConfirmLabel(LOCTEXT("ClassStartOver", "Start over"))
+		.CancelLabel(LOCTEXT("ClassGoOn", "Go on"))
+		.OnConfirm(FSimpleDelegate::CreateUObject(this, &URPGShellComponent::BeginNewGame))
+		.OnCancel(FSimpleDelegate::CreateWeakLambda(this, [this, ClassId]()
+		{
+			FadeOut(0.6f, [this, ClassId]()
+			{
+				if (URPGShellSubsystem* Shell = URPGShellSubsystem::Get(this))
+				{
+					Shell->ContinueAs(this, ClassId);
+				}
+			});
+		})));
 }
 
 void URPGShellComponent::Quit()
@@ -533,7 +684,7 @@ void URPGShellComponent::OpenTitle()
 		.Tagline(Shell->Tagline)
 		.Version(Shell->Version)
 		.HasSave(Shell->HasSave())
-		.OnNewGame(FSimpleDelegate::CreateUObject(this, &URPGShellComponent::AskForNewGame))
+		.OnNewGame(FSimpleDelegate::CreateUObject(this, &URPGShellComponent::OpenClasses))
 		.OnContinue(FSimpleDelegate::CreateUObject(this, &URPGShellComponent::ContinueGame))
 		.OnSettings(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenSettings(); }))
 		.OnCredits(FSimpleDelegate::CreateUObject(this, &URPGShellComponent::OpenCredits))
@@ -819,9 +970,8 @@ void URPGShellComponent::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	}
 	Record.Save();
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	const FRPGZoneRow* Zone = Data ? Data->FindZone(ZoneId) : nullptr;
-	// Test scripts go on after the boss.
-	if (Zone && Zone->NextZoneId.IsNone() && !URPGSettings::IsScripted())
+	// Only when no exit opens. Test scripts go on after the boss.
+	if (Data && Data->EndsBiome(ZoneId) && !URPGSettings::IsScripted())
 	{
 		EndTimer = Record.bEndSeen ? RPGShellTuning::RestartDelay : RPGShellTuning::EndDelay;
 	}
