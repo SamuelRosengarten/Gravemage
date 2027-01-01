@@ -1,4 +1,5 @@
 # A full toolbar in the courtyard, every key once on fresh enemies, then the boss's own attacks. wands.txt shows every wand.
+0.5 rpg.Zone Courtyard
 4 rpg.God
 4 rpg.XP 3000
 4.2 rpg.ResetWands

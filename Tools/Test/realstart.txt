@@ -1,11 +1,12 @@
-# The whole demo as a player gets it: the title, New game, the hints, the fight played by the bot, and the end screen.
+# The whole demo as a player gets it: the title, New game, the hints, every area played by the bot, and the end screen.
+# Made for the courtyard alone. With more areas, move the last pictures and the quit back by about ten minutes for each.
 #   .\Tools\Test\run.ps1 realstart -TimeoutSeconds 1800 -Extra:-RealStart
 0 fresh
 4 shot showui filename="@OUT@/01-title.png"
 5 rpg.NewGame
 8 shot showui filename="@OUT@/02-first-look.png"
 12 shot showui filename="@OUT@/03-hint.png"
-14 rpg.Autoplay 1 average
+14 rpg.Autoplay 1 average journey
 40 shot showui filename="@OUT@/04-after-40s.png"
 90 shot showui filename="@OUT@/05-after-90s.png"
 240 shot showui filename="@OUT@/06-after-240s.png"

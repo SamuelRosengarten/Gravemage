@@ -1,0 +1,133 @@
+# Uses every Greatsword weapon once on a fresh crowd, with a screenshot each, and then three merged ones. All on the left mouse button.
+# Paths of screenshots are filled in by run.ps1. The class goes back to Mage at the end.
+0 fresh
+0.5 rpg.Zone Courtyard
+3.5 rpg.Class Warrior
+4 rpg.God
+4 rpg.XP 3000
+4.3 rpg.Upgrade all
+4.5 rpg.Upgrade reset
+4.6 rpg.ResetWands
+4.7 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+# The Doorstop: WideCleave
+5.50 rpg.Kill Enemies
+5.55 rpg.Teleport 30 1300
+5.57 rpg.ResetWands
+5.60 rpg.GiveWand SwordDoorstop 1
+5.70 rpg.Spawn Oathbroken 7 200
+6.40 Input.+key LeftMouseButton 1
+6.64 shot showui filename="@OUT@/01-SwordDoorstop.png"
+6.74 Input.-key LeftMouseButton
+# Somebody's Headstone: Gravestone
+7.94 rpg.Kill Enemies
+7.99 rpg.Teleport 30 1300
+8.01 rpg.ResetWands
+8.04 rpg.GiveWand SwordHeadstone 1
+8.14 rpg.Spawn Oathbroken 7 200
+8.84 Input.+key LeftMouseButton 1
+9.30 shot showui filename="@OUT@/02-SwordHeadstone.png"
+9.40 Input.-key LeftMouseButton
+# Rusty Weathervane: StormVane
+10.60 rpg.Kill Enemies
+10.65 rpg.Teleport 30 1300
+10.67 rpg.ResetWands
+10.70 rpg.GiveWand SwordWeathervane 1
+10.80 rpg.Spawn Oathbroken 7 200
+11.50 Input.+key LeftMouseButton 1
+12.40 shot showui filename="@OUT@/03-SwordWeathervane.png"
+12.50 Input.-key LeftMouseButton
+13.60 shot showui filename="@OUT@/03-SwordWeathervane-later.png"
+# The Widow's Ploughshare: DropIn
+14.80 rpg.Kill Enemies
+14.85 rpg.Teleport 30 1300
+14.87 rpg.ResetWands
+14.90 rpg.GiveWand SwordPlough 1
+15.00 rpg.Spawn Oathbroken 7 430
+15.70 Input.+key LeftMouseButton 1
+16.20 shot showui filename="@OUT@/04-SwordPlough.png"
+16.30 Input.-key LeftMouseButton
+# Returned Heirloom: ReturnedHeirloom
+17.50 rpg.Kill Enemies
+17.55 rpg.Teleport 30 1300
+17.57 rpg.ResetWands
+17.60 rpg.GiveWand SwordHeirloom 1
+17.70 rpg.Spawn Oathbroken 7 430
+18.40 Input.+key LeftMouseButton 1
+18.80 shot showui filename="@OUT@/05-SwordHeirloom.png"
+18.90 Input.-key LeftMouseButton
+# The Cremator's Poker: CrematorsSweep
+20.10 rpg.Kill Enemies
+20.15 rpg.Teleport 30 1300
+20.17 rpg.ResetWands
+20.20 rpg.GiveWand SwordPoker 1
+20.30 rpg.Spawn Oathbroken 7 200
+21.00 Input.+key LeftMouseButton 1
+21.24 shot showui filename="@OUT@/06-SwordPoker.png"
+21.34 Input.-key LeftMouseButton
+# The Headsman's Apology: LastCourtesy
+22.54 rpg.Kill Enemies
+22.59 rpg.Teleport 30 1300
+22.61 rpg.ResetWands
+22.64 rpg.GiveWand SwordHeadsman 1
+22.74 rpg.Spawn Oathbroken 7 200
+23.44 Input.+key LeftMouseButton 1
+23.90 shot showui filename="@OUT@/07-SwordHeadsman.png"
+24.00 Input.-key LeftMouseButton
+# Malgrave's Verdict: CrimsonVerdict
+25.20 rpg.Kill Enemies
+25.25 rpg.Teleport 30 1300
+25.27 rpg.ResetWands
+25.30 rpg.GiveWand SwordVerdict 1
+25.40 rpg.Spawn Oathbroken 7 430
+26.10 Input.+key LeftMouseButton 1
+26.60 shot showui filename="@OUT@/08-SwordVerdict.png"
+26.70 Input.-key LeftMouseButton
+# Grandfather's Good Arm: OldRoots
+27.90 rpg.Kill Enemies
+27.95 rpg.Teleport 30 1300
+27.97 rpg.ResetWands
+28.00 rpg.GiveWand SwordGrandfather 1
+28.10 rpg.Spawn Oathbroken 7 200
+28.80 Input.+key LeftMouseButton 1
+29.26 shot showui filename="@OUT@/09-SwordGrandfather.png"
+29.36 Input.-key LeftMouseButton
+# Merged, the waiting list: an executioner's blow that ends in a cut
+30.56 rpg.Kill Enemies
+30.61 rpg.Teleport 30 1300
+30.63 rpg.ResetWands
+30.66 rpg.MergeWands SwordDoorstop SwordHeadsman 1
+30.76 rpg.Spawn Oathbroken 7 200
+31.46 Input.+key LeftMouseButton 1
+31.92 shot showui filename="@OUT@/10-merge-1.png"
+32.02 Input.-key LeftMouseButton
+32.52 shot showui filename="@OUT@/10-merge-1-later.png"
+# Merged, the new neighbours: a leap that breaks the ground twice
+33.72 rpg.Kill Enemies
+33.77 rpg.Teleport 30 1300
+33.79 rpg.ResetWands
+33.82 rpg.MergeWands SwordPlough SwordHeadstone 1
+33.92 rpg.Spawn Oathbroken 7 430
+34.62 Input.+key LeftMouseButton 1
+35.12 shot showui filename="@OUT@/11-merge-2.png"
+35.22 Input.-key LeftMouseButton
+35.72 shot showui filename="@OUT@/11-merge-2-later.png"
+# Merged, the carousel: a whirl that throws hunting swords
+36.92 rpg.Kill Enemies
+36.97 rpg.Teleport 30 1300
+36.99 rpg.ResetWands
+37.02 rpg.MergeWands SwordWeathervane SwordHeirloom 1
+37.12 rpg.Spawn Oathbroken 7 200
+37.82 Input.+key LeftMouseButton 1
+38.72 shot showui filename="@OUT@/12-merge-3.png"
+38.82 Input.-key LeftMouseButton
+39.92 shot showui filename="@OUT@/12-merge-3-later.png"
+41.12 rpg.Kill Enemies
+41.22 rpg.CraftTable 1
+41.92 shot showui filename="@OUT@/13-table.png"
+42.12 rpg.CraftTable
+42.32 rpg.TakeApart 1
+42.52 rpg.ListAttacks
+42.72 rpg.Class Mage
+42.92 rpg.Class
+43.52 quit

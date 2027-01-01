@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Magic/RPGFrostSlowComponent.h"
+#include "Magic/RPGMeleeCombat.h"
 #include "Magic/RPGSpellFXManager.h"
 #include "Magic/RPGSpellGroundArea.h"
 #include "Magic/RPGSpellProjectile.h"
@@ -32,6 +33,12 @@ namespace RPGSpellCombat
 	constexpr float ArcReach = 380.f;
 	constexpr float VoidPull = 0.55f;
 	constexpr float ThermalShockScale = 1.6f;
+	constexpr float HemorrhageScale = 1.5f;
+	/** Below this share of their life, the executioner takes the rest. Bosses are only hit harder. */
+	constexpr float ExecutionerLife = 0.2f;
+	constexpr float ExecutionerScale = 1.6f;
+	/** How far behind a victim one has to stand: the cosine between its back and the attacker. */
+	constexpr float BehindDot = 0.3f;
 
 	constexpr float ChainFalloff = 0.9f;
 	/** Weaker, because one enemy may take every leap. */
@@ -146,6 +153,24 @@ namespace RPGSpellCombat
 		return Center + (Source - Center).GetSafeNormal2D() * Victim.GetSimpleCollisionRadius() * 0.8;
 	}
 
+	/** How much more a blow does because of the state that the victim is in, and from where it comes. */
+	static float GetOpening(const FRPGSpellCast& Spell, const AActor& Victim, const URPGHealthComponent& Health)
+	{
+		const float Life = Health.GetHealthFraction();
+		float Scale = 1.f + FMath::Max(0.f, Spell.Row.Execute) * (1.f - Life);
+		if (const AActor* Attacker = Spell.Row.BackStab > 0.f ? Spell.Caster.Get() : nullptr)
+		{
+			const FVector Way = (Victim.GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
+			Scale *= FVector::DotProduct(Way, Victim.GetActorForwardVector()) > BehindDot ? 1.f + Spell.Row.BackStab : 1.f;
+		}
+		switch (Spell.Row.Twist)
+		{
+		case ERPGSpellTwist::Hemorrhage: return Scale * (URPGBurnComponent::IsAiling(&Victim) ? HemorrhageScale : 1.f);
+		case ERPGSpellTwist::Executioner: return Scale * (Life < ExecutionerLife ? ExecutionerScale : 1.f);
+		default: return Scale;
+		}
+	}
+
 	float Hit(const FRPGSpellCast& Spell, AActor* Victim, const FVector& HitLocation, const FVector& Knockback, float DamageScale)
 	{
 		if (!IsTarget(Victim))
@@ -156,8 +181,10 @@ namespace RPGSpellCombat
 		const bool bCritical = FMath::FRand() < Spell.CritChance;
 		const bool bShocked = Spell.Row.Twist == ERPGSpellTwist::ThermalShock && URPGFrostSlowComponent::IsSlowed(Victim);
 
+		const float Opening = GetOpening(Spell, *Victim, *URPGHealthComponent::Find(Victim));
+
 		FRPGDamageInfo Info;
-		Info.Amount = Spell.Row.Damage * Spell.SpellPower * DamageScale * (bCritical ? Spell.CritDamage : 1.f) * (bShocked ? ThermalShockScale : 1.f);
+		Info.Amount = Spell.Row.Damage * Spell.SpellPower * DamageScale * Opening * (bCritical ? Spell.CritDamage : 1.f) * (bShocked ? ThermalShockScale : 1.f);
 		Info.Element = Spell.Row.Element;
 		Info.SourceTeam = ERPGTeam::Player;
 		Info.bCritical = bCritical;
@@ -205,6 +232,20 @@ namespace RPGSpellCombat
 			}
 		}
 
+		if (Spell.Row.Twist == ERPGSpellTwist::Executioner && IsTarget(WeakVictim.Get()) && !IsHeavy(WeakVictim.Get()))
+		{
+			URPGHealthComponent* Condemned = URPGHealthComponent::Find(WeakVictim.Get());
+			if (Condemned->GetHealthFraction() < ExecutionerLife)
+			{
+				// Exactly what is left, through armor and resistance.
+				const float Passes = (1.f - FMath::Clamp(Condemned->Resistances.FindRef(Info.Element), -1.f, 0.95f)) * 100.f / (100.f + FMath::Max(0.f, Condemned->Armor));
+				FRPGDamageInfo Rest = Info;
+				Rest.Amount = Condemned->GetHealth() / Passes + 1.f;
+				Condemned->ApplyDamage(Rest);
+			}
+		}
+
+		const float Affliction = FMath::Max(0.f, 1.f + Spell.AfflictionPower);
 		AActor* Survivor = WeakVictim.Get();
 		if (IsTarget(Survivor))
 		{
@@ -216,15 +257,15 @@ namespace RPGSpellCombat
 			}
 			if (Spell.HasInfusion(ERPGElement::Fire))
 			{
-				URPGBurnComponent::Apply(Survivor, Info, ERPGElement::Fire, Info.Amount * BurnDamage);
+				URPGBurnComponent::Apply(Survivor, Info, ERPGElement::Fire, Info.Amount * BurnDamage * Affliction);
 			}
 			if (Spell.HasInfusion(ERPGElement::Nature))
 			{
-				URPGBurnComponent::Apply(Survivor, Info, ERPGElement::Nature, Info.Amount * PoisonDamage);
+				URPGBurnComponent::Apply(Survivor, Info, ERPGElement::Nature, Info.Amount * PoisonDamage * Affliction);
 			}
 			if (Spell.HasInfusion(ERPGElement::Physical))
 			{
-				URPGBurnComponent::Apply(Survivor, Info, ERPGElement::Physical, Info.Amount * BleedDamage);
+				URPGBurnComponent::Apply(Survivor, Info, ERPGElement::Physical, Info.Amount * BleedDamage * Affliction);
 			}
 		}
 
@@ -512,6 +553,7 @@ namespace RPGSpellCombat
 		Payload.CritChance = Spell.CritChance;
 		Payload.CritDamage = Spell.CritDamage;
 		Payload.CritMana = Spell.CritMana;
+		Payload.AfflictionPower = Spell.AfflictionPower;
 		return Payload;
 	}
 
@@ -605,6 +647,9 @@ namespace RPGSpellCombat
 			break;
 		case ERPGSpellShape::Blink:
 			// Always the carrier, never a payload.
+			break;
+		default:
+			RPGMeleeCombat::CastAt(Child, World, Location, Direction, Ignored);
 			break;
 		}
 	}

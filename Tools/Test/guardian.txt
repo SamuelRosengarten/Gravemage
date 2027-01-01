@@ -1,0 +1,136 @@
+# Uses every SwordShield weapon once on a fresh crowd, with a screenshot each, and then three merged ones. All on the left mouse button.
+# Paths of screenshots are filled in by run.ps1. The class goes back to Mage at the end.
+0 fresh
+0.5 rpg.Zone Courtyard
+3.5 rpg.Class Guardian
+4 rpg.God
+4 rpg.XP 3000
+4.3 rpg.Upgrade all
+4.5 rpg.Upgrade reset
+4.6 rpg.ResetWands
+4.7 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+# Carving Knife and Pot Lid: CarvingLesson
+5.50 rpg.Kill Enemies
+5.55 rpg.Teleport 30 1300
+5.57 rpg.ResetWands
+5.60 rpg.GiveWand ShieldPotlid 1
+5.70 rpg.Spawn Oathbroken 7 200
+6.40 Input.+key LeftMouseButton 1
+6.64 shot showui filename="@OUT@/01-ShieldPotlid.png"
+6.74 Input.-key LeftMouseButton
+# Door of a Small Tomb: NobodyHome
+7.94 rpg.Kill Enemies
+7.99 rpg.Teleport 30 1300
+8.01 rpg.ResetWands
+8.04 rpg.GiveWand ShieldTombdoor 1
+8.14 rpg.Spawn Oathbroken 7 200
+8.84 Input.+key LeftMouseButton 1
+9.74 shot showui filename="@OUT@/02-ShieldTombdoor.png"
+11.24 Input.-key LeftMouseButton
+11.36 shot showui filename="@OUT@/02-ShieldTombdoor-later.png"
+# The Polite Doorman: FirmRefusal
+12.56 rpg.Kill Enemies
+12.61 rpg.Teleport 30 1300
+12.63 rpg.ResetWands
+12.66 rpg.GiveWand ShieldDoorman 1
+12.76 rpg.Spawn Oathbroken 7 230
+13.46 Input.+key LeftMouseButton 1
+13.62 shot showui filename="@OUT@/03-ShieldDoorman.png"
+13.76 Input.-key LeftMouseButton
+# Silver Platter: HeadOnAPlatter
+14.96 rpg.Kill Enemies
+15.01 rpg.Teleport 30 1300
+15.03 rpg.ResetWands
+15.06 rpg.GiveWand ShieldPlatter 1
+15.16 rpg.Spawn Oathbroken 7 430
+15.86 Input.+key LeftMouseButton 1
+16.26 shot showui filename="@OUT@/04-ShieldPlatter.png"
+16.36 Input.-key LeftMouseButton
+# Lid of the Ice Cellar: IceCellar
+17.56 rpg.Kill Enemies
+17.61 rpg.Teleport 30 1300
+17.63 rpg.ResetWands
+17.66 rpg.GiveWand ShieldCellar 1
+17.76 rpg.Spawn Oathbroken 7 200
+18.46 Input.+key LeftMouseButton 1
+18.92 shot showui filename="@OUT@/05-ShieldCellar.png"
+19.02 Input.-key LeftMouseButton
+# The Burning Hearse: BurningHearse
+20.22 rpg.Kill Enemies
+20.27 rpg.Teleport 30 1300
+20.29 rpg.ResetWands
+20.32 rpg.GiveWand ShieldRam 1
+20.42 rpg.Spawn Oathbroken 7 230
+21.12 Input.+key LeftMouseButton 1
+21.28 shot showui filename="@OUT@/06-ShieldRam.png"
+21.42 Input.-key LeftMouseButton
+# Flag of a Lost Cause: LostCause
+22.62 rpg.Kill Enemies
+22.67 rpg.Teleport 30 1300
+22.69 rpg.ResetWands
+22.72 rpg.GiveWand ShieldBanner 1
+22.82 rpg.Spawn Oathbroken 7 230
+23.52 Input.+key LeftMouseButton 1
+24.32 shot showui filename="@OUT@/07-ShieldBanner.png"
+24.42 Input.-key LeftMouseButton
+25.82 shot showui filename="@OUT@/07-ShieldBanner-later.png"
+# Malgrave's Refusal: RedRefusal
+27.02 rpg.Kill Enemies
+27.07 rpg.Teleport 30 1300
+27.09 rpg.ResetWands
+27.12 rpg.GiveWand ShieldRefusal 1
+27.22 rpg.Spawn Oathbroken 7 200
+27.92 Input.+key LeftMouseButton 1
+28.82 shot showui filename="@OUT@/08-ShieldRefusal.png"
+30.32 Input.-key LeftMouseButton
+30.44 shot showui filename="@OUT@/08-ShieldRefusal-later.png"
+# Bark of the Hollow Grandfather: OldMansShade
+31.64 rpg.Kill Enemies
+31.69 rpg.Teleport 30 1300
+31.71 rpg.ResetWands
+31.74 rpg.GiveWand ShieldBark 1
+31.84 rpg.Spawn Oathbroken 7 230
+32.54 Input.+key LeftMouseButton 1
+33.34 shot showui filename="@OUT@/09-ShieldBark.png"
+33.44 Input.-key LeftMouseButton
+34.84 shot showui filename="@OUT@/09-ShieldBark-later.png"
+# Merged, return to owner: gives back almost twice as much
+36.04 rpg.Kill Enemies
+36.09 rpg.Teleport 30 1300
+36.11 rpg.ResetWands
+36.14 rpg.MergeWands ShieldTombdoor ShieldPotlid 1
+36.24 rpg.Spawn Oathbroken 7 200
+36.94 Input.+key LeftMouseButton 1
+37.84 shot showui filename="@OUT@/10-merge-1.png"
+39.34 Input.-key LeftMouseButton
+39.46 shot showui filename="@OUT@/10-merge-1-later.png"
+# Merged, the cold shoulder: freezes everyone close by when it comes down
+40.66 rpg.Kill Enemies
+40.71 rpg.Teleport 30 1300
+40.73 rpg.ResetWands
+40.76 rpg.MergeWands ShieldTombdoor ShieldCellar 1
+40.86 rpg.Spawn Oathbroken 7 200
+41.56 Input.+key LeftMouseButton 1
+42.46 shot showui filename="@OUT@/11-merge-2.png"
+43.96 Input.-key LeftMouseButton
+44.08 shot showui filename="@OUT@/11-merge-2-later.png"
+# Merged, dinner is served: a banner that sends out hunting shields
+45.28 rpg.Kill Enemies
+45.33 rpg.Teleport 30 1300
+45.35 rpg.ResetWands
+45.38 rpg.MergeWands ShieldBanner ShieldPlatter 1
+45.48 rpg.Spawn Oathbroken 7 230
+46.18 Input.+key LeftMouseButton 1
+46.98 shot showui filename="@OUT@/12-merge-3.png"
+47.08 Input.-key LeftMouseButton
+48.48 shot showui filename="@OUT@/12-merge-3-later.png"
+49.68 rpg.Kill Enemies
+49.78 rpg.CraftTable 1
+50.48 shot showui filename="@OUT@/13-table.png"
+50.68 rpg.CraftTable
+50.88 rpg.TakeApart 1
+51.08 rpg.ListAttacks
+51.28 rpg.Class Mage
+51.48 rpg.Class
+52.08 quit

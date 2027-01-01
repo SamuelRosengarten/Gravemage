@@ -57,7 +57,7 @@ namespace RPGSettingsPrivate
 	constexpr int32 Dlss = 1;
 
 	/** Vertical resolution of the pixel grid. 0 switches the effect off. */
-	constexpr float PixelRows[] = { 540.f, 360.f, 0.f };
+	constexpr float PixelRows[] = { 1080.f, 540.f, 360.f, 0.f };
 	constexpr int32 PixelLookCount = UE_ARRAY_COUNT(PixelRows);
 	constexpr int32 GoreCount = 3;
 	constexpr int32 DamageNumberCount = 3;
@@ -140,7 +140,7 @@ TArray<FText> URPGSettings::GetUpscalerNames()
 
 TArray<FText> URPGSettings::GetPixelLookNames()
 {
-	return { LOCTEXT("PixelFine", "Fine pixels"), LOCTEXT("Pixel16", "16-bit"), LOCTEXT("PixelSmooth", "Smooth") };
+	return { LOCTEXT("PixelDetailed", "Detailed"), LOCTEXT("PixelFine", "Fine pixels"), LOCTEXT("Pixel16", "16-bit"), LOCTEXT("PixelSmooth", "Smooth") };
 }
 
 TArray<FText> URPGSettings::GetGoreNames()

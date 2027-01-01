@@ -1,5 +1,6 @@
 # The course of the courtyard fight: the first two waves, every kind of attacker, and the boss rising from the circle.
 # A wave only sends in the next ones when there is room, so it takes three blows to end the first.
+0.5 rpg.Zone Courtyard
 4 rpg.God
 5 rpg.Teleport -60 900
 8.2 shot showui filename="@OUT@/1-first-wave.png"

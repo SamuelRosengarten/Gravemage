@@ -138,6 +138,8 @@ class SRPGPauseMenu : public SRPGMenuScreen
 public:
 	SLATE_BEGIN_ARGS(SRPGPauseMenu) {}
 		SLATE_EVENT(FSimpleDelegate, OnResume)
+		SLATE_EVENT(FSimpleDelegate, OnMap)
+		SLATE_EVENT(FSimpleDelegate, OnUpgrades)
 		SLATE_EVENT(FSimpleDelegate, OnSettings)
 		SLATE_EVENT(FSimpleDelegate, OnTitleScreen)
 		SLATE_EVENT(FSimpleDelegate, OnQuit)

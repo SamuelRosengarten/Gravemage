@@ -151,5 +151,194 @@
 		"Twist": "Vengeance",
 		"DamageScale": 1.0,
 		"ManaScale": 1.0
+	},
+	{
+		"Id": "WaitingList",
+		"DisplayName": "The Waiting List",
+		"Description": "Whoever has less than a fifth of their life left loses it on the spot. Bosses only suffer more.",
+		"Ingredients": ["WideCleave", "LastCourtesy"],
+		"Twist": "Executioner",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "MovingUpstairs",
+		"DisplayName": "The New Neighbours Upstairs",
+		"Description": "The ground breaks a second time.",
+		"Ingredients": ["DropIn", "Gravestone"],
+		"Twist": "Aftershock",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "DanceMacabre",
+		"DisplayName": "Dance of the Unwilling",
+		"Description": "Every enemy that it hits takes a moment off its cooldown.",
+		"Ingredients": ["StormVane", "WideCleave"],
+		"Twist": "Momentum",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "CarouselOfRegret",
+		"DisplayName": "Carousel of Regret",
+		"Description": "The swords that it throws hunt.",
+		"Ingredients": ["ReturnedHeirloom", "StormVane"],
+		"Twist": "HomingShards",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "ExpressCremation",
+		"DisplayName": "Express Cremation",
+		"Description": "Enemies that burn, bleed or rot take half as much again.",
+		"Ingredients": ["CrematorsSweep", "Gravestone"],
+		"Twist": "Hemorrhage",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "DownPayment",
+		"DisplayName": "Down Payment on a Grave",
+		"Description": "Every kill takes three seconds off its cooldown.",
+		"Ingredients": ["DropIn", "LastCourtesy"],
+		"Twist": "RefundOnKill",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "RedLaundry",
+		"DisplayName": "Red Laundry Day",
+		"Description": "The whole landing happens three times.",
+		"Ingredients": ["CrimsonVerdict", "StormVane"],
+		"Twist": "Echo",
+		"DamageScale": 0.9,
+		"ManaScale": 1.05
+	},
+	{
+		"Id": "ReturnToOwner",
+		"DisplayName": "Return to Owner",
+		"Description": "It gives back almost twice as much of what it has stored.",
+		"Ingredients": ["CarvingLesson", "NobodyHome"],
+		"Twist": "Vengeance",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "ColdShoulder",
+		"DisplayName": "The Cold Shoulder",
+		"Description": "When you lower it, everything close by freezes solid for two seconds.",
+		"Ingredients": ["IceCellar", "NobodyHome"],
+		"Twist": "DeepFreeze",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "NoMeansNo",
+		"DisplayName": "No Means No",
+		"Description": "Every enemy that it hits takes a moment off its cooldown.",
+		"Ingredients": ["BurningHearse", "FirmRefusal"],
+		"Twist": "Momentum",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "DinnerIsServed",
+		"DisplayName": "Dinner Is Served",
+		"Description": "The shields that it sends out hunt.",
+		"Ingredients": ["HeadOnAPlatter", "LostCause"],
+		"Twist": "HomingShards",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "SecondHelping",
+		"DisplayName": "A Second Helping",
+		"Description": "Enemies that burn, bleed or rot take half as much again.",
+		"Ingredients": ["CarvingLesson", "HeadOnAPlatter"],
+		"Twist": "Hemorrhage",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "ThinIce",
+		"DisplayName": "Thin Ice",
+		"Description": "Enemies that are already slowed crack open and take 60% more.",
+		"Ingredients": ["BurningHearse", "IceCellar"],
+		"Twist": "ThermalShock",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "HillToDieOn",
+		"DisplayName": "The Hill to Die On",
+		"Description": "It gives back almost twice as much of what it has stored.",
+		"Ingredients": ["LostCause", "NobodyHome"],
+		"Twist": "Vengeance",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "SlowGoodbye",
+		"DisplayName": "The Slow Goodbye",
+		"Description": "Enemies that burn, bleed or rot take half as much again.",
+		"Ingredients": ["ApothecarysDose", "SpoonFlurry"],
+		"Twist": "Hemorrhage",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "BetweenTheRibs",
+		"DisplayName": "Read Between the Ribs",
+		"Description": "Every kill takes three seconds off its cooldown.",
+		"Ingredients": ["EarlyObituary", "EmbalmersStitch"],
+		"Twist": "RefundOnKill",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "NobodySawAnything",
+		"DisplayName": "Nobody Saw Anything",
+		"Description": "The knives that it sends out hunt.",
+		"Ingredients": ["SmokeBreak", "SpecialDelivery"],
+		"Twist": "HomingShards",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "ChainLetter",
+		"DisplayName": "The Chain Letter",
+		"Description": "It bursts two more times.",
+		"Ingredients": ["EarlyObituary", "SpecialDelivery"],
+		"Twist": "Echo",
+		"DamageScale": 0.9,
+		"ManaScale": 1.05
+	},
+	{
+		"Id": "ExitPursued",
+		"DisplayName": "Exit, Pursued by Nobody",
+		"Description": "Every enemy that it hits takes a moment off its cooldown.",
+		"Ingredients": ["EmbalmersStitch", "SmokeBreak"],
+		"Twist": "Momentum",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "FinalNotice",
+		"DisplayName": "Final Notice",
+		"Description": "Whoever has less than a fifth of their life left loses it on the spot. Bosses only suffer more.",
+		"Ingredients": ["EarlyObituary", "SpoonFlurry"],
+		"Twist": "Executioner",
+		"DamageScale": 1,
+		"ManaScale": 1
+	},
+	{
+		"Id": "ColdCase",
+		"DisplayName": "The Cold Case",
+		"Description": "Enemies that are already slowed crack open and take 60% more.",
+		"Ingredients": ["MeltingEvidence", "SpoonFlurry"],
+		"Twist": "ThermalShock",
+		"DamageScale": 1,
+		"ManaScale": 1
 	}
 ]

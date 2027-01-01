@@ -1,6 +1,7 @@
-"""The enemies and bosses of the older lands. Original designs after docs/concepts: menacing first, chibi second.
+"""The enemies and bosses of the older lands and of the Blackwood. Original designs: menacing first, chibi second.
 
-Everyone in the Red Courtyard, the mage included, is sculpted in courtiers.py and acts in acting.py.
+Everyone in the Red Courtyard, the mage included, is sculpted in courtiers.py and acts in acting.py. Those of the Blackwood
+are sculpted the same way, at the end of this file. The rest are simpler shapes that wait for their land.
 
 On screen a character is about 45 pixels tall and a boss 100 to 150, so one pixel is about 3 cm. Everything here is meant to
 read at that size: ragged silhouettes, dark bodies, one accent colour and glowing eyes at least two pixels wide.
@@ -9,7 +10,11 @@ read at that size: ragged silhouettes, dark bodies, one accent colour and glowin
 import math
 import random
 
+import numpy as np
+
 import courtiers
+from acting import frame, unit
+from figures import Figure, along, hoop, limb, loft, mix, sheet, skirt, slab, spike
 from rpg_mesh import Model, ball, blade, box, cloth, cone, cylinder, dome, gem, lathe, ragged, rock, sword, times, tube
 
 INK = (0.008, 0.006, 0.012)
@@ -24,7 +29,7 @@ RUST = (0.17, 0.06, 0.022)
 
 # Body heights in cm. Enemy capsules are 110 cm times Scale in Enemies.json, so these follow 110 * Scale.
 HEIGHTS = {
-    "Slime": 82, "ThornWolf": 104, "SporeShroom": 94, "RotTreant": 286,
+    "RotTreant": 286,
     "FrostImp": 88, "IceGolem": 176, "FrostWarden": 275,
     "BogLurker": 104, "MudBrute": 170, "BogMother": 330,
     "EmberFiend": 99, "HellHound": 121, "AshTyrant": 308,
@@ -116,37 +121,6 @@ def quad_bones(m, length, height, width, neck):
 
 # Forest
 
-def slime(m):
-    deep, body, pale = (0.012, 0.075, 0.018), (0.035, 0.2, 0.035), (0.15, 0.42, 0.05)
-    m.bone("root", (0, 0, 0))
-    m.bone("hips", (0, 0, 1), "root")
-    m.bone("head", (0, 0, 40), "hips")
-    m.add(lathe([(0, 0), (43, 0), (45, 5), (39, 15), (39, 28), (33, 45), (19, 57), (0, 61)], 16), deep, bone="hips", top=pale, shade=1)
-    # Dripping skirt with a dark rim.
-    chance = random.Random(4)
-    for i in range(11):
-        a = math.tau * i / 11
-        size = chance.uniform(9, 16)
-        m.add(dome(size * 1.3, size, size * 0.62, 8, 3), deep, (43 * math.cos(a), 43 * math.sin(a), 0), (0, 0, math.degrees(a)), bone="hips", top=body, shade=1)
-        if i % 2:
-            m.add(tube([(41 * math.cos(a), 41 * math.sin(a), 3), (40 * math.cos(a), 40 * math.sin(a), 16), (34 * math.cos(a), 34 * math.sin(a), 32)], [7, 5, 0], 6), body, bone="hips")
-    # What it swallowed shows through, tinted by the slime.
-    tinted = between(BONE, body, 0.35)
-    skull(m, "hips", (33, -21, 18), 11, -28, times(tinted, 1.25))
-    m.add(tube([(29, 6, 9), (39, 23, 19)], [3.2, 3.2], 6), tinted, bone="hips")
-    for x, y, z in ((28, 4, 11), (32, 7, 7), (38, 25, 17), (37, 22, 22)):
-        m.add(ball(4.6, 4.6, 4.6, 6, 4), tinted, (x, y, z), bone="hips")
-    m.add(tube([(-30, 15, 30), (-24, 27, 40), (-8, 30, 46)], [2.6, 3, 2], 5), tinted, bone="hips")
-    glare(m, "hips", 35, 15, 38, 8, (1.0, 0.85, 0.05), 26, deep)
-    m.add(tube([(38, -14, 25), (42, 0, 29), (38, 14, 25)], [1.5, 3, 1.5], 6), INK, bone="hips", shade=1)
-    # Wet highlights.
-    m.add(ball(5, 10, 6, 8, 4), (0.62, 0.9, 0.42), (17, 17, 53), (25, 28, 0), bone="hips", shade=1)
-    m.add(ball(3, 4, 3, 6, 4), (0.62, 0.9, 0.42), (28, 24, 44), bone="hips", shade=1)
-    m.add(tube([(0, 0, 57), (3, 0, 66), (1, 0, 75)], [3.4, 2.4, 1.6], 5), (0.05, 0.13, 0.02), bone="head")
-    m.add(ball(5, 13, 3.4, 8, 4), (0.09, 0.27, 0.03), (3, 12, 79), (28, 0, 8), bone="head", smooth=False)
-    m.add(ball(4, 9, 3, 8, 4), (0.09, 0.27, 0.03), (0, -8, 77), (-20, 0, -14), bone="head", smooth=False)
-
-
 def beast(m, fur, mane, belly, eye, seed):
     """Prowling wolf: high shoulders, low head, open jaws. Shared by the thorn wolf and the hell hound."""
     quad_bones(m, 22, 30, 11, (30, 0, 46))
@@ -183,13 +157,6 @@ def beast(m, fur, mane, belly, eye, seed):
     glare(m, "head", 57, 8.5, 57, 5, eye, 24)
 
 
-def thorn_wolf(m):
-    beast(m, (0.065, 0.095, 0.04), (0.13, 0.16, 0.065), (0.085, 0.065, 0.04), (1.0, 0.07, 0.03), 21)
-    thorn = (0.2, 0.105, 0.045)
-    for i, (x, y, height, lean) in enumerate(((22, 5, 36, 8), (10, -8, 44, -16), (-3, 7, 36, 14), (-17, -4, 31, -10))):
-        branch(m, "body", [(x, y, 52), (x - 7, y + lean * 0.4, 52 + height * 0.45), (x - 16, y + lean, 52 + height * 0.75), (x - 18, y + lean * 1.5, 52 + height)], 4.2, thorn, 30 + i, 3, 5)
-
-
 def hell_hound(m):
     beast(m, (0.05, 0.02, 0.018), (0.12, 0.022, 0.012), (0.075, 0.025, 0.018), (1.0, 0.32, 0.03), 41)
     ember = (1.0, 0.2, 0.015)
@@ -202,34 +169,6 @@ def hell_hound(m):
         m.pair(box(3.5, 2.5, 17, 0), ember, (x, 16.5 if x > 0 else 12.5, z), (0, tilt, 0), bone="body", glow=True, smooth=False)
     m.add(ball(9, 5, 3.5, 7, 4), (1.0, 0.36, 0.04), (58, 0, 42), (0, 20, 0), bone="head", glow=True)
     m.pair(tube([(34, 10, 62), (26, 20, 70), (34, 25, 80)], [5, 4, 0], 6), OLD_BONE, (0, 0, 0), bone="head", smooth=False)
-
-
-def spore_shroom(m):
-    flesh, cap, spot = (0.3, 0.23, 0.14), (0.27, 0.03, 0.05), (0.42, 0.29, 0.2)
-    biped_bones(m, 16, 38, 48, 17, 8)
-    m.pair(tube([(0, 0, 18), (1, 0, 9), (2, 0, 3)], [8, 7, 8], 7), flesh, (0, 10, 0), bone="leg_{}")
-    m.pair(ball(11, 8, 5, 7, 4), times(flesh, 0.8), (6, 10, 4.5), bone="leg_{}", smooth=False)
-    m.add(lathe([(0, 9), (20, 10), (25, 20), (24, 36), (20, 52), (0, 56)], 12), flesh, bone="body", shade=0.45)
-    m.pair(tube([(0, 0, 0), (6, 10, -9), (15, 12, -14)], [6, 5.5, 5], 6), flesh, (0, 20, 38), bone="arm_{}", smooth=False)
-    claws(m, "arm_{}", (17, 32, 25), 4.5, 10, 2.2)
-    # The mouth is as wide as the body.
-    m.add(ball(8, 19, 13, 12, 7), INK, (19, 0, 28), bone="body", shade=1)
-    m.add(ball(5, 13, 5, 10, 5), GUMS, (22.5, 0, 20), bone="body", shade=1)
-    fangs(m, "body", 27, 40, 34, 11, 6, True, 7)
-    fangs(m, "body", 28, 16, 30, 9, 5, False, 7)
-    glare(m, "body", 21.5, 9.5, 47, 5, (1.0, 0.5, 0.06), 28)
-    # Cap tilted back, with gills below.
-    m.add(lathe([(0, -3), (28, -2), (33, 4), (0, 5)], 14), times(flesh, 0.45), (-6, 0, 56), (0, -16, 0), bone="head", smooth=False)
-    for i in range(14):
-        a = math.tau * i / 14
-        m.add(box(23, 2.4, 7, 0), times(flesh, 1.25), (-6 + 21 * math.cos(a) * 0.96, 21 * math.sin(a), 53.5 + 6 * math.cos(a)), (0, -16 * math.cos(a), math.degrees(a)), bone="head", smooth=False)
-    chance = random.Random(6)
-    verts, faces = lathe([(0, 2), (35, -1), (42, 4), (39, 16), (28, 29), (13, 37), (0, 39)], 14)
-    lumpy = [(x * (k := chance.uniform(0.92, 1.06)), y * k, z + chance.uniform(-2, 2)) for x, y, z in verts]
-    m.add((lumpy, faces), cap, (-6, 0, 58), (0, -16, 0), bone="head", smooth=False, top=times(cap, 1.9), shade=0.4)
-    for angle, radius, height, size in ((10, 31, 25, 8), (75, 28, 27, 7), (135, 32, 23, 8), (200, 30, 23, 7), (262, 27, 27, 8), (318, 34, 19, 7), (30, 9, 38, 9)):
-        a = math.radians(angle)
-        m.add(ball(size, size, size * 0.55, 7, 4), spot, (-6 + radius * math.cos(a) - height * 0.27, radius * math.sin(a), 58 + height + radius * math.cos(a) * 0.27), (0, -16 + 30 * math.cos(a), 0), bone="head", smooth=False)
 
 
 def rot_treant(m):
@@ -729,11 +668,487 @@ def prism_core(m):
     m.pair(ball(6, 6, 6, 7, 5), eye, (30, 98, 80), bone="arm_{}", glow=True)
 
 
+# The Blackwood, sculpted like the courtiers with figures.py. They act in animations.py.
+
+OAK, DEAD_OAK, HEARTWOOD = (0.135, 0.088, 0.072), (0.30, 0.215, 0.155), (0.27, 0.115, 0.065)
+EMBER, FURNACE = (1.0, 0.045, 0.012), (1.0, 0.17, 0.03)
+VOID, FLESH, MEAT, SKIN = courtiers.VOID, courtiers.FLESH, courtiers.MEAT, (0.40, 0.37, 0.33)
+ROPE, SHROUD, RAG = (0.40, 0.29, 0.15), (0.36, 0.31, 0.25), (0.24, 0.05, 0.05)
+
+
+def gnarled(sections, sides, seed, deep=0.12, twist=0.02):
+    """Trunk with ridges that wind around it. sections are (x, y, z, radius)."""
+    verts, faces = loft([(x, y, z, r, r) for x, y, z, r in sections], sides)
+    chance = random.Random(seed)
+    ridge = [chance.uniform(0.4, 1.3) * (1 if i % 2 else -1) for i in range(sides)]
+    result = []
+    for i, (x, y, z) in enumerate(verts):
+        cx, cy, _, r = sections[min(i // sides, len(sections) - 1)]
+        k = 1 + deep * ridge[i % sides] + deep * 0.7 * math.sin(3 * math.atan2(y - cy, x - cx) + z * twist)
+        a = twist * 0.35 * z / 10
+        dx, dy = (x - cx) * k, (y - cy) * k
+        result.append((cx + dx * math.cos(a) - dy * math.sin(a), cy + dx * math.sin(a) + dy * math.cos(a), z))
+    return result, faces
+
+
+def grain(light, dark):
+    """Strips of pale dead wood between the bark."""
+    def paint(x, y, z, c):
+        v = math.sin(math.atan2(y, x) * 7 + z * 0.045 + 1.4 * math.sin(z * 0.05))
+        return light if v > 0.78 else dark if v < -0.72 else None
+    return paint
+
+
+def bough(m, bone, path, radius, color, seed, twigs=3, sides=6, tip=0.0):
+    """Crooked branch of dead wood with side twigs, sharp at the ends."""
+    chance = random.Random(seed)
+    count = len(path)
+    radii = [radius * (1 - 0.72 * i / (count - 1)) for i in range(count)]
+    radii[-1] = tip
+    m.add(limb(path, radii, sides), color, bone=bone, kind="bone", smooth=False, wear=0.4)
+    for i in range(twigs):
+        k = 1 + i % max(1, count - 2)
+        a, b = path[k], path[min(count - 1, k + 1)]
+        start = mix(a, b, chance.uniform(0.1, 0.6))
+        long = radius * chance.uniform(2.6, 4.4)
+        side = 1 if (i + seed) % 2 else -1
+        way = unit(np.array(b) - np.array(a))
+        out = unit(np.cross(way, (0.0, 0.0, 1.0)) * side + np.array((0, 0, chance.uniform(0.2, 0.9))) + way * 0.5)
+        middle = tuple(np.array(start) + out * long * 0.5)
+        end = tuple(np.array(middle) + (out + np.array((0, 0, 0.45))) * long * 0.5)
+        m.add(limb([start, middle, end], [radii[k] * 0.55, radii[k] * 0.38, 0], 4), color, bone=bone, kind="bone", smooth=False)
+
+
+def corpse(m, neck, size, cloth, seed, bones):
+    """Somebody who has hung for a while, limp below the neck at the given point. bones: (body, head, arm_l, arm_r, legs)."""
+    body, head, arm_l, arm_r, leg_l, leg_r = bones
+    chance = random.Random(seed)
+    at = lambda x, y, z: (neck[0] + x * size, neck[1] + y * size, neck[2] + z * size)
+    round_ = lambda *sizes: [s * size for s in sizes]
+    lean = chance.choice((-1, 1))
+    m.add(limb([at(0, 0, 2), at(-1, 0, -8), at(0, 0, -24), at(1, 0, -40)], round_(4.5, 10.5, 9.2, 10.5), 8, 0.78), cloth, bone=body)
+    m.add(skirt([(neck[0], 9 * size, 11 * size, neck[2] - 36 * size), (neck[0], 11 * size, 13 * size, neck[2] - 58 * size)], seed, 11 * size, 9, 0.12, thick=1.8 * size)
+          if not neck[1] else limb([at(1, 0, -38), at(1, 0, -50), at(0, 0, -60)], round_(10.5, 12, 8), 8, 0.8), times(cloth, 0.8), bone=body)
+    m.add(ball(*round_(9, 8.2, 10), 9, 7), SKIN, at(3, lean * 4.5, 10), (lean * -34, 16, 0), bone=head, kind="skin")
+    m.add(ball(*round_(9.4, 8.6, 6), 8, 5), times(LEATHER, 1.6), at(-0.5, lean * 7, 15), (lean * -34, 10, 0), bone=head, smooth=False)
+    for y in (-3.4, 3.4):
+        m.add(ball(*round_(2, 2.6, 2.4), 6, 4), VOID, at(11, lean * 4.5 + y, 9.6 + y * lean * -0.6), bone=head, kind="void", dirt=0)
+    m.add(ball(*round_(2, 2.8, 3.4), 6, 4), (0.24, 0.02, 0.03), at(11, lean * 1.6, 4), bone=head, kind="flesh")
+    m.add(hoop(6 * size, 9 * size, -1.6 * size, 1.8 * size, 8), ROPE, at(0, 0, 0), (lean * -12, 0, 0), bone=head)
+    for side, bone in ((1, arm_l), (-1, arm_r)):
+        m.add(limb([at(0, 10 * side, -7), at(-1, 14 * side, -20), at(1, 14 * side, -31)], round_(5, 4.6, 5), 6), cloth, bone=bone)
+        m.add(limb([at(1, 14 * side, -31), at(2.5, 14 * side, -41), at(3.5, 13.5 * side, -50)], round_(2.8, 2.6, 3.4), 6), SKIN, bone=bone, kind="skin")
+    for side, bone in ((1, leg_l), (-1, leg_r)):
+        m.add(limb([at(1, 5 * side, -44), at(3, 5.6 * side, -60), at(0, 5.4 * side, -75)], round_(5.2, 4.2, 3.2), 6), times(SKIN, 0.85) if seed % 2 else times(LEATHER, 1.5), bone=bone, kind="skin")
+        m.add(limb([at(0, 5.4 * side, -75), at(4, 5.8 * side, -81), at(8, 6 * side, -85)], round_(3.2, 3.2, 2), 6), SKIN, bone=bone, kind="skin")
+    m.blood(at(8, 0, -14), 13 * size, 1.0)
+    m.blood(at(8, lean * 3, 4), 6 * size, 0.8)
+    m.blood(at(2, 0, -78), 14 * size, 1.0)
+
+
+def hanged_man(m):
+    """What the Grandfather throws. The rope is still around the neck."""
+    m.bone("root", (0, 0, 0))
+    m.bone("hips", (0, 0, 44), "root")
+    m.bone("body", (0, 0, 48), "hips")
+    m.bone("head", (0, 0, 86), "body")
+    m.bone("arm_l", (0, 10, 79), "body")
+    m.bone("arm_r", (0, -10, 79), "body")
+    m.bone("leg_l", (1, 5, 42), "hips")
+    m.bone("leg_r", (1, -5, 42), "hips")
+    corpse(m, (0, 0, 86), 1.0, SHROUD, 4, ("body", "head", "arm_l", "arm_r", "leg_l", "leg_r"))
+    m.add(limb([(-7, 0, 87), (-14, 2, 96), (-12, -3, 108), (-18, 0, 118)], [2.4, 2.2, 2.2, 1.6], 5), ROPE, bone="head")
+    m.blood((8, 0, 60), 18, 1.0)
+
+
+def felling_axe(m, bone, at, way, up, size=1.0):
+    """Stuck in the wood by its blade. way points from the wound along the handle."""
+    base = frame(np.array(way, float), np.array(up, float))
+    put = lambda x, y, z: tuple(np.array(at) + base @ (np.array((x, y, z)) * size))
+    m.add(limb([put(-4, 0, 0), put(18, 0, 0.5), put(42, 0, -1)], [2.3 * size, 2 * size, 2.4 * size], 6), courtiers.WOOD, bone=bone)
+    verts, faces = slab([(-9, -2), (-11, -15), (0, -17), (11, -15), (8, -2), (5, 5), (-5, 5)], 4, 1)
+    m.add(([put(p[1] * 0.9 + 1, p[0] * 0.5, p[2]) for p in verts], faces), courtiers.STEEL, bone=bone, kind="metal", smooth=False, wear=1)
+
+
+def on_roots(stage, world, pose):
+    """The knees of the oak point up and outwards, like those of a crab."""
+    for side in ("fl", "fr", "bl", "br"):
+        stage.leg(world, pose, side, np.array([0.35 if side[0] == "f" else -0.35, 0.3 if side[1] == "l" else -0.3, 1.0]))
+
+
+def hollow_grandfather(m):
+    """A dead oak that walks on its roots. Hollow, with a fire inside, one arm as long as itself, and the hanged in its crown."""
+    m.bone("root", (0, 0, 0))
+    m.bone("hips", (0, 0, 66), "root")
+    m.bone("body", (0, 0, 100), "hips")
+    m.bone("head", (-2, 0, 186), "body")
+    shoulder, elbow, hand = (-2, 44, 196), (8, 104, 134), (40, 116, 40)
+    flip = lambda p: (p[0], -p[1], p[2])
+    m.bone("arm_l", (-2, 40, 182), "body")
+    m.bone("arm_r", flip(shoulder), "body")
+    legs = {"fl": ((22, 22, 62), (56, 46, 58), (72, 58, 6)), "bl": ((-24, 22, 62), (-52, 50, 56), (-70, 64, 6))}
+    legs.update({k[0] + "r": tuple(flip(p) for p in v) for k, v in list(legs.items())})
+    for k in ("fl", "fr", "bl", "br"):
+        m.bone(f"leg_{k}", legs[k][0], "hips")
+    m.bone("fore_l", (4, 74, 172), "arm_l")
+    m.bone("fore_r", flip(elbow), "arm_r")
+    m.bone("palm_l", (24, 92, 152), "fore_l")
+    m.bone("palm_r", flip(hand), "fore_r")
+    for k in ("fl", "fr", "bl", "br"):
+        m.bone(f"shin_{k}", legs[k][1], f"leg_{k}")
+        m.bone(f"foot_{k}", legs[k][2], f"shin_{k}")
+    m.bone("jaw", (30, 0, 118), "body")
+    m.extra = on_roots
+    # Of the branches. They may sink into the ground when it falls.
+    m.bone("crown", (-6, 0, 226), "head")
+
+    bark, stem = grain(DEAD_OAK, times(OAK, 0.6)), along(["hips", "body", "head"], [66, 116, 200])
+    m.add(gnarled([(0, 0, 34, 30), (0, 0, 44, 46), (0, 0, 62, 48), (1, 0, 86, 42), (2, 0, 112, 41), (0, 0, 142, 44), (-3, 0, 172, 48), (-4, 0, 200, 47), (-7, 0, 226, 40), (-10, 0, 244, 30), (-12, 0, 250, 12)], 18, 3),
+          OAK, bone=stem, kind="bone", smooth=False, pattern=bark, wear=0.5)
+    # Roots that hang below the trunk, and burls on it
+    chance = random.Random(12)
+    for i in range(14):
+        a = math.tau * (i + 0.3) / 14
+        r = chance.uniform(34, 46)
+        m.add(limb([(r * math.cos(a), r * math.sin(a), 58), (r * 1.16 * math.cos(a), r * 1.16 * math.sin(a), 38), (r * 1.0 * math.cos(a + 0.2), r * math.sin(a + 0.2), chance.uniform(8, 20))], [8, 5.5, 0], 5), times(OAK, chance.uniform(0.8, 1.3)), bone="hips", kind="bone", smooth=False)
+    for x, y, z, r in ((-34, 24, 128, 15), (-30, -30, 160, 17), (24, 34, 92, 13), (-8, 44, 156, 13), (20, -36, 104, 14)):
+        m.add(rock(r, r, r * 1.1, int(z), 0.14, 8, 6), times(OAK, 1.15), (x, y, z), bone=stem, kind="bone", smooth=False)
+
+    # The hollow: a gash from the belly to the throat, a furnace behind teeth of splintered wood
+    front = lambda y, z: 44 - 0.013 * y * y + 0.05 * abs(z - 130)
+    gash = [(-1, 90, 7), (1, 102, 15), (0, 118, 21), (-1, 136, 23), (1, 152, 19), (0, 166, 9)]
+    hole = lambda wide, more: sheet([[(front(y0 + w * wide * t, z) + more - 7 * (1 - abs(t)), y0 + w * wide * t, z) for t in (-1, -0.5, 0, 0.5, 1)] for y0, z, w in gash], 3)
+    m.add(hole(1.12, 3), VOID, bone=stem, kind="void", dirt=0)
+    m.add(hole(0.84, 5.5), EMBER, bone=stem, glow=True, smooth=False)
+    m.add(sheet([[(front(w * 0.42 * t, z) + 3.5, w * 0.42 * t, z) for t in (-1, 0, 1)] for _, z, w in gash[1:5]], 3), FURNACE, bone=stem, glow=True, smooth=False)
+    # It burns through the cracks on every side
+    for angle, low, high, wind in ((62, 92, 150, 0.3), (-70, 128, 176, -0.35), (118, 128, 196, -0.3), (172, 78, 150, 0.35), (214, 140, 206, 0.3), (-128, 70, 116, -0.3)):
+        path = [(math.radians(angle) + wind * (t - 0.5) + 0.09 * (-1) ** k, low + (high - low) * t) for k, t in enumerate((0, 0.3, 0.55, 0.8, 1))]
+        m.add(limb([(46 * math.cos(a), 46 * math.sin(a), z) for a, z in path], [0, 4.4, 5, 4, 0], 5), EMBER, bone=stem, glow=True, smooth=False)
+    # Lips of bark
+    for side in (1, -1):
+        rim = [(front(w * 1.2, z) + 3, side * w * 1.2 + y, z) for y, z, w in gash]
+        m.add(limb([(40, side * 3, 80)] + rim + [(43, side * 2, 176)], [4, 7.5, 9, 9.5, 9, 8, 7, 4], 7), DEAD_OAK, bone=stem, kind="bone", smooth=False, wear=0.6)
+    for i, (y, z, long) in enumerate(((-13, 160, 24), (-5, 165, 30), (5, 166, 25), (13, 160, 29))):
+        m.add(spike(4.2, long, 3, 5), DEAD_OAK, (47, y, z), (180, 0, 0), bone="body", kind="bone", smooth=False)
+    for y, z, long in ((-15, 100, 22), (-6, 93, 28), (4, 92, 23), (13, 99, 27)):
+        m.add(spike(4.2, long, 3, 5), DEAD_OAK, (47.5, y, z), bone="jaw", kind="bone", smooth=False)
+    m.add(limb([(38, 22, 104), (49, 12, 93), (51, 0, 89), (49, -12, 93), (38, -22, 104)], [6, 8, 9, 8, 6], 7), OAK, bone="jaw", kind="bone", smooth=False, wear=0.6)
+    # Eyes under a brow, and a nose that was a branch
+    for side in (1, -1):
+        m.add(ball(6, 12, 8.5, 10, 6), VOID, (39, 17 * side, 199), (side * 18, 0, side * 22), bone="head", kind="void", dirt=0)
+        m.add(ball(4, 8.8, 4.8, 9, 5), FURNACE, (43.5, 17.4 * side, 199), (side * 24, 0, side * 22), bone="head", glow=True)
+        m.add(limb([(46, 3 * side, 205), (45, 17 * side, 212), (30, 37 * side, 218), (22, 50 * side, 232)], [6, 8.5, 7, 0], 7), DEAD_OAK, bone="head", kind="bone", smooth=False, wear=0.6)
+        m.add(limb([(43, 8 * side, 186), (39, 24 * side, 187), (30, 34 * side, 196)], [4, 6, 3], 6), times(OAK, 1.3), bone="head", kind="bone", smooth=False)
+    m.add(limb([(42, 0, 206), (52, 1, 194), (62, -1, 183)], [7, 6.4, 3.4], 7), times(OAK, 1.35), bone="head", kind="bone", smooth=False, wear=0.6)
+    # Beard of roots
+    for i, y in enumerate((-20, -10, 0, 10, 20)):
+        m.add(limb([(46 - abs(y) * 0.3, y, 90), (52 - abs(y) * 0.3, y * 1.15, 72), (47, y * 1.25, 46 + 6 * (i % 2))], [5, 4, 0], 5), times(OAK, 1.2), bone="jaw", kind="bone", smooth=False)
+
+    # Legs of root
+    for k, (hip, knee, ankle) in legs.items():
+        fore, side = 1 if k[0] == "f" else -1, 1 if k[1] == "l" else -1
+        m.add(limb([hip, mix(hip, knee, 0.5), knee], [21, 18, 15], 8), OAK, bone=f"leg_{k}", kind="bone", smooth=False, pattern=bark)
+        m.add(rock(16, 15, 15, 5 + len(k) + fore, 0.12, 8, 6), times(OAK, 1.3), knee, bone=f"shin_{k}", kind="bone", smooth=False)
+        m.add(spike(6, 24, -6 * fore, 5), DEAD_OAK, (knee[0], knee[1], knee[2] + 9), (side * -24, 0, 0), bone=f"shin_{k}", kind="bone", smooth=False)
+        m.add(limb([knee, mix(knee, ankle, 0.5), ankle], [14, 12, 13], 8), OAK, bone=f"shin_{k}", kind="bone", smooth=False, pattern=bark)
+        middle = math.atan2(ankle[1], ankle[0])
+        for i, spread in enumerate((-1.15, -0.5, 0.1, 0.75)):
+            a = middle + spread
+            far = (30, 38, 34, 27)[i]
+            m.add(limb([(ankle[0], ankle[1], 9), (ankle[0] + far * 0.55 * math.cos(a), ankle[1] + far * 0.55 * math.sin(a), 8), (ankle[0] + far * math.cos(a + 0.2), ankle[1] + far * math.sin(a + 0.2), 0.5)], [10, 6.5, 0], 6), times(OAK, 1.1), bone=f"foot_{k}", kind="bone", smooth=False)
+
+    # The great arm, dragging on the ground
+    s, e, h = flip(shoulder), flip(elbow), flip(hand)
+    m.add(rock(29, 26, 25, 8, 0.12, 10, 7), times(OAK, 1.1), (-2, -48, 200), bone="arm_r", kind="bone", smooth=False)
+    m.add(limb([s, mix(s, e, 0.5), e], [24, 19, 18], 9), OAK, bone="arm_r", kind="bone", smooth=False, pattern=bark)
+    m.add(rock(20, 20, 20, 14, 0.14, 9, 6), times(OAK, 1.25), e, bone="fore_r", kind="bone", smooth=False)
+    m.add(limb([e, mix(e, h, 0.4), mix(e, h, 0.8), h], [17, 18, 23, 20], 9), OAK, bone="fore_r", kind="bone", smooth=False, pattern=bark)
+    for t, turn, long in ((0.0, 150, 34), (0.25, 200, 30), (0.45, 120, 26), (0.6, 230, 28)):
+        x, y, z = mix(e, h, t)
+        m.add(spike(6.5, long, 4, 5), DEAD_OAK, (x + 9 * math.cos(math.radians(turn)), y + 9 * math.sin(math.radians(turn)), z + 5), (0, 58, turn), bone="fore_r", kind="bone", smooth=False, wear=0.6)
+    for i, (dx, dy, out) in enumerate(((15, -13, 1.0), (20, -3, 1.15), (18, 8, 1.1), (6, 16, 0.9), (-12, -4, 0.75))):
+        m.add(limb([(h[0] + dx * 0.4, h[1] + dy * 0.5, h[2] - 4), (h[0] + dx * 1.7 * out, h[1] + dy * 1.4, h[2] - 11), (h[0] + dx * 2.5 * out, h[1] + dy * 1.7, h[2] - 27), (h[0] + dx * 2.6 * out, h[1] + dy * 1.6, h[2] - 39)], [10, 8.5, 6, 0], 6),
+              DEAD_OAK if i % 2 else times(OAK, 1.4), bone="palm_r", kind="bone", smooth=False, wear=0.7)
+    m.add(limb([(24, -58, 192), (28, -70, 176), (16, -92, 160), (0, -84, 168)], [2.4, 2.4, 2.4, 2.4], 5), ROPE, bone="arm_r")
+
+    # The other arm broke off long ago
+    m.add(limb([(-2, 34, 186), (2, 56, 180), (4, 74, 172)], [20, 15, 13], 8), OAK, bone="arm_l", kind="bone", smooth=False, pattern=bark)
+    m.add(limb([(4, 74, 172), (14, 84, 162), (24, 92, 152)], [13, 11.5, 12], 8), OAK, bone="fore_l", kind="bone", smooth=False, pattern=bark)
+    m.add(ball(9, 8, 8, 8, 5), HEARTWOOD, (27, 95, 149), bone="palm_l", kind="flesh", smooth=False)
+    for dx, dy, dz, long in ((12, 8, -4, 26), (4, 13, 2, 20), (14, -2, 0, 18), (6, 4, -10, 16)):
+        way = unit(np.array((14.0 + dx, 10.0 + dy, -12.0 + dz)))
+        base = np.array((26.0, 94.0, 150.0)) + np.array((dx, dy, dz)) * 0.35
+        m.add(limb([tuple(base), tuple(base + way * long * 0.6), tuple(base + way * long)], [4.6, 3, 0], 5), HEARTWOOD if dx > 10 else DEAD_OAK, bone="palm_l", kind="bone", smooth=False)
+
+    # Crown
+    boughs = [
+        ([(-6, -18, 226), (-10, -46, 250), (4, -78, 262), (14, -112, 286), (6, -132, 312)], 15, 4),
+        ([(-6, 18, 226), (-12, 48, 254), (8, 82, 268), (20, 112, 262), (22, 136, 280)], 15, 4),
+        ([(-16, 4, 236), (-44, 14, 262), (-66, 44, 284), (-92, 58, 318)], 14, 4),
+        ([(-16, -6, 236), (-46, -22, 268), (-78, -40, 282), (-96, -34, 316)], 13, 3),
+        ([(4, -4, 236), (18, -14, 266), (12, -34, 296), (26, -44, 330)], 13, 4),
+        ([(0, 8, 238), (-4, 24, 276), (14, 34, 304), (6, 52, 338)], 13, 4),
+        ([(6, -14, 234), (30, -34, 262), (46, -62, 282), (70, -70, 308)], 11, 3),
+    ]
+    for i, (path, radius, twigs) in enumerate(boughs):
+        bough(m, "crown", path, radius, times(OAK, 1.0 + 0.12 * (i % 3)), 20 + i, twigs)
+    # Its fruit. Every rope swings on its own.
+    fruit = (((12, -100, 278), 46, 0.86, SHROUD), ((14, 98, 262), 38, 0.8, RAG), ((-74, 46, 292), 52, 0.8, times(SHROUD, 0.7)), ((-88, -38, 296), 44, 0.72, times(RAG, 1.2)))
+    for i, (knot, long, size, cloth_) in enumerate(fruit):
+        neck = (knot[0], knot[1], knot[2] - long)
+        rope, body = f"rope{i + 1}", f"hanged{i + 1}"
+        m.bone(rope, knot, "crown")
+        m.bone(body, neck, rope)
+        m.chain([rope, body], (neck[0], neck[1], neck[2] - 80 * size), 0.04, 0.35)
+        m.add(limb([(knot[0], knot[1], knot[2] + 5), mix(knot, neck, 0.5), (neck[0] - 3, neck[1], neck[2] + 2)], [2.2, 1.9, 2.2], 5), ROPE, bone=rope)
+        m.add(hoop(4, 9, -4, 4, 7), ROPE, (knot[0], knot[1], knot[2] + 4), bone="crown")
+        corpse(m, neck, size, cloth_, 5 + i, (body,) * 6)
+    for x, y, z in ((-6, -70, 256), (4, 78, 264)):
+        m.add(limb([(x, y, z), (x + 1, y, z - 34)], [1.8, 1.8], 5), ROPE, bone="crown")
+        m.add(hoop(6, 9.4, -1.8, 1.8, 9), ROPE, (x + 1, y, z - 43), (90, 0, 20), bone="crown")
+    # Those who came to fell it left their axes
+    felling_axe(m, "body", (-26, -36, 140), (-0.55, -0.75, 0.35), (0, 0, 1), 1.25)
+    felling_axe(m, "body", (6, 46, 124), (0.25, 0.9, 0.45), (0, 0.2, 1), 1.15)
+    felling_axe(m, "hips", (-44, 14, 84), (-0.95, 0.2, 0.3), (0, 0, 1), 1.2)
+    m.blood((46, 0, 88), 30, 1.1)
+    m.blood((48, 0, 62), 24, 1.0)
+    m.blood(h, 34, 1.0)
+    m.blood((h[0] + 26, h[1], 8), 30, 1.2)
+    m.blood((-26, -36, 140), 17, 1.0)
+    m.blood((6, 46, 122), 16, 1.0)
+    m.blood((36, 18, 188), 15, 0.9)
+
+
+def blood_slime(m):
+    """A crawling pool of blood. What it has eaten still reaches out of it: a skull, a rib cage, an arm."""
+    blood, dark, wet = (0.30, 0.008, 0.014), (0.12, 0.005, 0.010), (0.95, 0.42, 0.38)
+    m.bone("root", (0, 0, 0))
+    m.bone("hips", (0, 0, 1), "root")
+    m.bone("head", (8, 0, 30), "hips")
+    m.bone("cage", (-14, 0, 34), "hips")
+    m.bone("arm", (14, -30, 26), "hips")
+    chance = random.Random(4)
+    verts, faces = loft([(0, 0, 0, 47, 44), (0, 0, 5, 50, 47), (-1, 0, 13, 44, 42), (-3, 0, 24, 38, 38), (-6, 0, 36, 32, 33), (-9, 0, 46, 23, 25), (-11, 0, 53, 12, 13), (-12, 0, 55, 0, 0)], 18)
+    lumps = [chance.uniform(0.86, 1.13) for _ in range(18)]
+    verts = [(x * (0.5 + 0.5 * lumps[i % 18]) if z < 1 else x * lumps[i % 18], y * lumps[i % 18], z) for i, (x, y, z) in enumerate(verts)]
+    clot = lambda x, y, z, c: dark if math.sin(x * 0.21 + 2 * math.sin(y * 0.13)) + math.sin(z * 0.3 + y * 0.12) > 0.75 or z < 5 else None
+    m.add((verts, faces), blood, bone="hips", kind="flesh", pattern=clot, dirt=0.4, cell=8)
+    # It leaves its puddle in long tongues, and more runs down its flanks
+    for i in range(11):
+        a = math.tau * (i + chance.uniform(-0.3, 0.3)) / 11
+        c, s, far, wide = math.cos(a), math.sin(a), chance.uniform(50, 66), chance.uniform(8, 13)
+        m.add(limb([(34 * c, 33 * s, 3), (48 * c, 46 * s, 2.6), (far * c, far * 0.95 * s, 1.4)], [wide, wide * 0.9, wide * 0.5], 8, 0.34), dark if i % 2 else blood, bone="hips", kind="flesh", dirt=0.2)
+    for i in range(8):
+        a = math.tau * (i + 0.4) / 8
+        c, s, top = math.cos(a), math.sin(a), chance.uniform(24, 38)
+        m.add(limb([(27 * c - 5, 27 * s, top), (38 * c - 2, 37 * s, top * 0.6), (45 * c, 43 * s, 6)], [3, 5, 7.5], 7), blood, bone="hips", kind="flesh", dirt=0.2)
+    # The skull it looks out of. One eye is a fire, the other a hole.
+    m.add(ball(16.5, 15, 15.5, 12, 8), BONE_PALE, (30, 3, 40), (8, 8, 0), bone="head", kind="bone")
+    m.add(loft([(38, 2, 22, 8, 8.5), (40, 2, 27, 9.5, 10.5), (37, 2, 34, 11, 12.5)], 9), BONE_PALE, (0, 0, 0), bone="head", kind="bone", smooth=False)
+    for y, glow in ((9.4, True), (-4.6, False)):
+        m.add(ball(5, 5.6, 5.4, 9, 6), VOID, (42, y, 38.5), bone="head", kind="void", dirt=0)
+        if glow:
+            m.add(ball(3.6, 4.2, 3.6, 8, 5), (1.0, 0.66, 0.06), (45, y, 38.5), (14, 0, 0), bone="head", glow=True)
+    m.add(slab([(0, 4), (3, -2), (-3, -2)], 3), VOID, (47.5, 2.4, 31), bone="head", kind="void", dirt=0)
+    for y in (-5, -1.4, 2.2, 5.8, 9.2):
+        m.add(box(3.4, 3, 6, 0.2), BONE_PALE, (47.4 - abs(y - 2) * 0.35, y, 23.5), bone="head", kind="bone", smooth=False)
+    # Blood closes over it
+    m.add(limb([(14, 20, 40), (24, 13, 53), (33, 2, 56), (30, -10, 52), (18, -18, 42)], [8, 6.5, 5.5, 6, 8], 7), blood, bone="head", kind="flesh", dirt=0)
+    m.add(limb([(38, 14, 52), (43, 15, 42), (44, 15.4, 27)], [4, 3, 3.6], 6), blood, bone="head", kind="flesh", dirt=0)
+    # Rib cage on its back, still closed over nothing: the outline of the creature
+    for i in range(5):
+        x, wide, high = 6 - i * 10, (16, 20, 21, 18, 13)[i], (25, 31, 32, 27, 19)[i]
+        low = 46 - i * 2.6
+        for side in (1, -1):
+            m.add(limb([(x, 3 * side, low), (x - 2, wide * side, low + high * 0.22), (x - 5, wide * 1.12 * side, low + high * 0.58), (x - 9, wide * 0.7 * side, low + high * 0.92), (x - 12, 2.5 * side, low + high)], [2.6, 2.9, 2.7, 2.4, 1.6], 6), BONE_PALE, bone="cage", kind="bone")
+    m.add(limb([(8, 0, 50), (-10, 0, 50), (-30, 0, 42), (-44, 0, 28)], [4.5, 5, 4.6, 3], 7), OLD_BONES, bone="cage", kind="bone", smooth=False)
+    # The arm is not quite dead
+    m.add(courtiers.bone_shaft((12, -30, 22), (24, -45, 40), 3.6), BONE_PALE, bone="arm", kind="bone")
+    m.add(courtiers.bone_shaft((24, -45, 40), (46, -44, 34), 3.2), BONE_PALE, bone="arm", kind="bone")
+    m.add(ball(5, 5.6, 4.4, 8, 5), BONE_PALE, (49, -44, 33), bone="arm", kind="bone")
+    for y, long, drop in ((-51, 14, 9), (-46.5, 18, 8), (-42, 18, 8), (-37.5, 14, 10)):
+        m.add(limb([(51, y * 0.5 - 22, 34), (51 + long * 0.6, y, 36), (51 + long, y, 36 - drop)], [2, 1.9, 0.5], 5), BONE_PALE, bone="arm", kind="bone")
+    m.add(limb([(8, -28, 14), (15, -34, 26), (22, -43, 37)], [9, 6, 3], 7), blood, bone="arm", kind="flesh", dirt=0.2)
+    for x, y, z, tilt in ((-22, 38, 14, 30), (6, 42, 10, -40), (-40, -16, 12, 70)):
+        m.add(courtiers.bone_shaft((x - 7, y, z), (x + 8, y + 5, z + 7), 2.4), OLD_BONES, bone="hips", kind="bone")
+    # Wet lights
+    for x, y, z, r, tilt in ((-4, 27, 38, 5, 50), (-18, -23, 38, 4, -50), (30, 30, 14, 4, 40), (27, -26, 14, 3.6, -40)):
+        m.add(ball(r * 1.5, r, r * 0.5, 7, 4), wet, (x, y, z), (-tilt, 0, 30), bone="hips", kind="skin", dirt=0)
+
+
+BONE_PALE, OLD_BONES = (0.66, 0.55, 0.38), (0.44, 0.33, 0.2)
+
+
+def briar(m, bone, path, radius, color, seed, thorns=6, long=9.0):
+    """Vine with thorns on all sides."""
+    chance = random.Random(seed)
+    m.add(limb(path, [radius * (1 - 0.35 * i / (len(path) - 1)) for i in range(len(path))], 6), color, bone=bone, smooth=False)
+    for i in range(thorns):
+        t = (i + 0.5) / thorns * (len(path) - 1)
+        k = min(len(path) - 2, int(t))
+        at = mix(path[k], path[k + 1], t - k)
+        turn = chance.uniform(0, 360)
+        m.add(cone(radius * 0.7, long * chance.uniform(0.7, 1.3), 4), BONE_PALE if i % 2 else HEARTWOOD, at, (0, chance.uniform(20, 80), turn), bone=bone, kind="bone", smooth=False)
+
+
+def thorn_wolf(m):
+    """A wolf that a bramble has grown through. Black fur, a sail of thorns, and jaws that no longer close."""
+    fur, belly, vine = (0.105, 0.092, 0.125), (0.21, 0.17, 0.17), (0.17, 0.13, 0.05)
+    m.bone("root", (0, 0, 0))
+    m.bone("hips", (0, 0, 46), "root")
+    m.bone("body", (0, 0, 48), "hips")
+    m.bone("head", (32, 0, 60), "body")
+    m.bone("tail", (-36, 0, 52), "body")
+    legs = {"fl": ((22, 13, 48), (13, 17, 27), (23, 17, 6)), "bl": ((-27, 12, 46), (-18, 16, 28), (-32, 16, 6))}
+    legs.update({k[0] + "r": tuple((x, -y, z) for x, y, z in v) for k, v in list(legs.items())})
+    for k in ("fl", "fr", "bl", "br"):
+        m.bone(f"leg_{k}", legs[k][0], "hips")
+    for k in ("fl", "fr", "bl", "br"):
+        m.bone(f"shin_{k}", legs[k][1], f"leg_{k}")
+        m.bone(f"foot_{k}", legs[k][2], f"shin_{k}")
+    m.bone("jaw", (42, 0, 56), "head")
+    m.bone("tail2", (-54, 0, 50), "tail")
+    m.bone("tail3", (-70, 0, 52), "tail2")
+    m.chain(["tail2", "tail3"], (-90, 0, 60), 0.45, 0.6)
+    shag = lambda x, y, z, c: times(fur, 1.7) if math.sin(x * 0.5 + 1.7 * math.sin(y * 0.4 + z * 0.2)) > 0.75 else belly if z < 40 and abs(y) < 9 else None
+    m.add(courtiers.loft_x([(37, 60, 9, 10), (28, 57, 16, 19), (12, 56, 19.5, 21.5), (-6, 53, 15.5, 16), (-20, 51, 12, 12.5), (-32, 50, 14, 14.5), (-42, 49, 8, 9)], 12), fur, bone="body", pattern=shag, cell=7, smooth=False)
+    # Shaggy mane, all pointing back
+    chance = random.Random(21)
+    for ring, (x, r, z, count) in enumerate(((36, 14, 63, 9), (26, 18, 62, 10), (14, 20, 60, 10), (0, 17, 57, 8), (-26, 13, 54, 7))):
+        for i in range(count):
+            a = math.radians(-115 + 230 * (i + 0.5) / count)
+            y, up = r * math.sin(a), r * 0.95 * math.cos(a)
+            long = chance.uniform(15, 25) * (1.0 if ring < 4 else 0.75)
+            m.add(limb([(x + 3, y * 0.7, z + up * 0.7), (x - long * 0.35, y * 1.12, z + up * 1.08), (x - long, y * 1.25, z + up * 1.05 - 3)], [5.5, 5, 0], 5), times(fur, chance.uniform(0.75, 1.9)), bone="body", smooth=False)
+    # Wounds where the bramble comes out, and the sail
+    for x, y, z in ((20, 9, 76), (4, -9, 74), (-14, 8, 65), (12, 19, 56), (-4, -16, 52)):
+        m.add(ball(7, 6, 4.5, 8, 5), FLESH, (x, y, z), bone="body", kind="flesh")
+    for x, y, high, back, lean, r in ((26, 3, 34, -12, 5, 4.6), (15, -5, 47, -20, -9, 5.4), (2, 5, 43, -22, 10, 5.2), (-11, -4, 34, -20, -8, 4.6), (-24, 3, 25, -17, 5, 4.0)):
+        base = 72 - max(0, 12 - x) * 0.32
+        path = [(x, y, base - 6), (x + 2, y + lean * 0.4, base + high * 0.4), (x + back * 0.4, y + lean, base + high * 0.76), (x + back, y + lean * 1.3, base + high)]
+        m.add(limb(path, [r, r * 0.86, r * 0.55, 0], 6), HEARTWOOD, bone="body", kind="bone", smooth=False, wear=0.6, pattern=lambda px, py, pz, c, top=base + high: BONE_PALE if pz > top - high * 0.38 else None, cell=9)
+        m.add(limb([path[1], (path[1][0] - 9, path[1][1] - lean * 0.7, path[1][2] + 7), (path[1][0] - 15, path[1][1] - lean, path[1][2] + 17)], [r * 0.6, r * 0.42, 0], 5), HEARTWOOD, bone="body", kind="bone", smooth=False)
+    briar(m, "body", [(30, 15, 50), (18, 21, 62), (2, 18, 60), (-10, 15, 48), (-22, 13, 56)], 3.0, vine, 3, 7, 10)
+    briar(m, "body", [(28, -16, 58), (14, -21, 52), (-2, -17, 62), (-16, -13, 54), (-30, -14, 48)], 3.0, vine, 5, 7, 10)
+    # Legs
+    for k, (hip, knee, ankle) in legs.items():
+        front, side = k[0] == "f", 1 if k[1] == "l" else -1
+        thick = 1.1 if front else 1.25
+        m.add(limb([hip, mix(hip, knee, 0.5), knee], [11 * thick, 9 * thick, 5.6], 8), fur, bone=f"leg_{k}", pattern=shag, cell=8, smooth=False)
+        m.add(limb([knee, mix(knee, ankle, 0.5), ankle], [5.6, 4.6, 4.8], 7), times(fur, 1.25), bone=f"shin_{k}", smooth=False)
+        x, y, _ = ankle
+        m.add(loft([(x + 3, y, 0, 9.5, 7.4), (x + 3, y, 4, 9.6, 7.4), (x, y, 8.5, 5.4, 5)], 8), times(fur, 1.4), bone=f"foot_{k}", smooth=False)
+        for toe in (-5, 0, 5):
+            m.add(limb([(x + 10, y + toe, 4.6), (x + 16, y + toe * 1.2, 4), (x + 21, y + toe * 1.25, 0.6)], [2.3, 2, 0], 5), BONE_PALE, bone=f"foot_{k}", kind="bone")
+        m.add(cone(2.6, 13, 4), HEARTWOOD, (knee[0] - 2, knee[1] + 3 * side, knee[2] + 2), (side * -40, -62, 0), bone=f"shin_{k}", kind="bone", smooth=False)
+    # Head: low and long, the lower jaw torn wide
+    m.add(limb([(26, 0, 60), (36, 0, 63), (44, 0, 65)], [16, 14.5, 12.5], 10), fur, bone=along(["body", "head"], [28, 40], 0), pattern=shag, cell=8, smooth=False)
+    m.add(ball(14, 13, 11.5, 11, 7), fur, (48, 0, 67), bone="head", smooth=False)
+    m.add(limb([(52, 0, 68), (64, 0, 65), (78, 0, 62)], [10.5, 8, 6], 8, 0.95), times(fur, 1.6), bone="head", smooth=False)
+    m.add(ball(4.4, 4.6, 3.6, 7, 5), VOID, (82.5, 0, 64), bone="head", kind="void")
+    m.add(limb([(50, 0, 61), (64, 0, 58.5), (76, 0, 57.5)], [8, 6.4, 4.6], 7, 0.8), FLESH, bone="head", kind="flesh")
+    m.pair(limb([(42, 8, 75), (35, 14, 87), (26, 16, 95)], [6.4, 4.6, 0], 5, 0.55), times(fur, 1.5), bone="head", smooth=False)
+    for side in (1, -1):
+        m.add(ball(4.6, 5, 4.2, 8, 5), VOID, (56.5, 8 * side, 70), (side * 16, 0, side * 24), bone="head", kind="void", dirt=0)
+        m.add(ball(3, 4.2, 2.6, 8, 5), (1.0, 0.09, 0.03), (58.8, 8.6 * side, 70.6), (side * 24, 0, side * 24), bone="head", glow=True)
+        m.add(limb([(62, 3 * side, 71), (57, 9 * side, 75), (48, 13 * side, 76)], [2.4, 3.4, 1.5], 6), times(fur, 1.9), bone="head", smooth=False)
+        for i, x in enumerate((78, 71, 64, 57)):
+            m.add(cone(2.3, 12.5 if i == 0 else 7.5, 4), BONE_PALE, (x, side * (4.4 + i * 0.8), 59.5 + i * 0.4), (180, 0, 0), bone="head", kind="bone", smooth=False)
+            m.add(cone(2.1, 11 if i == 0 else 6.5, 4), BONE_PALE, (x - 5, side * (3.8 + i * 0.8), 45 + i * 2.2), bone="jaw", kind="bone", smooth=False)
+    m.add(limb([(44, 0, 55), (57, 0, 47), (73, 0, 42)], [8, 6.6, 4.6], 8, 0.9), times(fur, 1.3), bone="jaw", smooth=False)
+    m.add(limb([(48, 0, 58), (60, 0, 52), (70, 0, 49), (80, 3, 44)], [5, 5, 4, 1.6], 7), (0.55, 0.05, 0.07), bone="jaw", kind="flesh")
+    # A crown of thorns between the ears
+    for y, long, back in ((-6, 17, -40), (0, 23, -34), (6, 17, -40)):
+        m.add(limb([(46, y, 76), (44, y * 1.3, 76 + long * 0.5), (44 - long * 0.5, y * 1.6, 76 + long)], [3.2, 2.4, 0], 5), HEARTWOOD, bone="head", kind="bone", smooth=False)
+    # Tail of bramble
+    m.add(limb([(-36, 0, 53), (-46, 0, 52), (-56, 0, 50)], [8.5, 7.5, 5], 7), fur, bone="tail", smooth=False)
+    m.add(limb([(-52, 0, 50), (-62, 0, 50), (-72, 0, 52)], [4.6, 4, 3.4], 6), vine, bone="tail2", smooth=False)
+    m.add(limb([(-70, 0, 52), (-82, 0, 56), (-94, 0, 66)], [3.4, 2.8, 0], 6), vine, bone="tail3", smooth=False)
+    for i, (x, z) in enumerate(((-56, 51), (-62, 50), (-68, 52), (-75, 54), (-82, 57))):
+        for turn in (20, 140, 260):
+            m.add(cone(2, 12, 4), BONE_PALE if (i + turn) % 3 else HEARTWOOD, (x, 0, z), (turn + i * 40, -30, 0), bone="tail2" if x > -71 else "tail3", kind="bone", smooth=False)
+    m.blood((76, 0, 54), 17, 1.1)
+    m.blood((18, 0, 78), 13, 0.8)
+    m.blood((0, 0, 72), 12, 0.7)
+    m.blood((40, 0, 6), 13, 0.7)
+
+
+def spore_shroom(m):
+    """Bloated, wet and in pain. The cap sags like a hat over a face that never stops screaming."""
+    pale, sore, cap, gill = (0.56, 0.43, 0.33), (0.46, 0.09, 0.08), (0.27, 0.018, 0.045), (0.55, 0.27, 0.22)
+    courtiers.human_bones(m, hip=(0, 12, 24), knee=(5, 15, 15), ankle=(1, 15, 6), shoulder=(-8, 25, 50), elbow=(0, 42, 40), hand=(22, 41, 38), neck=62, weapon=False)
+    m.bone("jaw", (14, 0, 36), "body")
+    j = m.joints
+    # Stubby legs and a swollen body, thickest below
+    for side in (1, -1):
+        name = "l" if side > 0 else "r"
+        hip, knee, ankle = (courtiers.flipped(j[k], side) for k in ("hip", "knee", "ankle"))
+        m.add(limb([hip, knee], [11, 9.5], 8), pale, bone=f"leg_{name}", kind="skin")
+        m.add(limb([knee, ankle], [9.5, 9], 8), pale, bone=f"shin_{name}", kind="skin")
+        m.add(loft([(ankle[0] + 4, ankle[1], 0, 13, 9.6), (ankle[0] + 4, ankle[1], 5, 12.5, 9.4), (ankle[0], ankle[1], 10, 7, 6.6)], 9), times(pale, 0.7), bone=f"foot_{name}", kind="skin", smooth=False)
+        for toe in (-6, 0, 6):
+            m.add(ball(4.6, 3.6, 3.4, 7, 5), times(pale, 0.8), (ankle[0] + 16, ankle[1] + toe, 3), bone=f"foot_{name}", kind="skin")
+    blotch = lambda x, y, z, c: sore if math.sin(y * 0.33 + 1.6 * math.sin(z * 0.21)) + math.sin(z * 0.37 + x * 0.2) > 1.25 else times(pale, 0.74) if z < 22 else None
+    start = len(m.verts)
+    m.add(loft([(0, 0, 14, 17, 20), (1, 0, 20, 26, 29), (1, 0, 30, 28.5, 31), (0, 0, 42, 25, 28), (0, 0, 54, 23, 26), (0, 0, 66, 21, 24), (0, 0, 78, 14, 16)], 14), pale, bone="body", kind="skin", pattern=blotch, cell=8)
+    # The scream
+    m.add(ball(9, 13.5, 16, 12, 8), VOID, (21.5, 0, 34), (0, -8, 0), bone="body", kind="void", dirt=0)
+    m.add(ball(6, 8, 8, 9, 6), (0.55, 0.05, 0.06), (25.5, 0, 27), bone="jaw", kind="flesh")
+    lip = [(27.5 * 1 + (-3.4 if abs(k - 6) > 4 else 0.4), 14.6 * math.sin(math.tau * k / 12), 35 + 17 * math.cos(math.tau * k / 12)) for k in range(13)]
+    m.add(limb(lip[3:10], [3.4, 4, 4.4, 4.8, 4.4, 4, 3.4], 7), sore, bone="jaw", kind="flesh")
+    m.add(limb(lip[9:] + lip[1:4], [3.4, 3.6, 3.8, 4, 3.8, 3.6, 3.4], 7), sore, bone="body", kind="flesh")
+    for y, long in ((-9.5, 8), (-5, 11), (0, 9), (5, 11.5), (9.5, 8)):
+        m.add(cone(2.4, long, 4), BONE_PALE, (28.5, y, 50 - abs(y) * 0.5), (180, 0, 0), bone="body", kind="bone", smooth=False)
+        m.add(cone(2.3, long * 0.85, 4), BONE_PALE, (28.5, y * 0.92, 19.5 + abs(y) * 0.5), bone="jaw", kind="bone", smooth=False)
+    # Eyes pulled long by the weight of the cheeks
+    for side in (1, -1):
+        m.add(ball(5.4, 5, 8.4, 9, 6), VOID, (19.5, 11.5 * side, 59), (side * 16, 0, side * 22), bone="head", kind="void", dirt=0)
+        m.add(ball(3.2, 3.6, 4.2, 8, 5), (1.0, 0.42, 0.04), (22.6, 12 * side, 57.5), (side * 16, 0, side * 22), bone="head", glow=True)
+        m.add(limb([(24, 5 * side, 62), (20.5, 12 * side, 69), (13, 18.5 * side, 64)], [2.4, 3.2, 2.2], 6), times(pale, 0.85), bone="head", kind="skin")
+        m.add(limb([(24.5, 13 * side, 51), (25, 15 * side, 43), (22, 17.5 * side, 33)], [2, 2.6, 1.6], 6), sore, bone="body", kind="flesh")
+    # Thrown back in pain, so that the face looks up at whoever looks down on it
+    lean = lambda p: (p[0] - 0.42 * max(0.0, p[2] - 16), p[1], p[2])
+    m.verts[start:] = [lean(p) for p in m.verts[start:]]
+    for side in (1, -1):
+        # Thin arms, fingers spread in terror
+        name = "l" if side > 0 else "r"
+        shoulder, elbow, hand = (courtiers.flipped(j[k], side) for k in ("shoulder", "elbow", "hand"))
+        m.add(limb([shoulder, mix(shoulder, elbow, 0.5), elbow], [6, 4.6, 4.4], 7), pale, bone=f"arm_{name}", kind="skin")
+        m.add(limb([elbow, mix(elbow, hand, 0.5), hand], [4.4, 3.8, 4.6], 7), pale, bone=f"fore_{name}", kind="skin")
+        m.add(ball(5.4, 5.6, 4.4, 8, 5), pale, hand, bone=f"palm_{name}", kind="skin")
+        for dy, dz, long in ((-6, 3, 12), (-2.4, 5.4, 15), (2.4, 5.4, 14), (6, 2, 11)):
+            m.add(limb([(hand[0] + 2, hand[1] + dy * 0.6, hand[2] + dz * 0.5), (hand[0] + long * 0.6, hand[1] + dy * 1.3, hand[2] + dz * 1.5), (hand[0] + long, hand[1] + dy * 1.6, hand[2] + dz * 1.4 - 4)], [2.2, 1.9, 0.5], 5), times(pale, 0.8), bone=f"palm_{name}", kind="skin")
+    # Cap: wide, lopsided, hanging lower on one side
+    tilt = lambda x, y, z: (x * 0.9 - 30 - 0.42 * (z - 70), y, z + 4 - 0.12 * y + 0.40 * x)
+    chance = random.Random(6)
+    lumps = [chance.uniform(0.92, 1.08) for _ in range(18)]
+    verts, faces = loft([(0, 0, 62, 24, 26), (0, 0, 58, 38, 44), (0, 0, 63, 42, 49), (0, 0, 72, 39, 45), (0, 0, 83, 30, 35), (0, 0, 92, 18, 21), (0, 0, 97, 8, 9), (0, 0, 98, 0, 0)], 18)
+    verts = [tilt(x * lumps[i % 18], y * lumps[(i * 5) % 18], z - (4 * (i % 2) if 18 <= i < 54 else 0)) for i, (x, y, z) in enumerate(verts)]
+    veins = lambda x, y, z, c: times(cap, 0.45) if math.sin(math.atan2(y, x + 6) * 9 + z * 0.12) > 0.82 and z > 62 else gill if z < 58 else None
+    m.add((verts, faces), cap, bone="head", kind="flesh", pattern=veins, cell=9, dirt=0.3)
+    for i in range(16):
+        a = math.tau * i / 16
+        m.add(sheet([[tilt(r * math.cos(a), r * math.sin(a), 60), tilt(r * math.cos(a), r * math.sin(a), 53 - 3 * (r > 25))] for r in (16, 26, 36)], 2.2), gill, bone="head", kind="flesh", smooth=False)
+    # Boils, ripe ones glowing, and slime from the rim
+    for angle, r, z, size, ripe in ((8, 36, 84, 8, False), (62, 33, 87, 7, True), (118, 38, 82, 8.5, False), (175, 30, 89, 7, True), (228, 37, 83, 8, False), (290, 33, 87, 7.5, True), (330, 42, 77, 6, False), (30, 12, 99, 8, False), (205, 13, 98, 6, False)):
+        a = math.radians(angle)
+        x, y, h = tilt(r * 0.84 * math.cos(a), r * 0.93 * math.sin(a), z - 1.5)
+        m.add(ball(size, size, size * 0.7, 8, 5), gill, (x, y, h - 1), bone="head", kind="skin", dirt=0)
+        if ripe:
+            m.add(ball(size * 0.55, size * 0.55, size * 0.5, 7, 5), (1.0, 0.34, 0.05), (x, y, h + size * 0.42), bone="head", glow=True)
+    for angle, long in ((-52, 16), (-20, 11), (24, 19), (58, 12), (110, 15), (-104, 18), (165, 14)):
+        a = math.radians(angle)
+        top = tilt(39 * math.cos(a), 45 * math.sin(a), 61)
+        m.add(limb([top, (top[0], top[1], top[2] - long * 0.6), (top[0], top[1], top[2] - long)], [3, 1.8, 2.6], 6), times(cap, 0.9), bone="head", kind="flesh", dirt=0)
+    m.blood((25, 0, 22), 14, 1.0)
+    m.blood((24, 0, 12), 13, 1.0)
+    m.blood((8, 13, 50), 7, 0.8)
+    m.blood((8, -13, 50), 7, 0.8)
+
+
 # Id: (builder, rig used by animations.py). Those of the Red Courtyard are added below, from courtiers.py.
 CHARACTERS = {
-    "Slime": (slime, "blob"),
-    "ThornWolf": (thorn_wolf, "quad"),
-    "SporeShroom": (spore_shroom, "biped"),
     "RotTreant": (rot_treant, "heavy"),
     "FrostImp": (frost_imp, "biped"),
     "IceGolem": (ice_golem, "heavy"),
@@ -750,13 +1165,32 @@ CHARACTERS = {
 }
 
 
-CHARACTERS.update({name: (builder, rig) for name, (builder, rig, *_) in courtiers.COURTIERS.items()})
+# Id: (builder, rig in animations.py, height in the game from the soles to the top of the head, the same in its own units,
+# largest painted face in its own units).
+FIGURES = {
+    "HollowGrandfather": (hollow_grandfather, "oak", 396, 300, 21.0),
+    "HangedMan": (hanged_man, "limp", 110, 104, 14.0),
+    "Slime": (blood_slime, "gore", 82, 78, 9.5),
+    "ThornWolf": (thorn_wolf, "bramble", 104.5, 92, 9.5),
+    "SporeShroom": (spore_shroom, "shroom", 93.5, 92, 9.5),
+}
+
+CHARACTERS.update({name: (builder, rig) for name, (builder, rig, *_) in {**FIGURES, **courtiers.COURTIERS}.items()})
 
 
 def build(name):
     """Finished model and its rig. Uses the finest painting that stays within the triangle budget."""
     if name in courtiers.COURTIERS:
         return courtiers.build(name)
+    if name in FIGURES:
+        builder, rig, height, own, cell = FIGURES[name]
+        figure = Figure(name)
+        builder(figure)
+        figure.finish(height / own)
+        figure.paint(cell * height / own, seed=len(name))
+        figure.outline(height * 0.006 + 0.4 if height < 200 else 1.7)
+        figure.validate()
+        return figure, rig
     builder, rig = CHARACTERS[name]
     limit = MAX_BOSS_TRIANGLES if name in BOSSES else MAX_TRIANGLES
     for cell in (0.06, 0.075, 0.09, 0.11, 0.14, 0.18, 0.25, 0):

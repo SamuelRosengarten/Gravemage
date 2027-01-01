@@ -26,6 +26,11 @@ public:
 	const FRPGEnemyRow* FindEnemy(FName Id) const { return Enemies.Find(Id); }
 	/** Items from the data file and owned wands. */
 	const FRPGItemRow* FindItem(FName Id) const;
+	const FRPGClassRow* FindClass(FName Id) const;
+	const FRPGUpgradeRow* FindUpgrade(FName Id) const;
+	/** In the order of the files. Upgrades of all classes: compare ClassId. */
+	const TArray<FName>& GetClassIds() const { return ClassIds; }
+	const TArray<FName>& GetUpgradeIds() const { return UpgradeIds; }
 	const FRPGLootTableRow* FindLootTable(FName Id) const { return LootTables.Find(Id); }
 	/** The table that claims the enemy, otherwise the table called FallbackId. */
 	const FRPGLootTableRow* FindLootTableForEnemy(FName EnemyId, FName FallbackId) const;
@@ -34,6 +39,8 @@ public:
 	const FRPGFusionRow* FindFusion(FName Id) const { return Fusions.Find(Id); }
 	/** How this enemy drops wands, or null when it never does. */
 	const FRPGWandDropRow* FindWandDrop(FName EnemyId, FName LootTableId) const;
+	/** The weapons of this family that the row can leave behind, those of the pools when it has none of its own. */
+	TArray<FName> ListWandDrops(const FRPGWandDropRow& Row, ERPGWeaponFamily Family) const;
 
 	/** Makes a crafted row findable by its Id. Registering an Id again updates the row in place. */
 	const FRPGSpellRow* RegisterSpell(const FRPGSpellRow& Row);
@@ -44,6 +51,17 @@ public:
 	const TArray<FName>& GetFusionIds() const { return FusionIds; }
 	const TArray<FName>& GetZoneIds() const { return ZoneIds; }
 
+	// The journey. Areas of a biome that have no stage yet are left out of it.
+	/** The file of an area that was composed by hand, or empty. */
+	static FString FindStageFile(FName ZoneId);
+	bool HasStage(FName ZoneId) const { return Stages.Contains(ZoneId); }
+	/** Where a new character begins. */
+	FName GetFirstZone() const;
+	/** Where the exit of an area leads, or None when the journey ends there. */
+	FName GetNextZone(FName ZoneId) const;
+	/** The last area of a biome that can be played. After its boss comes the end screen. */
+	bool EndsBiome(FName ZoneId) const;
+
 private:
 	UPROPERTY() TMap<FName, FRPGSpellRow> Spells;
 	UPROPERTY() TMap<FName, FRPGEnemyRow> Enemies;
@@ -52,6 +70,10 @@ private:
 	UPROPERTY() TMap<FName, FRPGZoneRow> Zones;
 	UPROPERTY() TMap<FName, FRPGFusionRow> Fusions;
 	UPROPERTY() TMap<FName, FRPGWandDropRow> WandDrops;
+	UPROPERTY() TMap<FName, FRPGClassRow> Classes;
+	UPROPERTY() TMap<FName, FRPGUpgradeRow> Upgrades;
+	TArray<FName> ClassIds;
+	TArray<FName> UpgradeIds;
 
 	/** Allocated one by one, because growing a map of rows would move the ones that callers hold. */
 	TMap<FName, TSharedPtr<FRPGSpellRow>> CraftedSpells;
@@ -59,5 +81,7 @@ private:
 
 	TArray<FName> SpellIds;
 	TArray<FName> ZoneIds;
+	/** Areas with a stage file. */
+	TSet<FName> Stages;
 	TArray<FName> FusionIds;
 };

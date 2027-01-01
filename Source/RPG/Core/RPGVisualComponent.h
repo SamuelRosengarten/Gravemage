@@ -6,6 +6,7 @@
 
 class UAnimSequence;
 class UMaterialInstanceDynamic;
+class USkeletalMesh;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
@@ -38,13 +39,31 @@ public:
 	/** Flashes the body, for hits and attack telegraphs. */
 	void Flash(const FLinearColor& Color, float Duration);
 
+	/** Colours the whole body from now on, so that the classes can be told apart while they share a model. White changes nothing. */
+	void SetTint(const FLinearColor& Color);
+
+	/**
+	 * Hangs Item into a hand, with its X axis pointing where the painted weapon points. The right hand lets go of the weapon that is
+	 * part of the model. Without such a model Item floats beside the body.
+	 */
+	void AttachToHand(USceneComponent& Item, bool bLeft);
+	/** Gives the right hand back the weapon of the model. */
+	void ShowOwnWeapon();
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:
 	UStaticMeshComponent* AddShape(const TCHAR* MeshPath, const FVector& Location, const FVector& Scale, const FLinearColor& Color);
 	void PlayLoop(FName Action);
+	void PlayOnBody(UAnimSequence* Animation, float Rate, bool bLoop);
+	USkeletalMeshComponent* AddBody(USkeletalMesh* Mesh);
 
 	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Skeletal;
+	/**
+	 * Moves like Skeletal but is never seen. A hidden bone is no longer animated, so what replaces the weapon of the model hangs on the
+	 * bone of this one. Only exists once something was put into the right hand.
+	 */
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> Twin;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> ShapeRoot;
 	/** Of the placeholder shapes, or of the skeletal mesh. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Materials;

@@ -26,14 +26,28 @@ import re
 
 # Everything that answers a blow, a step or a key. The builder starts all layers of these right at their attack.
 SUDDEN = re.compile(r"Hit[A-Z]|WandHit|FleshHit|BoneCrack|GoreBurst|ArmorHit|Click|Hover|Step|BossStep|PlayerHurt|KnightHurt|ArcaneBolt|LightningZap|FireExplosion|FrostNova|BossSlam"
-                    r"|MeteorImpact|HazardStrike|MergeSuccess|WandWeight|WandBlow|WandErupt|ArrowHit|ShieldHit|WandCast_NailSpray|BossVolley|ItemPlace")
+                    r"|MeteorImpact|HazardStrike|MergeSuccess|WandWeight|WandBlow|WandErupt|ArrowHit|ShieldHit|WandCast_NailSpray|BossVolley|ItemPlace"
+                    r"|BarrierClose|(Slime|ThornWolf|SporeShroom)(Step|Hurt|Attack|Shot)")
 
 SOUNDS = {}
 
 
-def sound(name, loudness, group, space, when, feel, pick="a", sound_class="Effects", loop=None, wrap=None, stereo=False, **candidates):
+def sound(name, loudness, group, space, when, feel, pick="a", sound_class="Effects", loop=None, wrap=None, stereo=False, every=None, **candidates):
+    """every is the shortest time between two of them in the game, for names that the mixer's own table does not know."""
     SOUNDS[name] = dict(loudness=loudness, group=group, space=space, when=when, feel=feel, pick=pick, sound_class=sound_class,
-                        loop=loop, wrap=wrap, stereo=stereo, candidates=candidates)
+                        loop=loop, wrap=wrap, stereo=stereo, every=every, candidates=candidates)
+
+
+# What an area sounds like, by its id in Content/Data/Zones.json: beds (looping background and level), spots (single sounds from far
+# away), step (the player's), fire (its flames), music and bossmusic. What is left out stays as in the courtyard. In an area that has
+# a line here, enemies and barriers have voices too. build_sounds.py writes this into Content/Data/Sounds.txt, so a new area needs no code.
+#
+# An enemy sounds by name: <enemy id or model><Voice|Step|Windup|Attack|Shot|Hurt|Death>. A boss replaces a common sound with
+# <Cue>_<boss id>, such as BossSlam_HollowGrandfather, and BossLoop_<boss id> goes around with him.
+AREAS = {
+    "Blackwood": dict(beds={"AmbBlackwood": 1.0}, spots=["SpotForestOwl", "SpotTreeCreak", "SpotHangRope", "SpotFarScream", "SpotLeafGust"],
+                      step="StepEarth", fire="CampfireLoop", music="MusicBlackwood"),
+}
 
 
 # Music
@@ -340,3 +354,118 @@ sound("SpotBell", -29, when="Now and then, far away", feel="The death bell of a 
 sound("SpotChain", -29, when="Now and then, far away", feel="Chains move in the wind", **SPOT, a=["inspectorj-metal-movement-distant-moderate-02", "articulate-metal-chain-old-barn-manipulation-c@0.4+1.1"])
 sound("SpotCreak", -29, when="Now and then, far away", feel="An old iron door", **SPOT, a=["rz-fast-metal-creak-02@0+2.4 p0.85 f0.6", "rz-slow-creak-03@2+2.6 i0.1 f0.6"])
 sound("SpotWhisper", -29, when="Now and then, far away", feel="Words nobody can understand", **SPOT, a=["articulate-male-whisper-breathe-language-short", "344-hide-creepy-air-spirit-ethereal-wet@0.9+2.4 f0.6"])
+
+# The Blackwood: a burnt refugee camp on a forest road at night, red thickets and a grove of thorns
+
+sound("MusicBlackwood", -16, "Music", None, "Walking and fighting ordinary enemies in the Blackwood, a burnt camp in a dark forest, looping",
+      "Dark, sparse and uneasy, a forest that watches. Not the orchestra of the courtyard", loop=40.0, **MUSIC,
+      a=["macleod-unlight@8+43"], b=["macleod-night-vigil@78+43"], c=["macleod-darkling@18+43"])
+sound("AmbBlackwood", -29, "Loops", None, "The background of the forest at night, always there, looping", "Wind through leaves and the quiet of a night forest",
+      loop=16.0, **AMBIENCE, a=["bw-wind-birches@12+19 h70 | bw-night-wolves@6+19 g-5 h90 l6000"])
+sound("CampfireLoop", -26, "Loops", "Near", "A campfire burns, looping", "Wood that crackles and settles", loop=7.0, sound_class="Ambience",
+      a=["bw-woodstove@2+9 | pole-low-intensity-with-crackling-mkh-8060@45+9 g-5"])
+sound("SpotForestOwl", -29, when="Now and then, far away", feel="A tawny owl", **SPOT,
+      a=["bw-owls-forest@7.25+2.4 h250 l5000 i0.1 f0.6", "bw-owls-forest@19.8+2.4 h250 l5000 i0.1 f0.6"])
+sound("SpotTreeCreak", -29, when="Now and then, far away", feel="A tree groans in the wind", **SPOT,
+      a=["bw-tree-creak-close@4.15+2.3 h90 l4500 f0.4", "bw-tree-creak-close@17.35+2.2 h90 l4500 f0.4"])
+sound("SpotHangRope", -30, when="Now and then, far away", feel="A rope creaks under something heavy", **SPOT,
+      a=["bw-rope-hang@4.4+1.6 f0.3 | bluezone-0254-creaking-tree-005@0.13+1.8 g-7 p0.8 f0.6", "bw-rope-hang@6.1+1.6 p0.85 f0.3 | bluezone-0254-creaking-tree-005@0.13+1.8 g-7 p0.7 f0.6"])
+sound("SpotFarScream", -30, when="Now and then, far away", feel="Someone screams deep in the forest, or something", **SPOT,
+      a=["bw-fox-scream@9.7+0.9 p0.82 l3200 f0.2 | bw-fox-scream@9.7+0.9 p0.82 l1500 g-11 d0.32 f0.4", "bw-fox-scream@32.2+0.95 p0.76 l3200 f0.2 | bw-fox-scream@32.2+0.95 p0.76 l1500 g-11 d0.36 f0.4"])
+sound("SpotLeafGust", -30, when="Now and then, far away", feel="A gust goes through the red leaves", **SPOT,
+      a=["bw-wind-birches@103+2.8 h150 i0.9 f1.2", "bw-wind-birches@96+2.8 h150 i0.9 f1.2"])
+sound("StepEarth", -28, "Steps", "Near", "The mage walks over forest earth, twice a second", "Soft boots on earth and dry needles",
+      a=["bw-step-needles-14@0.03+0.4 f0.12 | levan-fs-concrete-crouch-n-02 l600 g-6 f0.15", "bw-step-needles-113 f0.12 | levan-fs-concrete-crouch-n-05 l600 g-6 f0.15",
+         "bw-step-needles-186 f0.1 | levan-fs-concrete-crouch-n-02 p0.92 l600 g-6 f0.15", "bw-steps-leaves@5.75+0.42 l7000 f0.12 | levan-fs-concrete-crouch-n-05 p1.08 l600 g-6 f0.15",
+         "bw-steps-leaves@7.62+0.4 l7000 f0.12 | levan-fs-concrete-crouch-n-02 p1.08 l600 g-6 f0.15"])
+sound("BarrierClose", -17, "Hazards", "Far", "Thorns shoot out of the ground and close a way", "Wood bursts upwards, earth flies", every=0.3,
+      a=["eneas-compact-wood-branches-eneas-mentzel-14@0.12+1.0 f0.3 | bluezone-0254-crushing-branches-001-001 g-2 | alexander-soil-dirt-debris-heavy-13@0.04+0.7 g-4",
+         "bw-branch-texture@0+0.9 f0.2 | rock-wood-break-small#1 g-3 f0.5 | alexander-soil-dirt-debris-heavy-13@0.04+0.7 p0.9 g-4"])
+sound("BarrierOpen", -20, "Hazards", "Far", "The thorns draw back into the ground", "Dry wood slides and creaks away", every=0.3,
+      a=["eneas-compact-wood-branches-eneas-mentzel-14@0.12+1.1 p0.75 i0.15 f0.5 | bw-wood-creaking@0+1.4 g-6 p0.7 f0.5", "bw-branch-texture@0+1.6 p0.7 i0.2 f0.6 | bluezone-0254-creaking-tree-005@0.13+1.4 g-5 f0.5"])
+
+# Rot Slime
+
+sound("SlimeVoice", -28, "Voices", "Near", "A slime is near, now and then", "Something wet breathes and bubbles", every=1.5,
+      a=["articulate-wriggle-tortured-squishy-slime@0.19+1.1 p0.85 f0.3", "articulate-wriggle-tortured-squishy-slime@5.14+0.9 p0.85 f0.25", "articulate-wriggle-tortured-squishy-slime@2.36+0.6 p0.75 f0.2"])
+sound("SlimeStep", -30, "EnemySteps", "Near", "A slime drags itself on", "Small wet slaps", every=0.12,
+      a=["game-guts-flowed-on-wood-surface-light@0.47+0.22 l6000 f0.08", "game-guts-flowed-on-wood-surface-light@0.01+0.2 l6000 f0.08", "mattia-impact-slime-various-16 p1.2 l4500 f0.1"])
+sound("SlimeWindup", -22, "Warnings", "Far", "A slime swells before it strikes", "Wet tension that grows", every=0.15,
+      a=["articulate-wriggle-tortured-squishy-slime@0.19+0.6 p0.8 i0.3 f0.06", "articulate-wriggle-tortured-squishy-slime@5.14+0.6 p0.8 i0.3 f0.06"])
+sound("SlimeAttack", -19, "Hazards", "Near", "A slime throws itself at the mage", "A heavy wet slap",
+      a=["mattia-impact-slime-various-05 p0.85 | mattia-meat-blood-medium-movement-various-09@0.45+0.5 g-4", "mattia-impact-slime-various-22@0+0.5 p0.85 f0.2 | mattia-meat-blood-medium-movement-various-09@0.05+0.3 g-3"])
+sound("SlimeHurt", -21, "Voices", "Near", "A slime is hit", "A short squelch", every=0.5,
+      a=["mattia-liquid-splat-impact-slime-various-09 p1.15 f0.1", "articulate-wriggle-tortured-squishy-slime@1.49+0.25 p1.15", "mattia-impact-slime-various-63@0.09+0.35 p1.25 f0.1"])
+sound("SlimeDeath", -17, "Deaths", "Far", "A slime bursts", "It falls apart into a puddle", every=0.08,
+      a=["mattia-meat-blood-long-movement-various-19@0.1+1.4 p0.85 f0.5 | mattia-impact-slime-various-16 p0.7 | soundbits-splatter-splat-153#1 g-3",
+         "rdgsfx007-humanoid-guts-04@0+1.1 p0.8 f0.4 | mattia-impact-slime-various-05 p0.7"])
+
+# Thorn Wolf
+
+sound("ThornWolfVoice", -28, "Voices", "Near", "A thorn wolf is near, now and then", "A low growl, dry thorns rustle on its back", every=1.5,
+      a=["bw-dog-growl@7.35+0.75 p0.78 f0.15 | bw-branch-texture@0+0.6 g-13 f0.2", "bw-mutt-growl#1 p0.75 f0.15 | bw-branch-texture@1.04+0.6 g-13 f0.2"])
+sound("ThornWolfStep", -30, "EnemySteps", "Near", "A thorn wolf runs over dry leaves", "Quick light paws", every=0.1,
+      a=["bw-steps-leaves@8.23+0.38 p1.1 f0.1", "bw-steps-leaves@10.17+0.4 p1.15 f0.1", "bw-step-needles-186 p0.9 | levan-fs-concrete-crouch-n-05 p0.8 l500 g-5 f0.1"])
+sound("ThornWolfWindup", -21, "Warnings", "Far", "A thorn wolf crouches before it charges", "A snarl that rises", every=0.15,
+      a=["bw-dog-snarl@3.87+0.75 p0.82 i0.05 f0.12", "bw-dog-snarl@5.03+0.75 p0.82 i0.05 f0.12"])
+sound("ThornWolfAttack", -18, "Hazards", "Near", "A thorn wolf leaps", "A savage bark, a body through the air",
+      a=["bw-dog-fight@1.8+0.72 p0.85 f0.2 | soundbits-cloth-leather-fight-174 g-7", "bw-dog-fight@10.35+0.7 p0.85 f0.15 | bw-leaf-impact g-7 f0.2"])
+sound("ThornWolfHurt", -20, "Voices", "Near", "A thorn wolf is hit", "A sharp yelp, deeper than a dog", every=0.45,
+      a=["bw-dog-whimper-a#1 p0.82", "bw-dog-whimper-a@1.46+0.28 p0.82", "bw-dog-whimper-b@1.12+0.42 p0.85"])
+sound("ThornWolfDeath", -17, "Deaths", "Far", "A thorn wolf dies and falls", "A last whine, then the body", every=0.08,
+      a=["bw-dog-whimper-b@3.17+1.05 p0.78 f0.3 | red-feet-mid-mono-med-impact-02 g-4 d0.55",
+         "bw-dog-whimper-b@1.1+0.5 p0.68 f0.2 | bw-dog-growl@8.3+0.5 p0.65 g-3 d0.35 | red-feet-mid-mono-med-impact-02 g-4 d0.65"])
+
+# Spore Shroom
+
+sound("SporeShroomVoice", -29, "Voices", "Near", "A spore shroom is near, now and then", "A wheeze through soft gills", every=1.5,
+      a=["airborne-exhale-ghost-evil-hostile-snarl-1@0.3+1.2 p1.35 i0.1 f0.3", "rdgsfx002-hisses-16@0.55+1.0 p0.7 i0.15 f0.3"])
+sound("SporeShroomStep", -31, "EnemySteps", "Near", "A spore shroom waddles", "Soft fleshy thuds", every=0.12,
+      a=["levan-fs-concrete-crouch-n-02 p0.7 l900 | game-guts-flowed-on-wood-surface-light@0.47+0.22 g-7 f0.08", "levan-fs-concrete-crouch-n-05 p0.7 l900 | game-guts-flowed-on-wood-surface-light@0.01+0.2 g-7 f0.08",
+         "levan-fs-concrete-crouch-n-02 p0.62 l900 | mattia-impact-slime-various-16 g-9 f0.1"])
+sound("SporeShroomWindup", -23, "Warnings", "Far", "A spore shroom fills itself before it shoots", "Air sucked in", every=0.15,
+      a=["airborne-exhale-ghost-evil-hostile-snarl-1@0.24+0.6 rev p1.15 i0.2 f0.05", "rdgsfx002-creature-hiss-4@0.33+0.6 rev p0.75 i0.2 f0.05"])
+sound("SporeShroomShot", -20, "Hazards", "Far", "A spore shroom spits its spores", "A wet puff", every=0.08,
+      a=["rdgsfx002-creature-hiss-4@0.33+0.5 p1.15 f0.3 | mattia-impact-slime-various-63@0.09+0.35 g-2 f0.15", "rdgsfx002-hisses-11@0.2+0.5 p1.1 f0.3 | mattia-impact-slime-various-05 p1.2 g-3"])
+sound("SporeShroomHurt", -21, "Voices", "Near", "A spore shroom is hit", "A squeal of air", every=0.5,
+      a=["rdgsfx002-hisses-11@0.2+0.35 p1.35 f0.15 | mattia-liquid-splat-impact-slime-various-09 g-5", "airborne-exhale-ghost-evil-hostile-snarl-1@0.24+0.35 p1.6 i0.02 f0.15",
+         "rdgsfx002-creature-hiss-4@0.33+0.35 p1.4 f0.15 | mattia-impact-slime-various-16 g-5"])
+sound("SporeShroomDeath", -17, "Deaths", "Far", "A spore shroom collapses", "All the air goes out of it, then pulp", every=0.08,
+      a=["airborne-exhale-ghost-evil-hostile-snarl-1@0.3+1.3 p0.95 s0.6 f0.5 | sound-smash-juicy-smash-07#1 g-4 f0.3",
+         "rdgsfx002-hisses-16@0.55+1.2 p0.85 s0.6 f0.5 | rdgsfx007-humanoid-guts-04@1.0+0.8 g-3 f0.3"])
+
+# The Hollow Grandfather, a walking dead oak full of hanged men
+
+sound("BossRoar_HollowGrandfather", -11.5, "Important", "Boss", "The boss appears, and at each third of his health", "A deep hollow roar out of a dead trunk, wood groans with it",
+      a=["thelibrary-growl-monster-roar-26-96-k p0.55 l2500 f0.8 | bw-wood-rumble@0.39+2.5 p0.7 g-4 f0.6 | bw-wood-creaking@0+2.3 p0.55 g-10 f0.5",
+         "varazuvi-dragon-roaring-4@0.28+2.6 p0.55 l2200 f0.9 | bluezone-0254-creaking-tree-005@0.13+2.7 p0.6 g-6 f0.6 | bw-wood-rumble@0.39+2.5 p0.6 g-6 f0.6"])
+sound("BossWindup_HollowGrandfather", -17, "Warnings", "Far", "The oak raises a limb", "Wood bends, the ropes pull tight", every=0.9,
+      a=["bluezone-0254-creaking-tree-005@0.13+1.2 p0.7 f0.3 | bw-rope-hang@4.4+1.0 p0.75 g-5 f0.2", "bw-wood-creaking@0+1.2 p0.7 f0.2 | bw-rope-hang@6.15+0.8 p0.7 g-5 | articulate-grumble-02 p0.65 g-6"])
+sound("BossStep_HollowGrandfather", -21, "EnemySteps", "Far", "The oak walks on its roots", "Heavy wood on earth, the hanged swing",
+      a=["bw-wood-footstep@0+0.9 p0.85 f0.4 | bw-rope-hang@2.34+0.5 p0.8 g-11", "bw-wood-footstep@0+0.9 p0.75 f0.4 | rock-wood-break-small#4 g-9 f0.5",
+         "bw-wood-attack@0+0.8 p0.8 f0.4 | bw-wood-creaking@0+0.6 p0.7 g-10 f0.2"])
+sound("BossHurt_HollowGrandfather", -17, "Voices", "Far", "The oak takes a heavy hit", "A hollow groan, the trunk splits", every=3.5,
+      a=["thelibrary-groany-monster-pain-118-96-k@0+1.0 p0.55 f0.3 | bw-wood-creaking@0+0.9 p0.7 g-7 f0.3", "articulate-grumble-02 p0.6 | bluezone-0254-creaking-tree-005@0.13+1.0 p0.9 g-4 f0.3"])
+sound("ArmorHit_HollowGrandfather", -19, "Hits", "Near", "An attack hits the oak, often", "A blow into old wood", every=0.05,
+      a=["the-hit-11 p0.55 | rock-wood-break-small#3 g-7 f0.3", "the-stick-hit-07-defend#1 p0.55 | soundopoli-knife-sword-drop-wood-001#1 p0.8 g-4 f0.2",
+         "the-stick-hit-13-wild p0.5 | inmotionau-woodbrk-snap-09-in-motion-audio#1 g-6 f0.2"])
+sound("Telegraph_HollowGrandfather", -22, "Warnings", "Far", "The ground stirs before roots burst out", "A rumble under the earth", every=0.12,
+      a=["bw-wood-rumble@0.39+0.9 p0.75 i0.3 f0.2", "alexander-rock-tumble-down-debris-long-06@0+0.9 p0.6 l1800 i0.35 f0.25 | bw-wood-creaking@0+0.8 p0.5 g-8 i0.3 f0.2"])
+sound("HazardStrike_HollowGrandfather", -15.5, "Hazards", "Far", "Roots break out of the ground", "Earth bursts, wood cracks", every=0.06,
+      a=["bw-stones-debris@0.13+0.8 f0.3 | bluezone-0254-crushing-branches-001-001 g-1 | bw-wood-attack@0+0.8 g-4 f0.4",
+         "bw-stones-debris@2.95+0.8 f0.3 | rock-wood-break-small#1 g-2 f0.5",
+         "bw-stones-debris@5.28+0.9 f0.3 | bw-log-debris@0.23+0.9 g-1 f0.3 | alexander-soil-dirt-debris-heavy-13@0.04+0.7 g-3"])
+sound("BossSlam_HollowGrandfather", -11.5, "Explosions", "Boss", "The oak smashes the ground and a shockwave runs out", "Tons of wood come down, roots tear up", every=0.12,
+      a=["bw-stones-debris@10.69+2.0 f0.8 | bw-wood-attack@0+1.2 p0.7 g-2 | baxter-10-hit-deep-thud@0+1.5 g-3 f0.8",
+         "articulate-ground-impact-large-falling-rocks-v@0.05+2.2 p0.8 f0.9 | bw-log-debris@0.23+1.2 p0.8 g-3 | rock-wood-break-small@16.17+1.6 g-3 f0.8"])
+sound("BossVolley_HollowGrandfather", -17, "Hazards", "Far", "The oak flings thorns and splinters", "A limb whips, wood snaps off", every=0.1,
+      a=["soundholde-slow-long-swings-stereo-ortf-8040#5 p0.8 | bluezone-0254-crushing-branches-001-001 g-2",
+         "soundholde-slow-long-swings-stereo-ortf-8040#8 p0.8 | inmotionau-woodbrk-snap-09-in-motion-audio#1 g-2 | bw-leaf-impact g-7 f0.2"])
+sound("BossCharge_HollowGrandfather", -14, "Explosions", "Boss", "The oak comes at the player in a rush", "Roots pound the earth", every=0.6,
+      a=["bw-wood-rumble@0.39+1.6 p0.9 f0.4 | bw-wood-footstep@0+0.7 p0.7 g-2 f0.3 | bw-wood-footstep@0+0.7 p0.75 g-2 d0.35 f0.3 | bw-wood-footstep@0+0.7 p0.65 g-2 d0.7 f0.3"])
+sound("BossTaunt_HollowGrandfather", -15, "Important", None, "The oak stands over the dead player", "A long low groan, ropes creak", every=1.0,
+      a=["thelibrary-groany-monster-pain-118-96-k@6+2.4 p0.5 i0.1 f0.6 | bw-rope-hang@4.4+2.0 p0.7 g-7 f0.4 | bluezone-0254-creaking-tree-005@0.13+2.4 p0.55 g-5 f0.6"])
+sound("BossDeath_HollowGrandfather", -11.5, "Important", "Boss", "The boss dies and falls like a giant tree", "A groan, the trunk cracks, it comes down and the earth shakes", every=1.0,
+      a=["bw-tree-crack-fall@0+4.5 f0.8 | thelibrary-groany-monster-pain-118-96-k@0+2.2 p0.5 g-5 f0.8 | baxter-10-hit-deep-thud@0+1.5 g-3 d2.25 f0.8 | bw-stones-debris@10.69+2.0 p0.8 g-4 d2.3 f1.0"])
+sound("BossLoop_HollowGrandfather", -27, "Loops", "Far", "The hanged men swing in the oak, looping", "Ropes creak slowly under weight", loop=6.0,
+      a=["bw-rope-hang@9+8.5 p0.75 | bluezone-0254-creaking-tree-005@0.13+2.7 p0.6 g-9 d2.5 f0.8"])

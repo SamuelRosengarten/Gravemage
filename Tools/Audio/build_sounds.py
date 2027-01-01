@@ -27,7 +27,7 @@ for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 import numpy as np
 
 import studio
-from sound_table import SOUNDS, SUDDEN
+from sound_table import AREAS, SOUNDS, SUDDEN
 from studio import SR, close_loop, fade, filt, find_repeat, integrated, loudest, master, meet_at_zero, mix, mono, open_recording, repitch, ring_over, samples, slide, start_at_attack, takes
 
 HERE = Path(__file__).resolve().parent
@@ -194,9 +194,18 @@ def write_index(folder):
     (Path(folder) / "index.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def area_line(zone, area):
+    words = ["area", zone] + [f"bed={cue}:{level:g}" for cue, level in area.get("beds", {}).items()]
+    words += [f"spot={cue}" for cue in area.get("spots", [])]
+    words += [f"{key}={area[key]}" for key in ("step", "fire", "music", "bossmusic") if key in area]
+    return " ".join(words)
+
+
 def write_counts():
-    """Tells the game how many takes each sound has, so that leftovers of an earlier choice stay silent."""
-    lines = [f"{name} {len(files(name))}" for name in SOUNDS]
+    """Tells the game which sounds there are and how many takes each has, so that leftovers of an earlier choice stay silent,
+    and what each area sounds like."""
+    lines = [f"{name} {len(files(name))}" + (f" {spec['every']:g}" if spec["every"] else "") for name, spec in SOUNDS.items()]
+    lines += [area_line(zone, area) for zone, area in AREAS.items()]
     (HERE.parents[1] / "Content" / "Data" / "Sounds.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 

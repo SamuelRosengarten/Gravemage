@@ -1,5 +1,6 @@
 #include "Crafting/RPGWandDropSubsystem.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGInterfaces.h"
@@ -82,15 +83,9 @@ FName URPGWandDropSubsystem::PickBase(const FRPGWandDropRow& Row)
 {
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const int32 Level = GetPlayerLevel();
-	TArray<FName> Allowed;
-	for (const FName& Id : Row.WandIds)
-	{
-		const FRPGItemRow* Item = Data->FindItem(Id);
-		if (Item && RPGWandCraft::IsWand(*Item) && Item->Wand.DropLevel <= Level)
-		{
-			Allowed.Add(Id);
-		}
-	}
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const TArray<FName> Allowed = Data->ListWandDrops(Row, RPGClasses::GetFamily(PC ? PC->GetPawn() : nullptr))
+		.FilterByPredicate([Data, Level](const FName& Id) { return Data->FindItem(Id)->Wand.DropLevel <= Level; });
 
 	TArray<FName> Fresh = Allowed.FilterByPredicate([this](const FName& Id) { return !Seen.Contains(Id); });
 	if (Fresh.IsEmpty())

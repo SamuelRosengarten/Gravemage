@@ -127,3 +127,46 @@ SpotBell 2
 SpotChain 2
 SpotCreak 2
 SpotWhisper 2
+MusicBlackwood 1
+AmbBlackwood 1
+CampfireLoop 1
+SpotForestOwl 2
+SpotTreeCreak 2
+SpotHangRope 2
+SpotFarScream 2
+SpotLeafGust 2
+StepEarth 5
+BarrierClose 2 0.3
+BarrierOpen 2 0.3
+SlimeVoice 3 1.5
+SlimeStep 3 0.12
+SlimeWindup 2 0.15
+SlimeAttack 2
+SlimeHurt 3 0.5
+SlimeDeath 2 0.08
+ThornWolfVoice 2 1.5
+ThornWolfStep 3 0.1
+ThornWolfWindup 2 0.15
+ThornWolfAttack 2
+ThornWolfHurt 3 0.45
+ThornWolfDeath 2 0.08
+SporeShroomVoice 2 1.5
+SporeShroomStep 3 0.12
+SporeShroomWindup 2 0.15
+SporeShroomShot 2 0.08
+SporeShroomHurt 3 0.5
+SporeShroomDeath 2 0.08
+BossRoar_HollowGrandfather 2
+BossWindup_HollowGrandfather 2 0.9
+BossStep_HollowGrandfather 3
+BossHurt_HollowGrandfather 2 3.5
+ArmorHit_HollowGrandfather 3 0.05
+Telegraph_HollowGrandfather 2 0.12
+HazardStrike_HollowGrandfather 3 0.06
+BossSlam_HollowGrandfather 2 0.12
+BossVolley_HollowGrandfather 2 0.1
+BossCharge_HollowGrandfather 1 0.6
+BossTaunt_HollowGrandfather 1 1
+BossDeath_HollowGrandfather 1 1
+BossLoop_HollowGrandfather 1
+area Blackwood bed=AmbBlackwood:1 spot=SpotForestOwl spot=SpotTreeCreak spot=SpotHangRope spot=SpotFarScream spot=SpotLeafGust step=StepEarth fire=CampfireLoop music=MusicBlackwood

@@ -1,5 +1,6 @@
 # The player's bars in every state, then with everything else on the screen. rpg.God comes last, because it stops all damage.
 # At other sizes: .\Tools\Test\run.ps1 hud -Width 1600 -Height 900, or 2560 1440, or 3840 2160
+0.5 rpg.Zone Courtyard
 4 rpg.ResetWands
 4.5 shot showui filename="@OUT@/01-full.png"
 # A hit: the flash, the lost part that waits, and the half that is left

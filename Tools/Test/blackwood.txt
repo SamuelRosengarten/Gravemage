@@ -1,0 +1,26 @@
+# Every place of the Blackwood, without fights.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone Blackwood
+9 rpg.Teleport 0 60
+11.4 shot showui filename="@OUT@/01-arrival.png"
+12 rpg.Teleport 200 1700
+14.4 shot showui filename="@OUT@/02-camp.png"
+15 rpg.Teleport 700 3000
+17.4 shot showui filename="@OUT@/03-lane.png"
+18 rpg.Teleport 1550 4250
+20.4 shot showui filename="@OUT@/04-road.png"
+21 rpg.Teleport 2740 6800
+23.4 shot showui filename="@OUT@/05-thicket.png"
+24 rpg.Teleport 3800 8250
+26.4 shot showui filename="@OUT@/06-passage.png"
+27 rpg.Teleport 5175 8950
+29.4 shot showui filename="@OUT@/07-grove.png"
+30 rpg.Teleport 5500 10800
+32.4 shot showui filename="@OUT@/08-ledge.png"
+31.5 stat unit
+33 shot showui filename="@OUT@/09-frametime.png"
+33.5 rpg.Zone Courtyard
+39 rpg.Teleport -100 1500
+42 shot showui filename="@OUT@/10-courtyard.png"
+42.5 quit

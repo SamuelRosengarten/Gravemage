@@ -18,6 +18,23 @@ struct FRPGAudioCue
 	int32 LastWave = INDEX_NONE;
 	/** Real time before which it may not play again, so that ten hits in one frame are one sound. */
 	double ReadyTime = 0.0;
+	/** Shortest time between two of them as Content/Data/Sounds.txt says it, or negative when the mixer's own table decides. */
+	float Interval = -1.f;
+};
+
+/** What an area sounds like. It comes from the AREAS table of Tools/Audio/sound_table.py, through Content/Data/Sounds.txt. */
+struct FRPGAudioArea
+{
+	/** Loops of the background and their levels. */
+	TArray<TPair<FName, float>> Beds;
+	/** Single sounds from far away, now and then. */
+	TArray<FName> Spots;
+	/** The player's steps. */
+	FName Step;
+	/** What the flames of the area sound like. */
+	FName Fire;
+	FName Music;
+	FName BossMusic;
 };
 
 /** A sound that plays until it is no longer held. */
@@ -37,6 +54,8 @@ struct FRPGAudioLoop
 	/** Runs on while silent, so that two pieces of music stay in step. */
 	bool bKeepRunning = false;
 	bool bMusic = false;
+	/** The cue it plays. A key that is asked to play another one starts over. */
+	FName Cue;
 };
 
 /** Cue names are written like this everywhere, so that Tools/Audio/check_sounds.py finds and checks them. */
@@ -66,6 +85,10 @@ public:
 	void Shutdown();
 
 	bool HasCue(FName Name) const { return Cues.Contains(Name); }
+
+	/** Null for a zone without sounds of its own. */
+	const FRPGAudioArea* FindArea(FName ZoneId) const { return Areas.Find(ZoneId); }
+	const TMap<FName, FRPGAudioArea>& GetAreas() const { return Areas; }
 
 	/** Sounds that have an attenuation play at Location, the others play flat. Returns null if nothing was played. */
 	UAudioComponent* Play(FName Name, const FVector& Location, float Volume = 1.f, float Pitch = 1.f);
@@ -109,6 +132,7 @@ private:
 	UPROPERTY(Transient) TMap<FName, FRPGAudioCue> Cues;
 	UPROPERTY(Transient) TMap<FName, FRPGAudioLoop> Loops;
 
+	TMap<FName, FRPGAudioArea> Areas;
 	TArray<FVoice> Voices;
 	double DuckUntil = 0.0;
 	float DuckTarget = 1.f;

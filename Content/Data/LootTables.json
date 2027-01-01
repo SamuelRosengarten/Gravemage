@@ -134,6 +134,23 @@
 		]
 	},
 	{
+		"Id": "Loot_HollowGrandfather",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 45, "MaxCount": 90},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "HealthPotionSmall", "Chance": 1, "MinCount": 2, "MaxCount": 4},
+			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "MatStringySinew", "Chance": 1, "MinCount": 2, "MaxCount": 4},
+			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "MatScreamingTooth", "Chance": 0.4, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "HatMushroom", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeBandage", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingFinger", "Chance": 0.12, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeHide", "Chance": 0.08, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
 		"Id": "Loot_FrostWarden",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 90, "MaxCount": 180},

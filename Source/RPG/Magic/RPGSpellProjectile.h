@@ -5,6 +5,7 @@
 #include "Magic/RPGSpellCombat.h"
 #include "RPGSpellProjectile.generated.h"
 
+class USceneComponent;
 class USphereComponent;
 class UStaticMeshComponent;
 
@@ -38,6 +39,7 @@ public:
 private:
 	void Begin(const FRPGSpellCast& InSpell, const FVector& InDirection);
 	void BuildVisual();
+	void BuildThrownWeapon(float Scale);
 	void TickFlight(float DeltaSeconds);
 	void TickFurrow(float DeltaSeconds);
 
@@ -57,6 +59,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Spell") TObjectPtr<USphereComponent> Collision;
 	/** The sculpted bone or arm, for spells that throw one. */
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Model;
+	/** Carries the shapes of a thrown weapon and turns them. */
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> Thrown;
 
 	static int32 LiveCount;
 
@@ -75,6 +79,7 @@ private:
 	ERPGSpellPath Path = ERPGSpellPath::Straight;
 	/** A severed arm hangs on a tendon, but only the one that the mage threw. */
 	bool bTendon = false;
+	bool bSmall = false;
 	bool bComingBack = false;
 	bool bFinished = false;
 };

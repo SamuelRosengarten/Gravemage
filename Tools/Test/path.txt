@@ -1,0 +1,36 @@
+# The rules of an area with a path, on the grey stage in Stages/: barriers, dying, the boss, the exit, travel and the save.
+# Run pathsave straight after it. The log says what is open and cleared after every rpg.Travel.
+0 fresh
+3 rpg.Travel
+3.5 rpg.Zone TestPath
+5 shot showui filename="@OUT@/01-start.png"
+5.2 rpg.Teleport 0 1080
+6.2 shot showui filename="@OUT@/02-first-fight.png"
+# Refused during a fight
+6.3 rpg.Travel Courtyard
+6.5 rpg.Kill Player
+8 shot showui filename="@OUT@/03-dead.png"
+# Back where the fight began, which starts over at once
+10.3 shot showui filename="@OUT@/04-again.png"
+10.5 rpg.God
+11.5 rpg.Kill Enemies
+13.5 rpg.Kill Enemies
+14.4 shot showui filename="@OUT@/05-way-open.png"
+14.5 rpg.Travel
+14.7 rpg.Teleport 1150 1400
+16.2 shot showui filename="@OUT@/06-second-fight.png"
+17 rpg.SkipToBoss
+21 shot showui filename="@OUT@/07-boss.png"
+# Out of the closed court, to be brought back
+21.5 rpg.Teleport 1600 2300
+23 shot showui filename="@OUT@/08-brought-back.png"
+23.5 rpg.Kill Enemies
+27 rpg.GotoPortal
+28 shot showui filename="@OUT@/09-exit.png"
+28.5 Input.+key W 1
+30.5 Input.-key W
+33 shot showui filename="@OUT@/10-next-area.png"
+33.5 rpg.Travel TestPath
+36.5 shot showui filename="@OUT@/11-travelled-back.png"
+37 rpg.Travel
+38.5 quit

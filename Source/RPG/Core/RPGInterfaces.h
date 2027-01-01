@@ -128,3 +128,51 @@ class RPG_API IRPGProgressSource
 public:
 	virtual FRPGProgressView GetProgress() const = 0;
 };
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGWorldProgress : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Which areas the player has cleared, and travel between them. Implemented by a component of the player, read by the map. */
+class RPG_API IRPGWorldProgress
+{
+	GENERATED_BODY()
+
+public:
+	virtual FName GetCurrentZone() const = 0;
+	/** Its boss is dead. */
+	virtual bool IsZoneCleared(FName ZoneId) const = 0;
+	/** Everything in OpensAfter is cleared. */
+	virtual bool IsZoneOpen(FName ZoneId) const = 0;
+	/** False during a fight, while dead and on the way to another area. */
+	virtual bool CanTravel() const = 0;
+	/** Fades out and loads an open area. False when it cannot be done now. */
+	virtual bool TravelTo(FName ZoneId) = 0;
+	virtual FSimpleMulticastDelegate& OnWorldProgressChanged() = 0;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGClassSource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** The player's class and its upgrade tree. Implemented by a component of the player, read by the upgrade screen and the guide. */
+class RPG_API IRPGClassSource
+{
+	GENERATED_BODY()
+
+public:
+	/** For URPGDataSubsystem::FindClass. */
+	virtual FName GetClassId() const = 0;
+	virtual int32 GetUpgradePoints() const = 0;
+	virtual bool OwnsUpgrade(FName UpgradeId) const = 0;
+	/** There is a point left, it belongs to the class, and a neighbour is owned. */
+	virtual bool CanBuyUpgrade(FName UpgradeId) const = 0;
+	virtual bool BuyUpgrade(FName UpgradeId) = 0;
+	/** Gives all points back. */
+	virtual void ResetUpgrades() = 0;
+	virtual FSimpleMulticastDelegate& OnUpgradesChanged() = 0;
+};

@@ -1,5 +1,6 @@
 #include "Core/RPGStatsComponent.h"
 
+#include "Core/RPGHealthComponent.h"
 #include "GameFramework/Actor.h"
 
 URPGStatsComponent::URPGStatsComponent()
@@ -33,6 +34,18 @@ void URPGStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	RestoreMana(GetStat(ERPGStat::ManaRegen) * DeltaTime);
+
+	// In whole points, so that the health bar is not told about every frame.
+	RegenOwed += FMath::Max(0.f, GetStat(ERPGStat::HealthRegen)) * DeltaTime;
+	if (RegenOwed >= 1.f)
+	{
+		const float Grown = FMath::FloorToFloat(RegenOwed);
+		RegenOwed -= Grown;
+		if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+		{
+			Health->Heal(Grown);
+		}
+	}
 }
 
 float URPGStatsComponent::GetStat(ERPGStat Stat) const

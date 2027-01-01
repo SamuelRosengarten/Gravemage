@@ -43,6 +43,13 @@ void URPGGoreSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		Events->OnDamageDealt.AddUObject(this, &URPGGoreSubsystem::HandleDamage);
 		Events->OnEnemyKilled.AddUObject(this, &URPGGoreSubsystem::HandleKill);
 		Events->OnZoneEntered.AddUObject(this, &URPGGoreSubsystem::HandleZoneEntered);
+		Events->OnHitStop.AddWeakLambda(this, [this](float Seconds)
+		{
+			if (Field)
+			{
+				Field->HitStop(Seconds);
+			}
+		});
 	}
 }
 
@@ -53,6 +60,7 @@ void URPGGoreSubsystem::Deinitialize()
 		Events->OnDamageDealt.RemoveAll(this);
 		Events->OnEnemyKilled.RemoveAll(this);
 		Events->OnZoneEntered.RemoveAll(this);
+		Events->OnHitStop.RemoveAll(this);
 	}
 	Super::Deinitialize();
 }

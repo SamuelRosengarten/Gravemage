@@ -24,7 +24,7 @@ namespace RPGMenuPrivate
 
 	// Pause menu.
 	constexpr int32 PauseWidth = 232;
-	constexpr int32 PauseEntries = 4;
+	constexpr int32 PauseEntries = 6;
 	constexpr int32 PauseHeight = PauseEntries * ButtonStep + 48;
 
 	// Questions.
@@ -551,6 +551,8 @@ void SRPGPauseMenu::Construct(const FArguments& InArgs)
 {
 	TArray<FRPGMenuEntry> Menu;
 	Menu.Add({ LOCTEXT("Resume", "Resume"), InArgs._OnResume, true });
+	Menu.Add({ LOCTEXT("PauseMap", "Map"), InArgs._OnMap, true });
+	Menu.Add({ LOCTEXT("PauseUpgrades", "Upgrades"), InArgs._OnUpgrades, true });
 	Menu.Add({ LOCTEXT("PauseSettings", "Settings"), InArgs._OnSettings, true });
 	Menu.Add({ LOCTEXT("PauseTitle", "Title screen"), InArgs._OnTitleScreen, true });
 	Menu.Add({ LOCTEXT("PauseQuit", "Quit"), InArgs._OnQuit, true });

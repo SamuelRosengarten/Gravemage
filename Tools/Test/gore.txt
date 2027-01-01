@@ -1,4 +1,5 @@
 # A pack is torn apart in the middle of the court, seen from the usual camera.
+0.5 rpg.Zone Courtyard
 4 rpg.God
 5 rpg.Teleport -200 1500
 6 rpg.Spawn Oathbroken 4 330

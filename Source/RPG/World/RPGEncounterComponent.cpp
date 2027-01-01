@@ -38,6 +38,22 @@ namespace RPGEncounter
 	constexpr float RetryBossTime = 3.f;
 }
 
+FBox2D FRPGEncounterData::ToBox(const TArray<double>& Values, int32 First)
+{
+	if (!Values.IsValidIndex(First + 3))
+	{
+		return FBox2D(ForceInit);
+	}
+	const FVector2D A(Values[First], Values[First + 1]);
+	const FVector2D B(Values[First + 2], Values[First + 3]);
+	return FBox2D(FVector2D::Min(A, B), FVector2D::Max(A, B));
+}
+
+FVector2D FRPGEncounterData::ToPoint(const TArray<double>& Values)
+{
+	return Values.Num() == 2 ? FVector2D(Values[0], Values[1]) : FVector2D::ZeroVector;
+}
+
 URPGEncounterComponent::URPGEncounterComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -73,6 +89,52 @@ bool URPGEncounterComponent::IsPlayerBusy(const APawn* Player)
 {
 	const URPGInventoryComponent* Inventory = Player ? Player->FindComponentByClass<URPGInventoryComponent>() : nullptr;
 	return Inventory && (Inventory->IsCraftingOpen() || Inventory->IsInventoryOpen());
+}
+
+bool URPGEncounterComponent::IsBossAlive() const
+{
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(Boss.Get());
+	return Health && Health->IsAlive();
+}
+
+bool URPGEncounterComponent::IsFightRunning() const
+{
+	// A boss that has lost sight of the player lets them go.
+	return IsWaveRunning() || Step == EStep::Rising || (IsBossAlive() && IsPlayerPresent(FindPlayer()));
+}
+
+bool URPGEncounterComponent::IsLost(const FVector& Location) const
+{
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	return Location.Z < -100.0 || (Events && !Events->HasFloor(Location));
+}
+
+FText URPGEncounterComponent::GetCallText() const
+{
+	return NSLOCTEXT("RPGEncounter", "Called", "The circle waits for you in the court.");
+}
+
+void URPGEncounterComponent::TickWaiting(const APawn* Player, bool bPresent)
+{
+	if (bPresent && Player->GetActorLocation().Y > Data.StartY)
+	{
+		if (Data.Waves.IsEmpty())
+		{
+			Step = EStep::Rising;
+			Timer = RPGEncounter::RiseTime;
+		}
+		else
+		{
+			BeginWave();
+		}
+	}
+}
+
+void URPGEncounterComponent::FinishWaves()
+{
+	Step = EStep::Rising;
+	Timer = RPGEncounter::RiseTime;
+	Announce(NSLOCTEXT("RPGEncounter", "Rising", "The circle has drunk enough."));
 }
 
 void URPGEncounterComponent::Announce(const FText& Text) const
@@ -196,7 +258,6 @@ void URPGEncounterComponent::RescueLost(float DeltaTime)
 	}
 	NextLostCheck = WaveTime + 1.f;
 
-	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
 	float TotalHealth = 0.f;
 	TArray<AActor*, TInlineAllocator<16>> Alive;
 	for (const TWeakObjectPtr<AActor>& Weak : Attackers)
@@ -207,8 +268,7 @@ void URPGEncounterComponent::RescueLost(float DeltaTime)
 		{
 			continue;
 		}
-		const FVector Location = Attacker->GetActorLocation();
-		if (Location.Z < -100.0 || (Events && !Events->HasFloor(Location)))
+		if (IsLost(Attacker->GetActorLocation()))
 		{
 			ReturnToGate(*Attacker);
 		}
@@ -269,7 +329,7 @@ void URPGEncounterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	else if (bResting && !bPresent && !bCalledPlayer && URPGHealthComponent::Find(Player) && URPGHealthComponent::Find(Player)->IsAlive())
 	{
 		bCalledPlayer = true;
-		Announce(NSLOCTEXT("RPGEncounter", "Called", "The circle waits for you in the court."));
+		Announce(GetCallText());
 	}
 	if (IsWaveRunning())
 	{
@@ -283,18 +343,7 @@ void URPGEncounterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	switch (Step)
 	{
 	case EStep::Waiting:
-		if (bPresent && Player->GetActorLocation().Y > Data.StartY)
-		{
-			if (Data.Waves.IsEmpty())
-			{
-				Step = EStep::Rising;
-				Timer = RPGEncounter::RiseTime;
-			}
-			else
-			{
-				BeginWave();
-			}
-		}
+		TickWaiting(Player, bPresent);
 		break;
 
 	case EStep::Pause:
@@ -324,13 +373,15 @@ void URPGEncounterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			{
 				Health->Heal(Health->GetMaxHealth() * RPGEncounter::RestHeal);
 			}
-			const bool bLast = Wave + 1 >= Data.Waves.Num();
-			Step = bLast ? EStep::Rising : EStep::Pause;
-			Timer = bLast ? RPGEncounter::RiseTime : RPGEncounter::PauseBetweenWaves;
 			bCalledPlayer = false;
-			if (bLast)
+			if (Wave + 1 >= Data.Waves.Num())
 			{
-				Announce(NSLOCTEXT("RPGEncounter", "Rising", "The circle has drunk enough."));
+				FinishWaves();
+			}
+			else
+			{
+				Step = EStep::Pause;
+				Timer = RPGEncounter::PauseBetweenWaves;
 			}
 		}
 		break;
@@ -343,7 +394,8 @@ void URPGEncounterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		}
 		if (Timer <= 0.f && bPresent)
 		{
-			if (Spawn.IsBound() && Spawn.Execute(BossId, Ritual))
+			Boss = Spawn.IsBound() ? Spawn.Execute(BossId, Ritual) : nullptr;
+			if (Boss.IsValid())
 			{
 				UE_LOG(LogRPG, Log, TEXT("Encounter: %s rises"), *BossId.ToString());
 				Step = EStep::Done;
@@ -352,6 +404,7 @@ void URPGEncounterComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			{
 				UE_LOG(LogRPG, Error, TEXT("Encounter: the boss '%s' could not be spawned. Trying again."), *BossId.ToString());
 				Timer = RPGEncounter::RetryBossTime;
+				HandleBossFailed();
 			}
 		}
 		break;

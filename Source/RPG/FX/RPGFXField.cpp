@@ -1215,6 +1215,7 @@ namespace RPGFXAmbient
 		{
 		case ERPGFXAmbient::Embers: return 3.f;
 		case ERPGFXAmbient::Fog: return 11.f;
+		case ERPGFXAmbient::Halo: return 5.f;
 		default: return 7.f;
 		}
 	}
@@ -1313,6 +1314,18 @@ void ARPGFXField::SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay)
 		Sprite.FadeOut = Sprite.Lifetime * 0.35f;
 		break;
 	}
+
+	case ERPGFXAmbient::Halo:
+		Ramp = ERPGFXRamp::White;
+		Sprite.Sheet = ERPGFXSheet::Glow;
+		Sprite.SetSize(520.f * Area.Scale, 580.f * Area.Scale);
+		Sprite.Glow = 0.5f;
+		Sprite.Cover = 0.f;
+		Sprite.Opacity = 0.34f * Area.Opacity;
+		// One fades in while the other fades out.
+		Sprite.FadeIn = Sprite.Lifetime * 0.5f;
+		Sprite.FadeOut = Sprite.Lifetime * 0.5f;
+		break;
 
 	default:
 		Ramp = ERPGFXRamp::Gold;

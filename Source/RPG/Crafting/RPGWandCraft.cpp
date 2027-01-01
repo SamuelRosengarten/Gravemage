@@ -1,5 +1,6 @@
 #include "Crafting/RPGWandCraft.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Crafting/RPGSpellFusion.h"
 #include "Misc/Guid.h"
@@ -45,29 +46,21 @@ namespace RPGWandCraftTuning
 		return FMath::Lerp(FMath::Min(A, B), FMath::Max(A, B), WorseShare);
 	}
 
-	/** Copies of the others would only repeat what the first one did. */
+	/** The player has only one body, one shield and one place to stand. Copies of those would only repeat what the first one did. */
 	bool CanBeCopied(ERPGSpellShape Shape)
 	{
-		return Shape != ERPGSpellShape::Blink && Shape != ERPGSpellShape::Shield && Shape != ERPGSpellShape::Beam;
-	}
-
-	/** Whether the trait would do anything for the attack. */
-	bool Suits(ERPGWandTrait Trait, const FRPGSpellRow& Spell)
-	{
-		const bool bProjectile = Spell.Shape == ERPGSpellShape::Projectile;
-		switch (Trait)
+		switch (Shape)
 		{
-		case ERPGWandTrait::Splitting:
-			return bProjectile && Spell.Path != ERPGSpellPath::Furrow && Spell.Path != ERPGSpellPath::Returning;
-		case ERPGWandTrait::Piercing:
-			return bProjectile && (Spell.Path == ERPGSpellPath::Straight || Spell.Path == ERPGSpellPath::Homing);
-		case ERPGWandTrait::KillEcho:
-			return Spell.Shape != ERPGSpellShape::Blink && Spell.Shape != ERPGSpellShape::Shield;
-		case ERPGWandTrait::Echoing:
-			return CanBeCopied(Spell.Shape);
-		case ERPGWandTrait::Leech:
-		case ERPGWandTrait::Overcharge:
-			return Spell.Shape != ERPGSpellShape::Shield;
+		case ERPGSpellShape::Blink:
+		case ERPGSpellShape::Shield:
+		case ERPGSpellShape::Beam:
+		case ERPGSpellShape::Whirl:
+		case ERPGSpellShape::Lunge:
+		case ERPGSpellShape::Leap:
+		case ERPGSpellShape::Guard:
+		case ERPGSpellShape::Shelter:
+		case ERPGSpellShape::Mark:
+			return false;
 		default:
 			return true;
 		}
@@ -78,7 +71,7 @@ namespace RPGWandCraftTuning
 		TArray<ERPGWandTrait> Free;
 		for (const ERPGWandTrait Trait : AllTraits)
 		{
-			if (!Wand.Has(Trait) && Suits(Trait, Spell))
+			if (!Wand.Has(Trait) && RPGWandCraft::Suits(Trait, Spell))
 			{
 				Free.Add(Trait);
 			}
@@ -114,6 +107,29 @@ namespace RPGWandCraftTuning
 	}
 }
 
+bool RPGWandCraft::Suits(ERPGWandTrait Trait, const FRPGSpellRow& Spell)
+{
+	const bool bProjectile = Spell.Shape == ERPGSpellShape::Projectile;
+	// Protects more than it hurts.
+	const bool bShelters = Spell.Shape == ERPGSpellShape::Shield || Spell.Shape == ERPGSpellShape::Shelter;
+	switch (Trait)
+	{
+	case ERPGWandTrait::Splitting:
+		return bProjectile && Spell.Path != ERPGSpellPath::Furrow && Spell.Path != ERPGSpellPath::Returning;
+	case ERPGWandTrait::Piercing:
+		return bProjectile && (Spell.Path == ERPGSpellPath::Straight || Spell.Path == ERPGSpellPath::Homing);
+	case ERPGWandTrait::KillEcho:
+		return !bShelters && Spell.Shape != ERPGSpellShape::Blink && Spell.Shape != ERPGSpellShape::Guard;
+	case ERPGWandTrait::Echoing:
+		return RPGWandCraftTuning::CanBeCopied(Spell.Shape);
+	case ERPGWandTrait::Leech:
+	case ERPGWandTrait::Overcharge:
+		return !bShelters;
+	default:
+		return true;
+	}
+}
+
 FName RPGWandCraft::MakeId()
 {
 	return FName(*(FString(RPGWandCraftTuning::IdPrefix) + FGuid::NewGuid().ToString(EGuidFormats::Digits)));
@@ -137,7 +153,11 @@ void RPGWandCraft::Sanitize(FRPGItemRow& Row)
 	Row.DisplayName.LeftInline(MaxNameLength);
 	if (Row.DisplayName.IsEmpty())
 	{
-		Row.DisplayName = TEXT("Nameless Wand");
+		Row.DisplayName = TEXT("Nameless Thing");
+	}
+	if (Row.Wand.Family > ERPGWeaponFamily::Flask)
+	{
+		Row.Wand.Family = ERPGWeaponFamily::Wand;
 	}
 
 	TMap<ERPGStat, float> Stats;
@@ -233,6 +253,14 @@ bool RPGWandCraft::Merge(const URPGDataSubsystem& Data, const FRPGItemRow& First
 
 	const FRPGWandProps& A = First.Wand;
 	const FRPGWandProps& B = Second.Wand;
+	if (A.Family != B.Family)
+	{
+		if (OutProblem)
+		{
+			*OutProblem = FString::Printf(TEXT("A %s and a %s have nothing to say to each other."), RPGClasses::GetWeaponNoun(A.Family), RPGClasses::GetWeaponNoun(B.Family));
+		}
+		return false;
+	}
 	if (!RPGSpellFusion::Combine(Data, A.SpellId, B.SpellId, OutSpell, OutProblem))
 	{
 		return false;
@@ -254,6 +282,7 @@ bool RPGWandCraft::Merge(const URPGDataSubsystem& Data, const FRPGItemRow& First
 	Row.Stats.FindOrAdd(ERPGStat::SpellPower, 0.f) += MergePower;
 
 	FRPGWandProps& Wand = Row.Wand;
+	Wand.Family = A.Family;
 	Wand.SpellId = OutSpell.Id;
 	Wand.Parents = { First.Id, Second.Id };
 	Wand.CastDelay = MergeLow(A.CastDelay, B.CastDelay);
@@ -277,7 +306,7 @@ bool RPGWandCraft::Merge(const URPGDataSubsystem& Data, const FRPGItemRow& First
 
 	// The front of one and the back of the other.
 	Wand.NameFront = A.NameFront.IsEmpty() ? FString(TEXT("Stitched")) : A.NameFront;
-	Wand.NameBack = B.NameBack.IsEmpty() ? FString(TEXT("Wand")) : B.NameBack;
+	Wand.NameBack = B.NameBack.IsEmpty() ? FString(TEXT("Thing")) : B.NameBack;
 	if (A.NameFront == B.NameFront && A.NameBack == B.NameBack)
 	{
 		Wand.NameFront = TEXT("Two-Headed");
@@ -334,6 +363,9 @@ TArray<RPGWandCraft::FWandLine> RPGWandCraft::ListNumbers(const FRPGItemRow& Wan
 	case ERPGSpellShape::GroundArea: DamageLabel = Spell.Count > 1 ? TEXT("Damage per rock") : TEXT("Damage per bite"); break;
 	case ERPGSpellShape::Beam: DamageLabel = Spell.Duration > 0.f ? TEXT("Damage per second") : TEXT("Damage"); break;
 	case ERPGSpellShape::Projectile: DamageLabel = Spell.Count > 1 ? TEXT("Damage each") : TEXT("Damage"); break;
+	case ERPGSpellShape::Swing: DamageLabel = Spell.Count > 1 ? TEXT("Damage per cut") : TEXT("Damage"); break;
+	case ERPGSpellShape::Whirl: DamageLabel = TEXT("Damage per turn"); break;
+	case ERPGSpellShape::Shelter: DamageLabel = TEXT("Damage per bite"); break;
 	default: break;
 	}
 	const bool bStream = Spell.Shape == ERPGSpellShape::Beam && Spell.Duration > 0.f;
@@ -347,9 +379,9 @@ TArray<RPGWandCraft::FWandLine> RPGWandCraft::ListNumbers(const FRPGItemRow& Wan
 	Add(DamageLabel, FString::FromInt(FMath::RoundToInt(Damage)), FMath::RoundToFloat(Damage), false);
 	Add(TEXT("Mana"), FString::FromInt(FMath::RoundToInt(Numbers.Mana)), FMath::RoundToFloat(Numbers.Mana), true);
 	Add(TEXT("Cooldown"), FString::Printf(TEXT("%.1f s"), Cooldown), Cooldown, true);
-	Add(TEXT("Cast delay"), FString::Printf(TEXT("%.2f s"), Delay), Delay, true);
+	Add(Wand.Wand.Family == ERPGWeaponFamily::Wand ? TEXT("Cast delay") : TEXT("Recovery"), FString::Printf(TEXT("%.2f s"), Delay), Delay, true);
 	const int32 Copies = GetCopies(Wand.Wand, Spell);
-	Add(TEXT("Casts at once"), FString::FromInt(Copies), static_cast<float>(Copies), false);
+	Add(Wand.Wand.Family == ERPGWeaponFamily::Wand ? TEXT("Casts at once") : TEXT("Blows at once"), FString::FromInt(Copies), static_cast<float>(Copies), false);
 	Add(TEXT("Critical chance"), FString::Printf(TEXT("+%d%%"), FMath::RoundToInt(Crit)), Crit, false);
 	Add(TEXT("Critical damage"), FString::Printf(TEXT("+%d%%"), FMath::RoundToInt(CritDamage)), CritDamage, false);
 	return Lines;
@@ -376,14 +408,14 @@ const TCHAR* RPGWandCraft::GetTraitText(ERPGWandTrait Trait)
 {
 	switch (Trait)
 	{
-	case ERPGWandTrait::ThirdFree: return TEXT("Every third cast is free.");
+	case ERPGWandTrait::ThirdFree: return TEXT("Every third use is free.");
 	case ERPGWandTrait::Splitting: return TEXT("Projectiles split in two where they hit.");
-	case ERPGWandTrait::KillEcho: return TEXT("Its kills cast the attack again from the corpse.");
+	case ERPGWandTrait::KillEcho: return TEXT("Its kills repeat the attack from the corpse.");
 	case ERPGWandTrait::Blood: return TEXT("It drinks your blood instead of your mana.");
 	case ERPGWandTrait::Overcharge: return TEXT("After 2.5 quiet seconds it hits 60% harder.");
 	case ERPGWandTrait::Leech: return TEXT("Critical hits give back 3 mana.");
 	case ERPGWandTrait::Frenzy: return TEXT("Used without a pause it gets up to 35% faster.");
-	case ERPGWandTrait::Echoing: return TEXT("One cast in five goes off twice.");
+	case ERPGWandTrait::Echoing: return TEXT("One time in five it goes off twice.");
 	case ERPGWandTrait::Piercing: return TEXT("Projectiles fly through the first enemy they hit.");
 	default: return TEXT("");
 	}

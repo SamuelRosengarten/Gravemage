@@ -13,7 +13,7 @@ DECLARE_MULTICAST_DELEGATE(FRPGOnInventoryChanged);
 DECLARE_MULTICAST_DELEGATE(FRPGOnEquipmentChanged);
 
 /**
- * The player's toolbar of wands, bag, worn items, gold and potions. The only owner of gold.
+ * The player's toolbar of wands, or whatever weapon the class uses (they are all called wands in here), bag, worn items, gold and potions. The only owner of gold.
  * Every wand in here is one of a kind: a crafted row in URPGDataSubsystem whose Id is the item id of its stack. A merged wand
  * names its two originals, which stay registered and are saved with it, so that they can be taken out again.
  */
@@ -62,6 +62,8 @@ public:
 	/** By toolbar slot. NAME_None is a free key. */
 	FName GetBeltWandId(int32 SlotIndex) const { return Belt.IsValidIndex(SlotIndex) ? Belt[SlotIndex] : FName(); }
 	bool IsBeltSlotOpen(int32 SlotIndex) const;
+	/** A weapon of the player's class. Others can be carried and sold, but not used. */
+	bool CanUse(const FRPGItemRow& Row) const;
 	/** Puts an owned wand on an open key. Whatever was there takes the place that the wand came from. */
 	bool PlaceOnBelt(FName WandId, int32 SlotIndex);
 	/** Moves a wand from the toolbar to the bag. Fails when the bag is full. */
@@ -72,7 +74,7 @@ public:
 	bool TakeApart(FName WandId);
 	/** Throws all wands away and gives the two of a new game. For test scripts. */
 	void ResetWands();
-	/** The two wands that every mage starts with. Does nothing for someone who has a wand. */
+	/** The first weapons of the player's class, by Classes.json. Does nothing for someone who has a wand. */
 	void GiveStarterWands();
 
 	void AddGold(int32 Amount);
@@ -114,6 +116,8 @@ private:
 	int32 GetPlayerLevel() const;
 
 	const FRPGItemRow* FindRow(FName ItemId) const;
+	/** What the player calls the weapons of the class. */
+	const TCHAR* GetNoun(bool bPlural = false) const;
 	int32 AddToBag(const FRPGItemRow& Row, int32 Count);
 	int32 AddWands(const FRPGItemRow& Row, int32 Count);
 	/** Registers a finished wand under its own id, or under a new one when it has none yet or is owned already. */
@@ -131,6 +135,8 @@ private:
 	bool EquipSlot(int32 SlotIndex, const FRPGItemRow& Row);
 	bool DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row);
 	void DrinkBest(bool bHealth);
+	/** What potions give, as a multiple of what is written on them. */
+	float GetPotionPower() const;
 	void RemoveFromSlot(int32 SlotIndex, int32 Count);
 	void ApplyEquipmentStats(int32 EquipmentIndex);
 	void Notify(const FString& Message) const;

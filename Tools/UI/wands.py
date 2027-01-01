@@ -5,8 +5,12 @@ The glowing part, the core, is a sprite of its own in the colours of every eleme
 die down while the wand cools and flares it when the wand is ready.
 """
 
+import json
+from pathlib import Path
+
 import numpy as np
 
+import arms
 import pixel as px
 from pixel import Art, box, circle, curve, ellipse, noise, polygon, polyline, segment
 
@@ -355,6 +359,11 @@ NAMES = {"StaffTwig": ("Mildly Menacing", "Twig"), "StaffBroom": ("Sweeping", "B
          "StaffTyrantFemur": ("Tyrant's", "Femur"), "WandCandle": ("Guttering", "Candle"), "WandNail": ("Unburied", "Nail"), "WandSpade": ("Gravedigger's", "Spade"),
          "WandThurible": ("Smouldering", "Thurible"), "WandRedVow": ("Red-Sworn", "Vow"), "WandSceptre": ("Crystalline", "Sceptre"), "WandThorn": ("Thorned", "Branch"),
          "WandFlies": ("Buzzing", "Jar"), "WandFork": ("Choirboy's", "Fork"), "WandStraw": ("Sexton's", "Straw")}
+
+
+# The weapons of the other classes lie in the same slots.
+DESIGNS.update(arms.DESIGNS)
+NAMES.update(arms.read_names(json.loads((Path(__file__).resolve().parents[2] / "Content/Data/Items.json").read_text(encoding="utf-8-sig"))))
 
 
 def trimmed(sprite):

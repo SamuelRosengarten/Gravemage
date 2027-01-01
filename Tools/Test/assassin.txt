@@ -1,0 +1,136 @@
+# Uses every Dagger weapon once on a fresh crowd, with a screenshot each, and then three merged ones. All on the left mouse button.
+# Paths of screenshots are filled in by run.ps1. The class goes back to Mage at the end.
+0 fresh
+0.5 rpg.Zone Courtyard
+3.5 rpg.Class Assassin
+4 rpg.God
+4 rpg.XP 3000
+4.3 rpg.Upgrade all
+4.5 rpg.Upgrade reset
+4.6 rpg.ResetWands
+4.7 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+# Sharpened Spoons: SpoonFlurry
+5.50 rpg.Kill Enemies
+5.55 rpg.Teleport 30 1300
+5.57 rpg.ResetWands
+5.60 rpg.GiveWand DaggerSpoons 1
+5.70 rpg.Spawn Oathbroken 7 200
+6.40 Input.+key LeftMouseButton 1
+6.64 shot showui filename="@OUT@/01-DaggerSpoons.png"
+6.74 Input.-key LeftMouseButton
+# A Pair of Letter Openers: SpecialDelivery
+7.94 rpg.Kill Enemies
+7.99 rpg.Teleport 30 1300
+8.01 rpg.ResetWands
+8.04 rpg.GiveWand DaggerLetters 1
+8.14 rpg.Spawn Oathbroken 7 430
+8.84 Input.+key LeftMouseButton 1
+9.24 shot showui filename="@OUT@/02-DaggerLetters.png"
+9.34 Input.-key LeftMouseButton
+# Embalmer's Needles: EmbalmersStitch
+10.54 rpg.Kill Enemies
+10.59 rpg.Teleport 30 1300
+10.61 rpg.ResetWands
+10.64 rpg.GiveWand DaggerNeedles 1
+10.74 rpg.Spawn Oathbroken 7 230
+11.44 Input.+key LeftMouseButton 1
+11.60 shot showui filename="@OUT@/03-DaggerNeedles.png"
+11.74 Input.-key LeftMouseButton
+# Stolen Censers: SmokeBreak
+12.94 rpg.Kill Enemies
+12.99 rpg.Teleport 30 1300
+13.01 rpg.ResetWands
+13.04 rpg.GiveWand DaggerCenser 1
+13.14 rpg.Spawn Oathbroken 7 230
+13.84 Input.+key LeftMouseButton 1
+14.64 shot showui filename="@OUT@/04-DaggerCenser.png"
+14.74 Input.-key LeftMouseButton
+16.14 shot showui filename="@OUT@/04-DaggerCenser-later.png"
+# Two Clean Icicles: MeltingEvidence
+17.34 rpg.Kill Enemies
+17.39 rpg.Teleport 30 1300
+17.41 rpg.ResetWands
+17.44 rpg.GiveWand DaggerIcicles 1
+17.54 rpg.Spawn Oathbroken 7 430
+18.24 Input.+key LeftMouseButton 1
+18.64 shot showui filename="@OUT@/05-DaggerIcicles.png"
+18.74 Input.-key LeftMouseButton
+# The Apothecary's Regret: ApothecarysDose
+19.94 rpg.Kill Enemies
+19.99 rpg.Teleport 30 1300
+20.01 rpg.ResetWands
+20.04 rpg.GiveWand DaggerRegret 1
+20.14 rpg.Spawn Oathbroken 7 200
+20.84 Input.+key LeftMouseButton 1
+21.08 shot showui filename="@OUT@/06-DaggerRegret.png"
+21.18 Input.-key LeftMouseButton
+# Sealed Obituaries: EarlyObituary
+22.38 rpg.Kill Enemies
+22.43 rpg.Teleport 30 1300
+22.45 rpg.ResetWands
+22.48 rpg.GiveWand DaggerObituary 1
+22.58 rpg.Spawn Oathbroken 7 430
+23.28 Input.+key LeftMouseButton 1
+23.73 shot showui filename="@OUT@/07-DaggerObituary.png"
+23.83 Input.-key LeftMouseButton
+24.23 rpg.Kill Enemies
+24.38 shot showui filename="@OUT@/07-DaggerObituary-later.png"
+# Both Sides of the Vow: RedCrossing
+25.58 rpg.Kill Enemies
+25.63 rpg.Teleport 30 1300
+25.65 rpg.ResetWands
+25.68 rpg.GiveWand DaggerBothSides 1
+25.78 rpg.Spawn Oathbroken 7 230
+26.48 Input.+key LeftMouseButton 1
+26.64 shot showui filename="@OUT@/08-DaggerBothSides.png"
+26.78 Input.-key LeftMouseButton
+# Grandfather's Splinters: Splinters
+27.98 rpg.Kill Enemies
+28.03 rpg.Teleport 30 1300
+28.05 rpg.ResetWands
+28.08 rpg.GiveWand DaggerSplinters 1
+28.18 rpg.Spawn Oathbroken 7 430
+28.88 Input.+key LeftMouseButton 1
+29.28 shot showui filename="@OUT@/09-DaggerSplinters.png"
+29.38 Input.-key LeftMouseButton
+# Merged, the slow goodbye: poisoned cuts that end in a flurry
+30.58 rpg.Kill Enemies
+30.63 rpg.Teleport 30 1300
+30.65 rpg.ResetWands
+30.68 rpg.MergeWands DaggerRegret DaggerSpoons 1
+30.78 rpg.Spawn Oathbroken 7 200
+31.48 Input.+key LeftMouseButton 1
+31.72 shot showui filename="@OUT@/10-merge-1.png"
+31.82 Input.-key LeftMouseButton
+32.32 shot showui filename="@OUT@/10-merge-1-later.png"
+# Merged, the chain letter: a mark that bursts into knives three times
+33.52 rpg.Kill Enemies
+33.57 rpg.Teleport 30 1300
+33.59 rpg.ResetWands
+33.62 rpg.MergeWands DaggerObituary DaggerLetters 1
+33.72 rpg.Spawn Oathbroken 7 430
+34.42 Input.+key LeftMouseButton 1
+34.87 shot showui filename="@OUT@/11-merge-2.png"
+34.97 Input.-key LeftMouseButton
+35.37 rpg.Kill Enemies
+35.52 shot showui filename="@OUT@/11-merge-2-later.png"
+# Merged, exit: runs through the crowd and vanishes in smoke
+36.72 rpg.Kill Enemies
+36.77 rpg.Teleport 30 1300
+36.79 rpg.ResetWands
+36.82 rpg.MergeWands DaggerCenser DaggerNeedles 1
+36.92 rpg.Spawn Oathbroken 7 230
+37.62 Input.+key LeftMouseButton 1
+37.78 shot showui filename="@OUT@/12-merge-3.png"
+37.92 Input.-key LeftMouseButton
+38.42 shot showui filename="@OUT@/12-merge-3-later.png"
+39.62 rpg.Kill Enemies
+39.72 rpg.CraftTable 1
+40.42 shot showui filename="@OUT@/13-table.png"
+40.62 rpg.CraftTable
+40.82 rpg.TakeApart 1
+41.02 rpg.ListAttacks
+41.22 rpg.Class Mage
+41.42 rpg.Class
+42.02 quit
