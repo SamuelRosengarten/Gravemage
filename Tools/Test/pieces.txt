@@ -1,0 +1,199 @@
+# Every piece once in the first blow of the Warrior, in groups, on a crowd. The log must say "Forge: blow 1, <Id>" for each, without errors.
+0 fresh
+0.5 rpg.Class Warrior
+1 rpg.Zone Courtyard
+3.5 rpg.God
+4 Input.+key Gamepad_RightY 1
+5.0 rpg.Kill Enemies
+5.05 rpg.Teleport 30 1300
+5.1 rpg.Part none
+5.15 rpg.Part Fang 1
+5.2 rpg.Spawn Oathbroken 5 200
+5.9 Input.+key LeftMouseButton 1
+6.05 Input.-key LeftMouseButton
+6.45 shot showui filename="@OUT@/01-Fang.png"
+7.1 rpg.Kill Enemies
+7.15 rpg.Teleport 30 1300
+7.2 rpg.Part none
+7.25 rpg.Part Jelly 1
+7.3 rpg.Spawn Oathbroken 5 200
+8.0 Input.+key LeftMouseButton 1
+8.15 Input.-key LeftMouseButton
+8.55 shot showui filename="@OUT@/02-Jelly.png"
+9.2 rpg.Kill Enemies
+9.25 rpg.Teleport 30 1300
+9.3 rpg.Part none
+9.35 rpg.Part Cap 1
+9.4 rpg.Spawn Oathbroken 5 200
+10.1 Input.+key LeftMouseButton 1
+10.25 Input.-key LeftMouseButton
+10.65 shot showui filename="@OUT@/03-Cap.png"
+11.3 rpg.Kill Enemies
+11.35 rpg.Teleport 30 1300
+11.4 rpg.Part none
+11.45 rpg.Part NailedJaw 1
+11.5 rpg.Spawn Oathbroken 5 200
+12.2 Input.+key LeftMouseButton 1
+12.35 Input.-key LeftMouseButton
+12.75 shot showui filename="@OUT@/04-NailedJaw.png"
+13.4 rpg.Kill Enemies
+13.45 rpg.Teleport 30 1300
+13.5 rpg.Part none
+13.55 rpg.Part Rib 1
+13.6 rpg.Spawn Oathbroken 5 200
+14.3 Input.+key LeftMouseButton 1
+14.45 Input.-key LeftMouseButton
+14.85 shot showui filename="@OUT@/05-Rib.png"
+15.5 rpg.Kill Enemies
+15.55 rpg.Teleport 30 1300
+15.6 rpg.Part none
+15.65 rpg.Part Maw 1
+15.7 rpg.Spawn Oathbroken 5 200
+16.4 Input.+key LeftMouseButton 1
+16.55 Input.-key LeftMouseButton
+16.95 shot showui filename="@OUT@/06-Maw.png"
+17.6 rpg.Kill Enemies
+17.65 rpg.Teleport 30 1300
+17.7 rpg.Part none
+17.75 rpg.Part Eel 1
+17.8 rpg.Spawn Oathbroken 5 200
+18.5 Input.+key LeftMouseButton 1
+18.65 Input.-key LeftMouseButton
+19.05 shot showui filename="@OUT@/07-Eel.png"
+19.7 rpg.Kill Enemies
+19.75 rpg.Teleport 30 1300
+19.8 rpg.Part none
+19.85 rpg.Part Door 1
+19.9 rpg.Spawn Oathbroken 5 200
+20.6 Input.+key LeftMouseButton 1
+20.75 Input.-key LeftMouseButton
+21.15 shot showui filename="@OUT@/08-Door.png"
+21.8 rpg.Kill Enemies
+21.85 rpg.Teleport 30 1300
+21.9 rpg.Part none
+21.95 rpg.Part Tongue 1
+22.0 rpg.Spawn Oathbroken 5 200
+22.7 Input.+key LeftMouseButton 1
+22.85 Input.-key LeftMouseButton
+23.25 shot showui filename="@OUT@/09-Tongue.png"
+23.9 rpg.Kill Enemies
+23.95 rpg.Teleport 30 1300
+24.0 rpg.Part none
+24.05 rpg.Part Knot 1
+24.1 rpg.Spawn Oathbroken 5 200
+24.8 Input.+key LeftMouseButton 1
+24.95 Input.-key LeftMouseButton
+25.35 shot showui filename="@OUT@/10-Knot.png"
+26.0 rpg.Kill Enemies
+26.05 rpg.Teleport 30 1300
+26.1 rpg.Part none
+26.15 rpg.Part Finger 1
+26.2 rpg.Spawn Oathbroken 5 200
+26.9 Input.+key LeftMouseButton 1
+27.05 Input.-key LeftMouseButton
+27.45 shot showui filename="@OUT@/11-Finger.png"
+28.1 rpg.Kill Enemies
+28.15 rpg.Teleport 30 1300
+28.2 rpg.Part none
+28.25 rpg.Part Thread 1
+28.3 rpg.Spawn Oathbroken 5 200
+29.0 Input.+key LeftMouseButton 1
+29.15 Input.-key LeftMouseButton
+29.55 shot showui filename="@OUT@/12-Thread.png"
+30.2 rpg.Kill Enemies
+30.25 rpg.Teleport 30 1300
+30.3 rpg.Part none
+30.35 rpg.Part Feather 1
+30.4 rpg.Spawn Oathbroken 5 200
+31.1 Input.+key LeftMouseButton 1
+31.25 Input.-key LeftMouseButton
+31.65 shot showui filename="@OUT@/13-Feather.png"
+32.3 rpg.Kill Enemies
+32.35 rpg.Teleport 30 1300
+32.4 rpg.Part none
+32.45 rpg.Part Heartwood 1
+32.5 rpg.Spawn Oathbroken 5 200
+33.2 Input.+key LeftMouseButton 1
+33.35 Input.-key LeftMouseButton
+33.75 shot showui filename="@OUT@/14-Heartwood.png"
+34.4 rpg.Kill Enemies
+34.45 rpg.Teleport 30 1300
+34.5 rpg.Part none
+34.55 rpg.Part Spinneret 1
+34.6 rpg.Spawn Oathbroken 5 200
+35.3 Input.+key LeftMouseButton 1
+35.45 Input.-key LeftMouseButton
+35.85 shot showui filename="@OUT@/15-Spinneret.png"
+36.5 rpg.Kill Enemies
+36.55 rpg.Teleport 30 1300
+36.6 rpg.Part none
+36.65 rpg.Part LastNoose 1
+36.7 rpg.Spawn Oathbroken 5 200
+37.4 Input.+key LeftMouseButton 1
+37.55 Input.-key LeftMouseButton
+37.95 shot showui filename="@OUT@/16-LastNoose.png"
+38.6 rpg.Kill Enemies
+38.65 rpg.Teleport 30 1300
+38.7 rpg.Part none
+38.75 rpg.Part IronEmber 1
+38.8 rpg.Spawn Oathbroken 5 200
+39.5 Input.+key LeftMouseButton 1
+39.65 Input.-key LeftMouseButton
+40.05 shot showui filename="@OUT@/17-IronEmber.png"
+40.7 rpg.Kill Enemies
+40.75 rpg.Teleport 30 1300
+40.8 rpg.Part none
+40.85 rpg.Part RedThread 1
+40.9 rpg.Spawn Oathbroken 5 200
+41.6 Input.+key LeftMouseButton 1
+41.75 Input.-key LeftMouseButton
+42.15 shot showui filename="@OUT@/18-RedThread.png"
+42.8 rpg.Kill Enemies
+42.85 rpg.Teleport 30 1300
+42.9 rpg.Part none
+42.95 rpg.Part Clapper 1
+43.0 rpg.Spawn Oathbroken 5 200
+43.7 Input.+key LeftMouseButton 1
+43.85 Input.-key LeftMouseButton
+44.25 shot showui filename="@OUT@/19-Clapper.png"
+44.9 rpg.Kill Enemies
+44.95 rpg.Teleport 30 1300
+45.0 rpg.Part none
+45.05 rpg.Part DeadMansPurse 1
+45.1 rpg.Spawn Oathbroken 5 200
+45.8 Input.+key LeftMouseButton 1
+45.95 Input.-key LeftMouseButton
+46.35 shot showui filename="@OUT@/20-DeadMansPurse.png"
+47.0 rpg.Kill Enemies
+47.05 rpg.Teleport 30 1300
+47.1 rpg.Part none
+47.15 rpg.Part WeddingRope 1
+47.2 rpg.Spawn Oathbroken 5 200
+47.9 Input.+key LeftMouseButton 1
+48.05 Input.-key LeftMouseButton
+48.45 shot showui filename="@OUT@/21-WeddingRope.png"
+49.1 rpg.Kill Enemies
+49.15 rpg.Teleport 30 1300
+49.2 rpg.Part none
+49.25 rpg.Part ColdWick 1
+49.3 rpg.Spawn Oathbroken 5 200
+50.0 Input.+key LeftMouseButton 1
+50.15 Input.-key LeftMouseButton
+50.55 shot showui filename="@OUT@/22-ColdWick.png"
+51.2 rpg.Kill Enemies
+51.25 rpg.Teleport 30 1300
+51.3 rpg.Part none
+51.35 rpg.Part ThirdVoice 1
+51.4 rpg.Spawn Oathbroken 5 200
+52.1 Input.+key LeftMouseButton 1
+52.25 Input.-key LeftMouseButton
+52.65 shot showui filename="@OUT@/23-ThirdVoice.png"
+53.3 rpg.Kill Enemies
+53.35 rpg.Teleport 30 1300
+53.4 rpg.Part none
+53.45 rpg.Part Jaw 1
+53.5 rpg.Spawn Oathbroken 5 200
+54.2 Input.+key LeftMouseButton 1
+54.35 Input.-key LeftMouseButton
+54.75 shot showui filename="@OUT@/24-Jaw.png"
+55.4 quit

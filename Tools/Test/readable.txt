@@ -1,0 +1,42 @@
+# Enemies on every kind of ground, as large as they are in the game: can they be told from it at a glance?
+0 fresh
+1.5 rpg.God
+2 rpg.Seed 7
+2.2 rpg.Peace 1
+6 rpg.Teleport 1550 4350
+10 rpg.Spawn ThornWolf 3 330
+10.05 rpg.Spawn Oathbroken 3 420
+10.1 rpg.Spawn Slime 3 260
+11.4 shot showui filename="@OUT@/1-road.png"
+11.8 rpg.Kill Enemies
+13 rpg.Teleport 2700 6900
+17 rpg.Spawn ThornWolf 3 330
+17.05 rpg.Spawn Oathbroken 3 420
+17.1 rpg.Spawn Slime 3 260
+18.4 shot showui filename="@OUT@/2-thicket.png"
+18.8 rpg.Kill Enemies
+20 rpg.Teleport 5150 13300
+24 rpg.Spawn ThornWolf 3 330
+24.05 rpg.Spawn Oathbroken 3 420
+24.1 rpg.Spawn Slime 3 260
+25.4 shot showui filename="@OUT@/3-fields.png"
+25.8 rpg.Kill Enemies
+27 rpg.Teleport 2500 9700
+31 rpg.Spawn ThornWolf 3 330
+31.05 rpg.Spawn Oathbroken 3 420
+31.1 rpg.Spawn Slime 3 260
+32.4 shot showui filename="@OUT@/4-forest.png"
+32.8 rpg.Kill Enemies
+34 rpg.Teleport 12800 24200
+38 rpg.Spawn ThornWolf 3 330
+38.05 rpg.Spawn Oathbroken 3 420
+38.1 rpg.Spawn Slime 3 260
+39.4 shot showui filename="@OUT@/5-oldroad.png"
+39.8 rpg.Kill Enemies
+41 rpg.Teleport 9400 36300
+45 rpg.Spawn ThornWolf 3 330
+45.05 rpg.Spawn Oathbroken 3 420
+45.1 rpg.Spawn Slime 3 260
+46.4 shot showui filename="@OUT@/6-hill.png"
+46.8 rpg.Kill Enemies
+48 quit

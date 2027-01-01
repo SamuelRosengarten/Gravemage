@@ -1,0 +1,40 @@
+# The Huntsman. His traps fly, the hounds keep to the other side of the player, and the horn sends them off. rpg.BehindTrap puts the player on
+# the far side of a trap, so that his next ride ends in it, and rpg.Trick strikes him while he hangs there. Then the bot fights.
+# The log must say "throws 3 traps", "blows his horn, 3 hounds run", "rides into his own trap" and "is torn out of the trap".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 900
+5 rpg.GotoWanderer Huntsman
+7 shot showui filename="@OUT@/01-meets.png"
+8.5 shot showui filename="@OUT@/02-traps.png"
+9 rpg.Health 100
+10.5 shot showui filename="@OUT@/03-hunt.png"
+12.5 shot showui filename="@OUT@/04-hunt.png"
+14 rpg.Health 100
+14.2 shot showui filename="@OUT@/05-horn.png"
+15.2 shot showui filename="@OUT@/06-hounds.png"
+17 rpg.Health 100
+18 rpg.BehindTrap
+19 shot showui filename="@OUT@/07-lure.png"
+20.5 rpg.BehindTrap
+21 shot showui filename="@OUT@/08-lure.png"
+22 rpg.Health 100
+23 rpg.BehindTrap
+24 shot showui filename="@OUT@/09-lure.png"
+25.5 rpg.BehindTrap
+26.5 shot showui filename="@OUT@/10-lure.png"
+27 rpg.Health 100
+28 rpg.BehindTrap
+29 rpg.Trick
+29.5 shot showui filename="@OUT@/11-caught.png"
+31 rpg.BehindTrap
+32 rpg.Health 100
+32.5 shot showui filename="@OUT@/12-caught.png"
+34 shot showui filename="@OUT@/13-torn.png"
+35 rpg.Health 100
+36 rpg.Autoplay 1 strong
+43 shot showui filename="@OUT@/14-bot.png"
+51 shot showui filename="@OUT@/15-bot.png"
+60 shot showui filename="@OUT@/16-bot.png"
+68 shot showui filename="@OUT@/17-bot.png"
+74 quit

@@ -14,11 +14,20 @@ import numpy as np
 
 import blackwood_folk
 import brood
+import broodmother
 import courtiers
 import gallows_folk
+import gatekeeper
+import grandfather
 import gravefolk
 import heroes
 import oathbound
+import oathranks
+import revenant
+import seraphine
+import wanderer_folk
+import wanderers_two
+import weaver_folk
 from acting import frame, unit
 from figures import Figure, along, hoop, limb, loft, mix, sheet, skirt, slab, spike
 from rpg_mesh import Model, ball, blade, box, cloth, cone, cylinder, dome, gem, lathe, ragged, rock, sword, times, tube
@@ -1186,30 +1195,46 @@ FIGURES = {
 # of its textures, size of the finest form that is sculpted, in cm).
 SCULPTED = {
     "Drowned": (brood.drowned, "drowned", 137, 17000, 1024, 0.42),
-    "Broodling": (brood.broodling, "broodling", 50, 10000, 512, 0.24),
-    "Broodmother": (brood.broodmother, "broodmother", 363, 52000, 2048, 0.95),
+    "Broodling": (brood.broodling, "broodling", 50, 9000, 512, 0.24),
+    "Broodmother": (broodmother.broodmother, "broodmother", 363, 39500, 1024, 0.95),
     # He stood here before, and his visual is borrowed by the Oathbroken and the Straggler of Enemies.json
-    "CursedKnight": (oathbound.oathbroken, "oathbound", 137.5, 19500, 1024, 0.36),
+    "CursedKnight": (oathbound.oathbroken, "oathbound", 137.5, 19500, 1024, 0.40),
     "BroodEgg": (brood.brood_egg, "egg", 66, 9000, 512, 0.36),
     "Hangman": (gallows_folk.hangman, "hangman", 148, 19500, 1024, 0.40),
-    "CrowSwarm": (gallows_folk.crow_swarm, "flock", 150, 5900, 1024, 0.50),
-    "Gatekeeper": (gallows_folk.gatekeeper, "gatekeeper", 475, 59000, 2048, 1.25),
+    "CrowSwarm": (gallows_folk.crow_swarm, "flock", 150, 9800, 1024, 0.50),
+    "Gatekeeper": (gatekeeper.gatekeeper, "gatekeeper", 475, 39500, 1024, 1.25),
+    "BloodWeaver": (seraphine.blood_weaver, "weaver", 378, 39500, 2048, 0.95),
+    "SpoolPuppet": (weaver_folk.spool_puppet, "puppet", 148, 18500, 1024, 0.40),
+    "BoneNeedle": (weaver_folk.bone_needle, "needle", 200, 1800, 512, 0.50),
+    # The mini bosses of the open land
+    "Bellringer": (wanderer_folk.bellringer, "bellringer", 206, 19800, 1024, 0.60),
+    "TaxCollector": (wanderer_folk.tax_collector, "taxcollector", 172, 19700, 1024, 0.46),
+    "Newlyweds": (wanderer_folk.bride, "bride", 152, 19700, 1024, 0.42),
+    "NewlywedGroom": (wanderer_folk.groom, "groom", 180, 19500, 1024, 0.44),
+    "Coffin": (wanderer_folk.coffin, "coffin", 46, 6500, 512, 0.60),
+    "OpenGrave": (wanderer_folk.open_grave, "needle", 71, 5500, 512, 1.0),
+    "Strongbox": (wanderer_folk.thrown_box, "needle", 30, 1800, 256, 0.34),
+    "Lamplighter": (wanderers_two.lamplighter, "lamplighter", 236, 19800, 1024, 0.56),
+    "Choir": (wanderers_two.choir, "choir", 208, 19800, 1024, 0.54),
+    "Huntsman": (wanderers_two.huntsman, "huntsman", 234, 19800, 1024, 0.56),
+    "LampPost": (wanderers_two.lamp_post, "needle", 176, 3600, 512, 0.56),
+    "JawTrap": (wanderers_two.jaw_trap, "jawtrap", 18, 2600, 512, 0.40),
     # The first enemies, rebuilt
     "CryptArcher": (gravefolk.grave_archer, "bowman", 110, 19500, 1024, 0.34),
-    "CarrionHound": (gravefolk.carrion_hound, "hound", 104.5, 19500, 1024, 0.36),
-    "OathKnightVeteran": (gravefolk.veteran, "sergeant", 154, 19800, 1024, 0.42),
-    "OathKnightCaptain": (gravefolk.captain, "commander", 181.5, 19800, 1024, 0.56),
-    "IronRevenant": (gravefolk.malgrave, "lord", 264, 59000, 2048, 0.85),
-    "HollowGrandfather": (blackwood_folk.hollow_grandfather, "oak", 396, 59000, 2048, 1.25),
+    "CarrionHound": (gravefolk.carrion_hound, "hound", 104.5, 14000, 1024, 0.40),
+    "OathKnightVeteran": (oathranks.veteran, "sergeant", 154, 19800, 1024, 0.42),
+    "OathKnightCaptain": (oathranks.captain, "commander", 181.5, 19800, 1024, 0.56),
+    "IronRevenant": (revenant.malgrave, "lord", 264, 39500, 1024, 0.85),
+    "HollowGrandfather": (grandfather.hollow_grandfather, "oak", 396, 39500, 1024, 1.25),
     "HangedMan": (blackwood_folk.hanged_man, "limp", 110, 9000, 512, 0.42),
-    "Slime": (blackwood_folk.blood_slime, "gore", 82, 19500, 1024, 0.46),
-    "ThornWolf": (blackwood_folk.thorn_wolf, "bramble", 104.5, 19500, 1024, 0.42),
-    "SporeShroom": (blackwood_folk.spore_shroom, "shroom", 93.5, 19500, 1024, 0.42),
+    "Slime": (blackwood_folk.blood_slime, "gore", 82, 14000, 1024, 0.42),
+    "ThornWolf": (blackwood_folk.thorn_wolf, "bramble", 104.5, 14000, 1024, 0.38),
+    "SporeShroom": (blackwood_folk.spore_shroom, "shroom", 93.5, 14000, 1024, 0.36),
     # The players
-    "Mage": (heroes.mage, "hero_mage", 140, 19500, 1024, 0.36),
-    "Warrior": (heroes.warrior, "hero_warrior", 140, 19500, 1024, 0.36),
-    "Guardian": (heroes.guardian, "hero_guardian", 140, 19500, 1024, 0.36),
-    "Assassin": (heroes.assassin, "hero_assassin", 140, 19500, 1024, 0.36),
+    "Mage": (heroes.mage, "hero_mage", 142, 24500, 1024, 0.32),
+    "Warrior": (heroes.warrior, "hero_warrior", 147, 24500, 1024, 0.32),
+    "Guardian": (heroes.guardian, "hero_guardian", 150, 24500, 1024, 0.32),
+    "Assassin": (heroes.assassin, "hero_assassin", 143, 24500, 1024, 0.32),
 }
 
 CHARACTERS.update({name: (builder, rig) for name, (builder, rig, *_) in {**FIGURES, **courtiers.COURTIERS}.items() if name not in SCULPTED})

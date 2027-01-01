@@ -7,6 +7,7 @@
 #include "RPGEnemyHazard.generated.h"
 
 class ARPGFXField;
+class UInstancedStaticMeshComponent;
 class URPGEnemyRopeComponent;
 class URPGEnemyTelegraphComponent;
 class URPGVisualComponent;
@@ -32,7 +33,9 @@ enum class ERPGEnemyHazardStyle : uint8
 	/** A lane along which a chain flies out and back. */
 	Hook,
 	/** A lane that a gallows falls over. It rises at the start of the lane first. */
-	Gallows
+	Gallows,
+	/** Blood covers the whole arena but for a few lanes, which stay dry and wander. Hurts whoever stands in it. */
+	Flood
 };
 
 /** Boss attack that lives on its own: draws its warning, hurts the player once at most, then removes itself. */
@@ -74,6 +77,19 @@ public:
 	static ARPGEnemyHazard* SpawnThorns(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location,
 		float InStartRadius, float EndRadius, float Seconds);
 
+	/**
+	 * After Delay seconds blood covers the circle for Seconds. Lanes along InDirection stay dry, DryHalfWidth to either side of their middle.
+	 * One of them begins at FirstDry, and all of them sway together.
+	 */
+	static ARPGEnemyHazard* SpawnFlood(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Center, float InRadius, const FVector& InDirection,
+		const FVector& FirstDry, float DryHalfWidth, float InDelay, float Seconds);
+
+	/** What was thrown sticks in the ground for so long, point first, instead of bursting. */
+	void Stand(float Seconds);
+
+	/** A Hook without a chain: a thread hangs between both ends of the lane, this high, until it is pulled tight and strikes. */
+	void MakeThread(float Height);
+
 	/** For show only: the player was already hurt by the blow that caused it. */
 	void MarkContactUsed() { bContactUsed = true; }
 
@@ -86,8 +102,13 @@ public:
 	bool IsLane() const { return Style == ERPGEnemyHazardStyle::Cleave || Style == ERPGEnemyHazardStyle::Hook || Style == ERPGEnemyHazardStyle::Gallows; }
 	const FVector& GetLaneDirection() const { return LaneDirection; }
 	float GetLaneLength() const { return LaneLength; }
-	/** It can still hurt the player inside its circle or on its ring. Never true for thorns. */
-	bool IsDangerous() const { return !bStruck && !bContactUsed && !IsThorns() && !(SharedContact && *SharedContact); }
+	/** Everything is covered but some lanes. */
+	bool IsFlood() const { return Style == ERPGEnemyHazardStyle::Flood; }
+	/** The way from Point to the middle of the nearest dry lane, as it will lie in so many seconds. */
+	FVector GetWayToDry(const FVector& Point, float SecondsAhead = 0.f) const;
+	float GetDryHalfWidth() const { return DryHalf; }
+	/** It can still hurt the player inside its circle or on its ring. Never true for thorns and floods. */
+	bool IsDangerous() const { return !bStruck && !bContactUsed && !IsThorns() && !IsFlood() && !(SharedContact && *SharedContact); }
 	/** Of the marked circle, or of the ring at this moment. */
 	float GetRadius() const { return Radius; }
 	float GetRingSpeed() const { return RingSpeed; }
@@ -106,6 +127,13 @@ private:
 	void StrikeLane();
 	/** Stands up at the start of the lane, leans, and comes down. */
 	void TickGallows();
+	void TickThread();
+	void TickStanding();
+	void TickFlood(float DeltaSeconds);
+	/** The blood itself, as strips across the lanes. Level goes from 0 to 1. */
+	void DrawFlood(float Level);
+	/** Where the dry lanes are at some time, as the distance of one of them from the middle. */
+	float GetFloodShift(float AtSeconds) const;
 	void SpreadWeb();
 	void PlaceRing();
 
@@ -137,6 +165,16 @@ private:
 	float LaneLength = 0.f;
 	UPROPERTY(Transient) TObjectPtr<URPGEnemyRopeComponent> Chain;
 	float ThornsFrom = 0.f;
+	bool bStands = false;
+	bool bThread = false;
+	float ThreadHeight = 0.f;
+	/** Of a flood. */
+	float DryHalf = 0.f;
+	float FirstShift = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UInstancedStaticMeshComponent> Blood;
+	TArray<FTransform> Strips;
+	/** One outline around each flooded band. */
+	TArray<FRPGFXHandle> Bands;
 	/** Seconds that a web stays. */
 	float StayTime = 0.f;
 	/** Seconds the player has been in the thorns. */

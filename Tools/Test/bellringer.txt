@@ -1,0 +1,28 @@
+# The Bellringer. His first toll is left alone: the wave runs and three of the dead get up. The second is answered by rpg.Trick in the
+# golden moment: they fall down again and he is dazed. Then the bot fights him with the real keys.
+# The log must say "the bell tolls, 3 dead are up" and "the bell was rung back".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 900
+5 rpg.GotoWanderer Bellringer
+7.5 shot showui filename="@OUT@/01-meets.png"
+9 rpg.Health 100
+10.5 shot showui filename="@OUT@/02-swings.png"
+11.6 shot showui filename="@OUT@/03-gold.png"
+12.4 shot showui filename="@OUT@/04-tolls.png"
+13.4 shot showui filename="@OUT@/05-the-dead.png"
+14 rpg.Health 100
+15 rpg.Trick
+18 rpg.Health 100
+21 shot showui filename="@OUT@/06-swings-again.png"
+22 rpg.Health 100
+23 shot showui filename="@OUT@/07-rung-back.png"
+24 shot showui filename="@OUT@/08-dazed.png"
+25 shot showui filename="@OUT@/09-dazed.png"
+26 rpg.Health 100
+27 rpg.Autoplay 1 strong
+35 shot showui filename="@OUT@/10-bot.png"
+45 shot showui filename="@OUT@/11-bot.png"
+55 shot showui filename="@OUT@/12-bot.png"
+65 shot showui filename="@OUT@/13-bot.png"
+74 quit

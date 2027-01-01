@@ -52,7 +52,7 @@ void URPGFrostSlowComponent::Freeze(AActor* Victim, float FreezeDuration, const 
 	Apply(Victim, FreezeDuration + RPGFrostSlow::SlowAfterFreeze, Color);
 	URPGFrostSlowComponent* Slow = Victim ? Victim->FindComponentByClass<URPGFrostSlowComponent>() : nullptr;
 	const URPGHealthComponent* Health = URPGHealthComponent::Find(Victim);
-	if (Slow && Health && Health->GetMaxHealth() < RPGFrostSlow::HeavyHealth)
+	if (Slow && Health && (Health->GetMaxHealth() < RPGFrostSlow::HeavyHealth || Victim->ActorHasTag(TEXT("Straw"))))
 	{
 		Slow->FreezeUntil = Victim->GetWorld()->GetTimeSeconds() + FreezeDuration;
 	}

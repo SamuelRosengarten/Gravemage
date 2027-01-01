@@ -127,13 +127,18 @@ def dressed(plain):
     return brush
 
 
-def paint(name):
-    paintwork.Spot, paintwork.CLUSTER = Spot, armoury.SETS[name].cluster
+def ready():
+    """Adds the paints of this file to those of paintwork.py."""
     if "lit" not in paintwork.PAINTS:
         paintwork.PAINTS.update(lit=lit, ice=ice, bark=bark, paper=paper, grave=grave, raw=raw, bowel=bowel)
         # An eye keeps its own colour in paintwork.py, whatever lies on it
         for key, plain in list(paintwork.PAINTS.items()):
             paintwork.PAINTS[key] = dressed(plain)
+
+
+def paint(name):
+    paintwork.Spot, paintwork.CLUSTER = Spot, armoury.SETS[name].cluster
+    ready()
     chosen = armoury.SETS[name]
     figure = armoury.assemble(name)[0]
     # A set has a few green or violet texels among thousands of brown ones. This way of choosing the palette does not drop them

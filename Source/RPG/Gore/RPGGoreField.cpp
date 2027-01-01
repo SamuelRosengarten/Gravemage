@@ -1,13 +1,23 @@
 #include "Gore/RPGGoreField.h"
 
+#include "Animation/AnimSingleNodeInstance.h"
+#include "Animation/AnimationAsset.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGVisualComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "FX/RPGFXField.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
+
+static TAutoConsoleVariable<float> CVarRPGTimeScale(TEXT("rpg.TimeScale"), 1.f,
+	TEXT("Speed of the whole game, for test scripts that want to see a blow frame by frame. Hit stops and slow motion still work on top of it"));
 
 namespace RPGGoreField
 {
@@ -24,6 +34,21 @@ namespace RPGGoreField
 	constexpr float AbyssHeight = -340.f;
 	constexpr float HitStopDilation = 0.03f;
 	constexpr double HitStopInterval = 0.18;
+	/** A stop that is this much longer than the last one does not wait for the interval. */
+	constexpr float HeavierStop = 1.5f;
+
+	constexpr int32 MaxHalves = 5;
+	constexpr float HalfLife = 14.f;
+	constexpr float HalfShrink = 0.6f;
+	/** How high the waist of a half lies on the ground, and how far it has turned then. */
+	constexpr float HalfRest = 15.f;
+	constexpr float HalfDegrees = 94.f;
+	constexpr float HalfTurn = 250.f;
+
+	/** Of everyone with two legs, see human_bones in Tools/Blender/courtiers.py. */
+	const FName UpperBone(TEXT("body"));
+	const FName HeadBone(TEXT("head"));
+	const FName LegBones[] = { FName(TEXT("leg_l")), FName(TEXT("leg_r")) };
 
 	const TCHAR* const Cube = TEXT("/Engine/BasicShapes/Cube.Cube");
 	const TCHAR* const Sphere = TEXT("/Engine/BasicShapes/Sphere.Sphere");
@@ -93,11 +118,29 @@ void ARPGGoreField::BeginPlay()
 	StainMesh->SetCastShadow(false);
 	Stains.SetNum(MaxStains);
 	StainTransforms.Init(Hidden, MaxStains);
+
+	Halves.SetNum(MaxHalves);
+	for (int32 Index = 0; Index < MaxHalves; ++Index)
+	{
+		USkeletalMeshComponent* Half = NewObject<USkeletalMeshComponent>(this);
+		Half->SetupAttachment(RootComponent);
+		Half->SetUsingAbsoluteLocation(true);
+		Half->SetUsingAbsoluteRotation(true);
+		Half->SetUsingAbsoluteScale(true);
+		Half->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Half->SetVisibility(false);
+		Half->RegisterComponent();
+		HalfBodies.Add(Half);
+	}
+	if (ARPGFXField* Effects = ARPGFXField::Get(this))
+	{
+		Effects->OnSlowMotion.AddUObject(this, &ARPGGoreField::SlowDown);
+	}
 }
 
 void ARPGGoreField::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (bInHitStop)
+	if (TimeSpeed != 1.f)
 	{
 		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
 	}
@@ -281,19 +324,225 @@ void ARPGGoreField::AddStain(const FVector& Position, float Radius, float GrowSp
 void ARPGGoreField::HitStop(float RealSeconds)
 {
 	const double Now = FPlatformTime::Seconds();
-	if (Now < NextHitStop)
+	if (Now < NextHitStop && RealSeconds < LastHitStop * RPGGoreField::HeavierStop)
 	{
 		return;
 	}
+	LastHitStop = RealSeconds;
 	NextHitStop = Now + RealSeconds + RPGGoreField::HitStopInterval;
 	HitStopEnd = Now + RealSeconds;
-	bInHitStop = true;
-	UGameplayStatics::SetGlobalTimeDilation(this, RPGGoreField::HitStopDilation);
+	UpdateTime();
+}
+
+void ARPGGoreField::SlowDown(float RealSeconds, float Speed)
+{
+	SlowStart = FPlatformTime::Seconds();
+	SlowEnd = SlowStart + FMath::Max(0.01f, RealSeconds);
+	SlowSpeed = FMath::Clamp(Speed, 0.05f, 1.f);
+	UpdateTime();
+}
+
+void ARPGGoreField::UpdateTime()
+{
+	const double Now = FPlatformTime::Seconds();
+	float Wanted = 1.f;
+	if (Now < SlowEnd)
+	{
+		// The second half of it speeds up again.
+		const float Share = static_cast<float>((Now - SlowStart) / (SlowEnd - SlowStart));
+		Wanted = FMath::Lerp(SlowSpeed, 1.f, FMath::SmoothStep(0.5f, 1.f, Share));
+	}
+	Wanted = (Now < HitStopEnd ? RPGGoreField::HitStopDilation : Wanted) * FMath::Clamp(CVarRPGTimeScale.GetValueOnGameThread(), 0.02f, 1.f);
+	if (Wanted != TimeSpeed)
+	{
+		TimeSpeed = Wanted;
+		UGameplayStatics::SetGlobalTimeDilation(this, Wanted);
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Finishers
+
+USkeletalMeshComponent* ARPGGoreField::FindBody(const AActor& Victim, FName Bone)
+{
+	// Every character also has an empty one from the engine.
+	TInlineComponentArray<USkeletalMeshComponent*> Bodies(&Victim);
+	for (USkeletalMeshComponent* Body : Bodies)
+	{
+		if (Body && Body->GetSkeletalMeshAsset() && Body->GetBoneIndex(Bone) != INDEX_NONE)
+		{
+			return Body;
+		}
+	}
+	return nullptr;
+}
+
+bool ARPGGoreField::CutInTwo(AActor& Victim, const FVector& Way)
+{
+	using namespace RPGGoreField;
+
+	USkeletalMeshComponent* Legs = FindBody(Victim, UpperBone);
+	if (!Legs || Legs->GetBoneIndex(LegBones[0]) == INDEX_NONE || !HalfBodies.IsValidIndex(NextHalf))
+	{
+		return false;
+	}
+	USkeletalMeshComponent* Upper = HalfBodies[NextHalf];
+	FHalf& Half = Halves[NextHalf];
+	NextHalf = (NextHalf + 1) % HalfBodies.Num();
+
+	if (Upper->GetSkeletalMeshAsset() != Legs->GetSkeletalMeshAsset())
+	{
+		Upper->SetSkeletalMesh(Legs->GetSkeletalMeshAsset());
+	}
+	for (int32 Index = 0; Index < Legs->GetNumMaterials(); ++Index)
+	{
+		Upper->SetMaterial(Index, Legs->GetMaterial(Index));
+	}
+	// Stiff in the pose in which the blow met it. It falls as one piece.
+	UAnimSingleNodeInstance* Playing = Legs->GetSingleNodeInstance();
+	if (UAnimationAsset* Pose = Playing ? Playing->GetCurrentAsset() : nullptr)
+	{
+		Upper->PlayAnimation(Pose, false);
+		Upper->SetPosition(Legs->GetPosition(), false);
+		Upper->SetPlayRate(0.f);
+	}
+	const FVector Waist = Legs->GetBoneLocation(UpperBone);
+	for (const FName& Leg : LegBones)
+	{
+		Upper->HideBoneByName(Leg, PBO_None);
+	}
+	Legs->HideBoneByName(UpperBone, PBO_None);
+
+	Half = FHalf();
+	Half.Rest = Legs->GetComponentTransform();
+	Half.Waist = Half.Position = Waist;
+	const FVector Out = Way.IsNearlyZero() ? -Victim.GetActorForwardVector() : Way.GetSafeNormal2D();
+	Half.Axis = FVector::UpVector ^ Out;
+	Half.Velocity = Out * FMath::FRandRange(230.f, 340.f) + FVector(0.f, 0.f, FMath::FRandRange(300.f, 420.f));
+	Half.Life = HalfLife;
+	Half.bFlying = true;
+	Upper->SetWorldTransform(Half.Rest);
+	Upper->SetVisibility(true);
+
+	Spray(Waist, Out, 70, 1.15f);
+	Spray(Waist, FVector::UpVector * 0.6f, 45, 1.f);
+	ThrowChunks(Waist, Out, 1, ERPGGoreChunk::Guts, 0.5f);
+	ThrowChunks(Waist, Out, 3, ERPGGoreChunk::Meat, 0.7f);
+	AddFountain(Waist, FVector::ZeroVector, 0.7f);
+	return true;
+}
+
+bool ARPGGoreField::Behead(AActor& Victim, const FVector& Way)
+{
+	USkeletalMeshComponent* Body = FindBody(Victim, RPGGoreField::HeadBone);
+	if (!Body)
+	{
+		return false;
+	}
+	const FVector Neck = Body->GetBoneLocation(RPGGoreField::HeadBone);
+	Body->HideBoneByName(RPGGoreField::HeadBone, PBO_None);
+
+	FPiece& Head = AddPiece(ERPGGoreChunk::Skull);
+	Head.Position = Neck + FVector(0.f, 0.f, 14.f);
+	Head.Velocity = Way * FMath::FRandRange(240.f, 380.f) + FVector(FMath::FRandRange(-70.f, 70.f), FMath::FRandRange(-70.f, 70.f), FMath::FRandRange(820.f, 980.f));
+	Head.Spin = RPGGoreField::RandomRotation(800.f);
+	Head.Scale = Layers[static_cast<int32>(ERPGGoreChunk::Skull)].bSculpted ? FVector(1.35f) : FVector(0.4f);
+	Head.Life = RPGGoreField::ChunkLife;
+
+	Spray(Neck, FVector::UpVector, 60, 1.25f);
+	Spray(Neck, Way, 35, 1.f);
+	// The body does not stand for longer than this.
+	AddFountain(Neck, FVector::UpVector, 0.6f);
+	return true;
+}
+
+bool ARPGGoreField::Crush(AActor& Victim, const FVector& Way)
+{
+	USceneComponent* Body = Victim.FindComponentByClass<URPGVisualComponent>();
+	if (!Body)
+	{
+		return false;
+	}
+	Body->SetRelativeScale3D(Body->GetRelativeScale3D() * FVector(1.35f, 1.35f, 0.15f));
+
+	const FVector Foot(Victim.GetActorLocation().X, Victim.GetActorLocation().Y, 25.0);
+	constexpr int32 Jets = 7;
+	for (int32 Index = 0; Index < Jets; ++Index)
+	{
+		Spray(Foot, FRotator(0.f, 360.f * Index / Jets + FMath::FRandRange(-15.f, 15.f), 0.f).Vector(), 16, 0.95f);
+	}
+	ThrowChunks(Foot, Way * 0.4f, 2, ERPGGoreChunk::Guts, 0.45f);
+	ThrowChunks(Foot, Way * 0.4f, 5, ERPGGoreChunk::Bone, 0.6f);
+	ThrowChunks(Foot, Way * 0.4f, 5, ERPGGoreChunk::Meat, 0.6f);
+	return true;
+}
+
+void ARPGGoreField::TickHalves(float DeltaSeconds)
+{
+	using namespace RPGGoreField;
+
+	for (int32 Index = 0; Index < Halves.Num(); ++Index)
+	{
+		FHalf& Half = Halves[Index];
+		if (Half.Life <= 0.f)
+		{
+			continue;
+		}
+		USkeletalMeshComponent* Upper = HalfBodies[Index];
+		Half.Life -= DeltaSeconds;
+		if (Half.Life <= 0.f)
+		{
+			Upper->SetVisibility(false);
+			continue;
+		}
+		const bool bShrinks = Half.Life < HalfShrink;
+		if (!Half.bFlying && !bShrinks)
+		{
+			continue;
+		}
+		if (Half.bFlying)
+		{
+			Half.Velocity.Z += Gravity * DeltaSeconds;
+			Half.Position += Half.Velocity * DeltaSeconds;
+			Half.Degrees = FMath::Min(HalfDegrees, Half.Degrees + HalfTurn * DeltaSeconds);
+			Half.NextDrip -= DeltaSeconds;
+			if (Half.NextDrip <= 0.f)
+			{
+				Half.NextDrip = 0.035f;
+				Spray(Half.Position, FVector::ZeroVector, 2, 0.4f);
+			}
+			const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+			const bool bGround = !Events || Events->HasFloor(Half.Position);
+			if (bGround && Half.Position.Z <= HalfRest && Half.Velocity.Z < 0.0)
+			{
+				Half.Position.Z = HalfRest;
+				Half.Degrees = HalfDegrees;
+				Half.bFlying = false;
+				AddPool(Half.Position, 75.f);
+				Spray(Half.Position, FVector::ZeroVector, 18, 0.6f);
+			}
+			else if (Half.Position.Z < AbyssHeight)
+			{
+				Half.Life = 0.f;
+				Upper->SetVisibility(false);
+				continue;
+			}
+		}
+		const FQuat Turn(Half.Axis, FMath::DegreesToRadians(Half.Degrees));
+		const double Size = bShrinks ? FMath::Max(0.01f, Half.Life / HalfShrink) : 1.0;
+		Upper->SetWorldTransform(FTransform(Turn * Half.Rest.GetRotation(), Half.Position + Turn.RotateVector(Half.Rest.GetLocation() - Half.Waist) * Size,
+			Half.Rest.GetScale3D() * Size));
+	}
 }
 
 void ARPGGoreField::Clear()
 {
 	Fountains.Reset();
+	for (int32 Index = 0; Index < Halves.Num(); ++Index)
+	{
+		Halves[Index] = FHalf();
+		HalfBodies[Index]->SetVisibility(false);
+	}
 	for (FLayer& Layer : Layers)
 	{
 		for (FPiece& Piece : Layer.Pieces)
@@ -313,12 +562,8 @@ void ARPGGoreField::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	if (bInHitStop && FPlatformTime::Seconds() >= HitStopEnd)
-	{
-		bInHitStop = false;
-		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
-	}
-
+	UpdateTime();
+	TickHalves(DeltaSeconds);
 	TickFountains(DeltaSeconds);
 	for (int32 Index = 0; Index < Layers.Num(); ++Index)
 	{

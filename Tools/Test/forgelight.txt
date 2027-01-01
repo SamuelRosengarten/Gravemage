@@ -1,0 +1,16 @@
+# Brightness of the smithy, for tuning.
+0 fresh
+0.5 rpg.Class Warrior
+1 rpg.Zone Courtyard
+4.0 rpg.Part all
+4.1 rpg.Part HeartRime
+4.5 rpg.Forge open
+4.6 rpg.Forge.Exposure -3.5
+6.0 shot showui filename="@OUT@/01.png"
+6.1 rpg.Forge.Exposure -4.5
+7.0 shot showui filename="@OUT@/02.png"
+7.1 rpg.Forge.Exposure -5.5
+8.0 shot showui filename="@OUT@/03.png"
+8.1 rpg.Forge.Exposure -6.5
+9.0 shot showui filename="@OUT@/04.png"
+9.5 quit

@@ -156,6 +156,8 @@ struct RPG_API FRPGSpellRow
 	/** Projectiles fired, or jumps for chains. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") int32 Count = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") float Knockback = 0.f;
+	/** How far the shock of it throws its own caster back, in cm. From 180 on they roll, below that it is a step. Grows with each copy merged into it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") float Recoil = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") FLinearColor Color = FLinearColor::White;
 
 	/** Projectiles only. */
@@ -319,6 +321,11 @@ struct RPG_API FRPGWandProps
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") TArray<FName> Parents;
 	/** Items.json only: the player's level from which it may drop. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") int32 DropLevel = 1;
+	/** Parts, see docs/FORGE.md. The weapon itself is the head. Ids of Parts.json and Trophies.json, None for an empty place. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") FName Grip;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") FName Heart;
+	/** One for each blow of the chain, three or none at all. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") TArray<FName> Pieces;
 	/** False for the rows of Items.json, true for the wands that the player owns. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") bool bInstance = false;
 
@@ -340,11 +347,22 @@ struct RPG_API FRPGWandProps
 	/** It has earned a deed of its own, so its parents rest for good. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") bool bProven = false;
 
+	// The forge, owned weapons only. Rules in docs/FORGE.md
+	/** Row of Trophies.json that it was quenched in, or None. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") FName Quench;
+	/** Hammer strikes that sat when it was forged: RPGWandCraft::ETemper as bits. Their worth is in the numbers already. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") int32 Temper = 0;
+	/** The other parent and the strikes of an heir that was taken apart again. The same two always get the same. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") FName TemperWith;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") int32 TemperThen = 0;
+
 	bool Has(ERPGWandTrait Trait) const { return Traits.Contains(Trait); }
 	bool HasHonour(FName Oath) const { return Honours.Contains(Oath); }
 	bool HasShame(FName Oath) const { return Shames.Contains(Oath); }
 	bool HasRedeemed(FName Oath) const { return Redeemed.Contains(Oath); }
 	bool IsMerged() const { return Parents.Num() == 2; }
+	/** Blow counts from 1. */
+	FName GetPiece(int32 Blow) const { return Pieces.IsValidIndex(Blow - 1) ? Pieces[Blow - 1] : FName(); }
 };
 
 /** Content/Data/Items.json. Owned wands are generated copies of a row with their own Id and properties. */
@@ -500,6 +518,95 @@ struct RPG_API FRPGOathRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString RedeemedText;
 };
 
+/** Where a part of a weapon sits. */
+UENUM(BlueprintType)
+enum class ERPGPartSlot : uint8
+{
+	/** In one of the three blows of the chain. */
+	Blow,
+	Grip,
+	Heart
+};
+
+/** Content/Data/Parts.json and Trophies.json: what a weapon is put together from, besides its head, which is the weapon itself. See docs/FORGE.md. */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGTrophyRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FName Id;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") ERPGPartSlot Slot = ERPGPartSlot::Blow;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FString Name;
+	/** One sentence: what it does. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FString Text;
+	/** Who leaves it: always the first time, and now and then after that. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") TArray<FName> Enemies;
+	/** "the Bellringer", for the sentence that says where it comes from. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FString From;
+	/** Shown instead of everything else as long as it has not been found. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FString Hint;
+	/** What it is to the other blows: Bite, Wet, Spore, Guard, Pierce, Bleed, Pull, Heavy, Toll, Bind or the name of an element. Two that follow each other may answer. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FName Nature;
+	/** From a boss or a Wanderer. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") bool bGreat = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") ERPGElement Element = ERPGElement::Physical;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Part") FLinearColor Color = FLinearColor::White;
+
+	/** Only for the window that the new forge replaces. */
+	int32 Price = 0;
+
+	// Grips only, as multiples
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Tempo = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Damage = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Reach = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Push = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Dash = 1.f;
+	/** Of the first blow after a kill. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Kill = 1.f;
+	/** Added to the chance, and the share of the pool that a finished chain gives back. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Crit = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Pool = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") bool bHolds = false;
+};
+
+UENUM(BlueprintType)
+enum class ERPGSceneryKind : uint8
+{
+	/** Shakes, falls over, burns from the bottom up. */
+	Tree,
+	/** Shakes, is cut, burns away. */
+	Bush,
+	/** Shakes or is pushed around, breaks, burns down. */
+	Wood,
+	/** Burns away in a moment. */
+	Cloth,
+	Flesh,
+	/** Chips, and does not burn. */
+	Stone
+};
+
+/** Content/Data/Scenery.json: how the props of all stages answer to attacks. Rules in docs/LIVING_WORLD.md */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGSceneryRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") FName Id;
+	/** Beginnings of the names of models. The first row that fits counts. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") TArray<FString> Names;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") ERPGSceneryKind Kind = ERPGSceneryKind::Stone;
+	/** Sum of the force of all blows until it falls or breaks. 0 never does. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") float Toughness = 0.f;
+	/** Seconds until it has burnt down. 0 does not burn. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") float Burns = 0.f;
+	/** Lies there loosely: blows push it, and it tumbles. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") bool bLoose = false;
+	/** Stone that breaks. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") bool bBreaks = false;
+	/** What flies off it, a name of ERPGFXRamp. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Scenery") FName Debris;
+};
+
 /** Content/Data/Zones.json */
 USTRUCT(BlueprintType)
 struct RPG_API FRPGZoneRow
@@ -526,6 +633,8 @@ struct RPG_API FRPGZoneRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") int32 LevelMin = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") int32 LevelMax = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") FString MapText;
+	/** Of an open world: the part of it that the picture of the map shows. Lowest X and Y, highest X and Y; X is up, Y is right. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") TArray<double> MapArea;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor GroundColor = FLinearColor(0.12f, 0.3f, 0.08f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor AccentColor = FLinearColor(0.4f, 0.25f, 0.1f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor SunColor = FLinearColor(1.f, 0.9f, 0.75f);
@@ -533,4 +642,125 @@ struct RPG_API FRPGZoneRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") float SunPitch = -45.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor FogColor = FLinearColor(0.5f, 0.6f, 0.7f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") float FogDensity = 0.02f;
+};
+
+// Content/Data/World_<ZoneId>.json: the places of an open world, see docs/WORLD.md. Plain arrays of numbers, because that is what
+// Python writes. Everything but At is in the coordinates of the stage.
+
+/** A hole in the walls of a place, where the ground of a neighbour begins. */
+USTRUCT()
+struct RPG_API FRPGPlaceOpening
+{
+	GENERATED_BODY()
+
+	/** Lowest X and Y, highest X and Y. */
+	UPROPERTY() TArray<double> Area;
+	/** The neighbour. While it has no stage the wall stays. None: always open. */
+	UPROPERTY() FName To;
+};
+
+/** A watchfire, a chest or a shrine. Its Id is in the saves: keep it. */
+USTRUCT()
+struct RPG_API FRPGPlaceSpot
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() TArray<double> At;
+	/** Watchfires, on the map. */
+	UPROPERTY() FString Name;
+	/** Chests: a row of LootTables.json. */
+	UPROPERTY() FName Loot;
+};
+
+/** Who can be met together in a camp. */
+USTRUCT()
+struct RPG_API FRPGPackRow
+{
+	GENERATED_BODY()
+
+	/** Shown when it notices the player. */
+	UPROPERTY() FString Text;
+	/** Enemy ids, and how many of each. */
+	UPROPERTY() TMap<FName, int32> Enemies;
+};
+
+USTRUCT()
+struct RPG_API FRPGPlaceRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	/** Content/Data/<Stage>.json. A place whose stage does not exist yet is left out. */
+	UPROPERTY() FName Stage;
+	/** Where the origin of the stage is in the world. */
+	UPROPERTY() TArray<double> At;
+	UPROPERTY() FString Name;
+	/** Enemies have the level of the player, within these limits. */
+	UPROPERTY() int32 LevelMin = 1;
+	UPROPERTY() int32 LevelMax = 1;
+	/** First and last level for which the numbers in Enemies.json are right here. Outside of it they grow or shrink. */
+	UPROPERTY() TArray<int32> RowLevels;
+	/** Its death breaks a seal, or ends the biome when it is the BossId of the zone. */
+	UPROPERTY() FName Boss;
+	/** Whose AREAS line in Tools/Audio/sound_table.py is heard here. Its own when empty. */
+	UPROPERTY() FName Sound;
+	UPROPERTY() TArray<FRPGPlaceOpening> Open;
+	/** Closed until every seal is broken. Lowest X and Y, highest X and Y. */
+	UPROPERTY() TArray<double> Door;
+	/** Where camps may be, as pairs of X and Y. About three times as many as are used: each session draws its own. */
+	UPROPERTY() TArray<double> Spots;
+	/** How many of them are used. 0: a third. */
+	UPROPERTY() int32 Camps = 0;
+	/** Who is in them. Empty: those who came in the waves of the stage. */
+	UPROPERTY() TArray<FRPGPackRow> Packs;
+	UPROPERTY() TArray<FRPGPlaceSpot> Watchfires;
+	UPROPERTY() TArray<FRPGPlaceSpot> Chests;
+	UPROPERTY() TArray<FRPGPlaceSpot> Shrines;
+};
+
+/** Content/Data/Wanderers.json: the mini bosses of the open land. Three of them are out in each session. */
+USTRUCT()
+struct RPG_API FRPGWandererRow
+{
+	GENERATED_BODY()
+
+	/** Its first death is in the saves: keep it. */
+	UPROPERTY() FName Id;
+	UPROPERTY() FString Name;
+	/** Shown when it notices the player. */
+	UPROPERTY() FString Text;
+	/** Row of Enemies.json. Until a Wanderer has a body of its own, a stronger one of the others stands in for it. */
+	UPROPERTY() FName Enemy;
+	/** Multiply the numbers of that row. */
+	UPROPERTY() float Health = 1.f;
+	UPROPERTY() float Damage = 1.f;
+	UPROPERTY() float XP = 1.f;
+	/** What it leaves behind when it dies for the first time. */
+	UPROPERTY() FName Loot;
+};
+
+/** Content/Data/Events.json: what can happen in a night. The code of each is in World/RPGNightDirector.cpp. */
+USTRUCT()
+struct RPG_API FRPGNightEventRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() FString Name;
+	/** What there is to do, in one short sentence. */
+	UPROPERTY() FString Task;
+	UPROPERTY() float Seconds = 60.f;
+	/** False keeps it out of the draw, because something it needs does not exist yet. */
+	UPROPERTY() bool bDrawn = true;
+	UPROPERTY() FLinearColor Color = FLinearColor::White;
+};
+
+USTRUCT()
+struct RPG_API FRPGWorldRows
+{
+	GENERATED_BODY()
+
+	/** The first one is where a new game begins. */
+	UPROPERTY() TArray<FRPGPlaceRow> Places;
 };

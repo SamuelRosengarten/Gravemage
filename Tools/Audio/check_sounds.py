@@ -39,17 +39,23 @@ OLD_VOICES = {"ArcaneBolt", "Fireball", "FrostNova", "Blink", "ChainLightning", 
 OLD_HITS = OLD_VOICES | {"TyrantStride"}
 # Cues that other features ask for by name, see URPGEventSubsystem::OnSoundCue.
 ASKED_ELSEWHERE = {"Click", "Hover", "ItemPlace", "MenuOpen", "MenuClose"}
+# Cues that have their sounds before any code asks for them: the lines are still missing in files of other owners
+# (RPGMageCharacter::RewardDodge and RPGWandBeltComponent::Release).
+PLANNED_CUES = {"PerfectDodge", "FinisherWand"}
 # The lands after the Red Courtyard have no sounds yet. The mixer knows their names and plays nothing.
 LANDS = re.compile(r"Step(Grass|Snow|Mud)|BossRoar_(?!RedRevenant)|Amb(Wind|Night|Swamp|Hell|Machine)|Spot(Owl|Rumble|Machine)")
 # Seconds until a sudden sound has to be there. The others may swell.
 LATEST = 0.06
+# Seconds of silence before what answers a blow or a key: nothing within 40 dB of the peak.
+SILENT = 0.01
 # How far from zero a loop may begin and end, in steps of 16 bit. Unreal warns above 100.
 LOOP_ENDS = 90
 # Average difference between two spectra in dB, below which two attacks would be mistaken for each other.
 # Rhythm is not in it, so this only finds close relatives.
 ALIKE = 2.0
-# All imported sounds together. The editor packs them to about two thirds.
-BUDGET = 75e6
+# All imported sounds together. The editor packs them to about two thirds. Raised from 94 MB for the blows, the living world,
+# the forge and the calm forest.
+BUDGET = 118e6
 PACKED = 0.64
 
 
@@ -69,6 +75,12 @@ def seam_jump(x):
     n = min(SR // 3, len(x) // 3)
     level = lambda y: 10 * np.log10(np.mean(y ** 2) + 1e-12)
     return level(x[:n]) - level(x[-n:])
+
+
+def silence(x):
+    """Seconds until anything is heard at all."""
+    level = np.abs(x).max(axis=1)
+    return float(np.argmax(level > 0.01 * level.max())) / SR
 
 
 def attack(x):
@@ -100,7 +112,7 @@ def measure(entry):
     x = read(path)
     flat = x[:, 0] if x.shape[1] == 1 else x
     return dict(entry, seconds=len(x) / SR, channels=x.shape[1], level=integrated(flat, True) if entry["loop"] else loudest(flat), peak=float(np.abs(x).max()),
-                dc=float(np.abs(x.mean(axis=0)).max()), centre=centre(x), attack=attack(x), ends=float(max(np.abs(x[0]).max(), np.abs(x[-1]).max())),
+                dc=float(np.abs(x.mean(axis=0)).max()), centre=centre(x), attack=attack(x), silence=silence(x), ends=float(max(np.abs(x[0]).max(), np.abs(x[-1]).max())),
                 seam=float(seam(x)) if entry["loop"] else 0.0, jump=float(seam_jump(x)) if entry["loop"] else 0.0,
                 width=float(np.std(x[:, 0] - x[:, 1]) / np.std(x)) if x.shape[1] == 2 else 0.0,
                 colour=colour(x) if entry["file"].startswith("Wand") else None, size=path.stat().st_size)
@@ -124,6 +136,8 @@ def judge(sound):
         yield f"{name} is stereo but placed in the world"
     if SUDDEN.match(name) and not sound["loop"] and sound["attack"] > LATEST:
         yield f"{name} comes {sound['attack'] * 1000:.0f} ms late"
+    if SUDDEN.match(name) and not sound["loop"] and sound["silence"] > SILENT:
+        yield f"{name} begins with {sound['silence'] * 1000:.0f} ms of silence"
 
 
 def spectrogram(x, width, height, size=2048):
@@ -183,6 +197,13 @@ def compare_names():
         families |= set(re.findall(r'\bJoinCue\("([A-Za-z_]+)"', text))
         block = re.search(r"Names\[\] = \{(.*?)\};", text, re.S)
         known |= set(re.findall(r'"([A-Za-z_]+)"', block.group(1))) if block else set()
+    # The other features ask through the event subsystem.
+    for path in CODE.parent.rglob("*.cpp"):
+        for call in re.findall(r"\bPlayCue\((?:this|World|Hero|Model\.Inventory|HudPtr\.Get\(\)), ([^;]*)\);", path.read_text(encoding="utf-8")):
+            used |= set(re.findall(r'TEXT\("([A-Za-z_]+)"\)', call))
+        # Or through a table of cues, such as the notes of the Choir.
+        for table in re.findall(r"\w+Cues\[\w*\] = \{(.*?)\};", path.read_text(encoding="utf-8")):
+            used |= set(re.findall(r'TEXT\("([A-Za-z0-9_]+)"\)', table))
     cues = set(SOUNDS)
     listed = {line.split()[0] for line in LIST.read_text(encoding="utf-8").splitlines() if line and not line.startswith("area ")}
     wanted = {name for name in used | known if not LANDS.fullmatch(name) and not LANDS.match(name)}
@@ -192,7 +213,7 @@ def compare_names():
     problems += [f"an area asks for {name}, which has no sound" for area in AREAS.values()
                  for name in [*area.get("beds", {}), *area.get("spots", []), *(area[key] for key in ("step", "fire", "music", "bossmusic") if key in area)] if name not in cues]
     problems += [f"no sound starts with {family}" for family in sorted(families) if not any(cue.startswith(family) for cue in cues)]
-    return problems + [f"nothing in the code plays {cue}" for cue in sorted(cues - used - ASKED_ELSEWHERE - data) if not cue.startswith(tuple(families) or "?")]
+    return problems + [f"nothing in the code plays {cue}" for cue in sorted(cues - used - ASKED_ELSEWHERE - PLANNED_CUES - data) if not cue.startswith(tuple(families) or "?")]
 
 
 def wand_voices():

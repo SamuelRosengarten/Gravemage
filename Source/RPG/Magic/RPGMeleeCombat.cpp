@@ -4,8 +4,10 @@
 #include "Components/CapsuleComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Crafting/RPGWandFX.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "Magic/RPGCombo.h"
 #include "Magic/RPGMarkComponent.h"
 #include "Magic/RPGMeleeFX.h"
 #include "Magic/RPGSpellFXManager.h"
@@ -72,6 +74,23 @@ namespace RPGMeleeCombat
 		if (const URPGEventSubsystem* Events = URPGEventSubsystem::Get(World))
 		{
 			Events->OnHitStop.Broadcast(RealSeconds);
+		}
+	}
+
+	void Feel(UWorld* World, ERPGBlowWeight Weight)
+	{
+		constexpr float Stops[] = { 0.018f, 0.032f, 0.06f, 0.1f };
+		constexpr float Shakes[] = { 0.14f, 0.28f, 0.55f, 0.95f };
+		const int32 Heaviness = FMath::Clamp(static_cast<int32>(Weight), 0, 3);
+		HitStop(World, Stops[Heaviness]);
+		if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(World))
+		{
+			FX->Shake(Shakes[Heaviness]);
+		}
+		if (Weight == ERPGBlowWeight::Heavy || Weight == ERPGBlowWeight::Finisher)
+		{
+			// On top of the sound that the weapon and the flesh make by themselves.
+			URPGEventSubsystem::PlayCue(World, Weight == ERPGBlowWeight::Finisher ? TEXT("BoneCrack") : TEXT("BlowHeavy"));
 		}
 	}
 
@@ -202,14 +221,24 @@ namespace RPGMeleeCombat
 	FCut Cut(const FRPGSpellCast& Spell, UWorld* World, const FVector& Center, const FVector& Direction, float Arc, bool bBackhand, float DamageScale)
 	{
 		const float Reach = Spell.Row.Range;
-		const float Power = Spell.GetPayloadCount() > 0 ? 1.3f : FMath::Clamp(DamageScale, 0.8f, 1.5f);
-		if (Arc >= 300.f)
+		const bool bFront = Spell.Kind == ERPGBlowKind::Stab || Spell.Kind == ERPGBlowKind::Bash;
+		const ERPGBlowKind Kind = Arc >= 300.f ? ERPGBlowKind::Spin : bFront ? Spell.Kind : ERPGBlowKind::Cut;
+		if (!Spell.bByHand || bFront)
 		{
-			RPGMeleeFX::Circle(World, Center, Reach, Spell.Look, static_cast<float>(Direction.Rotation().Yaw));
+			RPGMeleeFX::Blow(World, Kind, Center, Direction, Reach, Arc, bBackhand, RPGMeleeFX::MakeStyle(Spell.Look, Spell.Row.Family, Spell.Weight));
 		}
 		else
 		{
-			RPGMeleeFX::Crescent(World, Center, Direction, Reach, Spell.Look, bBackhand, Power);
+			RPGMeleeFX::Crescent(World, Center, Direction, Reach, Arc, bBackhand, RPGMeleeFX::MakeStyle(Spell.Look, Spell.Row.Family, Spell.Weight));
+		}
+		if (Spell.Row.Shape == ERPGSpellShape::Swing && Spell.Row.Element != ERPGElement::Physical)
+		{
+			RPGMeleeFX::Wake(World, Center, Direction, Reach, FMath::Min(Arc, 340.f), Spell.Row.Element);
+		}
+
+		if (Spell.Row.Damage > 0.f)
+		{
+			RPGSpellCombat::StrikeWorld(Spell, World, Center, Direction, Reach, FMath::Min(Arc, 360.f), RPGSpellCombat::GetForce(Spell, 0.f));
 		}
 
 		FCut Result;
@@ -225,7 +254,7 @@ namespace RPGMeleeCombat
 			}
 			const FVector Location = Victim->GetActorLocation();
 			FVector Push = RPGSpellCombat::MakeKnockback(Center, *Victim, Spell.Row.Knockback, Direction);
-			if (Arc < 300.f && Spell.Row.Knockback > 0.f)
+			if (Kind == ERPGBlowKind::Cut && Spell.Row.Knockback > 0.f)
 			{
 				Push = (Push + Sweep * Spell.Row.Knockback * 0.5f) * 0.8f;
 			}
@@ -245,6 +274,7 @@ namespace RPGMeleeCombat
 		const RPGSpellCombat::FTargets& AlreadyHit)
 	{
 		const float Radius = Spell.Row.Radius * Spell.Row.Wave;
+		RPGSpellCombat::StrikeWorld(Spell, World, Ground, FVector::ZeroVector, Radius, 360.f, 1.2f);
 		for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargets(World, Ground, Radius))
 		{
 			AActor* Victim = Target.Get();
@@ -261,7 +291,22 @@ namespace RPGMeleeCombat
 	{
 		const FVector Foot(Ground.X, Ground.Y, 0.0);
 		RPGSpellCombat::RememberLook(Spell, World);
-		RPGMeleeFX::Impact(World, Foot, Spell.Row.Radius, Spell.Look, FMath::Clamp(DamageScale, 0.6f, 1.4f), Erupts(Spell.Row));
+		if (Spell.Row.Execute > 0.f)
+		{
+			// One neck, and not the whole ground.
+			RPGMeleeFX::Impact(World, Foot, Spell.Row.Radius * 0.5f, Spell.Look, 0.5f, false);
+			RPGWandFX::BloodBurst(World, Foot + FVector(0.f, 0.f, 50.f), Spell.Row.Radius * 0.7f);
+		}
+		else if (Spell.Kind == ERPGBlowKind::Stab)
+		{
+			// Two points and hardly any weight.
+			RPGMeleeFX::Cross(World, Foot + FVector(0.f, 0.f, 60.f), Direction, Spell.Look);
+			RPGMeleeFX::Wake(World, Foot, Direction, Spell.Row.Radius * 0.8f, 340.f, Spell.Row.Element);
+		}
+		else
+		{
+			RPGMeleeFX::Impact(World, Foot, Spell.Row.Radius, Spell.Look, FMath::Clamp(DamageScale, 0.6f, 1.4f), Erupts(Spell.Row));
+		}
 		const RPGSpellCombat::FTargets Inside = RPGSpellCombat::FindTargets(World, Foot, Spell.Row.Radius);
 		const int32 Hits = RPGSpellCombat::HitArea(Spell, World, Foot, Spell.Row.Radius, Direction, nullptr, DamageScale);
 
@@ -273,7 +318,7 @@ namespace RPGMeleeCombat
 		}
 		if (Hits > 0)
 		{
-			HitStop(World, 0.07f);
+			HitStop(World, Spell.Weight == ERPGBlowWeight::Finisher ? 0.11f : 0.07f);
 		}
 		if (Spell.Row.Wave > 1.f)
 		{
@@ -288,11 +333,54 @@ namespace RPGMeleeCombat
 		}
 	}
 
+	/** The ground opens ahead. Whoever was under the blow itself has had their share. */
+	static void SplitGround(const FRPGSpellCast& Spell, UWorld* World, const FVector& Ground, const FVector& Direction, float DamageScale,
+		const RPGSpellCombat::FTargets& AlreadyHit)
+	{
+		constexpr float HalfWidth = 60.f;
+		const FVector Start = FVector(Ground.X, Ground.Y, 60.0) + Direction * Spell.Row.Radius * 0.6f;
+		float Length = Spell.Split;
+		FHitResult Wall;
+		if (RPGSpellCombat::SweepWorld(World, Start, Start + Direction * Length, FCollisionShape::MakeSphere(20.f), nullptr, Wall))
+		{
+			Length = Wall.Distance;
+		}
+		if (Length < 40.f)
+		{
+			return;
+		}
+		RPGMeleeFX::Split(World, Start, Direction, Length, HalfWidth * 2.f, Spell.Look);
+		FRPGSpellCast Crack = Spell;
+		Crack.Weight = ERPGBlowWeight::Heavy;
+		Crack.Split = 0.f;
+		After(World, 0.07f, [Crack, Start, Direction, Length, DamageScale, AlreadyHit](UWorld* Living)
+		{
+			const int32 Places = FMath::Max(1, FMath::RoundToInt32(Length / 140.f));
+			for (int32 Index = 0; Index < Places; ++Index)
+			{
+				RPGSpellCombat::StrikeWorld(Crack, Living, Start + Direction * Length * ((Index + 0.5f) / Places), Direction, 90.f, 360.f, RPGSpellCombat::GetForce(Crack, 0.f));
+			}
+			for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargetsOnLine(Living, Start, Start + Direction * Length, HalfWidth))
+			{
+				AActor* Victim = Target.Get();
+				if (Victim && !AlreadyHit.Contains(Target))
+				{
+					RPGSpellCombat::Hit(Crack, Victim, RPGSpellCombat::HitPoint(Start, *Victim), (Direction + FVector(0.0, 0.0, 0.45)) * Crack.Row.Knockback * 0.6f,
+						DamageScale * Crack.SplitDamage);
+				}
+			}
+		});
+	}
+
 	void Slam(const FRPGSpellCast& Spell, UWorld* World, const FVector& Ground, const FVector& Direction, float DamageScale)
 	{
 		if (!World)
 		{
 			return;
+		}
+		if (Spell.Split > 0.f)
+		{
+			SplitGround(Spell, World, Ground, Direction, DamageScale, RPGSpellCombat::FindTargets(World, FVector(Ground.X, Ground.Y, 0.0), Spell.Row.Radius));
 		}
 		Strike(Spell, World, Ground, Direction, DamageScale);
 		if (Spell.Row.Twist == ERPGSpellTwist::Aftershock)
@@ -394,6 +482,7 @@ namespace RPGMeleeCombat
 				const FVector Way = Prey ? (Prey->GetActorLocation() - Location).GetSafeNormal2D() : Forward;
 				const FVector End = Location + (Way.IsNearlyZero() ? Forward : Way) * Child.Row.Range * LooseReach;
 				RPGMeleeFX::Streak(World, Location, End, Child.Row.Radius, Child.Look);
+				RPGSpellCombat::StrikeWorld(Child, World, (Location + End) * 0.5, FVector::ZeroVector, Child.Row.Range * 0.5f, 360.f, 1.f);
 				for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargetsOnLine(World, Location, End, Child.Row.Radius))
 				{
 					AActor* Victim = Target.Get();

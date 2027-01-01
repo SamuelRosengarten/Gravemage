@@ -57,7 +57,16 @@ int32 URPGClassComponent::GetEarnedPoints() const
 			break;
 		}
 	}
-	return Level - 1 + Bosses.Num();
+	return Level - 1 + Bosses.Num() + Shrines;
+}
+
+void URPGClassComponent::SetShrines(int32 Count)
+{
+	if (Shrines != Count)
+	{
+		Shrines = Count;
+		UpgradesChanged.Broadcast();
+	}
 }
 
 int32 URPGClassComponent::GetUpgradePoints() const

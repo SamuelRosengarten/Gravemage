@@ -58,6 +58,13 @@ public:
 	/** Every key and what it does. Null before the first possession. */
 	const UInputMappingContext* GetInputContext() const { return InputContext; }
 	bool IsDashReady() const;
+	/** When the last dash began, in the time of the world, and where it went. */
+	double GetLastDash() const { return LastDash; }
+	const FVector& GetDashDirection() const { return DashDirection; }
+	/** A dash has just begun. */
+	FSimpleMulticastDelegate OnDash;
+	/** True once after a perfect dodge, for a few seconds: the next blow is stronger. */
+	bool TakeDodgeBonus();
 
 private:
 	void BuildInput();
@@ -67,6 +74,10 @@ private:
 	void StickAim(const FInputActionValue& Value);
 	void Dash();
 	void EndProtection();
+	/** While the player dashes nothing hurts. Here and not with SetInvulnerable, because this way the player learns what would have hit. */
+	void HandleDashFilter(const FRPGDamageInfo& Info, float& Amount);
+	/** Something struck at the very beginning of the dash. */
+	void RewardDodge(const FRPGDamageInfo& Info);
 	/** Colours of the class. */
 	void ApplyClassLook();
 	void Zoom(const FInputActionValue& Value);
@@ -100,6 +111,8 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Dash") float DashSpeed = 2200.f;
 	UPROPERTY(EditDefaultsOnly, Category = "Dash") float DashCooldown = 0.9f;
 	UPROPERTY(EditDefaultsOnly, Category = "Dash") float DashInvulnerability = 0.3f;
+	/** What lands this soon after the beginning of a dash was dodged at the last moment. */
+	UPROPERTY(EditDefaultsOnly, Category = "Dash") float PerfectDodge = 0.15f;
 	UPROPERTY(EditDefaultsOnly, Category = "Death") float RespawnDelay = 3.f;
 
 	FTimerHandle ProtectionTimer;
@@ -114,6 +127,10 @@ private:
 	float MoveScale = 1.f;
 	bool bCarried = false;
 	float NextDashTime = 0.f;
+	double LastDash = -1000.0;
+	FVector DashDirection = FVector::ForwardVector;
+	double DodgeBonusUntil = -1000.0;
+	bool bDodgeRewarded = false;
 	float NextPushTime = 0.f;
 	bool bUsingStick = false;
 	/** Whose model the player wears now. */

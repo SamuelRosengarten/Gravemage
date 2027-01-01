@@ -1,0 +1,40 @@
+# The two events of the Wanderers. A quarrel in which the bot takes part. Then a procession that is attacked and whose coffin is opened,
+# and one that arrives, made faster with rpg.ProcessionHurry, out of whose grave a Wanderer comes.
+# The log must say "Quarrel happens" and "wins against", "Procession ends, won", and "comes out of the grave".
+0 fresh
+1 rpg.ProcessionHurry 1
+2 rpg.Seed 7
+3 rpg.XP 1500
+4 rpg.Teleport 6000 13000
+6 rpg.Event Quarrel
+6.2 rpg.GotoEvent
+8 shot showui filename="@OUT@/01-quarrel.png"
+9 rpg.Autoplay 1 strong
+14 rpg.Health 100
+15 shot showui filename="@OUT@/02-quarrel.png"
+20 rpg.Health 100
+24 shot showui filename="@OUT@/03-quarrel.png"
+30 rpg.Health 100
+33 shot showui filename="@OUT@/04-quarrel.png"
+36 rpg.Autoplay 0
+37 rpg.Event Procession
+37.2 rpg.GotoEvent
+40 shot showui filename="@OUT@/05-procession.png"
+41 rpg.Key M
+42.5 shot showui filename="@OUT@/06-procession-map.png"
+43 rpg.Key M
+44 rpg.Kill Enemies
+45 rpg.GotoEvent
+46.5 shot showui filename="@OUT@/07-coffin-opens.png"
+48 shot showui filename="@OUT@/08-what-was-in-it.png"
+49 rpg.ProcessionHurry 8
+50 rpg.Event Procession
+50.5 rpg.GotoEvent
+52 shot showui filename="@OUT@/09-in-a-hurry.png"
+56 rpg.GotoEvent
+58 shot showui filename="@OUT@/10-grave.png"
+60 rpg.GotoEvent
+62 shot showui filename="@OUT@/11-buried.png"
+66 shot showui filename="@OUT@/12-it-gets-up.png"
+70 rpg.ProcessionHurry 1
+72 quit

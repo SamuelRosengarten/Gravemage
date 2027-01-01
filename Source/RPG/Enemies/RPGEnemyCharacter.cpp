@@ -26,6 +26,13 @@ namespace RPGEnemyTuning
 	constexpr float AimLock = 0.5f;
 	constexpr float WalkAcceleration = 2600.f;
 	constexpr float WanderRadius = 350.f;
+	/** In a camp: how far it steps from its place, its speed on a round, and for how long it tries to reach a point of it. */
+	constexpr float CampWanderRadius = 110.f;
+	constexpr float PatrolSpeed = 0.42f;
+	constexpr float PatrolPatience = 45.f;
+	constexpr float PatrolArrives = 140.f;
+	/** Share of the notice range behind its back. */
+	constexpr float BehindBack = 0.55f;
 	constexpr float PackAlertRadius = 700.f;
 	constexpr float ProjectileHeight = 60.f;
 	constexpr float CorpseSeconds = 4.f;
@@ -64,7 +71,6 @@ namespace RPGEnemyTuning
 	const FName NooseBone(TEXT("loop1"));
 	const FName NooseHand(TEXT("palm_r"));
 	constexpr float FlockFall = 0.8f;
-	const FLinearColor HitFlash(2.f, 1.9f, 1.8f);
 	const FLinearColor WarningFlash(1.9f, 0.62f, 0.42f);
 
 	/** Ranged enemies feel different per element: a slow fan of spores, a fast arrow, twin sparks. */
@@ -331,8 +337,32 @@ void ARPGEnemyCharacter::SetState(ERPGEnemyState NewState)
 	NextBlinkTime = 0.f;
 }
 
+void ARPGEnemyCharacter::SetCampOrders(const FRPGCampOrders& InOrders)
+{
+	Orders = InOrders;
+	PatrolPoint = 0;
+	PatrolStep = 1;
+	PatrolSince = Clock;
+}
+
+void ARPGEnemyCharacter::Strengthen(float HealthScale, float DamageScale, float XPScale)
+{
+	if (IsEnemyAlive())
+	{
+		Row.MaxHealth *= HealthScale;
+		Row.Damage *= DamageScale;
+		Row.XP = FMath::RoundToInt32(Row.XP * XPScale);
+		Health->SetMaxHealth(Row.MaxHealth);
+	}
+}
+
 void ARPGEnemyCharacter::StartFight()
 {
+	if (Orders.Patrol.Num() > 0)
+	{
+		// Whoever is on a round comes back to where it left it.
+		Home = GetGroundLocation();
+	}
 	SetState(ERPGEnemyState::Chase);
 	NextAttackTime = Clock + FMath::FRandRange(0.2f, 0.7f);
 	OnFightStarted();
@@ -347,6 +377,10 @@ void ARPGEnemyCharacter::Stir(float Seconds)
 
 void ARPGEnemyCharacter::Alert()
 {
+	if (!IsBoss() && !IsAwake() && GetSpawner() && !GetSpawner()->MayWake())
+	{
+		return;
+	}
 	ForcedAggroUntil = Clock + 6.f;
 	if (IsEnemyAlive() && State == ERPGEnemyState::Idle)
 	{
@@ -361,6 +395,14 @@ bool ARPGEnemyCharacter::IsTargetNear(float Range) const
 		return false;
 	}
 	const FVector TargetLocation = Target.Pawn->GetActorLocation();
+	if (LivesInCamp())
+	{
+		const FVector Away = TargetLocation - GetActorLocation();
+		// Of the range in the row, which the caller may have shortened.
+		const double Reach = Orders.NoticeRange * Range / FMath::Max(1.f, Row.AggroRange)
+			* (!IsBoss() && FVector::DotProduct(Away, GetActorForwardVector()) < 0.0 ? RPGEnemyTuning::BehindBack : 1.f);
+		return Away.Size2D() < Reach && HasLineOfSight();
+	}
 	const URPGEnemySpawnSubsystem* Spawner = GetSpawner();
 	if (Spawner && Spawner->HasFloors())
 	{
@@ -383,6 +425,10 @@ bool ARPGEnemyCharacter::ShouldKeepFighting() const
 	{
 		return true;
 	}
+	if (LivesInCamp())
+	{
+		return FVector::Dist2D(Target.Pawn->GetActorLocation(), Home) < Orders.Leash;
+	}
 	// A court may be longer than the leash.
 	const URPGEnemySpawnSubsystem* Spawner = GetSpawner();
 	if (Spawner && Spawner->HasFloors() && Spawner->SharesFloor(GetActorLocation(), Target.Pawn->GetActorLocation()))
@@ -396,10 +442,10 @@ bool ARPGEnemyCharacter::ShouldKeepFighting() const
 
 void ARPGEnemyCharacter::TickIdle(float DeltaSeconds)
 {
-	if (IsTargetNear(Row.AggroRange))
+	if (IsTargetNear(Row.AggroRange) && (IsBoss() || !GetSpawner() || GetSpawner()->MayWake()))
 	{
 		StartFight();
-		if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
+		if (URPGEnemySpawnSubsystem* Spawner = CallsOthers() ? GetSpawner() : nullptr)
 		{
 			Spawner->AlertNearby(this, RPGEnemyTuning::PackAlertRadius);
 		}
@@ -408,6 +454,11 @@ void ARPGEnemyCharacter::TickIdle(float DeltaSeconds)
 
 	if (IsRooted() || TickRest(DeltaSeconds))
 	{
+		return;
+	}
+	if (LivesInCamp())
+	{
+		TickCamp(DeltaSeconds);
 		return;
 	}
 	if (Clock >= NextWanderTime)
@@ -421,6 +472,45 @@ void ARPGEnemyCharacter::TickIdle(float DeltaSeconds)
 	{
 		Steer(ToGoal.GetSafeNormal2D(), Distance, 0.35f);
 		TurnTowards(SteerDirection, DeltaSeconds, 240.f);
+	}
+}
+
+void ARPGEnemyCharacter::TickCamp(float DeltaSeconds)
+{
+	if (Orders.Patrol.IsValidIndex(PatrolPoint))
+	{
+		const FVector Goal = Orders.Patrol[PatrolPoint];
+		const float Distance = static_cast<float>(FVector::Dist2D(Goal, GetActorLocation()));
+		if (Distance < RPGEnemyTuning::PatrolArrives || Clock > PatrolSince + RPGEnemyTuning::PatrolPatience)
+		{
+			if (!Orders.Patrol.IsValidIndex(PatrolPoint + PatrolStep))
+			{
+				PatrolStep = -PatrolStep;
+			}
+			PatrolPoint = FMath::Clamp(PatrolPoint + PatrolStep, 0, Orders.Patrol.Num() - 1);
+			PatrolSince = Clock;
+			return;
+		}
+		Steer(GetPathDirection(Goal), Distance, RPGEnemyTuning::PatrolSpeed);
+		TurnTowards(SteerDirection, DeltaSeconds, 240.f);
+		return;
+	}
+
+	if (Clock >= NextWanderTime)
+	{
+		NextWanderTime = Clock + FMath::FRandRange(5.f, 12.f);
+		WanderTarget = Home + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * FMath::FRandRange(0.f, RPGEnemyTuning::CampWanderRadius);
+	}
+	const FVector ToGoal = WanderTarget - GetActorLocation();
+	const float Distance = static_cast<float>(ToGoal.Size2D());
+	if (Distance > 40.f)
+	{
+		Steer(ToGoal.GetSafeNormal2D(), Distance, 0.3f);
+		TurnTowards(SteerDirection, DeltaSeconds, 200.f);
+	}
+	else
+	{
+		TurnTowards((Orders.Middle - GetActorLocation()).GetSafeNormal2D(), DeltaSeconds, 90.f);
 	}
 }
 
@@ -493,7 +583,7 @@ void ARPGEnemyCharacter::TickFight(float DeltaSeconds)
 		else if (Result == EChargeResult::HitWall)
 		{
 			// Baiting a charge into a rock is rewarded.
-			Visual->Flash(RPGEnemyTuning::HitFlash, 0.15f);
+			Visual->HitFlash(1.f);
 			NextAttackTime = Clock + Row.AttackInterval;
 			Stagger(1.1f);
 		}
@@ -611,7 +701,10 @@ void ARPGEnemyCharacter::BeginWindup()
 {
 	SetState(ERPGEnemyState::Windup);
 	AttackDirection = GetTargetDirection();
-	Visual->PlayAction(Row.Behavior == ERPGEnemyBehavior::Ranged ? TEXT("Cast") : TEXT("Attack"), Row.AttackWindup / URPGVisualComponent::BlowFraction);
+	// Who has a second blow does not always strike the same way.
+	static const FName OtherBlow(TEXT("Attack2"));
+	const FName Blow = Visual->HasAction(OtherBlow) && FMath::RandBool() ? OtherBlow : FName(TEXT("Attack"));
+	Visual->PlayAction(Row.Behavior == ERPGEnemyBehavior::Ranged ? FName(TEXT("Cast")) : Blow, Row.AttackWindup / URPGVisualComponent::BlowFraction);
 	PlaceTelegraph();
 }
 
@@ -697,6 +790,11 @@ void ARPGEnemyCharacter::ExecuteMelee()
 {
 	const float HitRadius = Row.AttackRange * 0.5f + 20.f;
 	const FVector HitCenter = GetGroundLocation() + AttackDirection * (GetBodyRadius() + Row.AttackRange * 0.5f);
+	if (Row.Scale * Row.Scale >= RPGEnemyTuning::EliteWeight)
+	{
+		// Captains and everyone larger
+		RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), GetBodyRadius() + Row.AttackRange, Row.Element, 2.f, AttackDirection, 120.f);
+	}
 	if (Target.IsValidTarget()
 		&& FVector::Dist2D(Target.Pawn->GetActorLocation(), HitCenter) <= HitRadius + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.5f)
 	{
@@ -1017,8 +1115,22 @@ ARPGEnemyCharacter::EChargeResult ARPGEnemyCharacter::TickCharge(float DeltaSeco
 		}
 	}
 
+	// Once for each stretch of the way, flocks of birds excepted
+	constexpr float Stretch = 150.f;
+	if (!IsFlock() && FMath::FloorToInt32(ChargeRemaining / Stretch) != FMath::FloorToInt32((ChargeRemaining - Step) / Stretch))
+	{
+		RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), GetBodyRadius() + 30.f, Row.Element, IsBoss() ? 3.5f : 1.8f, AttackDirection, 180.f);
+	}
+
 	if (!HasClearPath(AttackDirection, Step + 25.f))
 	{
+		const float Body = GetBodyRadius() * 0.85f;
+		const FVector Chest = GetGroundLocation() + FVector(0.f, 0.f, Body + 12.f);
+		FHitResult Wall;
+		if (!IsFlock() && RPGEnemyCombat::SweepObstacles(this, Chest, Chest + AttackDirection * (Step + 25.f), Body, Wall))
+		{
+			RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), GetBodyRadius() + 60.f, Row.Element, IsBoss() ? 5.f : 2.5f, AttackDirection, 180.f, &Wall);
+		}
 		GetCharacterMovement()->StopMovementImmediately();
 		return EChargeResult::HitWall;
 	}
@@ -1201,12 +1313,13 @@ void ARPGEnemyCharacter::HandleDamaged(const FRPGDamageInfo& Info, float Applied
 		return;
 	}
 
-	Visual->Flash(RPGEnemyTuning::HitFlash, 0.1f);
+	const ARPGFXField* Field = ARPGFXField::Get(this);
+	Visual->HitFlash(Field ? 0.4f + 0.2f * static_cast<int32>(Field->Blow.Weight) : 0.6f);
 	ForcedAggroUntil = Clock + 6.f;
 	if (State == ERPGEnemyState::Idle || State == ERPGEnemyState::Returning)
 	{
 		StartFight();
-		if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
+		if (URPGEnemySpawnSubsystem* Spawner = CallsOthers() ? GetSpawner() : nullptr)
 		{
 			Spawner->AlertNearby(this, RPGEnemyTuning::PackAlertRadius);
 		}
@@ -1263,7 +1376,7 @@ void ARPGEnemyCharacter::ReactToHit(const FRPGDamageInfo& Info, float Applied)
 
 void ARPGEnemyCharacter::Kneel(float Seconds)
 {
-	if (!IsEnemyAlive() || IsBoss() || IsRooted() || IsFlock())
+	if (!IsEnemyAlive() || IsBoss() || IsRooted() || IsFlock() || !GetTitle().IsEmpty())
 	{
 		return;
 	}

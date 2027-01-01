@@ -458,56 +458,23 @@ def pebble(d, x, y, r, tones, flat=0.72):
 
 
 def forest_floor():
-    """Bare earth in three colours: wet and violet in the hollows, brown where it is trodden, and a grey crust with cracks.
-
-    Grass, leaves and bones are models that stand on it (Tools/Blender/kit_ground.py), so here are only stones, roots and soil.
-    One texel is one pixel of the screen.
-    """
+    """Trodden earth, calm and dark, so that whoever stands on it is seen: one cool brown in large soft shapes, a few flat stones sunk
+    into it, and nothing else. Grass, leaves and bones are models that stand on it (Tools/Blender/kit_ground.py)."""
     n, rng = 512, random.Random(31)
-    low, soil, rough = cloud_noise(n, 12, 2.0, 5), cloud_noise(n, 17, 2.1, 5), cloud_noise(n, 13, 1.9, 12)
-    lit = np.clip((np.roll(rough, 2, (0, 1)) - np.roll(rough, -2, (0, 1))) * -0.9, -0.16, 0.16)
-    grit = np.random.default_rng(4).random((n, n))
-    value = 0.24 + 0.2 * low + 0.14 * rough + lit + 0.1 * (grit > 0.965) - 0.1 * (grit < 0.03)
-    ragged = soil + (rough - 0.5) * 0.22
-    image = tones([(34, 26, 34), (45, 35, 41), (57, 45, 48), (70, 56, 56), (86, 69, 65), (106, 86, 78)], value * 1.25)
-    wet = low + (rough - 0.5) * 0.2 < 0.24
-    image[wet] = tones([(25, 20, 31), (33, 27, 39), (42, 35, 47), (53, 45, 57)], value * 1.3)[wet]
-    crust = (ragged > 0.74) & ~wet
-    image[crust] = tones([(46, 40, 47), (60, 53, 58), (74, 66, 69), (90, 81, 80), (108, 98, 93)], value * 1.15)[crust]
-    # The crust has dried into plates
-    edge = cells(n // 2, 64, 19)[0].repeat(2, 0).repeat(2, 1)
-    crack = (edge + (rough - 0.5) * 5 < 1.3) & (ragged > 0.76) & ~wet
-    image[np.roll(crack, 1, 0) & ~crack & crust] = (116, 105, 99)
-    image[crack] = (22, 18, 27)
-    image = Image.fromarray(image)
+    low, mid, fine = cloud_noise(n, 12, 2.6, 3), cloud_noise(n, 17, 2.4, 6), cloud_noise(n, 13, 2.0, 14)
+    lit = np.clip((np.roll(mid, 3, (0, 1)) - np.roll(mid, -3, (0, 1))) * -0.8, -0.1, 0.12)
+    value = 0.2 + 0.42 * low + 0.12 * mid + 0.05 * fine + lit
+    image = Image.fromarray(tones([(27, 24, 29), (33, 29, 33), (39, 34, 37), (46, 40, 41), (54, 47, 46)], value))
     d = ImageDraw.Draw(image)
-    # Roots that surface and dive again
-    for _ in range(11):
-        x, y, a = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau)
-        for k in range(rng.randint(9, 20)):
-            a += rng.uniform(-0.35, 0.35)
-            end, wide = (x + math.cos(a) * 6, y + math.sin(a) * 6), 3 if k < 9 else 2
-            for px, py in wrapped(n, x, y, 10):
-                q = (px + end[0] - x, py + end[1] - y)
-                d.line([(px + 1, py + 2), (q[0] + 1, q[1] + 2)], fill=(18, 13, 20), width=wide)
-                d.line([(px, py), q], fill=(74, 55, 52), width=wide)
-                d.line([(px, py - 1), (q[0], q[1] - 1)], fill=(112, 88, 76), width=1)
-            x, y = end
-    stones = (((48, 46, 62), (74, 73, 90), (104, 104, 120), (144, 145, 156)), ((56, 46, 52), (86, 72, 74), (120, 104, 100), (164, 148, 136)), ((36, 32, 46), (54, 50, 66), (76, 72, 88), (104, 101, 116)))
-    gathered = cloud_noise(n, 21, 2.2, 4)
-    for _ in range(330):
-        x, y = rng.uniform(0, n), rng.uniform(0, n)
-        if gathered[int(y), int(x)] < rng.uniform(0.2, 0.75):
-            continue
-        r, colours = min(13, 1.8 / rng.uniform(0.13, 1.0) ** 0.95), rng.choice(stones)
-        flat = rng.uniform(0.66, 0.9)
-        for q in wrapped(n, x, y, 20):
-            pebble(d, *q, r, colours, flat)
-    for _ in range(34):
-        x, y, a, s, tone = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau), rng.uniform(6, 9), rng.choice((0, 0, 1, 1, 2))
-        for px, py in wrapped(n, x, y, 14):
-            leaf(d, px + 1, py + 2, a, s, (14, 9, 16), (14, 9, 16), (14, 9, 16))
-            leaf(d, px, py, a, s, REDS[tone], REDS[tone + 1], REDS[max(0, tone - 1)])
+    # Flat stones, only their backs out of the earth
+    for _ in range(15):
+        x, y, r, a = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(13, 30), rng.uniform(0, math.tau)
+        shape = [(r * rng.uniform(0.78, 1.08), a + math.tau * k / 8) for k in range(8)]
+        for px, py in wrapped(n, x, y, 40):
+            ring = lambda size, dx=0, dy=0: [(px + dx + math.cos(t) * q * size, py + dy + math.sin(t) * q * size * 0.74) for q, t in shape]
+            d.polygon(ring(1.06, 1, 2), fill=(22, 19, 25))
+            d.polygon(ring(1.0), fill=(50, 47, 53))
+            d.polygon(ring(0.84, -1, -1.5), fill=(59, 56, 61))
     return pixels(image, 2)
 
 
@@ -523,15 +490,15 @@ def forest_road():
     value = 0.42 + 0.2 * part - 0.009 * dx - 0.012 * dy + 0.3 * (rough - 0.5) + 0.08 * (grit - 0.5)
     value[(edge - joint) < 3] -= 0.2
     value[(np.roll(np.roll(edge - joint, 1, 0), 1, 1) < 0) & (edge > joint)] += 0.24
-    image = tones([(28, 25, 36), (42, 40, 54), (58, 57, 72), (76, 76, 92), (96, 97, 112), (120, 121, 134), (146, 147, 156)], value)
-    mud = tones([(28, 23, 32), (40, 33, 41), (55, 45, 50), (72, 59, 60), (90, 75, 71)], 0.12 + rough * 0.6 + (grit - 0.5) * 0.24)
+    image = tones([(30, 28, 36), (40, 38, 47), (50, 49, 59), (61, 61, 71), (73, 73, 83), (86, 86, 95), (100, 100, 107)], value)
+    mud = tones([(26, 23, 28), (32, 28, 32), (39, 34, 37), (46, 40, 41)], 0.2 + rough * 0.6)
     low = edge <= joint
     image[low] = mud[low]
-    puddle = low & (sunk > 0.72) & (rough < 0.56)
+    puddle = low & (sunk > 0.9) & (rough < 0.5)
     image[puddle] = tones([(38, 5, 12), (54, 7, 16), (72, 10, 19), (100, 18, 25)], np.clip(rough * 1.7, 0, 1))[puddle]
     image = Image.fromarray(image)
     d, rng = ImageDraw.Draw(image), random.Random(9)
-    for _ in range(120):
+    for _ in range(18):
         x, y, a, s, tone = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau), rng.uniform(4, 7), rng.choice((1, 2, 3))
         for px, py in wrapped(n, x, y, 12):
             leaf(d, px, py, a, s, REDS[tone], REDS[tone + 1], REDS[tone - 1])

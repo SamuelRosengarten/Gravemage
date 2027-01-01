@@ -1,0 +1,29 @@
+# The ring of a sleeping boss, a seal that breaks, and the door after the last of the four. The log counts the seals.
+0 fresh
+2 rpg.Seed 7
+3 rpg.God
+# Past the Hollow Grandfather while he sleeps, and then up to him
+6 rpg.Teleport 4600 8700
+9 shot showui filename="@OUT@/01-asleep.png"
+10 rpg.Teleport 5300 8900
+13 shot showui filename="@OUT@/02-ring-closed.png"
+14 rpg.Kill Enemies
+15.5 shot showui filename="@OUT@/03-seal-breaks.png"
+17 rpg.Teleport 18500 51500
+20 shot showui filename="@OUT@/04-door-three-seals.png"
+21 rpg.Teleport 9180 31660
+22.5 rpg.SkipToBoss
+27 rpg.Kill Enemies
+29 rpg.Teleport 12420 52420
+30.5 rpg.SkipToBoss
+35 rpg.Kill Enemies
+37 rpg.Teleport 16360 59400
+38.5 rpg.SkipToBoss
+41 shot showui filename="@OUT@/05-malgrave-rises.png"
+45 shot showui filename="@OUT@/06-malgrave-ring.png"
+46 rpg.Kill Enemies
+50 rpg.Teleport 18500 51500
+53 shot showui filename="@OUT@/07-door-open.png"
+54 rpg.Key M
+56 shot showui filename="@OUT@/08-map.png"
+57 quit

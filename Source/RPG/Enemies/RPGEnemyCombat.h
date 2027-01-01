@@ -86,6 +86,16 @@ namespace RPGEnemyCombat
 	/** Hides a bone with everything that hangs on it, or brings it back. */
 	void ShowBone(const USceneComponent* Body, FName Bone, bool bShow);
 
+	/** Whether the target is faster than it can walk: it dashes, or something threw it. */
+	bool IsDashing(const FRPGEnemyTarget& Target);
+
+	/** Outlines everything that hangs on Body like an enemy, even when its owner is none and has no health. */
+	void MarkHostile(const USceneComponent* Body);
+
+	/** Tells the scenery about a heavy blow: URPGEventSubsystem::StrikeWorld. All around Place when Direction is zero. */
+	void StrikeWorld(AActor& Source, const FVector& Place, float Radius, ERPGElement Element, float Force, const FVector& Direction = FVector::ZeroVector,
+		float Arc = 360.f, const FHitResult* Direct = nullptr);
+
 	/** Art of a stage, or null while it has not been imported. */
 	UMaterialInterface* LoadStageMaterial(const TCHAR* Name);
 }

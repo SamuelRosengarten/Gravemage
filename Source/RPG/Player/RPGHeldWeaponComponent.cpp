@@ -4,16 +4,16 @@
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGVisualComponent.h"
 #include "Crafting/RPGWeaponModel.h"
+#include "Forge/RPGForgeModel.h"
 #include "GameFramework/Actor.h"
 
 namespace RPGHeldWeaponTuning
 {
 	/** Of a greatsword in the hand, in cm. */
 	constexpr float BladeLength = 112.f;
-	/** Light of the oath: at rest, while it is kept, and more for each step of fervour. */
-	constexpr float RestGlow = 0.5f;
-	constexpr float KeptGlow = 0.9f;
-	constexpr float GlowPerStep = 1.1f;
+	constexpr float Glow = 1.1f;
+	/** Pieces in the hand are larger than on the anvil, or nobody would see them from above. */
+	constexpr float PieceSize = 1.3f;
 }
 
 URPGHeldWeaponComponent::URPGHeldWeaponComponent()
@@ -49,24 +49,17 @@ void URPGHeldWeaponComponent::UpdateGlow()
 	{
 		return;
 	}
-	FRPGOathView View;
-	for (UActorComponent* Component : GetOwner()->GetComponents())
-	{
-		if (const IRPGOathSource* Source = Cast<IRPGOathSource>(Component))
-		{
-			View = Source->GetOath();
-			break;
-		}
-	}
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	const FRPGOathRow* Oath = Data && Shown == View.WeaponId ? Data->FindOath(View.OathId) : nullptr;
-	const bool bKept = View.State == ERPGOathState::Kept || View.State == ERPGOathState::Warning;
-	const float Strength = !Oath || View.State == ERPGOathState::Broken ? 0.f : bKept ? KeptGlow + GlowPerStep * View.Fervour : RestGlow;
+	// The blade glows with its heart, or with its last piece.
+	const FRPGItemRow* Weapon = Data ? Data->FindItem(Shown) : nullptr;
+	const FRPGTrophyRow* Part = Weapon ? Data->FindTrophy(!Weapon->Wand.Heart.IsNone() ? Weapon->Wand.Heart : Weapon->Wand.GetPiece(3)) : nullptr;
+	const float Strength = Part ? Glow * (0.85f + 0.15f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.6f)) : 0.f;
+	const FLinearColor Color = Part ? Part->Color : FLinearColor::White;
 	for (USceneComponent* Hand : Hands)
 	{
 		if (Hand)
 		{
-			RPGWeaponModel::SetGlow(*Hand, Oath ? Oath->Color : FLinearColor::White, Strength);
+			RPGWeaponModel::SetGlow(*Hand, Color, Strength);
 		}
 	}
 }
@@ -116,21 +109,20 @@ void URPGHeldWeaponComponent::LetGo()
 
 void URPGHeldWeaponComponent::Show(FName WeaponId)
 {
-	if (WeaponId == Shown)
-	{
-		return;
-	}
-	URPGVisualComponent* Visual = GetOwner()->FindComponentByClass<URPGVisualComponent>();
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const FRPGItemRow* Row = Data ? Data->FindItem(WeaponId) : nullptr;
-	if (!Visual)
+	// The same weapon looks different after a visit to the forge.
+	const FString Wanted = Row ? RPGForgeModel::GetLook(*Row) : FString();
+	URPGVisualComponent* Visual = GetOwner()->FindComponentByClass<URPGVisualComponent>();
+	if (!Visual || (WeaponId == Shown && Wanted == Look))
 	{
 		return;
 	}
 
 	Shown = WeaponId;
+	Look = Wanted;
 	PutAway();
-	if (!Row || Row->Wand.Family == ERPGWeaponFamily::Wand)
+	if (!Row)
 	{
 		Visual->ShowOwnWeapon();
 		return;
@@ -144,11 +136,11 @@ void URPGHeldWeaponComponent::Show(FName WeaponId)
 		Hands.Add(Hand);
 		if (bLeft)
 		{
-			RPGWeaponModel::AddOff(*GetOwner(), *Hand, Row->GetLookId());
+			RPGForgeModel::BuildOff(*GetOwner(), *Hand, *Data, *Row, RPGHeldWeaponTuning::PieceSize);
 		}
 		else
 		{
-			RPGWeaponModel::AddMain(*GetOwner(), *Hand, Row->GetLookId());
+			RPGForgeModel::BuildMain(*GetOwner(), *Hand, *Data, *Row, RPGHeldWeaponTuning::PieceSize);
 		}
 	}
 }

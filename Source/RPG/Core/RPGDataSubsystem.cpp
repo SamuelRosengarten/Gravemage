@@ -75,6 +75,22 @@ namespace
 #endif
 }
 
+namespace
+{
+	/** The rows of a file in its order, for those that are never looked up by their id. */
+	template <typename RowType>
+	void LoadList(const TCHAR* FileName, TArray<RowType>& OutRows)
+	{
+		TMap<FName, RowType> Rows;
+		TArray<FName> Order;
+		LoadRows(FileName, Rows, &Order);
+		for (const FName Id : Order)
+		{
+			OutRows.Add(Rows.FindChecked(Id));
+		}
+	}
+}
+
 const URPGDataSubsystem* URPGDataSubsystem::Get(const UObject* WorldContext)
 {
 	return GetMutable(WorldContext);
@@ -108,12 +124,66 @@ void URPGDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			Stages.Add(ZoneId);
 		}
+		const FString WorldFile = FString::Printf(TEXT("World_%s.json"), *ZoneId.ToString());
+		if (FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Data") / WorldFile))
+		{
+			TMap<FName, FRPGPlaceRow> Rows;
+			TArray<FName> Order;
+			LoadRows(*WorldFile, Rows, &Order);
+			FRPGWorldRows World;
+			for (const FName PlaceId : Order)
+			{
+				FRPGPlaceRow& Row = Rows.FindChecked(PlaceId);
+				if (Row.At.Num() == 2 && !FindStageFile(Row.Stage).IsEmpty())
+				{
+					World.Places.Add(MoveTemp(Row));
+				}
+				else
+				{
+					UE_LOG(LogRPG, Log, TEXT("%s: %s has no stage yet and is left out"), *WorldFile, *PlaceId.ToString());
+				}
+			}
+			if (World.Places.Num() > 0)
+			{
+				Worlds.Add(ZoneId, MoveTemp(World));
+				Stages.Add(ZoneId);
+			}
+		}
 	}
 	LoadRows(TEXT("Fusions.json"), Fusions, &FusionIds);
 	LoadRows(TEXT("WandDrops.json"), WandDrops);
 	LoadRows(TEXT("Classes.json"), Classes, &ClassIds);
 	LoadRows(TEXT("Upgrades.json"), Upgrades, &UpgradeIds);
 	LoadRows(TEXT("Oaths.json"), Oaths, &OathIds);
+	LoadRows(TEXT("Parts.json"), Trophies, &TrophyIds);
+	LoadRows(TEXT("Trophies.json"), Trophies, &TrophyIds);
+	LoadList(TEXT("Wanderers.json"), Wanderers);
+	LoadList(TEXT("Events.json"), NightEvents);
+	LoadList(TEXT("Scenery.json"), Scenery);
+}
+
+const TArray<FRPGPlaceRow>* URPGDataSubsystem::FindWorld(FName ZoneId) const
+{
+	const FRPGWorldRows* World = Worlds.Find(ZoneId);
+	return World ? &World->Places : nullptr;
+}
+
+const FRPGPlaceRow* URPGDataSubsystem::FindPlace(FName PlaceId) const
+{
+	const TArray<FRPGPlaceRow>* World = FindWorld(FindWorldOf(PlaceId));
+	return World ? World->FindByPredicate([PlaceId](const FRPGPlaceRow& Place) { return Place.Id == PlaceId; }) : nullptr;
+}
+
+FName URPGDataSubsystem::FindWorldOf(FName PlaceId) const
+{
+	for (const TPair<FName, FRPGWorldRows>& World : Worlds)
+	{
+		if (World.Value.Places.ContainsByPredicate([PlaceId](const FRPGPlaceRow& Place) { return Place.Id == PlaceId; }))
+		{
+			return World.Key;
+		}
+	}
+	return FName();
 }
 
 FString URPGDataSubsystem::FindStageFile(FName ZoneId)
@@ -171,7 +241,7 @@ FName URPGDataSubsystem::GetNextZone(FName ZoneId) const
 bool URPGDataSubsystem::EndsBiome(FName ZoneId) const
 {
 	const FRPGZoneRow* Row = FindZone(ZoneId);
-	return Row && !Row->Biome.IsNone() && HasStage(ZoneId) && GetNextZone(ZoneId).IsNone();
+	return Row && !Row->Biome.IsNone() && (HasStage(ZoneId) || FindWorld(ZoneId)) && GetNextZone(ZoneId).IsNone();
 }
 
 const FRPGSpellRow* URPGDataSubsystem::FindSpell(FName Id) const

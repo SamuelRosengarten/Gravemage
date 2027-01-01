@@ -5,35 +5,60 @@
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
 #include "Core/RPGVisualComponent.h"
+#include "Crafting/RPGWandFX.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "FX/RPGBladeTrailComponent.h"
+#include "Magic/RPGCombo.h"
 #include "Magic/RPGFrostSlowComponent.h"
 #include "Magic/RPGMarkComponent.h"
 #include "Magic/RPGMeleeFX.h"
 #include "Magic/RPGSpellFXManager.h"
 #include "Magic/RPGSpellShelter.h"
 #include "Player/RPGMageCharacter.h"
+#include "RPG.h"
 #include "TimerManager.h"
 
 namespace RPGMeleeTuning
 {
 	// Swings
-	constexpr double ComboPause = 1.3;
-	constexpr int32 ComboLength = 3;
-	constexpr float HeavyDamage = 1.35f;
-	constexpr float HeavyReach = 1.12f;
-	constexpr float HeavyArc = 40.f;
 	constexpr float SwingMove = 0.6f;
+	constexpr float HeavySwingMove = 0.35f;
 	constexpr float SwingSlow = 0.22f;
 	constexpr float WindUpMove = 0.45f;
 	constexpr float PayloadDamage = 0.85f;
-	/** Longest step into a blow, and how fast it is. */
-	constexpr float StepLength = 120.f;
+	/** How fast a step into a blow is. */
 	constexpr float StepSpeed = 1300.f;
+	/** The clip of a blow fills most of the time until the next one, within these limits. */
+	constexpr float ClipShare = 0.95f;
+	constexpr float ShortestClip = 0.26f;
+	constexpr float LongestClip = 0.85f;
+	/** The part of a clip before and after the blow in which the weapon swings. */
+	constexpr float SwingBefore = 0.2f;
+	constexpr float SwingAfter = 0.22f;
+	/** Of the weapons in the hand, in cm, and where the hand is from the middle of the body. */
+	constexpr float GreatswordLength = 118.f;
+	constexpr float SwordLength = 62.f;
+	constexpr float DaggerLength = 45.f;
+	constexpr float HandReach = 38.f;
+	/** A cut reaches a little further than the steel, and the trail shows it up to this. */
+	constexpr float LongestStretch = 1.6f;
+	constexpr float TurnSpeed = 1500.f;
+	/** How far behind somebody a finisher ends, from skin to skin, and how far it goes without anybody. */
+	constexpr float BehindGap = 62.f;
+	constexpr float EmptySlip = 0.6f;
+
+	// Thrown back by an attack of their own
+	constexpr float RollFrom = 180.f;
+	constexpr float RollSeconds = 0.6f;
+	/** The feet are on the ground again after this part of it, and the rest is getting up. */
+	constexpr float RollTurned = 0.8f;
+	constexpr float RollMove = 0.05f;
+	/** What the body turns around, over the feet. */
+	constexpr float RollPivot = 55.f;
 
 	constexpr float SpinMove = 0.85f;
 	constexpr float SpinDegreesPerSecond = 1080.f;
-	constexpr float SpinHitStop = 0.012f;
 
 	// Motions
 	constexpr float DefaultLungeSpeed = 2800.f;
@@ -105,6 +130,7 @@ void URPGMeleeComponent::StopEverything()
 	StepLeft = 0.f;
 	EndSpin(false);
 	EndMotion(false);
+	BreakOff();
 	if (Guard.bUp)
 	{
 		Guard.bUp = false;
@@ -131,7 +157,9 @@ void URPGMeleeComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	TickMotion(DeltaTime);
 	TickGuard(DeltaTime);
 	TickStep(DeltaTime);
-	if (SlowUntil > 0.0 && GetWorld()->GetTimeSeconds() >= SlowUntil && !Guard.bUp && !SpinState.bActive)
+	TickTurn(DeltaTime);
+	TickRoll(DeltaTime);
+	if (SlowUntil > 0.0 && GetWorld()->GetTimeSeconds() >= SlowUntil && !Guard.bUp && !SpinState.bActive && !Roll.bActive)
 	{
 		SlowUntil = 0.0;
 		Player->SetMoveScale(1.f);
@@ -156,16 +184,229 @@ bool URPGMeleeComponent::TakeAmbush()
 	return bReady;
 }
 
-void URPGMeleeComponent::WindUp(const FRPGSpellRow& Row, float Seconds)
+void URPGMeleeComponent::WindUp(const FRPGSpellRow& Row, float Seconds, const FRPGBlowRow* Blow)
+{
+	using namespace RPGMeleeTuning;
+
+	static const FName Strikes(TEXT("Attack"));
+	static const FName Casts(TEXT("Cast"));
+	ARPGMageCharacter* Player = GetPlayer();
+	URPGVisualComponent* Visual = Player->GetVisual();
+	const bool bGuard = Row.Shape == ERPGSpellShape::Guard;
+	const bool bStrikes = !bGuard && Row.Shape != ERPGSpellShape::Shelter && Row.Shape != ERPGSpellShape::Mark;
+
+	// Who strikes faster has shorter clips as well.
+	const float Haste = Blow && Blow->WindUp > 0.f ? Seconds / Blow->WindUp : 1.f;
+	const float Duration = Blow ? FMath::Clamp(Blow->Time * Haste * ClipShare, ShortestClip, LongestClip) : FMath::Max(0.34f, Seconds / URPGVisualComponent::BlowFraction);
+	const FName Action = Blow ? Blow->Action : bGuard ? FName(TEXT("Guard")) : bStrikes ? FName(TEXT("Heavy")) : Casts;
+	Visual->PlayBlow(Action, bStrikes ? Strikes : Casts, Duration, Seconds);
+
+	bHandSeen = false;
+	bFlurrySeen = Visual->HasAction(Action);
+	if (!bStrikes)
+	{
+		return;
+	}
+	FRPGSpellCast Coming;
+	Coming.Row = Row;
+	Coming.Look = RPGWandFX::MakeLook(Row);
+	RPGCombo::Dress(Coming);
+	if (Blow)
+	{
+		RPGCombo::Dress(Coming, *Blow);
+	}
+	if (Row.Shape == ERPGSpellShape::Swing && Row.Arc >= 359.f)
+	{
+		TurnLeft = 360.f;
+	}
+	if (Coming.Kind == ERPGBlowKind::Cut || Coming.Kind == ERPGBlowKind::Spin || Coming.Kind == ERPGBlowKind::Slam)
+	{
+		const float Begin = FMath::Max(0.f, Seconds - SwingBefore * Duration);
+		const float Cuts = Row.Shape == ERPGSpellShape::Swing ? (FMath::Max(1, Row.Count) - 1) * Row.TickInterval : 0.f;
+		FollowWeapon(Coming, Begin, Seconds - Begin + SwingAfter * Duration + Cuts);
+	}
+	if (Seconds > 0.05f)
+	{
+		SlowDown(WindUpMove, Seconds + 0.02f);
+	}
+	if (Blow && Blow->Action == FName(TEXT("DashStrike")))
+	{
+		URPGEventSubsystem::PlayCue(this, TEXT("DashStrike"));
+	}
+	if (Blow && (Row.Shape == ERPGSpellShape::Swing || Row.Shape == ERPGSpellShape::Slam))
+	{
+		// The feet move while the arms do, so that the blow finds its distance.
+		const float Reach = Row.Shape == ERPGSpellShape::Slam ? Row.Range + Row.Radius * 0.5f : Row.Range;
+		const FVector Direction = RPGMeleeCombat::AssistAim(*Player, Reach);
+		Player->FaceTowards(Direction, Seconds + 0.1f);
+		StepIn(Direction, Reach, Blow->Step);
+	}
+}
+
+void URPGMeleeComponent::FollowWeapon(const FRPGSpellCast& Spell, float Delay, float Seconds)
+{
+	using namespace RPGMeleeTuning;
+
+	const ERPGWeaponFamily Family = Spell.Row.Family;
+	FRPGTrailPlan Plan;
+	Plan.Style = RPGMeleeFX::MakeStyle(Spell.Look, Family, Spell.Weight);
+	if (Spell.Kind != ERPGBlowKind::Slam)
+	{
+		// The crescent carries these blows. The steel itself leaves only a thin sheet, or there would be two rims.
+		Plan.Style.Life *= 0.55f;
+		Plan.Style.Width *= 0.6f;
+	}
+	Plan.Length = Family == ERPGWeaponFamily::Dagger ? DaggerLength : Family == ERPGWeaponFamily::SwordShield ? SwordLength : GreatswordLength;
+	const float Reach = Spell.Row.Shape == ERPGSpellShape::Whirl ? Spell.Row.Radius : Spell.Row.Range;
+	Plan.Stretch = FMath::Clamp((Reach * 0.85f - HandReach) / Plan.Length, 1.f, LongestStretch);
+	Plan.Delay = Delay;
+	Plan.Seconds = Seconds;
+	Plan.bLeft = Family == ERPGWeaponFamily::Dagger;
+	bHandSeen = URPGBladeTrailComponent::FindOrAdd(*GetOwner())->Begin(Plan);
+}
+
+void URPGMeleeComponent::BreakOff()
 {
 	ARPGMageCharacter* Player = GetPlayer();
-	const bool bStrikes = Row.Shape != ERPGSpellShape::Guard && Row.Shape != ERPGSpellShape::Shelter && Row.Shape != ERPGSpellShape::Mark;
-	// The blow of the animation lands together with the attack. What happens at once skips most of the way there.
-	Player->GetVisual()->PlayAction(bStrikes ? TEXT("Attack") : TEXT("Cast"), FMath::Max(0.28f, Seconds / URPGVisualComponent::BlowFraction));
-	if (Seconds > 0.05f && bStrikes)
+	if (!Player)
 	{
-		SlowDown(RPGMeleeTuning::WindUpMove, Seconds + 0.02f);
+		return;
 	}
+	StepLeft = 0.f;
+	bHandSeen = false;
+	EndRoll();
+	if (URPGBladeTrailComponent* Trail = SpinState.bActive ? nullptr : Player->FindComponentByClass<URPGBladeTrailComponent>())
+	{
+		Trail->Stop();
+	}
+	if (TurnLeft > 0.f)
+	{
+		TurnLeft = 0.f;
+		Player->GetVisual()->SetRelativeRotation(FRotator::ZeroRotator);
+	}
+	if (SlowUntil > 0.0 && !Guard.bUp && !SpinState.bActive)
+	{
+		SlowUntil = 0.0;
+		Player->SetMoveScale(1.f);
+	}
+}
+
+void URPGMeleeComponent::ThrowBack(const FRPGSpellCast& Spell, const FVector* Blast)
+{
+	using namespace RPGMeleeTuning;
+
+	static const FName RollAction(TEXT("Roll"));
+	static const FName DodgeAction(TEXT("Dodge"));
+	ARPGMageCharacter* Player = GetPlayer();
+	const float Distance = RPGCombo::GetRecoil(Spell.Row);
+	if (!Player || !Player->GetHealth()->IsAlive() || Distance <= 0.f || Roll.bActive || Motion.bActive || SpinState.bActive || Guard.bUp)
+	{
+		return;
+	}
+	const bool bRolls = Distance >= RollFrom;
+	FVector Way = Blast ? (Player->GetActorLocation() - *Blast).GetSafeNormal2D() : FVector::ZeroVector;
+	Way = Way.IsNearlyZero() ? -Player->GetAimDirection() : Way;
+	if (!bRolls)
+	{
+		// The far end of a small blast is not felt.
+		if (!Blast)
+		{
+			StepDirection = Way;
+			StepLeft = Distance;
+			SlowDown(HeavySwingMove, 0.2f);
+		}
+		UE_CLOG(RPGCombatTrace::IsOn() && !Blast, LogRPG, Display, TEXT("Combat: %s pushes its caster back, a step of %.0f cm"), *Spell.Row.Id.ToString(), Distance);
+		return;
+	}
+
+	BreakOff();
+	URPGEventSubsystem::PlayCue(this, TEXT("RecoilRoll"));
+	Roll = FRoll();
+	Roll.Way = Way;
+	// Looks for walls and for the edge of the ground.
+	Roll.Distance = RPGMeleeCombat::FindClearWay(*Player, Way, Distance, true);
+	Roll.bActive = true;
+	URPGVisualComponent* Visual = Player->GetVisual();
+	const FName Clip = Visual->HasAction(RollAction) ? RollAction : DodgeAction;
+	Roll.bClip = Visual->HasAction(Clip);
+	Player->SetMoveScale(RollMove);
+	// The roll falls backwards and goes on looking at the blast. The dodge, which stands in for it, rolls the way it looks.
+	Player->FaceTowards(Roll.bClip && Clip != RollAction ? Way : -Way, RollSeconds);
+	if (Roll.bClip)
+	{
+		Visual->PlayAction(Clip, RollSeconds);
+	}
+	RPGMeleeFX::SmokePuff(GetWorld(), Player->GetActorLocation(), 70.f, FRPGFXLook(ERPGElement::Physical), 3);
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s throws its caster back, a roll of %.0f cm, %.0f of them free"), *Spell.Row.Id.ToString(), Distance, Roll.Distance);
+}
+
+void URPGMeleeComponent::TickRoll(float DeltaTime)
+{
+	using namespace RPGMeleeTuning;
+
+	if (!Roll.bActive)
+	{
+		return;
+	}
+	ARPGMageCharacter* Player = GetPlayer();
+	Roll.Elapsed += DeltaTime;
+	const float Share = FMath::Clamp(Roll.Elapsed / RollSeconds, 0.f, 1.f);
+	const float Gone = Roll.Distance * (1.f - FMath::Square(1.f - Share));
+	const FVector Move = Roll.Way * FMath::Max(0.f, Gone - Roll.Done);
+	Roll.Done = Gone;
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	FHitResult Blocker;
+	if (Events && !Events->HasFloor(Player->GetActorLocation() + Move))
+	{
+		Roll.Distance = 0.f;
+	}
+	else if (!Move.IsNearlyZero())
+	{
+		Player->AddActorWorldOffset(Move, true, &Blocker);
+	}
+	if (Blocker.bBlockingHit)
+	{
+		// Against somebody: the rest of it is done on the spot.
+		Roll.Distance = 0.f;
+	}
+	if (!Roll.bClip)
+	{
+		const float Turned = FMath::SmoothStep(0.f, 1.f, FMath::Min(1.f, Share / RollTurned));
+		const FQuat Over(FVector::RightVector, -UE_TWO_PI * Turned);
+		const FVector Middle(0.0, 0.0, RollPivot);
+		const FVector Feet(0.0, 0.0, -Player->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight());
+		Player->GetVisual()->SetRelativeLocationAndRotation(Feet + Middle - Over.RotateVector(Middle), Over);
+	}
+	if (Share >= 1.f)
+	{
+		EndRoll();
+	}
+}
+
+void URPGMeleeComponent::EndRoll()
+{
+	if (!Roll.bActive)
+	{
+		return;
+	}
+	Roll.bActive = false;
+	ARPGMageCharacter* Player = GetPlayer();
+	if (!Roll.bClip)
+	{
+		Player->GetVisual()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -Player->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()), FRotator::ZeroRotator);
+	}
+	SlowUntil = 0.0;
+	Player->SetMoveScale(1.f);
+}
+
+void URPGMeleeComponent::TickTurn(float DeltaTime)
+{
+	if (TurnLeft <= 0.f || SpinState.bActive)
+	{
+		return;
+	}
+	TurnLeft = FMath::Max(0.f, TurnLeft - RPGMeleeTuning::TurnSpeed * DeltaTime);
+	GetPlayer()->GetVisual()->SetRelativeRotation(FRotator(0.f, TurnLeft > 0.f ? 360.f - TurnLeft : 0.f, 0.f));
 }
 
 void URPGMeleeComponent::Release(const FRPGSpellCast& Spell)
@@ -173,6 +414,11 @@ void URPGMeleeComponent::Release(const FRPGSpellCast& Spell)
 	if (!GetPlayer())
 	{
 		return;
+	}
+	if (Spell.Weight == ERPGBlowWeight::Finisher && Spell.Row.Family != ERPGWeaponFamily::Wand)
+	{
+		URPGEventSubsystem::PlayCue(this, Spell.Row.Family == ERPGWeaponFamily::Dagger ? TEXT("FinisherDagger")
+			: Spell.Row.Family == ERPGWeaponFamily::SwordShield ? TEXT("FinisherSwordShield") : TEXT("FinisherGreatsword"));
 	}
 	switch (Spell.Row.Shape)
 	{
@@ -192,14 +438,9 @@ void URPGMeleeComponent::Release(const FRPGSpellCast& Spell)
 
 void URPGMeleeComponent::Swing(const FRPGSpellCast& Spell)
 {
-	const double Now = GetWorld()->GetTimeSeconds();
-	Combo = Now - LastSwing < RPGMeleeTuning::ComboPause ? Combo + 1 : 1;
-	LastSwing = Now;
-
 	FFlurry Flurry;
 	Flurry.Spell = Spell;
 	Flurry.CutsLeft = FMath::Clamp(Spell.Row.Count, 1, 6);
-	Flurry.bHeavy = Combo % RPGMeleeTuning::ComboLength == 0;
 	Cut(Flurry);
 	if (Flurry.CutsLeft > 0)
 	{
@@ -213,31 +454,34 @@ void URPGMeleeComponent::Cut(FFlurry& Flurry)
 
 	ARPGMageCharacter* Player = GetPlayer();
 	FRPGSpellCast Blow = Flurry.Spell;
+	Blow.bByHand = bHandSeen && (Flurry.bFirst || bFlurrySeen);
+	Flurry.bFirst = false;
 	--Flurry.CutsLeft;
 	Flurry.NextCut = FMath::Max(0.05f, Blow.Row.TickInterval);
-	const bool bLast = Flurry.CutsLeft == 0;
-	// Only the last cut of a heavy flurry is the heavy one.
-	const bool bHeavy = Flurry.bHeavy && bLast;
-	Blow.Row.Range *= bHeavy ? HeavyReach : 1.f;
+	const bool bHeavy = Blow.Weight == ERPGBlowWeight::Heavy || Blow.Weight == ERPGBlowWeight::Finisher;
 
 	const FVector Direction = RPGMeleeCombat::AssistAim(*Player, Blow.Row.Range);
 	Player->FaceTowards(Direction, 0.24f);
-	StepIn(Direction, Blow.Row.Range);
-	SlowDown(SwingMove, SwingSlow);
+	StepIn(Direction, Blow.Row.Range, Blow.Step);
+	SlowDown(bHeavy ? HeavySwingMove : SwingMove, SwingSlow);
+	// The finisher has a sound of its own, from Release.
+	if (Blow.Weight != ERPGBlowWeight::Finisher)
+	{
+		static const TCHAR* const SwingCues[] = { TEXT("SwingLight"), TEXT("SwingMedium"), TEXT("SwingHeavy") };
+		URPGEventSubsystem::PlayCue(this, SwingCues[FMath::Clamp(static_cast<int32>(Blow.Weight), 0, 2)]);
+	}
 
-	const RPGMeleeCombat::FCut Result = RPGMeleeCombat::Cut(Blow, GetWorld(), Player->GetActorLocation(), Direction,
-		Blow.Row.Arc + (bHeavy ? HeavyArc : 0.f), bBackhand, bHeavy ? HeavyDamage : 1.f);
+	const RPGMeleeCombat::FCut Result = RPGMeleeCombat::Cut(Blow, GetWorld(), Player->GetActorLocation(), Direction, Blow.Row.Arc, bBackhand, 1.f);
 	bBackhand = !bBackhand;
 	if (Result.Hits > 0)
 	{
-		const bool bWeighty = bHeavy || Blow.Row.CastTime > 0.12f || Blow.GetPayloadCount() > 0;
-		RPGMeleeCombat::HitStop(GetWorld(), bWeighty ? 0.045f : 0.022f);
-		if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
+		RPGMeleeCombat::Feel(GetWorld(), Blow.Weight);
+		if (Blow.Kind == ERPGBlowKind::Bash)
 		{
-			FX->Shake(bWeighty ? 0.45f : 0.2f);
+			URPGEventSubsystem::PlayCue(this, TEXT("ShieldHit"));
 		}
 	}
-	if (bLast)
+	if (Flurry.CutsLeft == 0)
 	{
 		RPGMeleeCombat::ReleasePayloads(Blow, GetWorld(), Result.Point, Direction, PayloadDamage, Result.First.Get());
 	}
@@ -263,11 +507,11 @@ void URPGMeleeComponent::TickFlurries(float DeltaTime)
 	}
 }
 
-void URPGMeleeComponent::StepIn(const FVector& Direction, float Reach)
+void URPGMeleeComponent::StepIn(const FVector& Direction, float Reach, float Longest)
 {
 	const ARPGMageCharacter* Player = GetPlayer();
 	const AActor* Prey = nullptr;
-	double Gap = Reach + RPGMeleeTuning::StepLength;
+	double Gap = Reach + Longest;
 	for (const TWeakObjectPtr<AActor>& Target : RPGMeleeCombat::FindTargetsInArc(GetWorld(), Player->GetActorLocation(), Direction, static_cast<float>(Gap), 50.f))
 	{
 		Prey = Target.Get();
@@ -282,7 +526,7 @@ void URPGMeleeComponent::StepIn(const FVector& Direction, float Reach)
 	if (Missing > 8.f)
 	{
 		StepDirection = Direction;
-		StepLeft = FMath::Min(Missing, RPGMeleeTuning::StepLength);
+		StepLeft = FMath::Min(Missing, Longest);
 	}
 }
 
@@ -334,7 +578,11 @@ void URPGMeleeComponent::Spin(const FRPGSpellCast& Spell)
 	SpinState.NextTick = 0.f;
 	SpinState.NextPayload = 0.35f;
 	SpinState.bActive = true;
+	TurnLeft = 0.f;
 	GetPlayer()->SetMoveScale(RPGMeleeTuning::SpinMove);
+	// The arms stay stretched out as they are at the moment of a blow, and the body turns under them.
+	GetPlayer()->GetVisual()->PlayBlow(TEXT("Heavy"), TEXT("Attack"), SpinState.Remaining * 3.f, 0.f);
+	FollowWeapon(Spell, 0.f, SpinState.Remaining);
 }
 
 void URPGMeleeComponent::EndSpin(bool bFinished)
@@ -346,6 +594,7 @@ void URPGMeleeComponent::EndSpin(bool bFinished)
 	SpinState.bActive = false;
 	ARPGMageCharacter* Player = GetPlayer();
 	Player->GetVisual()->SetRelativeRotation(FRotator::ZeroRotator);
+	Player->GetVisual()->StopAction();
 	Player->SetMoveScale(1.f);
 	if (!bFinished)
 	{
@@ -382,16 +631,12 @@ void URPGMeleeComponent::TickSpin(float DeltaTime)
 		// The blade of a whirl reaches as far as its radius.
 		FRPGSpellCast Blow = SpinState.Spell;
 		Blow.Row.Range = Blow.Row.Radius;
-		URPGEventSubsystem::PlayCue(this, TEXT("KnightSwing"));
-		Player->GetVisual()->PlayAction(TEXT("Attack"), 0.5f);
+		Blow.bByHand = bHandSeen;
+		URPGEventSubsystem::PlayCue(this, TEXT("SwingMedium"));
 		const RPGMeleeCombat::FCut Result = RPGMeleeCombat::Cut(Blow, GetWorld(), Player->GetActorLocation(), Player->GetActorForwardVector(), 360.f, false, 1.f);
 		if (Result.Hits > 0)
 		{
-			RPGMeleeCombat::HitStop(GetWorld(), RPGMeleeTuning::SpinHitStop);
-			if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
-			{
-				FX->Shake(0.18f);
-			}
+			RPGMeleeCombat::Feel(GetWorld(), Blow.Weight);
 		}
 	}
 	// A hit can end the player as well, by what the enemy leaves behind.
@@ -418,8 +663,17 @@ void URPGMeleeComponent::TickSpin(float DeltaTime)
 void URPGMeleeComponent::Lunge(const FRPGSpellCast& Spell)
 {
 	ARPGMageCharacter* Player = GetPlayer();
-	const FVector Direction = RPGMeleeCombat::AssistAim(*Player, Spell.Row.Range);
-	const float Distance = RPGMeleeCombat::FindClearWay(*Player, Direction, Spell.Row.Range, true);
+	FVector Direction = RPGMeleeCombat::AssistAim(*Player, Spell.Row.Range);
+	float Wanted = Spell.Row.Range;
+	if (Spell.bThrough)
+	{
+		// Just past whoever is meant, and not further.
+		const AActor* Prey = RPGMeleeCombat::FindAimed(*Player, Spell.Row.Range);
+		const FVector Way = Prey ? (Prey->GetActorLocation() - Player->GetActorLocation()) * FVector(1.0, 1.0, 0.0) : FVector::ZeroVector;
+		Direction = Way.IsNearlyZero() ? Direction : Way.GetSafeNormal();
+		Wanted = Prey ? static_cast<float>(Way.Size()) + Prey->GetSimpleCollisionRadius() + RPGMeleeTuning::BehindGap : Spell.Row.Range * RPGMeleeTuning::EmptySlip;
+	}
+	const float Distance = RPGMeleeCombat::FindClearWay(*Player, Direction, Wanted, true);
 	const float Speed = Spell.Row.Speed > 0.f ? Spell.Row.Speed : RPGMeleeTuning::DefaultLungeSpeed;
 	Player->FaceTowards(Direction, 0.4f);
 	BeginMotion(Spell, Player->GetActorLocation() + Direction * Distance, FMath::Max(0.08f, Distance / Speed), false);
@@ -440,7 +694,8 @@ void URPGMeleeComponent::Leap(const FRPGSpellCast& Spell)
 	const float Distance = RPGMeleeCombat::FindClearWay(*Player, Direction, Wanted, false);
 	const float Duration = RPGMeleeTuning::LeapTime + Distance / RPGMeleeTuning::LeapSpeed;
 	Player->FaceTowards(Direction, Duration + 0.2f);
-	Player->GetVisual()->PlayAction(TEXT("Attack"), Duration / URPGVisualComponent::BlowFraction);
+	Player->GetVisual()->PlayBlow(TEXT("Heavy"), TEXT("Attack"), Duration / URPGVisualComponent::BlowFraction, Duration);
+	FollowWeapon(Spell, Duration * 0.55f, Duration * 0.6f);
 	BeginMotion(Spell, Origin + Direction * Distance, Duration, true);
 }
 
@@ -460,7 +715,7 @@ void URPGMeleeComponent::BeginMotion(const FRPGSpellCast& Spell, const FVector& 
 	Player->Protect(Duration + RPGMeleeTuning::MotionMercy);
 	if (!bLeap)
 	{
-		RPGMeleeFX::Streak(GetWorld(), Motion.Start, Motion.End, Spell.Row.Radius, Spell.Look);
+		RPGMeleeFX::Streak(GetWorld(), Motion.Start, Motion.End, Spell.Row.Radius, Spell.Look, Spell.Weight);
 	}
 }
 
@@ -485,6 +740,13 @@ void URPGMeleeComponent::TickMotion(float DeltaTime)
 	}
 	else
 	{
+		// Once for each stretch of the way
+		constexpr double Stretch = 130.0;
+		if (FMath::FloorToInt32(FVector::Dist2D(Motion.Start, Before) / Stretch) != FMath::FloorToInt32(FVector::Dist2D(Motion.Start, Now) / Stretch) || Before.Equals(Motion.Start, 1.0))
+		{
+			RPGSpellCombat::StrikeWorld(Motion.Spell, GetWorld(), Now, Motion.End - Motion.Start, Motion.Spell.Row.Radius + 30.f, 360.f,
+				RPGSpellCombat::GetForce(Motion.Spell, 0.f));
+		}
 		for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargetsOnLine(GetWorld(), Before, Now, Motion.Spell.Row.Radius))
 		{
 			AActor* Victim = Target.Get();
@@ -494,11 +756,7 @@ void URPGMeleeComponent::TickMotion(float DeltaTime)
 			}
 			if (Motion.Hit.IsEmpty())
 			{
-				RPGMeleeCombat::HitStop(GetWorld(), 0.04f);
-				if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
-				{
-					FX->Shake(0.5f);
-				}
+				RPGMeleeCombat::Feel(GetWorld(), Motion.Spell.Weight);
 			}
 			Motion.Hit.Add(Target);
 			Motion.LastHit = Target;
@@ -507,6 +765,10 @@ void URPGMeleeComponent::TickMotion(float DeltaTime)
 			const FVector Side = Victim->GetActorLocation() - FMath::ClosestPointOnSegment(Victim->GetActorLocation(), Motion.Start, Motion.End);
 			const FVector Push = (Way + Side.GetSafeNormal2D() * 0.6f).GetSafeNormal2D() * Motion.Spell.Row.Knockback;
 			RPGSpellCombat::Hit(Motion.Spell, Victim, RPGSpellCombat::HitPoint(Before, *Victim), Push + FVector(0.f, 0.f, FMath::Max(0.f, Motion.Spell.Row.Knockback) * 0.25f));
+			if (Motion.Spell.Row.Body == ERPGSpellBody::Blood)
+			{
+				RPGMeleeFX::Cross(GetWorld(), RPGSpellCombat::HitPoint(Before, *Victim), Way, Motion.Spell.Look);
+			}
 			if (!Motion.bActive)
 			{
 				return;
@@ -542,6 +804,28 @@ void URPGMeleeComponent::EndMotion(bool bArrived)
 	const FVector Center = Player->GetActorLocation();
 	const FVector Direction = (Done.End - Done.Start).GetSafeNormal2D();
 	const FVector Forward = Direction.IsNearlyZero() ? Player->GetActorForwardVector() : Direction;
+	if (!Done.bLeap && Done.Spell.Row.Element == ERPGElement::Fire)
+	{
+		RPGMeleeFX::Wake(GetWorld(), Done.Start, Forward, static_cast<float>(FVector::Dist2D(Done.Start, Center)), 0.f, ERPGElement::Fire);
+	}
+	if (!Done.bLeap && !Done.Spell.bThrough && Done.Spell.Kind == ERPGBlowKind::Stab && Done.Spell.Row.Body != ERPGSpellBody::Blood)
+	{
+		RPGMeleeFX::Stitches(GetWorld(), Done.Start, Center, Done.Spell.Look);
+	}
+	if (Done.Spell.Kind == ERPGBlowKind::Bash)
+	{
+		RPGMeleeFX::Blow(GetWorld(), ERPGBlowKind::Bash, Center, Forward, 170.f, 90.f, false,
+			RPGMeleeFX::MakeStyle(Done.Spell.Look, Done.Spell.Row.Family, Done.Spell.Weight));
+		URPGEventSubsystem::PlayCue(this, TEXT("ShieldHit"));
+	}
+	if (Done.Spell.bThrough)
+	{
+		// Turned around already, for the next blow into the back.
+		const AActor* Passed = Done.LastHit.Get();
+		Player->FaceTowards(Passed ? Passed->GetActorLocation() - Center : Forward, 0.3f);
+		UE_CLOG(RPGCombatTrace::IsOn() && Passed, LogRPG, Display, TEXT("Combat: slipped through, now %s %s"),
+			FVector::DotProduct((Passed->GetActorLocation() - Center).GetSafeNormal2D(), Passed->GetActorForwardVector()) > 0.3 ? TEXT("behind") : TEXT("beside"), *Passed->GetName());
+	}
 	if (Done.bLeap)
 	{
 		URPGEventSubsystem::PlayCue(this, TEXT("BossSlam"));
@@ -672,7 +956,7 @@ void URPGMeleeComponent::LowerGuard()
 	const FVector Center = Player->GetActorLocation();
 	const FVector Direction = RPGMeleeCombat::AssistAim(*Player, Spell.Row.Range);
 	Player->FaceTowards(Direction, 0.25f);
-	Player->GetVisual()->PlayAction(TEXT("Attack"), 0.3f);
+	Player->GetVisual()->PlayBlow(TEXT("Swing2"), TEXT("Attack"), 0.36f, 0.04f);
 	const RPGMeleeCombat::FCut Result = RPGMeleeCombat::Cut(Blow, GetWorld(), Center, Direction, Spell.Row.Arc, bBackhand, 1.f);
 	bBackhand = !bBackhand;
 	if (Result.Hits > 0)

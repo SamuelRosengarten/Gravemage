@@ -898,12 +898,16 @@ def trap_hatch(m):
 # Daggers: one for each hand
 
 def spoon(m):
-    length = 40
-    put(m, [(-10.5, 0, 0), (0, 0, 0), (14, 0, 0), (24, 0, 0)], [2.0, 1.5, 1.3, 1.9], "metal", None, count=14, sides=9, **{**STEEL, "rust": 0.25})
-    wraps(m, (-8.5, 0, 0), (4, 0, 0), 1.7, 1.6, 5, None, 0.8, "leather", colors="STRAPS", share=0.7)
-    bowl = plate([(21, -1.2, 1.2), (24, -3.2, 3.2), (28.5, -4.8, 4.8), (33, -4.6, 4.6), (37, -2.6, 2.6), (41.5, -0.1, 0.1)], 0.75, ((0, 0.15), (0.14, 0.7), (0.32, 1), (0.5, 1), (0.68, 1), (0.86, 0.7), (1, 0.15)), 0.9, notches=((31, 1, 0.9, 0.8), (35, -1, 0.8, 0.7)))
-    m.add(warp(bowl, lambda x, y, z: (x, y, z - 2.4 * max(0.0, 1 - ((x - 31) / 9.5) ** 2 - (y / 5.2) ** 2))), "metal", share=1.5, **{**STEEL, "rust": 0.12}, wet=lambda q: np.clip(1.3 - np.hypot((q[:, 0] - 32) / 7, q[:, 1] / 3.6), 0, 1))
-    m.add(plate([(-15, -1.6, 1.6), (-13, -3.0, 3.0), (-10, -1.6, 1.6)], 1.0, RIDGED, 0.8), "metal", share=0.6, **STEEL)
+    """Sharpened on one side. It has been used for what everybody fears."""
+    length = 42
+    put(m, [(-11.5, 0, 0), (0, 0, 0), (14, 0, 0), (23, 0, 0)], [2.8, 2.0, 1.9, 2.8], "metal", None, count=14, sides=9, **{**STEEL, "rust": 0.25})
+    wraps(m, (-8.5, 0, 0), (4, 0, 0), 2.1, 2.0, 5, None, 0.9, "robe", colors="CRIMSONS", share=0.7)
+    bowl = plate([(19, -1.8, 1.8), (22.5, -5.4, 5.4), (28, -8.0, 8.0), (34, -7.6, 7.6), (39, -4.6, 4.6), (44, -0.1, 0.1)], 1.0, ((0, 0.15), (0.14, 0.7), (0.32, 1), (0.5, 1), (0.68, 1), (0.86, 0.7), (1, 0.15)), 1.0, notches=((31, 1, 1.4, 1.3), (36, -1, 1.2, 1.0)))
+    m.add(warp(bowl, lambda x, y, z: (x, y, z - 3.8 * max(0.0, 1 - ((x - 31) / 11.5) ** 2 - (y / 8.4) ** 2))), "metal", share=1.3, **{**STEEL, "rust": 0.12}, wet=lambda q: np.clip(1.3 - np.hypot((q[:, 0] - 32) / 9, q[:, 1] / 6), 0, 1))
+    eye = spots((31.4, 0.6, 2.5, 2.5), axes=(0, 1))
+    m.add(ball(5.2, 5.2, 5.2, 16, 11), "wax", (30.5, 0, 0.6), sub=1, share=1.0, marks=[(eye, "GASLIGHTS", 0.10), (spots((31.4, 0.6, 1.2, 1.2), axes=(0, 1)), "SOOTS", -0.5)], wet=lambda q: np.clip((27.4 - q[:, 0]) / 2, 0, 1))
+    put(m, [(27, -1, 1), (21, -4, 2), (15, -3.6, 1.6), (11, -5.6, 0.6)], [1.5, 1.1, 0.9, 0.5], "raw", None, count=12, sides=7, share=0.5)
+    m.add(plate([(-17, -2, 2), (-14, -4.0, 4.0), (-10, -2.2, 2.2)], 1.3, RIDGED, 0.8), "metal", share=0.6, **STEEL)
 
 
 def letter_opener(m):
@@ -921,15 +925,21 @@ def letter_opener(m):
 
 
 def needle(m):
+    """For sewing up, and for the other way round. A piece of the last work still hangs on the thread."""
     length = 54
-    back, start = handle(m, length, core="bone", under="BONES", radius=1.6, colors="BANDAGES", turns=3)
-    put(m, [(start - 1, 0, 0), (20, 0, 0), (40, 0, 0), (54, 0, 0)], [1.9, 1.8, 1.5, 0.05], "metal", None, count=26, sides=10, share=1.3, colors="STEELS", rust=0.05, wet=tip_blood(32, 46))
+    back, start = handle(m, length, core="bone", under="BONES", radius=1.9, colors="BANDAGES", turns=3)
+    put(m, [(start - 1, 0, 0), (20, 0, 0), (40, 0, 0), (54, 0, 0)], [2.8, 2.7, 2.1, 0.05], "metal", None, count=26, sides=10, share=1.1, colors="STEELS", rust=0.05, wet=tip_blood(34, 47))
     # The eye is at the back, big enough for a rope
-    rim(m, [(back - 4.6 + 4.6 * math.cos(a), 2.7 * math.sin(a), 0) for a in (math.tau * i / 18 for i in range(18))], 1.0, None, closed=True, count=30, colors="STEELS", rust=0.05)
-    thread = dict(paint="robe", bone=None, colors="CRIMSONS", sides=6, sub=0, share=0.9)
-    put(m, [(back - 6, 0, -3), (back - 6, 0, 0), (back - 5, 2, 3), (back + 1, 6, 2.6), (4, 7.6, 1.0), (14, 3.4, 1.8), (20, -2.4, 1.6), (18, -4, -1.0), (22, 2.2, -2.2), (28, 2.6, 1.4), (26, -3.6, 1.8), (30, -7, 0.4)], [0.5, 0.75, 0.75, 0.6], count=46, **thread)
-    put(m, [(back - 6, 0, -2), (back - 11, -3, -2.5), (back - 15, -1, -1.5), (back - 19, -5, -2)], [0.75, 0.7, 0.3], count=14, **thread)
-    band(m, start, 1.9, 0.9, **BRASS)
+    rim(m, [(back - 6 + 6 * math.cos(a), 3.9 * math.sin(a), 0) for a in (math.tau * i / 18 for i in range(18))], 1.5, None, closed=True, count=30, colors="STEELS", rust=0.05)
+    thread = dict(paint="robe", bone=None, colors="CRIMSONS", sides=7, sub=0, share=0.8)
+    put(m, [(back - 7, 0, -3), (back - 7, 0, 0), (back - 5, 3, 3), (back + 2, 8, 2.6), (5, 9.6, 1.0), (14, 5, 2.4), (20, -3.6, 2.2)], [0.8, 1.25, 1.25, 1.2], count=34, **thread)
+    put(m, [(back - 7, 0, -2), (back - 13, -4, -2.5), (back - 18, -1, -1.5), (back - 23, -6, -2)], [1.2, 1.1, 0.5], count=14, **thread)
+    grid = [[(18 + i * 2.9 + 0.5 * math.sin(j * 1.9), -8.6 + j * 2.9 + 0.7 * math.sin(i * 1.7), 3.3 + 1.5 * math.sin(i * 0.9 + j * 0.7)) for j in range(7)] for i in range(5)]
+    m.add(sheet(grid, 1.5), "hide", sub=1, share=1.2, colors="SALLOW", wet=lambda q: 0.85 * np.clip((np.abs(q[:, 1]) - 4) / 4, 0, 1))
+    for i in range(4):
+        x = 19.4 + i * 3.0
+        put(m, [(x, -3.0, 4.4), (x + 0.8, 0, 6.4), (x + 1.6, 3.0, 4.6)], [1.0, 1.1, 1.0], count=7, **{**thread, "share": 0.35})
+    band(m, start, 2.7, 1.1, **BRASS)
 
 
 def censer(m):
@@ -1037,18 +1047,21 @@ def widow_fang(m):
 
 
 def hangnail(m):
-    """A nail out of the scaffold, as long as a forearm. The head bent when it was pulled."""
+    """A nail out of the scaffold, as long as a forearm, with some of the scaffold and the end of a rope."""
     length = 48
-    back, start = handle(m, length, colors="STRAPS", core="metal", under="IRONS", radius=1.7, turns=4)
-    iron = dict(colors="IRONS", rust=0.9)
-    edge = lambda q: 0.6 * step(0.2, 0.5, fbm(q, 4, 2, 97))
-    put(m, [(start - 1, 0, 0), (20, 0.3, 0), (34, -0.3, 0), (48, 0, 0)], [2.9, 2.5, 1.8, 0.05], "metal", None, count=22, sides=4, share=1.4, marks=[(edge, "STEELS", 0.04, dict(metal=0.9, rough=0.35))], wet=tip_blood(30, 44), **iron)
-    m.add(box(2.6, 11, 4.2, 0.35), "metal", (start - 0.4, 0, 0), sub=0, bevel=0.5, share=0.7, **iron)
-    put(m, [(back + 1, 0, 0), (back - 3, 1, 0), (back - 4, 5.4, 0)], [2.2, 2.4, 1.6], "metal", None, count=8, sides=4, share=0.6, **iron)
-    # What is left of the rope
-    rope = dict(paint="leather", bone=None, colors="STRAPS", tint=(1.3, 1.2, 0.95), sides=6, sub=0, share=0.8)
-    put(m, [(start - 2, 2, 0), (start - 7, 6, 1), (back - 1, 6.5, 0), (back - 6, 4, -1)], [1.0, 1.0, 0.9, 0.3], count=14, **rope)
-    m.blood((38, 1, 2), 7, 0.9)
+    back, start = handle(m, length, colors="STRAPS", core="metal", under="IRONS", radius=1.9, turns=4)
+    iron = dict(colors="STEELS", rust=0.8)
+    put(m, [(start - 1, 0, 0), (20, 0.5, 0), (34, -0.4, 0), (50, 0, 0)], [4.6, 4.1, 2.9, 0.05], "metal", None, count=22, sides=4, share=1.3, wet=tip_blood(32, 46), **iron)
+    m.add(box(4, 17, 7, 0.35), "metal", (start - 0.4, 0, 0), sub=0, bevel=0.9, share=0.7, **iron)
+    wood = plate([(-12.5, -1, 1.5), (-11, -3.4, 4), (-5, -4.4, 4.6), (5, -4.4, 4.4), (9, -4, 2), (13.5, -2.4, -1)], 3.6, SLAB, 1.2, notches=((-9, 1, 1.4, 2.4), (8, -1, 1.2, 1.6)))
+    m.add(warp(wood, lambda x, y, z: (16 + y, x, z)), "wood", share=1.0, path=[(16, -14, 0), (16, 14, 0)], tint=(1.3, 1.2, 1.05), wet=lambda q: np.clip((np.abs(q[:, 1]) - 8) / 4, 0, 0.8))
+    # What is left of the rope: once around the nail, and the loop behind the hand
+    rope = dict(paint="rope", bone=None, sides=7, sub=0, thick=1.4)
+    for x in (9.4, 23.4):
+        rim(m, [(x, 5.2 * math.cos(a), 5.2 * math.sin(a)) for a in (math.tau * i / 12 for i in range(12))], 1.3, None, "rope", closed=True, count=18, thick=1.3, share=0.5)
+    put(m, [(back + 2, 0, 0), (back - 2, 1.6, 0), (back - 6, 6.4, 0), (back - 13, 6.6, 0), (back - 17, 0.6, 0), (back - 13, -5.6, 0), (back - 6, -5.4, 0), (back - 2, -1, 0)], [1.5] * 3, count=32, share=0.9, **rope)
+    m.add(ball(2.6, 2.9, 2.9, 10, 7), "rope", (back - 0.6, 0, 0), sub=1, share=0.5, path=[(back - 3, 0, 0), (back + 2, 0, 0)], thick=1.4)
+    m.blood((40, 1, 2), 7, 0.9)
 
 
 GREATSWORDS = {f"SM_Weapon_Sword{name}": (builder, 2400, True) for name, builder in dict(Doorstop=doorstop, Headstone=headstone, Weathervane=weathervane, Plough=plough, Heirloom=heirloom, Headsman=headsman, Poker=poker, Verdict=verdict, Grandfather=grandfather, Foreleg=foreleg, Toll=toll_axe).items()}

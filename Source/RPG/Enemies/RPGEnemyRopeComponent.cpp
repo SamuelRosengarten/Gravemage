@@ -14,6 +14,7 @@ namespace RPGEnemyRope
 	constexpr int32 RopeSegments = 18;
 	constexpr int32 LoopSegments = 14;
 	constexpr float RopeWidth = 5.5f;
+	constexpr float ThreadWidth = 7.f;
 	constexpr float LinkLength = 34.f;
 	constexpr float LinkWidth = 17.f;
 	constexpr float LinkIron = 6.f;
@@ -80,7 +81,7 @@ void URPGEnemyRopeComponent::Draw(const FVector& Start, const FVector& End, floa
 		}
 		else
 		{
-			AddStrand(From, To, Rope::RopeWidth);
+			AddStrand(From, To, bThread ? Rope::ThreadWidth : Rope::RopeWidth);
 		}
 	}
 	if (LoopRadius > 0.f)
@@ -116,10 +117,15 @@ void URPGEnemyRopeComponent::Draw(const FVector& Start, const FVector& End, floa
 	Strands->SetAffectDistanceFieldLighting(false);
 	Strands->SetVisibleInRayTracing(false);
 	Strands->RegisterComponent();
-	if (UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/MI_Prop.MI_Prop")))
+	if (bThread)
+	{
+		Strands->SetCastShadow(false);
+	}
+	const TCHAR* PaintName = bThread ? TEXT("/Game/Materials/MI_PropGlow.MI_PropGlow") : TEXT("/Game/Materials/MI_Prop.MI_Prop");
+	if (UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, PaintName))
 	{
 		UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Paint, this);
-		Look->SetVectorParameterValue(TEXT("Tint"), bChain ? Rope::Iron : Rope::Hemp);
+		Look->SetVectorParameterValue(TEXT("Tint"), bThread ? Glow : bChain ? Rope::Iron : Rope::Hemp);
 		Strands->SetMaterial(0, Look);
 	}
 	Strands->AddInstances(Placed, false, true, false);

@@ -18,20 +18,24 @@
 #include "Enemies/RPGEnemyHazard.h"
 #include "Enemies/RPGEnemyProjectile.h"
 #include "Enemies/RPGEnemySpawnSubsystem.h"
+#include "Enemies/RPGWandererCharacter.h"
 #include "Engine/HitResult.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputSubsystems.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGPickup.h"
-#include "Oaths/RPGOathComponent.h"
 #include "Player/RPGMageCharacter.h"
 #include "RPG.h"
+#include "World/RPGCampEncounterComponent.h"
+#include "World/RPGLandmarkComponent.h"
+#include "World/RPGOpenWorldComponent.h"
 #include "World/RPGPathEncounterComponent.h"
 #include "World/RPGZoneGenerator.h"
 
@@ -51,6 +55,9 @@ namespace RPGAutoplayTuning
 	/** How long the shield stays up once an enemy lifts its weapon. */
 	constexpr double GuardSeconds = 0.9;
 	constexpr double DashCooldown = 0.95;
+	/** When it lets go of a blow that has to land in the golden moment of a Wanderer. */
+	constexpr double StrikeAhead = -0.05;
+	constexpr double ShotSpeed = 2800.0;
 	constexpr double PotionPause = 1.7;
 	/** Share of its health below which it forgets its oath. */
 	constexpr float Desperate = 0.18f;
@@ -70,6 +77,21 @@ namespace RPGAutoplayTuning
 	constexpr double RouteInterval = 1.5;
 	/** After looking everywhere in vain, which is slow. */
 	constexpr double RouteRest = 5.0;
+
+	// An open world
+	/** Sleepers this close count as enemies. Those further away are left alone until it goes there. */
+	constexpr double Prowl = 1050.0;
+	constexpr double Chased = 3500.0;
+	constexpr double RoadAhead = 2200.0;
+	constexpr double WorldStuckAfter = 120.0;
+	constexpr double LongestWorldRun = 9000.0;
+	/** In cm of detour: for each level that is missing for a place, and for a boss. */
+	constexpr double LevelDetour = 14000.0;
+	constexpr double BossDetour = 2500.0;
+	/** With an order of bosses, only what lies this close to the way is taken along. */
+	constexpr double OnTheWay = 2600.0;
+
+	TAutoConsoleVariable<FString> CVarOrder(TEXT("rpg.JourneyOrder"), TEXT(""), TEXT("Places whose bosses rpg.Autoplay goes to in an open world, in this order: GallowsGate,RedFord"));
 
 	template <typename InterfaceType>
 	const InterfaceType* FindOn(const AActor* Actor)
@@ -151,7 +173,12 @@ const URPGEncounterComponent* FRPGAutoplay::FindEncounter() const
 
 bool FRPGAutoplay::IsOnPath() const
 {
-	return Cast<URPGPathEncounterComponent>(FindEncounter()) != nullptr;
+	return Cast<URPGPathEncounterComponent>(FindEncounter()) || FindCamps();
+}
+
+const URPGCampEncounterComponent* FRPGAutoplay::FindCamps() const
+{
+	return Cast<URPGCampEncounterComponent>(FindEncounter());
 }
 
 int32 FRPGAutoplay::GetLevel() const
@@ -182,6 +209,16 @@ void FRPGAutoplay::HandleKill(const FRPGEnemyKilledEvent& Event)
 	++Stage.Kills;
 	++Total.Kills;
 	LastProgress = Now();
+	if (FindCamps())
+	{
+		if (Event.bBoss)
+		{
+			++BossesKilled;
+			NextObjective = 0.0;
+			UE_LOG(LogRPG, Display, TEXT("Autoplay: %s is dead after %.1f s, level %d"), *Event.EnemyId.ToString(), Now() - Total.Start, GetLevel());
+		}
+		return;
+	}
 	if (Event.bBoss && EndedAt <= 0.0)
 	{
 		EndedAt = Now();
@@ -242,6 +279,15 @@ void FRPGAutoplay::Track(const ARPGMageCharacter& Mage)
 	{
 		return;
 	}
+	if (FindCamps())
+	{
+		TrackWorld();
+		if (Now() - FMath::Max(LastProgress, LastReport) > RPGAutoplayTuning::WorldStuckAfter)
+		{
+			ReportStuck(Mage);
+		}
+		return;
+	}
 	if (Encounter->IsWaveRunning() && Encounter->GetWaveNumber() != KnownWave)
 	{
 		// Only a fight that starts over goes from wave to wave without a pause.
@@ -268,8 +314,25 @@ void FRPGAutoplay::Track(const ARPGMageCharacter& Mage)
 	}
 }
 
+void FRPGAutoplay::TrackWorld()
+{
+	const bool bFight = FindCamps()->IsFightRunning();
+	if (bFight && !bStageOpen)
+	{
+		BeginStage(FString::Printf(TEXT("fight in %s"), *FindGenerator()->GetPlaceId().ToString()));
+	}
+	else if (!bFight && bStageOpen)
+	{
+		EndStage(Stage.Deaths > 0 ? TEXT("lost") : TEXT("over"));
+	}
+}
+
 void FRPGAutoplay::ReportStuck(const ARPGMageCharacter& Mage)
 {
+	if (!ObjectiveName.IsEmpty())
+	{
+		UE_LOG(LogRPG, Warning, TEXT("Autoplay: STUCK on the way to %s at X %.0f Y %.0f"), *ObjectiveName, Objective.X, Objective.Y);
+	}
 	LastReport = Now();
 	const FVector Me = Mage.GetActorLocation();
 	UE_LOG(LogRPG, Warning, TEXT("Autoplay: STUCK in %s, no enemy hurt for %.0f s. Player at X %.0f Y %.0f, %d enemies left"),
@@ -347,7 +410,19 @@ void FRPGAutoplay::Tick(float DeltaTime)
 		Finish(TEXT("FINISHED, the boss is dead"));
 		return;
 	}
-	if (Now() - LastProgress > RPGAutoplayTuning::GiveUpAfter || Now() - ZoneSince > RPGAutoplayTuning::LongestRun)
+	if (const URPGCampEncounterComponent* Camps = FindCamps())
+	{
+		// The last boss is only a target once her door is open, which takes a moment after the last seal.
+		const bool bBossLeft = !Camps->IsDoorOpen() || Camps->ListTargets().ContainsByPredicate([](const URPGCampEncounterComponent::FTarget& Left) { return Left.bBoss; });
+		if (!bBossLeft || (BossesKilled > 0 && !bJourney))
+		{
+			EndStage(TEXT("won"));
+			Finish(bBossLeft ? TEXT("FINISHED, a boss is dead") : TEXT("FINISHED, every boss is dead"));
+			return;
+		}
+	}
+	if (Now() - LastProgress > RPGAutoplayTuning::GiveUpAfter
+		|| Now() - ZoneSince > (FindCamps() ? RPGAutoplayTuning::LongestWorldRun : RPGAutoplayTuning::LongestRun))
 	{
 		ReportStuck(*Mage);
 		Finish(TEXT("FAILED, the run does not end"));
@@ -385,23 +460,36 @@ void FRPGAutoplay::Look(ARPGMageCharacter& Mage)
 	Foes.Reset();
 	double Best = TNumericLimits<double>::Max();
 	const ARPGEnemyCharacter* Previous = Target.Get();
-	const URPGOathComponent* Oaths = KeepsOath(Mage, ERPGOathRule::StrongestFirst) ? Mage.FindComponentByClass<URPGOathComponent>() : nullptr;
-	const ARPGEnemyCharacter* Marked = Oaths ? Oaths->GetStrongest() : nullptr;
 	Target.Reset();
 	for (TActorIterator<ARPGEnemyCharacter> It(World.Get()); It; ++It)
 	{
 		ARPGEnemyCharacter* Foe = *It;
-		if (!Foe->IsEnemyAlive())
+		const ARPGWandererCharacter* Wanderer = Cast<ARPGWandererCharacter>(Foe);
+		if (!Foe->IsEnemyAlive() || (Wanderer && Wanderer->IsDown()))
 		{
 			continue;
+		}
+		if (FindCamps())
+		{
+			// Sleeping bosses are woken by walking up to them, so that their ring closes around both.
+			const double Distance = FVector::Dist2D(Me, Foe->GetActorLocation());
+			if (Foe->IsAwake() ? Distance > RPGAutoplayTuning::Chased : Foe->IsBoss() || Distance > RPGAutoplayTuning::Prowl || !CanSee(Me, Foe))
+			{
+				continue;
+			}
 		}
 		Foes.Add(Foe);
 		// Archers first, and rather the one it is already shooting at. Whoever is behind something counts as far away.
 		double Score = FVector::Dist2D(Me, Foe->GetActorLocation());
 		Score -= Foe->GetRow().Behavior == ERPGEnemyBehavior::Ranged ? 200.0 : 0.0;
 		Score -= Foe == Previous ? 150.0 : 0.0;
-		Score -= Foe == Marked ? 900.0 : 0.0;
 		Score += CanSee(Me, Foe) ? 0.0 : 1500.0;
+		if (Wanderer)
+		{
+			// Gold is now or never. Of two who belong together the healthier one, so that both fall at once, and in a quarrel the weaker one.
+			Score -= Wanderer->GetSign() == ERPGWandererSign::Strike ? 3000.0 : 0.0;
+			Score -= (Wanderer->IsQuarrelling() ? 1.f - Foe->GetHealth()->GetHealthFraction() : Foe->GetHealth()->GetHealthFraction()) * 1200.0;
+		}
 		if (Score < Best)
 		{
 			Best = Score;
@@ -456,7 +544,8 @@ FVector FRPGAutoplay::FindWayOut(const FVector& Me)
 	for (const TWeakObjectPtr<ARPGEnemyCharacter>& Weak : Foes)
 	{
 		const ARPGEnemyCharacter* Foe = Weak.Get();
-		if (!Foe || !Foe->IsAttacking() || !Notices(Foe))
+		// All attacks of Wanderers are hazards, see below.
+		if (!Foe || Foe->IsA<ARPGWandererCharacter>() || !Foe->IsAttacking() || !Notices(Foe))
 		{
 			continue;
 		}
@@ -515,12 +604,29 @@ FVector FRPGAutoplay::FindWayOut(const FVector& Me)
 			}
 			continue;
 		}
+		if (It->IsFlood())
+		{
+			// To where the nearest dry lane will be in a moment, and on along with it.
+			const FVector ToDry = It->GetWayToDry(Me, 0.3f);
+			const double Aside = ToDry.Size2D();
+			if (Aside > FMath::Max(20.0, It->GetDryHalfWidth() - Body - 20.0))
+			{
+				Out += ToDry.GetSafeNormal2D() * 3.0;
+				bWantsDash |= It->GetTimeLeft() < 0.25f && Aside > It->GetDryHalfWidth() + 110.0;
+			}
+			continue;
+		}
 		if (!It->IsDangerous())
 		{
 			continue;
 		}
 		if (It->IsLane())
 		{
+			if (FVector::DotProduct(Me - It->GetActorLocation(), It->GetLaneDirection()) > It->GetLaneLength() + Body)
+			{
+				// Beyond its end. Threads are short, and there are many of them.
+				continue;
+			}
 			double Along = 0.0;
 			if (Notices(*It) && LeaveLane(It->GetActorLocation(), It->GetLaneDirection(), It->GetRadius() + Body + 30.0, Along))
 			{
@@ -554,7 +660,7 @@ FVector FRPGAutoplay::ChooseErrand(const FVector& Me)
 	const URPGEncounterComponent* Encounter = FindEncounter();
 	const URPGEnemySpawnSubsystem* Paths = World->GetSubsystem<URPGEnemySpawnSubsystem>();
 	// In the courtyard somewhere on the near side of the circle, to see the boss rise from a distance.
-	FVector Goal = Encounter ? FVector(Encounter->GetGoal(), 0.0) : Me;
+	FVector Goal = FindCamps() ? FindNextOnRoad(Me, FindObjective(Me)) : Encounter ? FVector(Encounter->GetGoal(), 0.0) : Me;
 	const ARPGZoneGenerator* Zone = FindGenerator();
 	if (Zone && Zone->IsPortalOpen())
 	{
@@ -588,6 +694,119 @@ FVector FRPGAutoplay::ChooseErrand(const FVector& Me)
 	return FVector::Dist2D(Me, Waypoint) > 45.0 ? (Waypoint - Me).GetSafeNormal2D() : FVector::ZeroVector;
 }
 
+FVector FRPGAutoplay::FindObjective(const FVector& Me)
+{
+	if (Now() < NextObjective)
+	{
+		return Objective;
+	}
+	NextObjective = Now() + 1.5;
+	const ARPGZoneGenerator* Zone = FindGenerator();
+	const URPGOpenWorldComponent* Land = Zone ? Zone->GetOpenWorld() : nullptr;
+	const URPGLandmarkComponent* Landmarks = Zone ? Zone->GetLandmarks() : nullptr;
+	const URPGCampEncounterComponent* Camps = FindCamps();
+	if (!Land || !Landmarks || !Camps)
+	{
+		return Me;
+	}
+
+	TArray<URPGCampEncounterComponent::FTarget> Targets = Camps->ListTargets();
+	TArray<FString> Order;
+	RPGAutoplayTuning::CVarOrder.GetValueOnGameThread().ParseIntoArray(Order, TEXT(","));
+	FName First;
+	for (const FString& Id : Order)
+	{
+		const bool bAlive = Targets.ContainsByPredicate([&Id](const URPGCampEncounterComponent::FTarget& Candidate) { return Candidate.bBoss && Candidate.PlaceId == FName(*Id); });
+		First = First.IsNone() && bAlive ? FName(*Id) : First;
+	}
+
+	const FVector2D Eye(Me);
+	const int32 Level = GetLevel();
+	double Best = TNumericLimits<double>::Max();
+	FString BestName;
+	const auto Consider = [&](const FString& Name, FName PlaceId, const FVector2D& At, double Detour, bool bWanted)
+	{
+		const FRPGPlace* Place = Land->FindPlace(PlaceId);
+		// A rough look first, because finding the road takes time.
+		if (!Place || FVector2D::Distance(Eye, At) + Detour > Best || !Camps->CanReach(Eye, At))
+		{
+			return;
+		}
+		const double Length = Land->GetRoadLength(Eye, At);
+		const int32 Missing = FMath::Max(0, (Place->Row.RowLevels.Num() > 0 ? Place->Row.RowLevels[0] : 1) - Level);
+		double Score = Length + Detour + Missing * RPGAutoplayTuning::LevelDetour;
+		if (!First.IsNone())
+		{
+			if (!bWanted && Length > RPGAutoplayTuning::OnTheWay)
+			{
+				return;
+			}
+			Score = Length + (bWanted ? RPGAutoplayTuning::OnTheWay : 0.0);
+		}
+		// Does not change its mind for a few steps.
+		Score -= Name == ObjectiveName ? 700.0 : 0.0;
+		if (Score < Best)
+		{
+			Best = Score;
+			BestName = Name;
+			Objective = FVector(At, 0.0);
+		}
+	};
+	for (const FRPGLandmark& Landmark : Landmarks->GetLandmarks())
+	{
+		if (!Landmarks->IsDone(Landmark))
+		{
+			Consider(Landmark.Id.ToString(), Land->GetPlaces()[Landmark.Place].Row.Id, Landmark.At, -500.0, false);
+		}
+	}
+	// With the door open there is no need to clear all camps once more, which are back after every rest.
+	const bool bDoorOpen = Camps->IsDoorOpen();
+	for (int32 Index = 0; Index < Targets.Num(); ++Index)
+	{
+		const URPGCampEncounterComponent::FTarget& Prey = Targets[Index];
+		if (bDoorOpen && !Prey.bBoss && FVector2D::Distance(Eye, Prey.At) > 2500.0)
+		{
+			continue;
+		}
+		Consider(Prey.bBoss ? FString::Printf(TEXT("the boss of %s"), *Prey.PlaceId.ToString()) : FString::Printf(TEXT("a camp in %s"), *Prey.PlaceId.ToString()),
+			Prey.PlaceId, Prey.At, Prey.bBoss ? RPGAutoplayTuning::BossDetour : 0.0, Prey.bBoss && Prey.PlaceId == First);
+	}
+	if (BestName != ObjectiveName)
+	{
+		ObjectiveName = BestName;
+		LastReport = Now();
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: goes to %s, %.0f m away, at %.1f s, level %d"), *ObjectiveName, Land->GetRoadLength(Eye, FVector2D(Objective)) / 100.0,
+			Now() - Total.Start, Level);
+	}
+	return BestName.IsEmpty() ? Me : Objective;
+}
+
+FVector FRPGAutoplay::FindNextOnRoad(const FVector& Me, const FVector& Goal) const
+{
+	const ARPGZoneGenerator* Zone = FindGenerator();
+	const URPGOpenWorldComponent* Land = Zone ? Zone->GetOpenWorld() : nullptr;
+	if (!Land)
+	{
+		return Goal;
+	}
+	double Left = RPGAutoplayTuning::RoadAhead;
+	FVector2D Last(Me);
+	for (const FVector2D& Point : Land->FindRoad(Last, FVector2D(Goal)))
+	{
+		const double Length = FVector2D::Distance(Last, Point);
+		if (Length >= Left)
+		{
+			// Somewhere on a long floor. It may be in a wall, and then the route ends next to it.
+			const FVector2D Ahead = FMath::Lerp(Last, Point, Left / Length);
+			const FRPGPlace* Place = Land->FindPlaceAt(Ahead);
+			return FVector(Place ? Place->FindOpen(Ahead, 600.0, 50.0) : Ahead, 0.0);
+		}
+		Left -= Length;
+		Last = Point;
+	}
+	return Goal;
+}
+
 void FRPGAutoplay::PlanRoute(const FVector& Me, const FVector& Goal)
 {
 	constexpr double Cell = RPGAutoplayTuning::RouteCell;
@@ -597,6 +816,7 @@ void FRPGAutoplay::PlanRoute(const FVector& Me, const FVector& Goal)
 	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(World.Get());
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGAutoplayRoute), false);
 	TMap<FIntPoint, bool> Known;
+	const FIntPoint First = ToCell(Me);
 	const auto IsFree = [&](const FIntPoint& At)
 	{
 		if (const bool* Found = Known.Find(At))
@@ -604,10 +824,12 @@ void FRPGAutoplay::PlanRoute(const FVector& Me, const FVector& Goal)
 			return *Found;
 		}
 		const FVector Point = ToPoint(At);
+		// A dash may end in a niche, and whoever has come in also gets out.
+		const bool bTight = FMath::Abs(At.X - First.X) <= 2 && FMath::Abs(At.Y - First.Y) <= 2;
 		// High enough above the ground, which is a wall like any other to this test.
 		const bool bFree = (!Events || Events->HasFloor(Point))
 			&& !World->OverlapAnyTestByObjectType(Point + FVector(0.0, 0.0, 90.0), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
-				FCollisionShape::MakeSphere(RPGAutoplayTuning::RouteRadius), Params);
+				FCollisionShape::MakeSphere(bTight ? RPGAutoplayTuning::RouteRadius * 0.6 : RPGAutoplayTuning::RouteRadius), Params);
 		Known.Add(At, bFree);
 		return bFree;
 	};
@@ -620,7 +842,6 @@ void FRPGAutoplay::PlanRoute(const FVector& Me, const FVector& Goal)
 	const auto IsBetter = [](const FOpen& A, const FOpen& B) { return A.Score < B.Score; };
 	const auto Remaining = [&](const FIntPoint& At) { return FVector::Dist2D(ToPoint(At), Goal); };
 
-	const FIntPoint First = ToCell(Me);
 	TArray<FOpen> Open;
 	TMap<FIntPoint, double> Cost;
 	TMap<FIntPoint, FIntPoint> From;
@@ -716,10 +937,18 @@ FVector FRPGAutoplay::ChooseWalk(const FVector& Me)
 	{
 		return ChooseErrand(Me);
 	}
-	if (Paths && !Paths->SharesFloor(Me, Middle))
+	if (Paths && !FindCamps() && !Paths->SharesFloor(Me, Middle))
 	{
 		// Back from the dead: into the court first.
 		return ((IsOnPath() ? FindRoute(Me, Middle) : Paths->GetWaypoint(Me, Middle)) - Me).GetSafeNormal2D();
+	}
+
+	const ARPGWandererCharacter* Wanderer = Cast<ARPGWandererCharacter>(Prey);
+	if (Wanderer && Wanderer->IsRunningAway())
+	{
+		// After him, around the same corners.
+		const FVector Next = CanSee(Me, Prey) ? Prey->GetActorLocation() : FindRoute(Me, Prey->GetActorLocation());
+		return (Next - Me).GetSafeNormal2D();
 	}
 
 	FVector Wanted = FVector::ZeroVector;
@@ -787,9 +1016,9 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 		// Once it is in the court it does not run away over the bridge.
 		const URPGEncounterComponent* Encounter = FindEncounter();
 		const URPGEnemySpawnSubsystem* Paths = World->GetSubsystem<URPGEnemySpawnSubsystem>();
-		const bool bInCourt = Encounter && Paths && (!IsOnPath() || Encounter->IsFightRunning()) && Paths->SharesFloor(Me, FVector(Encounter->GetMiddle(), 0.0));
+		const bool bInCourt = Encounter && !FindCamps() && Paths && (!IsOnPath() || Encounter->IsFightRunning()) && Paths->SharesFloor(Me, FVector(Encounter->GetMiddle(), 0.0));
 		Walk = Steer(Me, bDodges ? WayOut : ChooseWalk(Me), bInCourt);
-		if (bDodges && bWantsDash && Now() >= NextDash && Mage.IsDashReady() && MayDash(Mage))
+		if (bDodges && bWantsDash && Now() >= NextDash && Mage.IsDashReady())
 		{
 			// The dash follows the direction that is already held.
 			NextDash = Now() + RPGAutoplayTuning::DashCooldown;
@@ -811,12 +1040,10 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 
 	URPGInventoryComponent* Inventory = Mage.FindComponentByClass<URPGInventoryComponent>();
 	const URPGStatsComponent* Stats = Mage.GetStats();
-	ChooseOath(Mage, Inventory);
+	UseParts(Inventory);
 	if (Inventory && Target.IsValid() && Now() >= NextPotion)
 	{
-		// An oath is not worth dying for. The game asks for a second press then, which comes after the usual pause.
-		const float Drink = KeepsOath(Mage, ERPGOathRule::NoHealing) ? RPGAutoplayTuning::Desperate : Skill.Drink;
-		const bool bHeal = Health->GetHealthFraction() < Drink && Inventory->CountPotions(true) > 0;
+		const bool bHeal = Health->GetHealthFraction() < Skill.Drink && Inventory->CountPotions(true) > 0;
 		const bool bMana = !bHeal && Stats->GetResource() == ERPGResource::Mana && Stats->GetMana() < Stats->GetMaxMana() * 0.12f && Inventory->CountPotions(false) > 0;
 		if (bHeal || bMana)
 		{
@@ -827,6 +1054,11 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 		}
 	}
 
+	if (const ARPGWandererCharacter* Wanderer = Cast<ARPGWandererCharacter>(Target.Get()); Wanderer && Wanderer->GetSign() == ERPGWandererSign::Wait
+		&& HeldSlot != INDEX_NONE && Wanderer->GetSecondsToStrike() > 0.5f && Notices(Wanderer))
+	{
+		HoldUntil = FMath::Min(HoldUntil, Now());
+	}
 	if (HeldSlot != INDEX_NONE && Now() >= HoldUntil)
 	{
 		HeldSlot = INDEX_NONE;
@@ -838,55 +1070,34 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 	}
 }
 
-// --- Oaths -----------------------------------------------------------------------------------------------------------
+// --- The forge -------------------------------------------------------------------------------------------------------
 
-void FRPGAutoplay::ChooseOath(const ARPGMageCharacter& Mage, URPGInventoryComponent* Inventory)
+void FRPGAutoplay::UseParts(URPGInventoryComponent* Inventory)
 {
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
-	const IRPGOathSource* Oaths = RPGAutoplayTuning::FindOn<IRPGOathSource>(&Mage);
-	const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
-	if (!Data || !Oaths || !Sworn || Oaths->IsInFight() || Now() < NextOath)
+	const FRPGItemRow* Weapon = Inventory ? Inventory->GetSwornWeapon() : nullptr;
+	if (!Data || !Weapon || Now() < NextParts || !Inventory->CanChangeWands(false))
 	{
 		return;
 	}
-	NextOath = Now() + 1.0;
-	const FRPGWandProps& Wand = Sworn->Wand;
-	const auto IsDone = [&Wand](const FName& Id) { return Wand.HasHonour(Id) || Wand.HasShame(Id) || Wand.HasRedeemed(Id) || Wand.SleepingHonours.Contains(Id); };
-	if (!Wand.OathId.IsNone() && !IsDone(Wand.OathId))
+	NextParts = Now() + 2.0;
+	// Whatever was found goes into the first place that is empty, each only once.
+	const FRPGWandProps Wand = Weapon->Wand;
+	const FName WeaponId = Weapon->Id;
+	for (const FName& Id : Data->GetTrophyIds())
 	{
-		return;
-	}
-	// One after the other, as somebody would who wants to see them all.
-	for (const FName& Id : Data->GetOathIds())
-	{
-		const FRPGOathRow* Oath = Data->FindOath(Id);
-		if (Oath && Oath->Families.Contains(Wand.Family) && !IsDone(Id) && Inventory->SwearOath(Sworn->Id, Id))
+		const FRPGTrophyRow* Part = Data->FindTrophy(Id);
+		if (!Part || Inventory->GetPartRank(Id) == 0 || Wand.Pieces.Contains(Id) || Part->Slot == ERPGPartSlot::Grip)
 		{
-			UE_LOG(LogRPG, Display, TEXT("Autoplay: swears \"%s\""), *Oath->Words);
+			continue;
+		}
+		const int32 Blow = Wand.GetPiece(1).IsNone() ? 1 : Wand.GetPiece(2).IsNone() ? 2 : Wand.GetPiece(3).IsNone() ? 3 : 0;
+		if ((Part->Slot == ERPGPartSlot::Heart ? Wand.Heart.IsNone() : Blow > 0) && Inventory->SetPart(WeaponId, Part->Slot, Blow, Id))
+		{
+			UE_LOG(LogRPG, Display, TEXT("Autoplay: puts the %s into %s"), *Id.ToString(), *WeaponId.ToString());
 			return;
 		}
 	}
-}
-
-bool FRPGAutoplay::KeepsOath(const ARPGMageCharacter& Mage, ERPGOathRule Rule) const
-{
-	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
-	const IRPGOathSource* Oaths = RPGAutoplayTuning::FindOn<IRPGOathSource>(&Mage);
-	const FRPGOathView View = Oaths ? Oaths->GetOath() : FRPGOathView();
-	const FRPGOathRow* Oath = Data && View.State != ERPGOathState::Broken ? Data->FindOath(View.OathId) : nullptr;
-	return Oath && Oath->Rule == Rule;
-}
-
-bool FRPGAutoplay::MayDash(const ARPGMageCharacter& Mage) const
-{
-	if (!KeepsOath(Mage, ERPGOathRule::NoRetreat) || Mage.GetHealth()->GetHealthFraction() < RPGAutoplayTuning::Desperate)
-	{
-		return true;
-	}
-	const URPGOathComponent* Oaths = Mage.FindComponentByClass<URPGOathComponent>();
-	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
-	const FRPGOathRow* Oath = Oaths && Data ? Data->FindOath(Oaths->GetOath().OathId) : nullptr;
-	return !Oath || !Oaths->IsRetreat(Walk.GetSafeNormal2D(), Oath->Limit * 100.0);
 }
 
 bool FRPGAutoplay::IsMelee() const
@@ -903,6 +1114,12 @@ void FRPGAutoplay::ChooseWand(const ARPGMageCharacter& Mage)
 	const FVector Me = Mage.GetActorLocation();
 	if (!Belt || !Data || !Prey || !CanSee(Me, Prey))
 	{
+		return;
+	}
+	const ARPGWandererCharacter* Wanderer = Cast<ARPGWandererCharacter>(Prey);
+	if (Wanderer && Wanderer->GetSign() == ERPGWandererSign::Wait && Wanderer->GetSecondsToStrike() > RPGAutoplayTuning::StrikeAhead + FVector::Dist2D(Me, Prey->GetActorLocation()) / RPGAutoplayTuning::ShotSpeed)
+	{
+		// It has seen what comes, and waits for the gold.
 		return;
 	}
 

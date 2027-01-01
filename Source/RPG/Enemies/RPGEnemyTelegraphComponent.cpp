@@ -3,9 +3,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Enemies/RPGEnemyCharacter.h"
 #include "Engine/StaticMesh.h"
+#include "FX/RPGBladeTrailComponent.h"
+#include "FX/RPGFXBlow.h"
 #include "FX/RPGFXEffects.h"
 #include "FX/RPGFXField.h"
 #include "GameFramework/Actor.h"
+#include "RPG.h"
 
 namespace RPGEnemyTelegraph
 {
@@ -17,6 +20,11 @@ namespace RPGEnemyTelegraph
 	constexpr float ChargeHalfWidth = 32.f;
 	/** Smaller circles around a boss only say that something is coming. */
 	constexpr float SlamRadius = 250.f;
+	/** The animation swings in the last part of the wind-up and a little beyond the blow. Seconds. */
+	constexpr float SwingBefore = 0.14f;
+	constexpr float SwingAfter = 0.12f;
+	/** Of a weapon in the hand of someone of ordinary size, in cm. */
+	constexpr float WeaponLength = 92.f;
 }
 
 URPGEnemyTelegraphComponent::URPGEnemyTelegraphComponent()
@@ -106,6 +114,8 @@ void URPGEnemyTelegraphComponent::ShowMark(ARPGFXField& Field, float Duration)
 	}
 
 	Elapsed = 0.f;
+	bSwingSeen = false;
+	bTrailed = false;
 	FillDuration = FMath::Max(0.05f, Duration);
 	UpdateMark(Field);
 	SetComponentTickEnabled(true);
@@ -144,7 +154,7 @@ void URPGEnemyTelegraphComponent::PlayStrike(ARPGFXField& Field) const
 	else if (!Enemy->IsBoss())
 	{
 		const FVector Body = Enemy->GetActorLocation();
-		RPGFX::Cut(Field, FVector(Body.X, Body.Y, Center.Z), Center, HalfWidth, Element);
+		RPGFX::Cut(Field, FVector(Body.X, Body.Y, Center.Z), Center, HalfWidth, Element, bTrailed);
 	}
 	else if (HalfWidth > RPGEnemyTelegraph::SlamRadius)
 	{
@@ -225,6 +235,16 @@ void URPGEnemyTelegraphComponent::HideTelegraph()
 			{
 				PlayStrike(*Field);
 			}
+			else
+			{
+				const ARPGEnemyCharacter* Enemy = Cast<ARPGEnemyCharacter>(GetOwner());
+				UE_CLOG(RPGCombatTrace::IsOn() && Enemy && Enemy->IsEnemyAlive(), LogRPG, Display, TEXT("Combat: the blow of %s is broken off"), *Enemy->GetRow().Id.ToString());
+				URPGBladeTrailComponent* Trail = bTrailed ? GetOwner()->FindComponentByClass<URPGBladeTrailComponent>() : nullptr;
+				if (Trail)
+				{
+					Trail->Stop();
+				}
+			}
 		}
 		Mark = FRPGFXHandle();
 	}
@@ -251,7 +271,24 @@ void URPGEnemyTelegraphComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		{
 			UpdateMark(*Field);
 		}
+		WatchSwing();
 		return;
 	}
 	UpdateFill();
+}
+
+void URPGEnemyTelegraphComponent::WatchSwing()
+{
+	using namespace RPGEnemyTelegraph;
+	const ARPGEnemyCharacter* Enemy = Cast<ARPGEnemyCharacter>(GetOwner());
+	if (bSwingSeen || bLane || !Enemy || Enemy->IsBoss() || Elapsed < FillDuration - SwingBefore)
+	{
+		return;
+	}
+	bSwingSeen = true;
+	FRPGTrailPlan Plan;
+	Plan.Style = RPGFX::MakeHostileStyle(Enemy->GetRow().Element);
+	Plan.Length = WeaponLength * FMath::Max(0.5f, Enemy->GetRow().Scale);
+	Plan.Seconds = FMath::Max(0.f, FillDuration - Elapsed) + SwingAfter;
+	bTrailed = URPGBladeTrailComponent::FindOrAdd(*GetOwner())->Begin(Plan);
 }

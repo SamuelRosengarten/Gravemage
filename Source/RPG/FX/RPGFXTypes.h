@@ -38,6 +38,16 @@ enum class ERPGFXSheet : uint8
 	Fog,
 	/** Leaves, moths, crows and drops, drawn by Tools/Textures/creatures.py. The only sheet that may be missing. */
 	Nature,
+	/** A strip of the sheet behind a blade: bright at the top, strands below. Torn a little more with each frame. Missing until it is imported, and then Beam stands in. */
+	Edge,
+	/** Marks on the ground that are drawn cold and, on top, hot. By element, see GetScarFrame. This one and the next three draw nothing until they are imported. */
+	Scar,
+	/** Strikes to the right: a spear of light, a slit in the air, the front of a shield, and a crown of earth that stands on the bottom edge. Four frames each. */
+	Lance,
+	/** Blood: a spray to the right, drops that fly to the right, stains, and a crown that stands on the bottom edge. Four frames each. */
+	Splash,
+	/** Cards of arcane glass. Rows are four signs, columns a turn. */
+	Facet,
 	/** Not a texture: circles, lanes and shock fronts drawn in centimetres by M_FX_Telegraph. */
 	Telegraph,
 	Count
@@ -237,6 +247,8 @@ struct FRPGFXSprite
 	FVector Heading = FVector::ZeroVector;
 	/** With Heading: the quad really lies along it, for beams and bolts whose ends have to meet. */
 	bool bStretched = false;
+	/** With bStretched: the quad lies in the plane of both, and the top of the picture points this way. Zero faces the camera. */
+	FVector Side = FVector::ZeroVector;
 	bool bFlipped = false;
 	/** Lies on the ground. */
 	bool bFlat = false;

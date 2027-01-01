@@ -13,6 +13,8 @@ namespace RPGMeleeCombat
 {
 	/** Asks for a moment of stillness. Once for each blow, however many it hits. */
 	void HitStop(const UWorld* World, float RealSeconds);
+	/** What a blow that has met somebody feels like: stillness, a shake and a sound by its weight. */
+	void Feel(UWorld* World, ERPGBlowWeight Weight);
 
 	/** Everyone whose body the blade touches. An Arc of 360 is a full circle. */
 	RPGSpellCombat::FTargets FindTargetsInArc(const UWorld* World, const FVector& Center, const FVector& Direction, float Reach, float Arc);
@@ -34,10 +36,10 @@ namespace RPGMeleeCombat
 		/** Where it stood, or the end of the blade when nobody was there. */
 		FVector Point = FVector::ZeroVector;
 	};
-	/** One sweep of the blade with its picture. Row.Range is the reach. */
+	/** One blow in front of Center, or all around, with the picture of its kind unless the hand draws it. Row.Range is the reach. */
 	FCut Cut(const FRPGSpellCast& Spell, UWorld* World, const FVector& Center, const FVector& Direction, float Arc, bool bBackhand, float DamageScale);
 
-	/** The ground breaks: Row.Radius, then the shock wave. Repeats itself for some twists. */
+	/** The ground breaks: Row.Radius, then the shock wave, and the split ahead. Repeats itself for some twists. */
 	void Slam(const FRPGSpellCast& Spell, UWorld* World, const FVector& Ground, const FVector& Direction, float DamageScale = 1.f);
 
 	/** Releases everything that a merged attack carries. Things that fly leave as a fan in Direction, the rest happens at Location. */

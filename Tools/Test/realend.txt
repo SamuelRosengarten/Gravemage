@@ -1,0 +1,31 @@
+# The end as a player sees it: title, new game, all five bosses, the end screen, "Keep playing", and the next night.
+#   .\Tools\Test\run.ps1 realend -TimeoutSeconds 180 -Extra:-RealStart
+0 fresh
+4.3 rpg.Key Up
+4.6 rpg.Key Enter
+6.5 rpg.Key Enter
+14 rpg.God
+15 rpg.Teleport 5300 8900
+16.5 rpg.SkipToBoss
+20 rpg.Kill Enemies
+22 rpg.Teleport 9180 31660
+23.5 rpg.SkipToBoss
+27 rpg.Kill Enemies
+29 rpg.Teleport 12420 52420
+30.5 rpg.SkipToBoss
+34 rpg.Kill Enemies
+36 rpg.Teleport 16360 59400
+37.5 rpg.SkipToBoss
+41 rpg.Kill Enemies
+44 rpg.Teleport 22880 62120
+46.5 rpg.Teleport 24500 62120
+47.5 rpg.SkipToBoss
+52 rpg.Kill Enemies
+54 shot showui filename="@OUT@/1-she-falls.png"
+67 shot showui filename="@OUT@/2-end.png"
+70 shot showui filename="@OUT@/3-end.png"
+70.5 rpg.Key Enter
+80 shot showui filename="@OUT@/4-next-night.png"
+81 rpg.Key M
+83 shot showui filename="@OUT@/5-map.png"
+84 quit

@@ -3,10 +3,14 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Crafting/RPGWandFX.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "FX/RPGFXField.h"
 #include "GameFramework/PlayerController.h"
 #include "Magic/RPGSpellFXManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 
 namespace RPGSpellAreaTuning
 {
@@ -306,6 +310,32 @@ void ARPGSpellGroundArea::EndField()
 // ---------------------------------------------------------------------------------------------------------------------
 // Bombardment
 
+UStaticMeshComponent* ARPGSpellGroundArea::AddBeam(const FVector& Size)
+{
+	UStaticMeshComponent* Beam = NewObject<UStaticMeshComponent>(this);
+	Beam->SetMobility(EComponentMobility::Movable);
+	Beam->SetupAttachment(RootComponent);
+	Beam->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Beam->SetGenerateOverlapEvents(false);
+	Beam->SetCanEverAffectNavigation(false);
+	Beam->SetVisibleInRayTracing(false);
+	if (!Size.IsNearlyZero())
+	{
+		// The effects and the gore have loaded all of this long ago.
+		Beam->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Beam->SetRelativeScale3D(Size / 100.0);
+		const TCHAR* const Package = TEXT("/Game/Materials/M_RPG_Surface");
+		Beam->SetMaterial(0, FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_RPG_Surface.M_RPG_Surface"))
+			: LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")));
+	}
+	Beam->RegisterComponent();
+	if (UMaterialInstanceDynamic* Wood = Size.IsNearlyZero() ? nullptr : Beam->CreateDynamicMaterialInstance(0))
+	{
+		Wood->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.15f, 0.075f, 0.035f));
+	}
+	return Beam;
+}
+
 void ARPGSpellGroundArea::BeginBombardment()
 {
 	ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this);
@@ -318,9 +348,11 @@ void ARPGSpellGroundArea::BeginBombardment()
 	const float RockSize = FMath::Clamp(Spell.Row.Radius * 0.42f, 40.f, 190.f);
 	for (int32 Index = 0; Index < RPGSpellAreaTuning::MaxRocks; ++Index)
 	{
-		UStaticMeshComponent* Rock = FX->AddMesh(this, ERPGFXShape::Cube, ERPGFXSurface::Solid, FLinearColor(0.06f, 0.03f, 0.02f),
-			FVector(RockSize, RockSize * 0.8f, RockSize * 0.9f));
-		UStaticMeshComponent* Flame = FX->AddMesh(this, ERPGFXShape::Sphere, ERPGFXSurface::Glow, ARPGSpellFXManager::Bright(Spell.Row.Color, 0.9f),
+		// Without an element it is old timber that comes down, and nothing burns.
+		const bool bTimber = Spell.Row.Element == ERPGElement::Physical && !Spell.Look.IsFused();
+		UStaticMeshComponent* Rock = bTimber ? AddBeam(FVector(RockSize * 2.9f, RockSize * 0.4f, RockSize * 0.4f))
+			: FX->AddMesh(this, ERPGFXShape::Cube, ERPGFXSurface::Solid, FLinearColor(0.06f, 0.03f, 0.02f), FVector(RockSize, RockSize * 0.8f, RockSize * 0.9f));
+		UStaticMeshComponent* Flame = bTimber ? AddBeam(FVector::ZeroVector) : FX->AddMesh(this, ERPGFXShape::Sphere, ERPGFXSurface::Glow, ARPGSpellFXManager::Bright(Spell.Row.Color, 0.9f),
 			FVector(RockSize * 2.6f, RockSize * 1.8f, RockSize * 1.8f));
 		Rock->SetVisibility(false);
 		Flame->SetVisibility(false);

@@ -20,6 +20,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
+import bossworks
 import characters
 from sculpted import BAKED, cells, fbm, nearest_on_path, perlin, ridge, step
 
@@ -81,6 +82,13 @@ LIVID = ramp("0f0c1c", "25203c", "453b5c", "6b6080", "978ca2", "c3b9bd", "e9e2d8
 STRANGLED = ramp("10081c", "281338", "4a2352", "6e3a64", "966074", "c0988c", "e6cfb2")
 SALLOW = ramp("120b0f", "2a1d21", "493433", "6b504a", "8a6d5e", "ab907b", "cdb9a2")
 PLUMES = ramp("040408", "08090f", "10121c", "1b1f2f", "2d344a", "4d5872", "8d99b0")
+# Of the Blood Altar
+PORCELAIN = ramp("2c1c2c", "5c4454", "94787f", "c6aaa6", "e6d2c6", "f6e9dc", "fffaf0")
+BLUSHED = ramp("2a060c", "6a1a22", "a8484a", "d4857a", "ecb8a2", "f8dcc6", "fff2e2")
+# Of the Wanderers, one for each that nobody else wears
+GASLIGHTS = ramp("04121c", "0a2c3e", "12526c", "1f7f9b", "45b0c4", "8edce0", "dcfbf6")
+COBALTS = ramp("050a1e", "0c1a48", "15307e", "234fb4", "447bdc", "88b2f4", "d8e8ff")
+HUNTERS = ramp("070d06", "122810", "224a1c", "3a7428", "62a03c", "9ac860", "daf0a6")
 
 
 def at(colors, value):
@@ -458,6 +466,106 @@ def bark(s):
 PAINTS["bark"] = bark
 
 
+# Of the heroes and their clothes, see anatomy.py. Each of them has to be told from the others by its shine alone.
+
+WEATHERED = ramp("0b0c12", "1d212b", "394049", "5f6870", "8b9599", "bcc4c2", "eef0e8")
+PITCH = ramp("050406", "0b090d", "131016", "1c1820", "2a252e", "3c3641", "5a5260")
+HEMPS = ramp("171015", "30232a", "51413f", "786356", "a18a72", "c9b594", "ebdfc0")
+
+
+def wool(s):
+    """Heavy and dull: no shine at all, a weave that is seen from near, bald along the folds, wet and dirty at the hem."""
+    q, light, colors = straight(s, 7), height_light(s), s.ramp("LINEN")
+    light = light - 0.10 * s.curve + 0.42 * (s.sky - 0.66)
+    s.color = at(colors, light - 0.07 + 0.05 * fbm(q, 2.6, 2, 471) + 0.07 * fbm(s.p, 14, 2, 472))
+    here = np.zeros(len(s.p), np.float32)
+    if "pattern" in s.rules:
+        here = s.rules["pattern"](s.q) * step(0.56, 0.38, fbm(s.p, 4, 3, 473))
+        s.over(at(globals()[s.rules["second"]], light - 0.01 + 0.10 * fbm(s.p, 1.6, 2, 474)), here)
+    s.over(at(colors, light + 0.14), 0.30 * s.worn * step(0.0, 0.3, fbm(s.p, 6, 2, 475)))
+    s.over(at(colors, light - 0.26), 0.5 * s.deep)
+    around = np.arctan2(s.p[:, 1], s.p[:, 0]) * np.maximum(4.0, np.hypot(s.p[:, 0], s.p[:, 1]))
+    weave = np.sin(s.p[:, 2] * 9.0) * np.sin(around * 9.0)
+    s.color = s.color * (1 + 0.07 * weave)[:, None]
+    s.relief = 0.040 * weave + 0.05 * fbm(s.p, 0.7, 2, 476)
+    s.rough, s.thin[:] = 0.90 + 0.06 * fbm(s.p, 3, 2, 477), 0.06
+    if s.rules.get("second") in ("GILDED", "BRASSES"):
+        s.metal, s.rough = 0.75 * here, s.rough - 0.50 * here
+
+
+def cured(s):
+    """Dark and greasy in the middle, pale where it has cracked and where it bends."""
+    p, colors = s.p, s.ramp("LEATHERS")
+    near, second, name = cells(p + 0.8 * fbm(p, 3, 2, 165)[:, None], 2.6, 166)
+    dry = step(-0.15, 0.2, fbm(p, 8, 2, 167))
+    crack = dry * step(0.13, 0.03, second - near)
+    s.color = at(colors, s.light - 0.10 + 0.06 * (name - 0.5) * dry + 0.12 * fbm(p, 5, 2, 481))
+    s.over(at(colors, s.light - 0.30), 0.35 * crack)
+    s.over(at(colors, s.light + 0.18), 0.45 * s.worn)
+    patterned(s)
+    s.rough = 0.44 + 0.26 * dry - 0.10 * s.worn + 0.08 * fbm(p, 2, 2, 482)
+    s.relief = 0.05 * fbm(p, 0.55, 2, 483) - 0.10 * crack
+
+
+def plate(s):
+    """Steel that is oiled, used and never polished: bright along every edge, black in every corner."""
+    p, colors = s.p, s.ramp("WEATHERED")
+    rusty = s.rules.get("rust", 0.35)
+    s.color = at(colors, s.light - 0.02 + 0.07 * fbm(p, 7, 2, 491))
+    fine = step(0.86, 0.99, ridge(p * np.array([0.3, 1.5, 1.1], np.float32), 1.7, 492, 2))
+    old = step(0.10, 0.42, fbm(p, 5, 4, 493) + 0.45 * s.deep + 0.25 * (0.55 - s.sky) - 0.5 * s.worn) * rusty * 1.8
+    old = np.clip(old, 0, 1)
+    s.over(at(colors, s.light + 0.22), 0.4 * fine)
+    s.over(at(RUSTS, s.light - 0.02 + 0.16 * fbm(p, 1.2, 2, 494)), old)
+    s.over(at(SOOTS, s.light - 0.10), 0.65 * s.deep)
+    s.over(at(colors, s.light + 0.46), 0.9 * s.worn)
+    s.metal = 0.97 * (1 - old) * (1 - 0.6 * s.deep)
+    s.rough = 0.33 + 0.10 * fbm(p, 3, 2, 495) + 0.45 * old + 0.22 * s.deep + 0.08 * fine
+    s.relief = -0.03 * fine + 0.10 * old * fbm(p, 0.6, 2, 496)
+
+
+def living(s):
+    """Skin with blood below it: red on knuckles, nose and ears, blue where it is thin, old cuts across it."""
+    p, colors = s.p, s.ramp("SKINS")
+    s.color = at(colors, s.light + 0.01 + 0.05 * fbm(p, 5, 2, 501))
+    s.over(at(RAWMEAT, s.light + 0.16), 0.16 * step(-0.05, 0.35, fbm(p, 7, 2, 502)) + 0.16 * s.worn)
+    s.over(at(BRUISED, s.light + 0.02), 0.22 * s.deep + 0.14 * step(0.15, 0.4, fbm(p, 9, 2, 503)))
+    scar = step(0.86, 0.98, ridge(p * np.array([1, 0.6, 0.45], np.float32), 11, 504, 1)) * step(0.0, 0.2, fbm(p, 13, 2, 505))
+    s.over(at(colors, s.light + 0.26), 0.7 * scar)
+    patterned(s)
+    for spot, radius, amount in s.rules.get("rosy", ()):
+        s.over(at(RAWMEAT, s.light + 0.12), amount * step(radius, radius * 0.3, np.linalg.norm(s.q - np.array(spot, np.float32), axis=1)))
+    s.rough = 0.46 + 0.10 * fbm(p, 1.5, 2, 506) - 0.06 * s.worn
+    s.relief = 0.035 * fbm(p, 0.45, 2, 507) + 0.06 * scar
+    s.thin[:] = 0.16
+
+
+def white(s):
+    """Of an eye."""
+    red = step(0.80, 0.97, ridge(s.p, 1.3, 511))
+    s.color = at(IVORIES, s.light + 0.14)
+    s.over(at(RAWMEAT, s.light + 0.1), 0.5 * red + 0.4 * step(0.5, 0.25, s.sky))
+    s.rough[:] = 0.10
+
+
+def void(s):
+    s.color = np.full((len(s.p), 3), 0.012, np.float32)
+    s.rough[:] = 0.95 if s.rules.get("dull") else 0.12
+
+
+def locks(s):
+    """Hair: dark at the root, and the light runs along it."""
+    q = straight(s, 12)
+    s.color = at(s.ramp("TRESSES"), s.light - 0.20 * s.curve - 0.10 + 0.26 * fbm(q, 0.7, 2, 521) + 0.26 * np.clip(s.share, 0, 1) * (s.part["path"] is not None) + 0.10 * fbm(s.p, 8, 2, 522))
+    s.rough = 0.48 + 0.14 * fbm(q, 0.7, 2, 523)
+    s.relief = 0.10 * fbm(q, 0.45, 2, 524)
+    s.thin[:] = 0.08
+
+
+PAINTS.update(wool=wool, cured=cured, plate=plate, living=living, white=white, void=void, locks=locks)
+PAINTS.update(bossworks.paints(sys.modules[__name__]))
+
+
 # What happened to all of it
 
 def wounds(fig, s, fuse):
@@ -494,6 +602,28 @@ def stains(fig, s):
     s.metal = s.metal * (1 - step(0.3, 0.6, amount))
 
 
+def splashes(fig, s):
+    """What stains() does, for those who are looked at from near: soaked in the middle, runs that end in a drop, a spray around it, and a dark edge where it dried."""
+    p, cloth = s.q, s.part["paint"] in ("wool", "robe", "cloth", "locks", "fur")
+    runs, edge = fbm(s.p * np.array([1, 1, 0.13], np.float32), 1.9, 2, 401), fbm(s.p, 3.0, 3, 402)
+    near_drop, _, name = cells(s.p * np.array([1, 1, 0.55], np.float32), 2.1, 403)
+    drop = step(0.30, 0.20, near_drop + 0.18 * name)
+    amount, spray = np.zeros(len(p), np.float32), np.zeros(len(p), np.float32)
+    for spot, radius, strength in fig.stains:
+        d = p - np.array(spot, np.float32)
+        below = d[:, 2] < 0
+        d[:, 2] = np.where(below, d[:, 2] * np.where(runs > 0.12, 0.42, 0.85), d[:, 2] * 1.2)
+        near = 1 - np.linalg.norm(d, axis=1) / radius
+        amount = np.maximum(amount, strength * np.clip(near * 1.55 + 0.55 * edge + 0.5 * runs * below - 0.12, 0, 1) * (near > -0.1))
+        spray = np.maximum(spray, strength * step(-0.95, 0.1, near) * (name < 0.15 + 0.6 * np.clip(near + 0.9, 0, 1)))
+    amount = np.maximum(amount, 0.95 * drop * (spray > 0.3) * step(0.2, 0.6, spray))
+    soaked, dry = step(0.52, 0.66, amount), step(0.26, 0.42, amount)
+    s.over(at(GORE, s.light * 0.42), 0.80 * dry, 0.62)
+    s.over(at(GORE, s.light * (0.55 if cloth else 0.72) + 0.02), 0.94 * soaked, 0.24 if cloth else 0.07)
+    s.relief = s.relief * (1 - 0.6 * soaked) + 0.10 * soaked
+    s.metal = s.metal * (1 - step(0.3, 0.6, amount))
+
+
 def mud(fig, s):
     """Whoever walks through a swamp wears it."""
     top = getattr(fig, "mud", 0)
@@ -520,10 +650,10 @@ def paint(name):
         s = Spot(fig, part, position[chosen], normal[chosen], sky[chosen], curve[chosen], height[chosen])
         PAINTS[part["paint"]](s)
         s.color = s.color * np.array(part["tint"], np.float32)
-        if part["paint"] != "eye":
+        if part["paint"] not in ("eye", "white", "void"):
             wounds(fig, s, part["fuse"])
             mud(fig, s)
-            stains(fig, s)
+            (splashes if getattr(fig, "near", False) else stains)(fig, s)
         # Painted shadow: cold in the gaps, as if by hand
         gap = step(0.42, 0.06, s.sky)
         s.color = s.color * mix(np.ones(3, np.float32), np.array([0.42, 0.38, 0.52], np.float32), gap[:, None] * (1 - s.glow[:, None]))
@@ -540,14 +670,14 @@ def paint(name):
 
     # Clusters: every cube of space gets the mean colour of what lies in it
     pure = color.copy()
-    grid = np.floor(position / CLUSTER).astype(np.int64)
+    grid = np.floor(position / getattr(fig, "cluster", CLUSTER)).astype(np.int64)
     grid -= grid.min(axis=0)
     span = grid.max(axis=0) + 1
     _, cluster = np.unique(grid[:, 0] * span[1] * span[2] + grid[:, 1] * span[2] + grid[:, 2], return_inverse=True)
     weight = np.bincount(cluster)
     color = np.stack([np.bincount(cluster, color[:, k]) / weight for k in range(3)], axis=1)[cluster]
     flat = Image.fromarray(np.uint8(np.clip(color, 0, 1) * 255 + 0.5)[None, :, :])
-    color = np.asarray(flat.quantize(colors=fig.palette, method=getattr(fig, "choice", Image.Quantize.MEDIANCUT), dither=Image.Dither.NONE).convert("RGB"), np.float32)[0] / 255
+    color = np.asarray(flat.quantize(colors=fig.palette, method=getattr(fig, "choice", Image.Quantize.MEDIANCUT), kmeans=getattr(fig, "means", 0), dither=Image.Dither.NONE).convert("RGB"), np.float32)[0] / 255
     # Eyes are only a few texels wide and would take the colour of the face
     color = np.where(glow[:, None] > 0.5, pure, color)
 

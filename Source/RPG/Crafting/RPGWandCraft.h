@@ -42,6 +42,24 @@ namespace RPGWandCraft
 	/** Whether weapons of this family swear oaths and have heirs. The others merge. */
 	bool HasOaths(const URPGDataSubsystem& Data, ERPGWeaponFamily Family);
 
+	/** One hammer strike each, in this order. What sits is worth a little for good. */
+	enum class ETemper : uint8
+	{
+		/** More damage. */
+		Edge,
+		/** Ready sooner. */
+		Balance,
+		/** More critical hits. */
+		Point
+	};
+	constexpr int32 TemperCount = 3;
+	constexpr float TemperDamage = 0.05f;
+	constexpr float TemperRecharge = 0.05f;
+	constexpr float TemperCritical = 0.03f;
+	const TCHAR* GetTemperText(ETemper Temper);
+	/** The strikes that these two had when they were forged before, or INDEX_NONE. */
+	int32 FindOldTemper(const FRPGItemRow& First, const FRPGItemRow& Second);
+
 	/** What the player decides about an heir. Nothing decided takes the first that fit. */
 	struct FHeirPlan
 	{
@@ -50,6 +68,11 @@ namespace RPGWandCraft
 		bool bThirdChosen = false;
 		TArray<FName> Awake;
 		bool bAwakeChosen = false;
+		/** What either parent was quenched in. Without a choice the first one's stays. */
+		FName Quench;
+		bool bQuenchChosen = false;
+		/** The hammer strikes that sat, ETemper as bits. Only counts when it is forged. */
+		int32 Temper = 0;
 	};
 
 	/** What came of the plan, and what else could be chosen. */

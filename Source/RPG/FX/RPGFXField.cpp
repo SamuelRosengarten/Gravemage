@@ -66,9 +66,25 @@ namespace RPGFXField
 		TEXT("Glow"), TEXT("Smoke"), TEXT("Flame"), TEXT("Comet"), TEXT("Explosion"), TEXT("Ember"), TEXT("Bolt"), TEXT("Arcs"),
 		TEXT("Beam"), TEXT("Ice"), TEXT("Frost"), TEXT("Shard"), TEXT("Sparkle"), TEXT("Arcane"), TEXT("Orb"), TEXT("Void"),
 		TEXT("Wisp"), TEXT("Slash"), TEXT("Ring"), TEXT("Impact"), TEXT("Skull"), TEXT("Roots"), TEXT("Boulder"), TEXT("Blob"),
-		TEXT("Runes"), TEXT("Aftermath"), TEXT("Arrow"), TEXT("Fog"), TEXT("Nature"), nullptr
+		TEXT("Runes"), TEXT("Aftermath"), TEXT("Arrow"), TEXT("Fog"), TEXT("Nature"), TEXT("Edge"),
+		TEXT("Scar"), TEXT("Lance"), TEXT("Splash"), TEXT("Facet"), nullptr
 	};
 	static_assert(UE_ARRAY_COUNT(SheetNames) == SheetCount, "Every sheet needs a texture name");
+
+	/** The effects do without these. */
+	bool IsOptional(ERPGFXSheet Sheet)
+	{
+		switch (Sheet)
+		{
+		case ERPGFXSheet::Nature:
+		case ERPGFXSheet::Edge:
+		case ERPGFXSheet::Scar:
+		case ERPGFXSheet::Lance:
+		case ERPGFXSheet::Splash:
+		case ERPGFXSheet::Facet: return true;
+		default: return false;
+		}
+	}
 
 	/** Frames per row and per column. */
 	float GetGrid(ERPGFXSheet Sheet)
@@ -91,6 +107,8 @@ namespace RPGFXField
 			switch (Sheet)
 			{
 			case ERPGFXSheet::Aftermath: return -40;
+			case ERPGFXSheet::Scar: return -39;
+			case ERPGFXSheet::Splash: return -38;
 			case ERPGFXSheet::Glow: return -35;
 			case ERPGFXSheet::Runes: return -30;
 			case ERPGFXSheet::Telegraph: return -20;
@@ -115,6 +133,7 @@ namespace RPGFXField
 		case ERPGFXSheet::Nature:
 		case ERPGFXSheet::Orb: return 5;
 		case ERPGFXSheet::Explosion:
+		case ERPGFXSheet::Splash:
 		case ERPGFXSheet::Frost: return 6;
 		case ERPGFXSheet::Beam: return 7;
 		case ERPGFXSheet::Bolt:
@@ -196,7 +215,7 @@ void ARPGFXField::PostInitializeComponents()
 		if (const TCHAR* SheetName = RPGFXField::SheetNames[Index])
 		{
 			SheetTextures[Index] = Cast<UTexture2D>(LoadArt(*FString::Printf(TEXT("Textures/T_FX_%s"), SheetName)));
-			bHasArt = SheetTextures[Index] != nullptr || static_cast<ERPGFXSheet>(Index) == ERPGFXSheet::Nature;
+			bHasArt = SheetTextures[Index] != nullptr || RPGFXField::IsOptional(static_cast<ERPGFXSheet>(Index));
 		}
 	}
 	if (!bHasArt)
@@ -257,6 +276,10 @@ int32 ARPGFXField::AcquireSlot(ERPGFXImportance Importance)
 FRPGFXHandle ARPGFXField::Spawn(const FRPGFXSprite& Sprite)
 {
 	FRPGFXHandle Handle;
+	if (RPGFXField::IsOptional(Sprite.Sheet) && !HasSheet(Sprite.Sheet))
+	{
+		return Handle;
+	}
 	const int32 Index = bHasArt ? AcquireSlot(Sprite.Importance) : INDEX_NONE;
 	if (Index == INDEX_NONE)
 	{
@@ -515,6 +538,14 @@ void ARPGFXField::DrawSprite(const FSlot& Slot)
 			}
 		}
 		FVector AxisY = (TowardsCamera ^ AxisX).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, -ScreenUp);
+		if (Sprite.bStretched && !Sprite.Side.IsNearlyZero())
+		{
+			const FVector Top = (Sprite.Side - AxisX * (Sprite.Side | AxisX)).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, -AxisY);
+			// A sheet that the camera sees from its edge turns towards it, or a blow straight up the screen would be invisible.
+			const FVector Faced = (AxisY | Top) >= -0.05 ? AxisY : -AxisY;
+			const double Open = FMath::Abs((AxisX ^ Top) | TowardsCamera);
+			AxisY = -FMath::Lerp(Faced, Top, FMath::Clamp(Open / 0.45, 0.0, 1.0)).GetSafeNormal(UE_DOUBLE_SMALL_NUMBER, Faced);
+		}
 		if (Roll != 0.f)
 		{
 			const FVector Turned = AxisX * FMath::Cos(Roll) + AxisY * FMath::Sin(Roll);
@@ -821,14 +852,31 @@ void ARPGFXField::BuildBody(FBody& Body)
 		}
 	};
 
+	// A torn tail behind everything that is thrown, in the second colour, and its light on the ground below.
+	const auto AddTail = [&Add, &Body](float Opacity, float Glow)
+	{
+		if (FRPGFXSprite* Tail = Add(ERPGFXSheet::Wisp, Glow, 0.55f, 16, 26.f))
+		{
+			Tail->SetRamps(Body.Look.First(), Body.Look.Other());
+			Tail->Opacity = Opacity;
+		}
+		if (FRPGFXSprite* Shine = Add(ERPGFXSheet::Glow, 0.7f, 0.f, 1, 0.f))
+		{
+			Shine->bFlat = true;
+			Shine->Opacity = 0.34f;
+		}
+	};
+
 	switch (Body.Kind)
 	{
 	case ERPGFXBody::Dart:
 		AddHalo(0.4f);
+		AddTail(0.85f, 1.5f);
 		Add(ERPGFXSheet::Arcane, 1.5f, 0.8f, 16, 24.f);
 		break;
 	case ERPGFXBody::IceShard:
 		AddHalo(0.4f);
+		AddTail(0.8f, 1.3f);
 		if (FRPGFXSprite* Shard = Add(ERPGFXSheet::Shard, 1.25f, 0.95f, 4, 12.f))
 		{
 			Shard->FrameFirst = 4 * FMath::RandHelper(3);
@@ -836,11 +884,13 @@ void ARPGFXField::BuildBody(FBody& Body)
 		break;
 	case ERPGFXBody::Orb:
 		AddHalo(0.5f);
+		AddTail(0.7f, 1.4f);
 		Add(ERPGFXSheet::Orb, 1.3f, 0.8f, 16, 20.f);
 		Add(ERPGFXSheet::Arcs, 1.4f, 0.3f, 16, 18.f);
 		break;
 	case ERPGFXBody::Blob:
-		AddHalo(0.25f);
+		AddHalo(0.35f);
+		AddTail(0.8f, 1.1f);
 		Add(ERPGFXSheet::Blob, 1.f, 1.f, 16, 14.f);
 		break;
 	case ERPGFXBody::Skull:
@@ -906,6 +956,12 @@ void ARPGFXField::BuildBody(FBody& Body)
 		{
 			Scar->bFlat = true;
 			Scar->FrameFirst = 2;
+			if (HasSheet(ERPGFXSheet::Scar) && (Body.Look.Element == ERPGElement::Void || Body.Look.Element == ERPGElement::Arcane))
+			{
+				Scar->Sheet = ERPGFXSheet::Scar;
+				Scar->FrameFirst = Body.Look.Element == ERPGElement::Void ? 10 : 8;
+				Scar->First = Scar->Second;
+			}
 			Scar->RollSpeed = -60.f;
 			Scar->Opacity = 0.8f;
 		}
@@ -968,6 +1024,12 @@ void ARPGFXField::UpdateBody(FBody& Body, float DeltaSeconds)
 		switch (Sprite->Sheet)
 		{
 		case ERPGFXSheet::Glow:
+			if (Sprite->bFlat)
+			{
+				Sprite->SetSize(Size * 7.f);
+				Sprite->Location.Z = 3.0;
+				break;
+			}
 			Sprite->SetSize(Size * (Body.Kind == ERPGFXBody::Halo ? 1.6f : (Body.Kind == ERPGFXBody::Dart ? 5.f : 3.2f)) * (1.f + 0.06f * FMath::Sin(Body.Age * 23.f)));
 			break;
 		case ERPGFXSheet::Comet:
@@ -990,6 +1052,7 @@ void ARPGFXField::UpdateBody(FBody& Body, float DeltaSeconds)
 			Sprite->Heading = Body.Heading;
 			break;
 		case ERPGFXSheet::Aftermath:
+		case ERPGFXSheet::Scar:
 			Sprite->SetSize(Size * 1.12f);
 			break;
 		case ERPGFXSheet::Orb:
@@ -1003,7 +1066,7 @@ void ARPGFXField::UpdateBody(FBody& Body, float DeltaSeconds)
 			Sprite->Roll = 8.f * FMath::Sin(Body.Age * 9.f);
 			break;
 		case ERPGFXSheet::Wisp:
-			Sprite->SizeStart = Sprite->SizeEnd = FVector2f(Size * 4.2f, Size * 2.3f);
+			Sprite->SizeStart = Sprite->SizeEnd = Body.Kind == ERPGFXBody::Skull ? FVector2f(Size * 4.2f, Size * 2.3f) : FVector2f(Size * FMath::Min(6.f, 1.5f + Body.Age * 45.f), Size * 2.4f);
 			Sprite->Heading = Body.Heading;
 			Sprite->Pivot = FVector2f(0.42f, 0.f);
 			break;
@@ -1044,8 +1107,31 @@ void ARPGFXField::PuffBody(FBody& Body, float Size)
 		return;
 	}
 	// A few times per second for each shot, whatever the frame rate. Dozens of shots can be in the air.
-	Body.NextPuff = Body.Age + (Size > 60.f ? 0.022f : 0.04f);
+	Body.NextPuff = Body.Age + (Size > 60.f ? 0.022f : 0.03f);
 	++Body.Puffs;
+	const FVector Before = Body.Puffs > 1 ? Body.PuffLocation : Body.LastLocation;
+	Body.PuffLocation = Body.LastLocation;
+	const bool bMoves = FVector::DistSquared(Before, Body.LastLocation) > 64.0;
+	if (bMoves && (Body.Kind == ERPGFXBody::Dart || Body.Kind == ERPGFXBody::IceShard || Body.Kind == ERPGFXBody::Orb || Body.Kind == ERPGFXBody::Blob))
+	{
+		// The way itself stays in the air for a moment: a thread of lightning, or a fading streak.
+		const bool bBolt = Body.Look.Has(ERPGElement::Lightning);
+		FRPGFXSprite Streak;
+		Streak.Sheet = bBolt ? ERPGFXSheet::Bolt : ERPGFXSheet::Ember;
+		Streak.SetRamps(Body.Look.First(), Body.Look.Other());
+		Streak.SetFrames(bBolt ? FMath::RandRange(0, 10) : 4, bBolt ? 1 : 3);
+		Streak.Location = (Before + Body.LastLocation) * 0.5;
+		Streak.Heading = Body.LastLocation - Before;
+		Streak.bStretched = true;
+		const float Long = static_cast<float>(FVector::Dist(Before, Body.LastLocation)) * 1.25f;
+		Streak.SizeStart = FVector2f(Long, Size * (bBolt ? 2.2f : 1.1f));
+		Streak.SizeEnd = FVector2f(Long, Size * (bBolt ? 1.4f : 0.2f));
+		Streak.Lifetime = bBolt ? 0.2f : 0.26f;
+		Streak.FadeOut = Streak.Lifetime * 0.8f;
+		Streak.Glow = 1.3f;
+		Streak.Cover = 0.3f;
+		Spawn(Streak);
+	}
 
 	FRPGFXSprite Puff;
 	Puff.SetLook(Body.Look);
@@ -1099,7 +1185,16 @@ void ARPGFXField::PuffBody(FBody& Body, float Size)
 		Puff.SetFrames(Body.Puffs % 3 == 0 ? 12 : 0, 4);
 		Puff.SetSize(Size * FMath::FRandRange(0.9f, 1.7f));
 		Puff.Roll = 0.f;
-		Puff.Lifetime = FMath::FRandRange(0.2f, 0.4f);
+		Puff.Lifetime = FMath::FRandRange(0.25f, 0.5f);
+		if (Body.Puffs % 3 == 1)
+		{
+			// Splinters of the gem turn over in its wake.
+			Puff.Sheet = ERPGFXSheet::Facet;
+			Puff.SetFrames(4 * FMath::RandHelper(4), 4, 14.f);
+			Puff.SetSize(Size * 0.95f, Size * 0.35f);
+			Puff.Cover = 0.8f;
+			Puff.Glow = 1.2f;
+		}
 		break;
 
 	case ERPGFXBody::IceShard:
@@ -1147,6 +1242,18 @@ void ARPGFXField::PuffBody(FBody& Body, float Size)
 		Puff.Glow = 1.f;
 		Puff.Cover = 0.8f;
 		Puff.Lifetime = 0.5f;
+		if (Body.Puffs % 2 == 0)
+		{
+			// Spores hang in the air and glow.
+			Puff.Sheet = ERPGFXSheet::Sparkle;
+			Puff.SetFrames(12, 4);
+			Puff.SetSize(FMath::FRandRange(18.f, 32.f));
+			Puff.Gravity = 0.f;
+			Puff.Glow = 1.5f;
+			Puff.Cover = 0.1f;
+			Puff.Roll = 0.f;
+			Puff.Lifetime = FMath::FRandRange(0.5f, 0.9f);
+		}
 		break;
 
 	case ERPGFXBody::Skull:
@@ -1223,6 +1330,19 @@ void ARPGFXField::PuffBody(FBody& Body, float Size)
 		Puff.bEaseIn = true;
 		Puff.FadeIn = 0.1f;
 		Puff.Lifetime = FMath::FRandRange(0.4f, 0.6f);
+		if (Body.Puffs % 3 == 0)
+		{
+			// Longer threads of light bend over the ground towards it.
+			Puff.Location.Z = 14.0;
+			Puff.Travel = FVector(Body.LastLocation.X, Body.LastLocation.Y, 40.0) - Puff.Location;
+			Puff.Heading = Puff.Travel;
+			Puff.Sheet = ERPGFXSheet::Wisp;
+			Puff.SetFrames(FMath::RandHelper(8), 8);
+			Puff.SizeStart = FVector2f(Size * 1.5f, Size * 0.4f);
+			Puff.SizeEnd = FVector2f(Size * 0.5f, Size * 0.16f);
+			Puff.Opacity = 0.7f;
+			Puff.Importance = ERPGFXImportance::Normal;
+		}
 		break;
 	}
 
@@ -1852,6 +1972,10 @@ void ARPGFXField::StartLight(int32 Index, const FVector& Location, const FLinear
 	Light->SetWorldLocation(Location);
 	Light->SetLightColor(FLinearColor(Color.R / Peak, Color.G / Peak, Color.B / Peak));
 	Light->SetAttenuationRadius(Radius);
+	// Trees, ruins and bodies throw moving shadows in the light of a blast. It hangs a little above the ground, or it would only see feet.
+	constexpr float CastsFrom = 55.f;
+	Light->SetCastShadows(Candelas >= CastsFrom);
+	Light->SetVolumetricScatteringIntensity(2.5f);
 	Light->SetIntensity(Candelas * RPGFXField::LightScale);
 	Light->SetVisibility(true);
 

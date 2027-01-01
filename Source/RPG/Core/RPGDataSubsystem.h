@@ -31,6 +31,9 @@ public:
 	const FRPGOathRow* FindOath(FName Id) const { return Oaths.Find(Id); }
 	/** In the order of the file, for all families. */
 	const TArray<FName>& GetOathIds() const { return OathIds; }
+	const FRPGTrophyRow* FindTrophy(FName Id) const { return Trophies.Find(Id); }
+	/** In the order of the file. */
+	const TArray<FName>& GetTrophyIds() const { return TrophyIds; }
 	/** In the order of the files. Upgrades of all classes: compare ClassId. */
 	const TArray<FName>& GetClassIds() const { return ClassIds; }
 	const TArray<FName>& GetUpgradeIds() const { return UpgradeIds; }
@@ -57,7 +60,18 @@ public:
 	// The journey. Areas of a biome that have no stage yet are left out of it.
 	/** The file of an area that was composed by hand, or empty. */
 	static FString FindStageFile(FName ZoneId);
+	/** Also true for an open world. */
 	bool HasStage(FName ZoneId) const { return Stages.Contains(ZoneId); }
+	/** The places of an open world whose stages exist, or null when the zone is not one. */
+	const TArray<FRPGPlaceRow>* FindWorld(FName ZoneId) const;
+	/** A place of any open world. */
+	const FRPGPlaceRow* FindPlace(FName PlaceId) const;
+	/** In the order of their files. */
+	const TArray<FRPGWandererRow>& GetWanderers() const { return Wanderers; }
+	const TArray<FRPGSceneryRow>& GetScenery() const { return Scenery; }
+	const TArray<FRPGNightEventRow>& GetNightEvents() const { return NightEvents; }
+	/** The open world that a place belongs to, or None. */
+	FName FindWorldOf(FName PlaceId) const;
 	/** Where a new character begins. */
 	FName GetFirstZone() const;
 	/** Where the exit of an area leads, or None when the journey ends there. */
@@ -76,7 +90,13 @@ private:
 	UPROPERTY() TMap<FName, FRPGClassRow> Classes;
 	UPROPERTY() TMap<FName, FRPGUpgradeRow> Upgrades;
 	UPROPERTY() TMap<FName, FRPGOathRow> Oaths;
+	UPROPERTY() TMap<FName, FRPGTrophyRow> Trophies;
+	UPROPERTY() TMap<FName, FRPGWorldRows> Worlds;
+	UPROPERTY() TArray<FRPGWandererRow> Wanderers;
+	UPROPERTY() TArray<FRPGSceneryRow> Scenery;
+	UPROPERTY() TArray<FRPGNightEventRow> NightEvents;
 	TArray<FName> OathIds;
+	TArray<FName> TrophyIds;
 	TArray<FName> ClassIds;
 	TArray<FName> UpgradeIds;
 

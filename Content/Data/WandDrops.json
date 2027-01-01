@@ -3,8 +3,8 @@
 		"Id": "Blackwood",
 		"EnemyIds": ["Slime", "ThornWolf", "SporeShroom", "Straggler"],
 		"FirstKills": 5,
-		"MinKills": 9,
-		"MaxKills": 12,
+		"MinKills": 20,
+		"MaxKills": 26,
 		"RarityWeights": [68, 27, 5, 0, 0],
 		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffSpine", "WandFork", "WandStraw"]
 	},
@@ -21,8 +21,8 @@
 		"Id": "RedFord",
 		"EnemyIds": ["Drowned"],
 		"FirstKills": 2,
-		"MinKills": 5,
-		"MaxKills": 7,
+		"MinKills": 11,
+		"MaxKills": 15,
 		"RarityWeights": [58, 32, 9, 1, 0],
 		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook"]
 	},
@@ -48,8 +48,8 @@
 		"Id": "Courtyard",
 		"EnemyIds": ["Oathbroken", "GraveArcher", "OathVeteran", "CarrionHound"],
 		"FirstKills": 2,
-		"MinKills": 5,
-		"MaxKills": 7,
+		"MinKills": 11,
+		"MaxKills": 15,
 		"RarityWeights": [50, 34, 14, 2, 0],
 		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
 	},
@@ -75,8 +75,8 @@
 		"Id": "Common",
 		"LootTables": ["Loot_Common"],
 		"FirstKills": 3,
-		"MinKills": 7,
-		"MaxKills": 10,
+		"MinKills": 15,
+		"MaxKills": 22,
 		"RarityWeights": [45, 35, 16, 4, 0],
 		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
 	},
@@ -84,8 +84,8 @@
 		"Id": "Elite",
 		"LootTables": ["Loot_Elite"],
 		"FirstKills": 1,
-		"MinKills": 2,
-		"MaxKills": 3,
+		"MinKills": 4,
+		"MaxKills": 7,
 		"RarityWeights": [10, 40, 35, 14, 1],
 		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook", "WandThurible"]
 	},
@@ -150,5 +150,77 @@
 		"Id": "GatekeeperWeapons",
 		"AddTo": "Gatekeeper",
 		"WandIds": ["SwordToll", "ShieldGallows", "DaggerTrapdoor"]
+	},
+	{
+		"Id": "BloodWeaver",
+		"EnemyIds": ["BloodWeaver"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 0, 100],
+		"WandIds": ["WandThurible", "StaffSpine", "SwordHeadsman", "ShieldBanner", "DaggerNeedles"]
+	},
+	{
+		"Id": "Bellringer",
+		"LootTables": ["Loot_Bellringer"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 60, 40, 0],
+		"WandIds": ["WandFork", "SwordHeadstone", "ShieldDoorman", "DaggerCenser"]
+	},
+	{
+		"Id": "TaxCollector",
+		"LootTables": ["Loot_TaxCollector"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 60, 40, 0],
+		"WandIds": ["StaffLantern", "SwordDoorstop", "ShieldPlatter", "DaggerLetters"]
+	},
+	{
+		"Id": "Newlyweds",
+		"LootTables": ["Loot_Newlyweds"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 60, 40, 0],
+		"WandIds": ["StaffSpine", "SwordHeirloom", "ShieldPotlid", "DaggerNeedles"]
+	},
+	{
+		"Id": "Lamplighter",
+		"LootTables": ["Loot_Lamplighter"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 60, 40, 0],
+		"WandIds": ["StaffLantern", "SwordPoker", "ShieldCellar", "DaggerIcicles"]
+	},
+	{
+		"Id": "Choir",
+		"LootTables": ["Loot_Choir"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 60, 40, 0],
+		"WandIds": ["WandFork", "SwordWeathervane", "ShieldPotlid", "DaggerObituary"]
+	},
+	{
+		"Id": "Huntsman",
+		"LootTables": ["Loot_Huntsman"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 60, 40, 0],
+		"WandIds": ["StaffMeatHook", "SwordPlough", "ShieldRam", "DaggerSpoons"]
+	},
+	{
+		"Id": "Coffin",
+		"LootTables": ["Loot_Coffin"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 70, 28, 2],
+		"WandIds": ["WandNail", "WandSpade", "WandStraw", "SwordHeadstone", "SwordPoker", "ShieldTombdoor", "ShieldRam", "DaggerObituary", "DaggerRegret"]
 	}
 ]

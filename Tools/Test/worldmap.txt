@@ -1,0 +1,15 @@
+# The map of the open world after a long walk: the veil has a torn edge and the land lies where the player was.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+8 rpg.Teleport 2400 6600
+9.5 rpg.Teleport 5450 10900
+11 rpg.Teleport 5490 14500
+12.5 rpg.Teleport 9500 14500
+14 rpg.Teleport 12800 14800
+15.5 rpg.Teleport 12800 20000
+17 rpg.Teleport 12800 25000
+18.5 rpg.Map
+20 shot showui filename="@OUT@/1-seen.png"
+21 quit

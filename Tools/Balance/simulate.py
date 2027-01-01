@@ -227,6 +227,7 @@ class Game:
         self.boss_recovery = constant(text, "BossRecovery", where, 1.0)
         self.max_minions = int(constant(text, "MaxMinions", where))
         self.boss_leaves_charge = constant(text, "ChargeLength", where)
+        self.puppet_feeds = constant(text, "PuppetFeeds", where, 0.0)
 
         where = "Source/RPG/Player/RPGMageCharacter.cpp"
         self.mercy = constant(source.text(where), "HitMercy", where, 0.0)
@@ -1034,6 +1035,7 @@ class Run:
         phase, move, ready_at, last = 1, None, {}, None
         next_move, start = self.t + 1.2, self.t
         self.thorns, bite = None, 0.0
+        self.strung, self.flooded_until, flood_bite, fed = False, 0.0, 0.0, self.t
         while boss.health > 0:
             self.tick()
             if self.t - start > 1200:
@@ -1046,12 +1048,25 @@ class Run:
                 self.die(lambda: None)
                 phase, move, ready_at, next_move = 1, None, {}, self.t + 1.2
                 self.thorns = None
+                self.strung, self.flooded_until = False, 0.0
                 continue
             if self.thorns and self.t >= bite:
                 # Now and then somebody backs into them.
                 bite = self.t + 5.0
                 if random.random() < (1 - self.p["boss"]) * 0.4:
                     self.hurt(self.thorns)
+            if self.strung and self.t >= fed + 1.0:
+                # Everybody on a thread feeds her, but never back into a phase that is over.
+                fed = self.t
+                top = row["MaxHealth"] * (0.33 if phase == 3 else 0.66 if phase == 2 else 1.0)
+                hanging = sum(1 for f in self.foes if f.minion and f.health > 0)
+                if boss.health < top:
+                    boss.health = min(top, boss.health + row["MaxHealth"] * self.g.puppet_feeds * hanging)
+            if self.t < self.flooded_until and self.t >= flood_bite:
+                # The lanes wander. Whoever does not go with them stands in it for a moment.
+                flood_bite = self.t + 2.0
+                if random.random() < (1 - self.p["boss"]) * 0.6:
+                    self.hurt(self.flood)
             fraction = boss.health / row["MaxHealth"]
             wanted = 3 if fraction <= 0.33 else 2 if fraction <= 0.66 else 1
             if wanted > phase:
@@ -1075,13 +1090,13 @@ class Run:
                     pattern = entry["Pattern"]
                     if pattern == "Slam" and gap >= entry["Size"] or pattern == "Charge" and gap <= 150 or pattern == "Summon" and minions + entry["Count"] > self.g.max_minions \
                             or pattern == "Eggs" and minions > 1 or pattern == "Sweep" and gap >= entry["Size"] * 1.8 or pattern == "Thorns" and self.thorns \
-                            or pattern == "Cleave" and gap >= 546 or pattern == "Hooks" and not 180 < gap < 920 or pattern == "Whirl" and gap >= 650:
+                            or pattern == "Puppets" and self.strung or self.t < self.flooded_until and pattern not in ("Volley", "Eruptions") or pattern == "Cleave" and gap >= 546 or pattern == "Hooks" and not 180 < gap < 920 or pattern == "Whirl" and gap >= 650:
                         continue
                     usable.append(key)
                 if len(usable) > 1 and last in usable:
                     usable.remove(last)
                 if usable:
-                    last = next((k for k in usable if profile["moves"][k]["Pattern"] == "Thorns"), None) or random.choice(usable)
+                    last = next((k for k in usable if profile["moves"][k]["Pattern"] in ("Thorns", "Puppets", "Flood")), None) or random.choice(usable)
                     move = dict(profile["moves"][last], key=last, step=0)
                     move["at"] = self.t + move["Windup"]
                     ready_at[last] = self.t + move["Windup"] + move["Cooldown"] + 1.0
@@ -1185,6 +1200,31 @@ class Run:
                 self.hurt(damage)
         elif pattern == "Thorns":
             steps, self.thorns = 1, damage
+        elif pattern == "Needles":
+            # The first one is aimed. Once all of them stand, the threads between them cut, and a ring around them leaves less room.
+            if random.random() < (1 - miss) * (0.8 if step == 0 else 0.2):
+                self.hurt(damage * 0.7)
+            if step == steps - 1:
+                wait += 1.0
+                if random.random() < (1 - miss) * (0.9 if move["Repeat"] > 1 else 0.75):
+                    self.mercy_until = self.t
+                    self.hurt(damage)
+        elif pattern == "Star":
+            steps = move["Repeat"]
+            if random.random() < (1 - miss) * 0.75:
+                self.hurt(damage)
+        elif pattern == "Puppets":
+            self.strung = True
+            if random.random() < (1 - miss) * 0.25:
+                self.hurt(damage)
+            angle = math.radians(45 + 90 * step)
+            foe = Foe(self.g.enemies[self.g.boss["minion"]], self.inside(self.middle[0] + math.cos(angle) * 480, self.middle[1] + math.sin(angle) * 480), True)
+            foe.next_attack += self.t + move["Delay"]
+            self.foes.append(foe)
+        elif pattern == "Flood":
+            steps, self.flood, self.flooded_until = 1, damage, self.t + move["Delay"] + move["Count"]
+            if random.random() < (1 - miss) * 0.6:
+                self.hurt(damage)
         elif pattern == "Eruptions":
             if random.random() < (1 - miss) * 0.55:
                 self.hurt(damage)

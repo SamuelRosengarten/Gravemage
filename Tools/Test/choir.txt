@@ -1,0 +1,41 @@
+# The Choir. Their first song is left alone: three notes, the robe turns, and the last verse goes out in three rings. In between they scream
+# in a star and breathe in. The second song is answered by rpg.Trick, once for each head, and breaks. Then the bot fights.
+# The log must say "sings to the end", then "a head of the Choir falls silent" three times and "the song of the Choir is broken".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 900
+5 rpg.GotoWanderer Choir
+7 shot showui filename="@OUT@/01-meets.png"
+9 rpg.Health 100
+9.5 shot showui filename="@OUT@/02-attack.png"
+11.5 shot showui filename="@OUT@/03-tune.png"
+12.5 shot showui filename="@OUT@/04-tune.png"
+14 rpg.Health 100
+15 shot showui filename="@OUT@/05-turns.png"
+18 shot showui filename="@OUT@/06-turns.png"
+20 rpg.Health 100
+23 rpg.Health 100
+25 shot showui filename="@OUT@/07-finale.png"
+26 rpg.Health 100
+27 shot showui filename="@OUT@/08-finale.png"
+28 rpg.Health 100
+31 shot showui filename="@OUT@/09-attack.png"
+33 rpg.Health 100
+35 shot showui filename="@OUT@/10-attack.png"
+37 rpg.Health 100
+39 shot showui filename="@OUT@/11-attack.png"
+41 rpg.Health 100
+# Each one waits until the robe turns, and then strikes the head whose turn it is
+42 rpg.Trick
+45 rpg.Health 100
+47.5 rpg.Trick
+48.5 rpg.Trick
+49.5 rpg.Trick
+50 shot showui filename="@OUT@/12-broken.png"
+51 shot showui filename="@OUT@/13-broken.png"
+52 rpg.Health 100
+53 rpg.Autoplay 1 strong
+59 shot showui filename="@OUT@/14-bot.png"
+65 shot showui filename="@OUT@/15-bot.png"
+72 shot showui filename="@OUT@/16-bot.png"
+74 quit

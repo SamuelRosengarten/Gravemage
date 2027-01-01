@@ -1,0 +1,16 @@
+[
+	{"Id": "RedTree", "Names": ["RedTree", "HangingTree"], "Kind": "Tree", "Toughness": 7, "Burns": 15, "Debris": "Blood"},
+	{"Id": "Pine", "Names": ["Pine"], "Kind": "Tree", "Toughness": 7, "Burns": 14, "Debris": "Nature"},
+	{"Id": "DeadTree", "Names": ["BareTree", "DeadTree", "GreatMushroom", "SilkTree"], "Kind": "Tree", "Toughness": 5, "Burns": 12, "Debris": "Bark"},
+	{"Id": "BurntTree", "Names": ["BurntTree", "Thorn"], "Kind": "Tree", "Toughness": 3.5, "Burns": 8, "Debris": "Smoke"},
+	{"Id": "RedBush", "Names": ["Bush", "Brambles"], "Kind": "Bush", "Toughness": 3, "Burns": 4.5, "Debris": "Blood"},
+	{"Id": "Shrub", "Names": ["Shrub", "Reeds", "Mushrooms"], "Kind": "Bush", "Toughness": 3, "Burns": 4, "Debris": "Nature"},
+	{"Id": "Loose", "Names": ["Crate", "Barrel", "Spool", "Stall", "Scraps", "Hooks"], "Kind": "Wood", "Toughness": 4, "Burns": 8, "bLoose": true, "Debris": "Bark"},
+	{"Id": "Cart", "Names": ["Cart", "Wagon", "Coach", "Mantlet", "Ram", "Catapult", "Pew", "Loom", "Scaffold", "DryingRack", "FlayedRack", "Gabion"], "Kind": "Wood", "Toughness": 9, "Burns": 12, "Debris": "Bark"},
+	{"Id": "Fence", "Names": ["Fence", "Wattle", "Palisade", "Barricade", "Stakes", "Spike", "Rail", "Signpost", "Stocks", "Pillory", "Ladder", "Boat", "Duckboard", "Mooring", "Wheel", "Impaled", "Gibbet", "Log", "Stump", "Roots", "Wreckage", "NetCatch", "Arrows"], "Kind": "Wood", "Toughness": 5, "Burns": 9, "Debris": "Bark"},
+	{"Id": "Cloth", "Names": ["Tent", "Banner", "Standard", "WallBanner", "Wrapped"], "Kind": "Cloth", "Toughness": 5, "Burns": 6, "Debris": "Smoke"},
+	{"Id": "Flesh", "Names": ["Corpse", "BodyHeap", "Reaching", "WallHanged"], "Kind": "Flesh", "Toughness": 6, "Burns": 10, "Debris": "Blood"},
+	{"Id": "Eggs", "Names": ["Eggs"], "Kind": "Flesh", "Toughness": 2.5, "Burns": 3, "Debris": "Bone"},
+	{"Id": "Bone", "Names": ["SkullHeap", "Cairn"], "Kind": "Stone", "Toughness": 5, "bBreaks": true, "Debris": "Bone"},
+	{"Id": "Stone", "Names": ["GreatArch", "RuinWall", "BrokenPillar", "Boulder", "Rubble", "Menhir", "Milestone", "BankStone", "Balustrade", "BrokenStone", "Kerb", "Pier", "Mourner", "Kneeling", "Saint", "Trilithon", "Fallen", "Sarcophagus", "Crystals", "Well"], "Kind": "Stone", "Toughness": 0, "Debris": "Rock"}
+]

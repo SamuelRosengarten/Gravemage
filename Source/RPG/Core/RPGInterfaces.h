@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Core/RPGDataRows.h"
+#include "Core/RPGMapGrid.h"
 #include "UObject/Interface.h"
 #include "RPGInterfaces.generated.h"
 
@@ -111,6 +112,55 @@ public:
 	virtual const FRPGItemRow* GetBeltWand(int32 SlotIndex) const = 0;
 };
 
+/** Where the player died last in an open world, and what was left there. */
+struct FRPGGrave
+{
+	bool bDug = false;
+	FVector2D At = FVector2D::ZeroVector;
+	/** The weapon that was in the hand. */
+	FName Weapon;
+	int32 Gold = 0;
+};
+
+/** What somebody does who lives in a camp of an open world. */
+struct FRPGCampOrders
+{
+	/** Those with the same number call each other. INDEX_NONE: lives by the rules of a closed court instead. */
+	int32 Camp = INDEX_NONE;
+	/** Sees the player from this far away when nothing is in between. Less from behind. */
+	float NoticeRange = 850.f;
+	/** Gives up when the player is this far from where it lives. */
+	float Leash = 2600.f;
+	/** Everybody stands around this point and looks at it. */
+	FVector Middle = FVector::ZeroVector;
+	/** Walked to and fro. Empty for those who stay where they are. */
+	TArray<FVector> Patrol;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGCampMember : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Implemented by enemies, used by World. */
+class RPG_API IRPGCampMember
+{
+	GENERATED_BODY()
+
+public:
+	/** Call it right after spawning. */
+	virtual void SetCampOrders(const FRPGCampOrders& InOrders) = 0;
+	/** Starts the fight now, wherever the player is. */
+	virtual void Alert() = 0;
+	/** Multiplies what it can take and what it deals. Wounds stay as large a share as they were. */
+	virtual void Strengthen(float Health, float Damage, float XP) = 0;
+	/** Has seen the player and fights. */
+	virtual bool IsAwake() const = 0;
+	/** Stands over the health bar of somebody who has a name. Empty for all others. */
+	virtual FString GetTitle() const { return FString(); }
+};
+
 struct FRPGProgressView
 {
 	int32 Level = 1;
@@ -134,6 +184,47 @@ public:
 	virtual FRPGProgressView GetProgress() const = 0;
 };
 
+struct FRPGMapFire
+{
+	FName Id;
+	FString Name;
+	/** Name of the place it is in. */
+	FString Place;
+	FVector2D At = FVector2D::ZeroVector;
+	bool bLit = false;
+	/** Where the player rested last. */
+	bool bLast = false;
+};
+
+struct FRPGMapStronghold
+{
+	FString Name;
+	/** Where its boss is. */
+	FVector2D At = FVector2D::ZeroVector;
+	/** Its boss is dead. */
+	bool bFreed = false;
+	/** Behind the door with the seals. */
+	bool bBig = false;
+};
+
+/** Everything on the map of an open world, in its own coordinates. */
+struct FRPGWorldMapView
+{
+	FName ZoneId;
+	FString Name;
+	FRPGMapGrid Grid;
+	/** For FRPGMapGrid::IsSeen. */
+	TArray<uint8> Seen;
+	/** Where one can walk. */
+	TArray<FBox2D> Floors;
+	TArray<FRPGMapFire> Fires;
+	TArray<FRPGMapStronghold> Strongholds;
+	FRPGGrave Grave;
+	FVector2D Player = FVector2D::ZeroVector;
+	int32 Seals = 0;
+	int32 BrokenSeals = 0;
+};
+
 UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
 class URPGWorldProgress : public UInterface
 {
@@ -155,6 +246,10 @@ public:
 	virtual bool CanTravel() const = 0;
 	/** Fades out and loads an open area. False when it cannot be done now. */
 	virtual bool TravelTo(FName ZoneId) = 0;
+	/** False when the current zone is not an open world. */
+	virtual bool GetWorldMap(FRPGWorldMapView& OutView) const = 0;
+	/** Fades out and wakes up at a burning watchfire. False when it cannot be done now. */
+	virtual bool TravelToFire(FName FireId) = 0;
 	virtual FSimpleMulticastDelegate& OnWorldProgressChanged() = 0;
 };
 
@@ -182,37 +277,18 @@ public:
 	virtual FSimpleMulticastDelegate& OnUpgradesChanged() = 0;
 };
 
-/** The oath of the sworn weapon, which is the one on the first key. */
-struct FRPGOathView
-{
-	/** For URPGDataSubsystem::FindItem and FindOath. */
-	FName WeaponId;
-	FName OathId;
-	ERPGOathState State = ERPGOathState::None;
-	/** 0 to 3, and how much of the next step is full, 0 to 1. */
-	int32 Fervour = 0;
-	float FervourProgress = 0.f;
-	/** How close the oath is to being broken, 0 to 1: the seconds that are running, or the wounds taken. */
-	float Danger = 0.f;
-	/** Of FightsNeeded. */
-	int32 KeptFights = 0;
-	int32 BrokenFights = 0;
-	int32 FightsNeeded = 3;
-};
-
 UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
-class URPGOathSource : public UInterface
+class URPGFightSense : public UInterface
 {
 	GENERATED_BODY()
 };
 
-/** Implemented by a component of the player in Oaths/, read by the HUD, the anvil and the held weapon. */
-class RPG_API IRPGOathSource
+/** Knows whether the player is in a fight. Implemented by URPGForgeComponent. */
+class RPG_API IRPGFightSense
 {
 	GENERATED_BODY()
 
 public:
-	virtual FRPGOathView GetOath() const = 0;
-	/** No oath can be changed and nothing forged meanwhile. */
+	/** Nothing can be forged meanwhile. */
 	virtual bool IsInFight() const = 0;
 };

@@ -1,0 +1,19 @@
+# Walks from the Blackwood over the drowned fields into the Red Ford: two borders, with the times of all frames. Look for "Frames:" and
+# "Walk: arrived" in the log. No fights and no events. -RenderOffscreen has no vertical sync, so the median is the speed of the PC.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+9 rpg.Teleport 5450 10900
+13 shot showui filename="@OUT@/1-blackwood.png"
+# Once for the shaders and the files, and the second time for the numbers
+14 rpg.Walk 5440 18800
+# Not in the second walk: a screenshot takes 200 ms.
+18 shot showui filename="@OUT@/3-border.png"
+24 shot showui filename="@OUT@/2-fields.png"
+31 rpg.Teleport 5450 10900
+39 rpg.Frames 1
+39.1 rpg.Walk 5440 18800
+58 rpg.Frames 0
+59 shot showui filename="@OUT@/4-red-ford.png"
+60 quit

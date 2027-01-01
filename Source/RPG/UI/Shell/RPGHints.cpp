@@ -116,8 +116,6 @@ bool FRPGHints::IsUseful(EHint Hint) const
 	const URPGInventoryComponent* Bag = Inventory.Get();
 	const bool bCalm = TimeSinceFight > Calm;
 	const bool bWindowOpen = Bag && (Bag->IsInventoryOpen() || Bag->IsCraftingOpen());
-	const int32 Wands = Bag ? Bag->GetWands().Num() : 0;
-	const int32 OnKeys = LastBelt.FilterByPredicate([](const FName& Wand) { return !Wand.IsNone(); }).Num();
 	switch (Hint)
 	{
 	case EHint::Move: return true;
@@ -125,10 +123,11 @@ bool FRPGHints::IsUseful(EHint Hint) const
 	case EHint::Dash: return HitsTaken > 0 && !bCalm;
 	case EHint::PickUp: return bWandNearby && !bWindowOpen;
 	// With only two, merging would leave a single attack.
-	case EHint::Table: return Wands > 2 && bCalm && !bWindowOpen;
-	case EHint::Merge: return Wands >= 2 && Bag && Bag->IsCraftingOpen();
+	case EHint::Table: return bCalm && !bWindowOpen && Bag && Bag->HasLooseParts();
+	// The forge explains itself, and there is no toolbar any more.
+	case EHint::Merge: return false;
 	// One thing after the other: first the table, then the bag.
-	case EHint::Equip: return Wands > OnKeys && bCalm && IsLearned(EHint::Table) && !(Bag && Bag->IsCraftingOpen());
+	case EHint::Equip: return false;
 	case EHint::Drink: return Bag && HealthFraction < LowHealth && HealthFraction > 0.f && Bag->CountPotions(true) > 0;
 	default: return false;
 	}
@@ -257,7 +256,7 @@ FRPGHintView FRPGHints::GetView(bool bGamepad) const
 		break;
 	case EHint::Table:
 		View.Keys = KeysOf(ERPGAction::Anvil);
-		View.Text = LOCTEXT("Table", "Open the anvil");
+		View.Text = LOCTEXT("Table", "Put it into your weapon");
 		break;
 	case EHint::Merge:
 		View.Text = LOCTEXT("Merge", "Put in two weapons and forge one");

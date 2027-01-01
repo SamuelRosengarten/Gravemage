@@ -1,0 +1,8 @@
+[
+	{"Id": "YourGrave", "Name": "Your grave", "Task": "Your own corpse has got up. Beat yourself.", "Seconds": 90, "bDrawn": true, "Color": {"R": 0.5, "G": 0.85, "B": 1.0, "A": 1}},
+	{"Id": "Procession", "Name": "The procession", "Task": "Six mourners carry a coffin to an open grave.", "Seconds": 120, "bDrawn": true, "Color": {"R": 0.75, "G": 0.7, "B": 0.6, "A": 1}},
+	{"Id": "Quarrel", "Name": "The quarrel", "Task": "Two of them have met. Help one.", "Seconds": 100, "bDrawn": true, "Color": {"R": 1.0, "G": 0.75, "B": 0.3, "A": 1}},
+	{"Id": "Gallows", "Name": "The gallows", "Task": "Somebody is being hanged and still breathes. Cut the rope.", "Seconds": 60, "bDrawn": true, "Color": {"R": 1.0, "G": 0.8, "B": 0.45, "A": 1}},
+	{"Id": "Wager", "Name": "The wager", "Task": "A skull wants to bet against you. Go to it.", "Seconds": 60, "bDrawn": true, "Color": {"R": 0.8, "G": 0.35, "B": 1.0, "A": 1}},
+	{"Id": "RedMoon", "Name": "The red moon", "Task": "Whatever you kill gets up once more, and leaves twice as much.", "Seconds": 80, "bDrawn": true, "Color": {"R": 1.0, "G": 0.12, "B": 0.08, "A": 1}}
+]

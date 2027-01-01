@@ -1,0 +1,8 @@
+# How long this class needs for the first boss at the level where it meets him. The log says "fight ... over: N s". About 90 to 150 s is right.
+0 fresh
+0.5 rpg.Class Warrior
+2 rpg.Seed 7
+3 rpg.XP 350
+4 rpg.Teleport 5300 8900
+6 rpg.Autoplay 1 average
+200 quit

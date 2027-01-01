@@ -37,7 +37,7 @@ def flame(i, n=64):
     t = i / 16
     up = (1 - y) / 2
     sway = (noise.fbm(x * 0 + 3, up * 2 - t * 16 / 4, 0.0) - 0.5) * 0.9 * up
-    width = 0.52 * np.clip(1.06 - up, 0, 1) ** 0.62 * np.clip(up * 7 + 0.35, 0, 1)
+    width = 0.52 * np.clip(1.06 - up, 0, 1) ** 0.62 * np.sqrt(np.clip(up * 4.5, 0, 1))
     lick = noise.fbm(x * 2.6 + 7, up * 3.2 - t * 8, 2.0)
     d = np.abs(x + sway) / np.maximum(width, 0.01)
     heat = 1.12 - d * 0.78 - up * 0.62 + (lick - 0.5) * 1.25
@@ -451,70 +451,122 @@ def wisp(i, n=64):
 
 # Blows
 
-def slash(i, n=128):
-    """A crescent swept clockwise in two frames that hangs in the air and then shreds. The second half is a mirrored, thinner one."""
+def slash(i, n=192):
+    """Blades seen from above, the way of the blow to the right, swept clockwise. 0 to 7 a crescent of 170 degrees, 8 to 15 a whirl of two
+    arms all around. A white-hot rim, a body of brush strokes behind it that tears, and a ragged inner edge that goes dark."""
     f, (x, y) = blank(n), grid(n)
-    thin, step = i >= 8, i % 8
-    a = (step + 0.6) / 8
-    if thin:
-        x = -x
+    whirl, a = i >= 8, (i % 8) / 7
     noise = Noise(51)
-    d, angle = np.hypot(x * 0.96, y * 1.08), np.arctan2(y, x)
-    front = -2.6 + 3.8 * (1 - (1 - a) ** 4.5)
-    behind = (front - angle) % TAU
-    length = 2.9 * smooth(0.0, 0.3, a + 0.12)
-    along = np.clip(behind / length, 0, 1)
-    thick = (0.26 if thin else 0.42) * np.sin(np.clip(1 - along, 0, 1) * np.pi * 0.62) ** 1.1 * (1 - 0.35 * a)
-    inner = 0.9 - thick
-    streaks = noise.fbm(angle * 1.2 + 9, d * 16, 1.0)
-    inside = (d < 0.9) & (d > inner) & (behind < length) & (streaks > smooth(0.62, 1.3, a + along * 0.3) * 0.95)
-    heat = 1.16 - along * 0.42 - (0.9 - d) / np.maximum(thick, 0.02) * 0.6 - a * 0.3 + (streaks - 0.5) * 0.35
-    put(f, inside, np.clip(heat, 0.2, 1))
-    f["mix"] = np.where(heat < 0.55, 1.0, 0.0)
-    return finish(f)
+    r, angle = np.hypot(x, y), np.arctan2(y, x)
+    for arm in range(2 if whirl else 1):
+        span = np.radians(265 if whirl else 172)
+        first = -np.pi / 2 - 0.3 + arm * np.pi if whirl else -span / 2
+        s = ((angle - first) % TAU) / span
+        front = (0.4, 0.78, 1, 1, 1, 1, 1, 1)[i % 8] if whirl else (0.62, 1, 1, 1, 1, 1, 1, 1)[i % 8]
+        tail = (0, 0, 0.04, 0.12, 0.24, 0.4, 0.58, 0.76)[i % 8]
+        on = (s < front) & (s > tail)
+        q = np.clip((s - tail) / max(front - tail, 0.05), 0, 1)
+        # The rim drifts outwards while it cools. A whirl opens like a spiral.
+        rim = (0.86 + 0.075 * a) * ((0.66 + 0.34 * np.clip(s * 1.5, 0, 1) ** 0.7) if whirl else 1.0)
+        # A moon: nothing at its tips, fullest past the middle
+        full = np.sin(np.pi * np.clip(q, 0, 1) ** 1.35) ** 0.75
+        gash = noise.fbm(angle * 2.4 + 9 + arm, r * 3 + 4, 2.0)
+        deep = (0.46 if whirl else 0.45) * full * (0.62 + 0.75 * gash) * (1 - 0.3 * a) + 0.004
+        d = (rim - r) / deep
+        # Strokes run along the cut and bend inwards, as a brush would do
+        stroke = noise.fbm(angle * 1.5 + r * 2.6 + 12, r * 19 + angle * 0.9, 3.0 + arm, 3)
+        fine = noise(angle * 2.2 + r * 3 + 5, r * 52, 6.0)
+        grainy = stroke * 0.72 + fine * 0.28
+        holds = grainy > 0.16 + 0.5 * a ** 0.9 * (0.35 + 0.75 * np.clip(d, 0, 1)) + 0.16 * np.clip(d - 0.35, 0, 1) + 0.12 * (1 - q) * (d > 0.12)
+        body = on & (d > 0) & (d < 1) & holds
+        heat = 0.98 - 0.72 * np.clip(d, 0, 1) ** 0.72 + (grainy - 0.5) * 0.75 - 0.26 * a - 0.12 * (1 - q)
+        put(f, body, np.clip(heat, 0.07, 0.93), np.where(d + (grainy - 0.5) * 0.9 > 0.4, 1.0, 0.0))
+        line = (0.03 + 0.032 * q ** 2) * (1 - 0.72 * a) * np.sqrt(full)
+        put(f, on & (rim - r > -0.004) & (rim - r < line) & ((a < 0.6) | (stroke > 0.3 + 0.35 * a)), np.full_like(x, 1.0 - 0.24 * a), 0.0)
+        # Shreds that leave the rim on the way of the blade
+        for k in range(0 if whirl else 11):
+            g = rng(52, k)
+            at = first + span * (0.25 + 0.75 * g.random())
+            if a < 0.1 or at > first + span * front:
+                continue
+            go = at + a * (0.16 + 0.22 * g.random())
+            far = rim + 0.005 + 0.09 * a * g.random()
+            size = 0.13 * (1 - a) * (0.4 + g.random())
+            e, t = segment(x, y, (np.cos(go) * far, np.sin(go) * far), (np.cos(go - size) * (far - 0.015), np.sin(go - size) * (far - 0.015)))
+            brighten(f, e < 0.011 * (1 - t) + 0.002, np.full_like(x, 0.95 - 0.35 * a), float(k % 3 == 0))
+    return finish(f, dither=0.3)
 
 
-def ring(i, n=128):
-    """A shock front seen from above: a hard bright line with flames torn off behind it."""
+def edge(i, n=64):
+    """A strip of the sheet behind a blade: the tip ran along the top, the grip is below. It goes on from its right end to its left one, so
+    that many of them side by side are one sheet. With each frame more of it is torn into strands, and the edge lives longest."""
+    f, (x, y) = blank(n), grid(n)
+    noise = Noise(57, 8)  # Eight cells, which is the width of a frame, and then again
+    a = i / 15
+    depth, u = (y + 1) / 2, (x + 1) * 2
+    # Mostly the same along the whole strip: a piece is only a hand wide, and strands are long
+    strand = 0.5 * noise(u * 0 + 3, depth * 15, 1.0) + 0.3 * noise(u * 0 + 5, depth * 31, 3.0) + 0.2 * noise(u * 2, depth * 24, 2.0)
+    reach = 0.94 * (1 - 0.82 * a ** 0.8) * (0.86 + 0.2 * noise(u * 2, 2.0, 5.0))
+    holds = strand > 0.14 + 0.55 * a * (0.3 + depth) + 0.2 * np.clip(depth - 0.3, 0, 1)
+    d = depth / np.maximum(reach, 0.02)
+    heat = 0.97 - 0.74 * np.clip(d, 0, 1) ** 0.7 + (strand - 0.5) * 0.6 - 0.25 * a
+    put(f, (d < 1) & holds, np.clip(heat, 0.07, 0.92), np.where(d + (strand - 0.5) * 0.8 > 0.42, 1.0, 0.0))
+    put(f, (depth < 0.085 - 0.05 * a) & (a < 0.93), np.full_like(x, 1.0 - 0.3 * a), 0.0)
+    return finish(f, dither=0.25)
+
+
+def ring(i, n=192):
+    """A shock front seen from above: a hard line that breaks up, with torn flames and streaks behind it, and nothing in the middle."""
     f, (x, y) = blank(n), grid(n)
     a = (i + 0.5) / 16
-    grow = 0.14 + 0.8 * (1 - (1 - a) ** 2.4)
+    grow = 0.16 + 0.78 * (1 - (1 - a) ** 2.4)
     noise = Noise(53)
     d, angle = np.hypot(x, y), np.arctan2(y, x)
-    licks = noise.fbm(np.cos(angle) * 5 + 8, np.sin(angle) * 5 + 8, a * 4)
-    deep = (0.1 + 0.75 * licks * licks) * (1 - a * 0.8) + 0.02
-    inside = grow - d
-    heat = 1.05 - np.clip(inside / deep, 0, 1.5) * 0.75 - a * 0.35
-    body = (inside > 0) & (inside < deep) & (licks > a * 0.62)
-    put(f, body, np.clip(heat, 0.18, 1))
-    f["mix"] = np.where(inside > deep * 0.45, 1.0, 0.0)
-    line = np.abs(d - grow) < 0.024 + 0.026 * (1 - a)
-    brighten(f, line & (licks > a * 0.55), np.full_like(x, 1.0 - a * 0.35), 0.0)
-    return finish(f)
+    c, s = np.cos(angle), np.sin(angle)
+    licks = noise.fbm(c * 5 + 8, s * 5 + 8, a * 3)
+    fine = noise.fbm(c * 13 + 8, s * 13 + 8, a * 2 + 5, 2)
+    deep = (0.05 + 0.62 * licks ** 2.2 + 0.2 * np.clip(fine - 0.5, 0, 1)) * (1 - a * 0.5) + 0.012
+    q = (grow - d) / deep
+    wash = noise.fbm(x * 6 + 4, y * 6 + 4, a * 2)
+    body = (q > 0) & (q < 1) & (wash * 0.5 + fine * 0.5 > 0.22 + 0.3 * a + 0.22 * q)
+    put(f, body, np.clip(0.92 - 0.72 * q ** 0.7 - a * 0.3 + (wash - 0.5) * 0.5, 0.06, 0.95), np.where(q > 0.38, 1.0, 0.0))
+    line = np.abs(d - grow) < (0.01 + 0.022 * (1 - a)) * (0.5 + licks)
+    put(f, line & (fine > 0.1 + 0.5 * a), np.full_like(x, 1.0 - a * 0.3), 0.0)
+    return finish(f, dither=0.3)
 
 
-def impact(i, n=64):
-    """Hit stars. Two rows of a round burst, two rows of a sharp one. Eight frames each."""
+def impact(i, n=96):
+    """Hit stars. Two rows of a round burst, two rows of a sharp one that is long to both sides. Eight frames each."""
     f, (x, y) = blank(n), grid(n)
-    sharp, a = i >= 8, (i % 8 + 0.5) / 8
+    sharp, a = i >= 8, (i % 8 + 0.3) / 8
     d, angle = np.hypot(x, y), np.arctan2(y, x)
+    noise = Noise(54)
     grow = 1 - (1 - a) ** 3
-    count = 7 if sharp else 11
-    if a < 0.32:
-        spikes = (0.34 + 0.6 * np.abs(np.cos(angle * 2 + 0.5)) ** 14 + 0.32 * np.abs(np.cos(angle * 3 + 2)) ** 10) * (0.7 + a)
-        heat = 1.45 - d / spikes
-        put(f, heat > 0.42, np.clip(heat, 0, 1))
-    for k in range(count):
+    torn = noise.fbm(x * 5 + 4, y * 5 + 4, a * 2)
+    if a < 0.5:
+        # The flash: a hot heart with torn points, dark around it for a moment so that it stands off the ground
+        points = np.abs(np.cos(angle * 2 + 0.35)) ** 18 * 0.55 + np.abs(np.cos(angle * 3 + 2)) ** 14 * 0.34 + np.abs(np.cos(angle * 7 + 1)) ** 10 * 0.2
+        if sharp:
+            points = points * 0.7 + np.abs(np.cos(angle + 0.06)) ** 46 * 0.5
+        spikes = (0.3 + points) * (0.72 + a) * (1 - 0.5 * np.clip(a - 0.2, 0, 1))
+        heat = 1.5 - d / spikes - a * 0.9 + (torn - 0.5) * 0.5
+        put(f, (heat > 0.38) & (d < 0.97), np.clip(heat, 0.1, 1), np.where(heat < 0.6, 1.0, 0.0))
+    # A thin broken ring runs ahead
+    ring_at = 0.2 + 0.62 * grow
+    put(f, (np.abs(d - ring_at) < 0.045 * (1 - a)) & (torn > 0.47 + 0.14 * a), np.full_like(x, 0.66 - 0.3 * a), 1.0)
+    for k in range(13 if sharp else 15):
         g = rng(500, int(sharp), k)
-        turn = k * TAU / count + (g.random() - 0.5) * 0.5
-        far = (0.62 + 0.34 * g.random()) * grow
-        length = (0.5 if sharp else 0.3) * (1 - a) + 0.02
-        p = (np.cos(turn) * max(far - length, 0.04), np.sin(turn) * max(far - length, 0.04))
-        q = (np.cos(turn) * far, np.sin(turn) * far)
-        s, t = segment(x, y, p, q)
-        wide = (0.1 if not sharp else 0.07) * (1 - a) * (t if sharp else 1 - np.abs(t - 0.6)) + 0.012
-        brighten(f, s < wide + 0.035, np.full_like(x, 0.5 - a * 0.2), 1.0)
-        brighten(f, s < wide, np.full_like(x, 1.0 - a * 0.35), 0.0)
+        turn = k * TAU / (13 if sharp else 15) + (g.random() - 0.5) * 0.6
+        far = (0.5 + 0.46 * g.random()) * grow
+        length = (0.5 if sharp else 0.24) * (1 - a) * (0.4 + g.random()) + 0.02
+        inner = max(far - length, 0.3 * (1 - a) + 0.1)
+        if far < inner + 0.05:
+            continue
+        p = (np.cos(turn) * inner, np.sin(turn) * inner)
+        e, t = segment(x, y, p, (np.cos(turn) * far, np.sin(turn) * far))
+        wide = (0.05 if sharp else 0.062) * (1 - a) * (t if sharp else 1 - np.abs(t - 0.6)) + 0.008
+        put(f, e < wide + 0.02, np.full_like(x, 0.42 - a * 0.2), 1.0)
+        put(f, e < wide, np.full_like(x, 1.0 - a * 0.4), 0.0)
     return finish(f, dither=0.2)
 
 
@@ -922,15 +974,304 @@ def aftermath(i, n=128):
     return finish(f, dither=0.3)
 
 
+def tree(g, start, turn, length, width, depth, bend=0.5, fork=0.62):
+    """Branches as segments: start, end, width at both ends, and how far along the whole tree they are from 0 to 1."""
+    parts = []
+
+    def grow(p, way, far, thick, level, along):
+        steps = 4
+        for k in range(steps):
+            way = way + (g.random() - 0.5) * bend
+            q = (p[0] + np.cos(way) * far / steps, p[1] + np.sin(way) * far / steps)
+            if max(abs(q[0]), abs(q[1])) > 0.94:
+                return
+            parts.append((p, q, thick * (1 - 0.13 * k), thick * (1 - 0.13 * (k + 1)), min(1.0, along + 0.3 * k / steps)))
+            p = q
+            if level and g.random() < fork:
+                side = -1 if g.random() < 0.5 else 1
+                grow(p, way + side * (0.5 + 0.5 * g.random()), far * (0.45 + 0.3 * g.random()), thick * 0.6, level - 1, along + 0.3 * (k + 1) / steps)
+
+    grow(start, turn, length, width, depth, 0.0)
+    return parts
+
+
+def scar(i, n=192):
+    """Marks on the ground that are drawn twice: cold for as long as they stay, and hot on top while the second ramp cools down.
+    0 to 3 broken slabs, 4 to 7 the burn of lightning, 8 and 9 arcane figures, 10 and 11 torn by the void, 12 and 13 roots, 14 and 15 ferns of frost."""
+    f, (x, y) = blank(n), grid(n)
+    d, angle = np.hypot(x, y), np.arctan2(y, x)
+    noise, g = Noise(87), rng(870, i)
+    wild = noise.fbm(x * 5 + 6, y * 5 + 6, i * 1.7)
+
+    def draw(parts, dark, hot, mix=1.0, shade=0.95):
+        for p, q, w0, w1, along in parts:
+            e, t = segment(x, y, p, q)
+            put(f, e < (w0 + (w1 - w0) * t) * dark + 0.006, np.full_like(x, 0.05), 0.0)
+        for p, q, w0, w1, along in parts:
+            e, t = segment(x, y, p, q)
+            w = (w0 + (w1 - w0) * t) * hot
+            brighten(f, e < w, np.full_like(x, shade * (1 - 0.55 * along)), mix)
+
+    if i < 4:
+        # Slabs that broke apart. The nearest two of a set of points give the joints, and every piece tips a little.
+        rings = [(0.0, 1), (0.24, 5), (0.5, 9), (0.8, 13), (1.12, 16)]
+        seeds = np.array([(np.cos(a) * r, np.sin(a) * r) for r, c in rings for a in (np.arange(c) + g.random(c) * 0.75 + g.random()) * TAU / c])
+        wx, wy = x + (wild - 0.5) * 0.16, y + (noise.fbm(x * 5 + 2, y * 5 + 9, i) - 0.5) * 0.16
+        far = np.hypot(wx[..., None] - seeds[:, 0], wy[..., None] - seeds[:, 1])
+        order = np.sort(far, -1)
+        piece = np.argmin(far, -1)
+        gap = order[..., 1] - order[..., 0]
+        limit = 0.62 + 0.3 * noise(np.cos(angle) * 3 + 8, np.sin(angle) * 3 + 8, i)
+        fade = np.clip(1 - d / limit, 0, 1)
+        tip = g.random((len(seeds), 2)) * 2 - 1
+        lean = (wx - seeds[piece, 0]) * tip[piece, 0] + (wy - seeds[piece, 1]) * tip[piece, 1]
+        joint = 0.085 * fade ** 0.6
+        put(f, (fade > 0) & (gap < joint + 0.05) & (gap > joint) & (lean < 0.02), np.clip(0.34 + 0.4 * fade - lean * 2, 0.1, 0.7), 0.0)
+        put(f, (fade > 0) & (gap < joint), np.full_like(x, 0.04), 0.0)
+        put(f, (fade > 0) & (gap < joint * 0.52) & (wild > 0.3), np.clip(0.35 + 0.75 * fade, 0, 1), 1.0)
+        put(f, (d < 0.14 + 0.1 * wild) & (gap > joint * 0.4), np.clip(0.1 + 0.4 * wild, 0, 0.5), 0.0)
+    elif i < 8:
+        burnt = d < 0.34 * (0.5 + wild)
+        put(f, burnt, np.full_like(x, 0.05), 0.0)
+        for k in range(6):
+            draw(tree(g, (0, 0), k * TAU / 6 + g.random() * 0.7, 0.85, 0.032, 3, 0.9, 0.8), 1.5, 0.62)
+        brighten(f, d < 0.07, np.ones_like(x), 1.0)
+    elif i < 10:
+        # A folded figure: rings of triangles, some of them broken out
+        for r0, r1, count, turn in ((0.86, 0.5, 6 + i % 2, 0.0), (0.5, 0.22, 6 + i % 2, 0.5)):
+            for k in range(count):
+                if g.random() < 0.2:
+                    continue
+                a0, a1, am = ((k + turn + o) * TAU / count for o in (0, 1, 0.5))
+                A, B, C = (np.cos(a0) * r0, np.sin(a0) * r0), (np.cos(a1) * r0, np.sin(a1) * r0), (np.cos(am) * r1, np.sin(am) * r1)
+                for p, q in ((A, B), (B, C), (C, A)):
+                    e, t = segment(x, y, p, q)
+                    put(f, e < 0.03, np.full_like(x, 0.06), 0.0)
+                for p, q in ((A, B), (B, C), (C, A)):
+                    e, t = segment(x, y, p, q)
+                    brighten(f, (e < 0.013) & (wild > 0.32), np.full_like(x, 0.95 - 0.35 * d), 1.0)
+                mid = ((A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3)
+                small = np.abs(x - mid[0]) + np.abs(y - mid[1])
+                put(f, small < 0.05, np.full_like(x, 0.7), 1.0)
+        brighten(f, np.abs(d - 0.12) < 0.018, np.ones_like(x), 1.0)
+    elif i < 12:
+        turn = angle + d * 5 + i
+        arms = np.abs(np.sin(turn * 2.5))
+        reach = 0.3 + 0.62 * arms ** 1.5 * (0.4 + wild)
+        put(f, d < reach, np.full_like(x, 0.02), 0.0)
+        put(f, (np.abs(d - reach) < 0.035) & (d > 0.16) & (wild > 0.34), np.clip(0.95 - 0.55 * d, 0, 1), 1.0)
+        put(f, (arms > 0.985) & (d < reach - 0.05) & (d > 0.1), np.full_like(x, 0.5), 1.0)
+    elif i < 14:
+        for k in range(7):
+            draw(tree(g, (0, 0), k * TAU / 7 + g.random() * 0.6, 0.8, 0.05, 2, 1.3, 0.6), 1.35, 0.0)
+        for k in range(7):
+            g2 = rng(871, i, k)
+            for p, q, w0, w1, along in tree(g2, (0, 0), k * TAU / 7 + 0.3, 0.75, 0.05, 1, 1.3, 0.5):
+                e, t = segment(x, y, p, q)
+                put(f, e < w0 * 0.75, np.clip(0.5 - (y - q[1]) * 6, 0.2, 0.72), 0.0)
+                # Sap in the bark, and spore caps beside it
+                put(f, (e < w0 * 0.25) & (wild > 0.5), np.full_like(x, 0.85), 1.0)
+                if g2.random() < 0.3:
+                    c = (q[0] + (g2.random() - 0.5) * 0.16, q[1] + (g2.random() - 0.5) * 0.16)
+                    cap = np.hypot(x - c[0], y - c[1])
+                    put(f, cap < 0.036, np.full_like(x, 0.55), 1.0)
+                    put(f, cap < 0.018, np.full_like(x, 1.0), 1.0)
+    else:
+        for k in range(8):
+            turn = k * TAU / 8 + (g.random() - 0.5) * 0.3
+            long = 0.6 + 0.32 * g.random()
+            for s in np.linspace(0.08, 1, 12):
+                c = (np.cos(turn) * long * s, np.sin(turn) * long * s)
+                leaf = 0.24 * np.sin(np.pi * min(1, s * 0.9 + 0.1)) ** 0.8
+                for way in (-0.95, 0.95):
+                    e, t = segment(x, y, c, (c[0] + np.cos(turn + way) * leaf, c[1] + np.sin(turn + way) * leaf))
+                    brighten(f, e < 0.014 * (1 - t) + 0.005, 0.8 - 0.3 * t, 1.0)
+            e, t = segment(x, y, (0, 0), (np.cos(turn) * long, np.sin(turn) * long))
+            brighten(f, e < 0.02 * (1 - t) + 0.006, np.full_like(x, 1.0), 1.0)
+        put(f, (f["alpha"] < 0.5) & (d < 0.66 * (0.45 + wild)) & (noise.fbm(x * 9 + 4, y * 9 + 4, 2.0) > 0.47), 0.2 + 0.3 * wild, 0.0)
+    return finish(f, dither=0.25)
+
+
+def lance(i, n=128):
+    """Strikes that go to the right. 0 to 3 a spear of light, 4 to 7 a slit that is cut into the air, 8 to 11 the front of a shield seen from
+    above, 12 to 15 a crown of earth and light that stands on the bottom edge."""
+    f, (x, y) = blank(n), grid(n)
+    kind, step = i // 4, i % 4
+    a = (step + 0.3) / 4
+    noise = Noise(59)
+    if kind == 0:
+        s = (x + 0.97) / 1.94
+        flow = noise.fbm(x * 2.2 + 5, y * 15, 1.0 + a)
+        # Opens quickly behind, runs out into a long point
+        half = np.where(s < 0.2, (np.clip(s, 0, 1) / 0.2) ** 0.7, np.clip(1 - s, 0, 1) ** 0.62 ** 1.2) * (0.36 + 0.2 * a) * (0.45 + 0.95 * flow)
+        d = np.abs(y) / np.maximum(half, 0.006)
+        burnt = (0, 0, 0.2, 0.42)[step]
+        body = (s > burnt * (0.5 + 0.9 * flow)) & (s < (0.8, 1, 1, 1)[step]) & (d < 1) & (flow > 0.16 + 0.5 * a * (0.4 + 0.6 * d) + 0.12 * d)
+        put(f, body, np.clip(0.98 - 0.76 * d ** 0.65 + (flow - 0.5) * 0.7 - 0.25 * a, 0.07, 0.94), np.where(d + (flow - 0.5) > 0.42, 1.0, 0.0))
+        put(f, body & (np.abs(y) < (0.1 - 0.07 * a) * np.clip(1.15 - s, 0, 1) ** 0.5), np.full_like(x, 1.0 - 0.2 * a), 0.0)
+        # Two barbs fold back from the point
+        for way in (-1, 1):
+            for root, size in ((0.72, 0.5), (0.3, 0.62)):
+                e, t = segment(x, y, (root, 0), (root - size, way * size * (0.42 + 0.34 * a)))
+                put(f, (e < 0.05 * (1 - t) * (1 - a) + 0.006) & (s > burnt), np.clip(1 - 0.5 * t - 0.3 * a, 0, 1), np.where(t > 0.6, 1.0, 0.0))
+    elif kind == 1:
+        bow = 0.1 * np.cos(x * np.pi / 2)
+        open_ = (0.05, 0.2, 0.17, 0.07)[step]
+        ends = np.clip(1 - np.abs(x) / 0.98, 0, 1)
+        half = open_ * ends ** 0.55 * (0.35 + 1.1 * noise.fbm(x * 7 + 6, 3.0 + 2 * (y > 0), a))
+        d = np.abs(y + bow - 0.05)
+        torn = noise.fbm(x * 3 + 4, y * 11, 2.0 + a)
+        shred = (d < half + 0.62 * ends ** 0.7 * torn ** 1.6 * (0.4 + a)) & (torn > 0.3 + 0.3 * a)
+        put(f, shred, np.clip(0.62 - (d - half) * 1.9 + (torn - 0.5) * 0.5, 0.1, 0.8), 1.0)
+        lip = 0.05 * (1 - 0.6 * a) * ends ** 0.4 + 0.008
+        put(f, (d < half + lip) & (ends > 0) & ((step < 3) | (torn > 0.42)), np.full_like(x, 1.0 - 0.15 * a), 0.0)
+        put(f, d < half - 0.012, np.full_like(x, 0.0), 0.0)
+    elif kind == 2:
+        # The one who strikes stands at the left edge
+        px, r = x + 1.0, np.hypot(x + 1.0, y)
+        angle = np.arctan2(y, px)
+        wide = np.clip(1 - np.abs(angle) / 0.78, 0, 1)
+        rays = noise.fbm(angle * 9 + 9, r * 1.4, 1.0 + a)
+        for front, strong in ((0.62 + 1.16 * a, 1.0), (0.34 + 1.0 * a, 0.72)):
+            bulge = front + 0.1 * np.cos(angle * 2)
+            q = (bulge - r) / ((0.2 + 0.75 * rays) * wide ** 0.5 + 0.01)
+            body = (q > 0) & (q < 1) & (wide > 0) & (rays > 0.2 + 0.27 * a + 0.2 * q)
+            put(f, body, np.clip(strong * (0.95 - 0.72 * np.clip(q, 0, 1) ** 0.6) + (rays - 0.5) * 0.5 - 0.2 * a, 0.07, 0.95), np.where(q > 0.34, 1.0, 0.0))
+            put(f, (np.abs(r - bulge) < 0.045 * (1 - 0.7 * a) * wide ** 0.3) & (wide > 0.02), np.full_like(x, strong - 0.2 * a), 0.0)
+    else:
+        up = (1 - y) / 2
+        fan = np.arctan2(x, up + 0.12)
+        out = np.hypot(x * 0.9, up)
+        jets = noise.fbm(fan * 4.5 + 9, out * 0.8 - a, 1.0)
+        fine = noise.fbm(x * 6 + 4, up * 6 - a * 3, 4.0)
+        high = (0.34 + 1.35 * jets ** 1.7) * (0.55 + 0.75 * np.sqrt(a)) * np.clip(1.25 - np.abs(fan) * 0.78, 0, 1)
+        q = out / np.maximum(high, 0.01)
+        body = (q < 1) & (fine > 0.2 + 0.5 * a * (0.5 + 0.5 * (1 - q)) + 0.14 * q) & (up > 0.01)
+        heat = 0.3 + 0.4 * (fine - 0.3) + 0.3 * (jets - 0.4) + 0.12 * (x < 0) - 0.1 * a
+        put(f, body, np.clip(heat, 0.07, 0.8), 0.0)
+        # Light from below
+        put(f, body & (q < 0.62 - 0.55 * a) & (jets + fine * 0.5 > 0.66), np.clip(1.05 - q * 0.9 - a * 0.5, 0.2, 1), 1.0)
+        for k in range(14):
+            g = rng(590, k)
+            turn = (g.random() - 0.5) * 2.1
+            far = (0.35 + 1.25 * g.random()) * np.sqrt(a) * (1 - 0.25 * abs(turn))
+            c = (np.sin(turn) * far, 1 - 2 * (np.cos(turn) * far * 0.62 + 0.04))
+            size = (0.03 + 0.045 * g.random()) * (1 - 0.35 * a)
+            rock = np.abs(x - c[0]) * 0.9 + np.abs(y - c[1]) + (fine - 0.5) * 0.05
+            put(f, rock < size + 0.02, np.full_like(x, 0.02), 0.0)
+            put(f, rock < size, np.where(y - c[1] < (x - c[0]) * 0.4, 0.72, 0.36), 0.0)
+    return finish(f, dither=0.3)
+
+
+def splash(i, n=64):
+    """Blood. 0 to 3 a spray to the right, 4 to 7 drops on their way to the right, 8 to 11 stains from above with a wet shine,
+    12 to 15 a crown that stands on the bottom edge."""
+    f, (x, y) = blank(n), grid(n)
+    kind, step = i // 4, i % 4
+    a = (step + 0.5) / 4
+    noise = Noise(65)
+
+    def wet(mask, cx, cy, size, base=0.42):
+        """Thick and round: dark below, a hard light at the upper left."""
+        light = -((x - cx) * 0.5 + (y - cy) * 0.85) / size
+        put(f, mask, np.clip(base + 0.2 * light, 0.14, 0.62), 0.0)
+        put(f, mask & (np.hypot(x - cx + size * 0.3, y - cy + size * 0.38) < size * 0.26), np.full_like(x, 1.0), 0.0)
+
+    if kind == 0:
+        px, r = x + 0.98, np.hypot(x + 0.98, y)
+        angle = np.arctan2(y, px)
+        rays = noise.fbm(angle * 8 + 9, r * 1.1 + 3, 1.0)
+        reach, gone = (0.9, 1.5, 1.8, 1.96)[step], (0.0, 0.12, 0.6, 1.1)[step]
+        sheet = (np.abs(angle) < 0.42 - 0.07 * r) & (r < reach * (0.45 + rays * 0.95)) & (r > gone * (0.5 + rays)) & (rays > 0.28 + 0.16 * a + 0.1 * r)
+        put(f, sheet, np.clip(0.3 + 0.55 * (rays - 0.3) - 0.3 * (y > 0) * np.abs(angle), 0.14, 0.62))
+        put(f, sheet & (np.abs(rays - 0.6) < 0.012), np.full_like(x, 0.8))
+        for k in range(17):
+            g = rng(651, k)
+            turn, far = (g.random() - 0.5) * 0.95, reach * (0.35 + 0.65 * g.random())
+            if far < gone:
+                continue
+            c = (np.cos(turn) * far - 0.98, np.sin(turn) * far)
+            size = (0.035 + 0.06 * g.random()) * (1.15 - 0.4 * a)
+            wet(np.hypot((x - c[0]) * 0.6, y - c[1]) < size, *c, size)
+    elif kind == 1:
+        long = (1.0, 0.7, 1.25, 0.5)[step]
+        s = (x + 0.75 * long) / (1.3 * long)
+        half = 0.36 * np.clip(s, 0, 1) ** 1.3 * np.where(s > 0.72, np.sqrt(np.clip(1 - ((s - 0.72) / 0.28) ** 2, 0, 1)), 1)
+        body = (s > 0) & (s < 1) & (np.abs(y) < half)
+        put(f, body, np.clip(0.46 - y * 0.9, 0.16, 0.66), 0.0)
+        put(f, body & (np.hypot((x - 0.24 * long) * 0.55, y + 0.13) < 0.07), np.full_like(x, 1.0), 0.0)
+    elif kind == 2:
+        g = rng(655, step)
+        angle, r = np.arctan2(y, x), np.hypot(x, y)
+        edge_ = 0.3 + 0.42 * noise.fbm(np.cos(angle) * 2.6 + 8, np.sin(angle) * 2.6 + 8, step * 2.3)
+        pool = r < edge_
+        put(f, pool, np.clip(0.24 + 0.5 * (r / edge_ - 0.8) * (y > 0), 0.16, 0.5))
+        for k in range(10):
+            turn, far = g.random() * TAU, 0.5 + 0.4 * g.random()
+            c, size = (np.cos(turn) * far, np.sin(turn) * far), 0.03 + 0.07 * g.random()
+            drop = np.hypot(x - c[0], y - c[1]) < size
+            thread, t = segment(x, y, (np.cos(turn) * 0.3, np.sin(turn) * 0.3), c)
+            put(f, drop | ((thread < 0.03 * (1 - 0.6 * t)) & (k % 3 == 0)), np.full_like(x, 0.28))
+        shine = noise.fbm(x * 3 + 7, y * 6 + 5, step)
+        put(f, pool & (shine > 0.61) & (y < 0.2), np.full_like(x, 0.55))
+        put(f, pool & (shine > 0.68) & (y < 0.1), np.full_like(x, 1.0))
+    else:
+        # Jets on their way up, each ends in a heavy drop
+        for k in range(9):
+            g = rng(656, k)
+            turn, high = (k - 4) * 0.27 + (g.random() - 0.5) * 0.2, 0.75 + 0.9 * g.random()
+            far = high * np.sqrt(a) * (1 - 0.3 * a)
+            p = (np.sin(turn) * far * 0.5 * a, 0.95 - np.cos(turn) * far * 0.5 * a * 1.4)
+            q = (np.sin(turn) * far, 0.95 - np.cos(turn) * far)
+            e, t = segment(x, y, p, q)
+            put(f, e < 0.03 + 0.05 * (1 - a) * (1 - t) + 0.02 * t, np.clip(0.26 + 0.25 * t, 0, 1), 0.0)
+            wet(np.hypot(x - q[0], y - q[1]) < 0.075, *q, 0.075)
+        for k in range(8):
+            g = rng(657, k)
+            c = ((g.random() - 0.5) * (0.7 + 1.0 * a), 1 - 2 * (0.35 + 0.5 * g.random()) * np.sqrt(a))
+            size = 0.05 + 0.045 * g.random()
+            wet(np.hypot(x - c[0], y - c[1]) < size, *c, size)
+    return finish(f, dither=0.15)
+
+
+def facet(i, n=64):
+    """Cards of arcane glass that fold and turn. Rows are four signs, columns four stages of a turn: open, half, on edge, and cracked."""
+    f, (x, y) = blank(n), grid(n)
+    kind, step = i // 4, i % 4
+    thin = (1.0, 0.62, 0.2, 0.86)[step]
+    u = x / thin
+    sides = (4, 6, 3, 4)[kind]
+    angle, r = np.arctan2(y, u), np.hypot(u, y)
+    part = TAU / sides
+    turned = (angle + np.pi / 2) % part - part / 2
+    d = r * np.cos(turned) / np.cos(part / 2) / (0.9 if sides != 3 else 1.0) * (1 if sides != 4 else 0.94)
+    face = np.floor((angle + np.pi / 2) / part) % sides
+    tone = 0.24 + 0.2 * np.cos(face * 1.9 + step * 0.9) + 0.12 * (1 - d)
+    inside = d < 0.86
+    put(f, d < 0.97, np.full_like(x, 0.05), 0.0)
+    put(f, inside, np.clip(tone, 0.1, 0.6), 0.0)
+    put(f, (np.abs(d - 0.84) < 0.06), np.where(y < u * 0.3, 1.0, 0.66), 1.0)
+    put(f, inside & (np.abs(turned) > part / 2 - 0.05 / np.maximum(r, 0.06)) & (d > 0.42), np.full_like(x, 0.62), 1.0)
+    for sx, sy, ex, ey in GLYPHS[(0, 6, 3, 7)[kind]]:
+        e, _ = segment(u, y, ((sx - 1) * 0.24, (sy - 1.5) * 0.24), ((ex - 1) * 0.24, (ey - 1.5) * 0.24))
+        put(f, e < 0.055, np.full_like(x, 1.0), 1.0)
+    if step == 3:
+        for a, b in (((-0.9, -0.3), (0.05, 0.02)), ((0.05, 0.02), (0.85, -0.5)), ((0.05, 0.02), (0.2, 0.95))):
+            e, _ = segment(u, y, a, b)
+            f["alpha"] = np.where(e < 0.07, 0, f["alpha"])
+    return finish(f, dither=0.15)
+
+
 # name: (drawing function, frame size, columns, rows). The names are the ones in Source/RPG/FX/RPGFXTypes.h.
 SHEETS = {
     "Glow": (glow, 64, 2, 2), "Smoke": (smoke, 64, 4, 4), "Flame": (flame, 64, 4, 4), "Comet": (comet, 128, 4, 4),
     "Explosion": (explosion, 192, 4, 4), "Ember": (ember, 16, 4, 4), "Bolt": (bolt, 64, 4, 4), "Arcs": (arcs, 64, 4, 4),
     "Beam": (beam, 64, 4, 4), "Ice": (ice, 192, 4, 4), "Frost": (frost, 192, 4, 4), "Shard": (shard, 32, 4, 4),
     "Sparkle": (sparkle, 32, 4, 4), "Arcane": (arcane, 128, 4, 4), "Orb": (orb, 64, 4, 4), "Void": (void, 192, 4, 4),
-    "Wisp": (wisp, 64, 4, 4), "Slash": (slash, 128, 4, 4), "Ring": (ring, 128, 4, 4), "Impact": (impact, 64, 4, 4),
+    "Wisp": (wisp, 64, 4, 4), "Slash": (slash, 192, 4, 4), "Edge": (edge, 64, 4, 4), "Ring": (ring, 192, 4, 4), "Impact": (impact, 96, 4, 4),
     "Skull": (skull, 64, 4, 4), "Roots": (roots, 192, 4, 4), "Boulder": (boulder, 64, 4, 4), "Blob": (blob, 64, 4, 4),
     "Runes": (runes, 256, 2, 2), "Aftermath": (aftermath, 192, 2, 2), "Arrow": (arrow, 64, 4, 4), "Fog": (fog, 256, 2, 2),
+    "Scar": (scar, 192, 4, 4), "Lance": (lance, 128, 4, 4), "Splash": (splash, 64, 4, 4), "Facet": (facet, 64, 4, 4),
 }
 
 # How the contact sheet colours them: first and second ramp
@@ -938,9 +1279,10 @@ SHOWN = {
     "Glow": ("Fire", "Fire"), "Smoke": ("Smoke", "Smoke"), "Flame": ("Fire", "Fire"), "Comet": ("Fire", "Fire"), "Explosion": ("Fire", "Fire"),
     "Ember": ("Fire", "Fire"), "Bolt": ("Lightning", "Lightning"), "Arcs": ("Lightning", "Lightning"), "Beam": ("Arcane", "Lightning"),
     "Ice": ("Ice", "Ice"), "Frost": ("Frost", "Frost"), "Shard": ("Ice", "Ice"), "Sparkle": ("Frost", "Arcane"), "Arcane": ("Arcane", "Arcane"),
-    "Orb": ("Lightning", "Arcane"), "Void": ("Void", "Arcane"), "Wisp": ("Blood", "Blood"), "Slash": ("Blood", "Void"), "Ring": ("Fire", "Fire"),
+    "Orb": ("Lightning", "Arcane"), "Void": ("Void", "Arcane"), "Wisp": ("Blood", "Blood"), "Slash": ("Physical", "Blood"), "Edge": ("Physical", "Blood"), "Ring": ("Fire", "Fire"),
     "Impact": ("Gold", "Fire"), "Skull": ("Bone", "Blood"), "Roots": ("Bark", "Nature"), "Boulder": ("Rock", "Fire"), "Blob": ("Nature", "Void"),
     "Runes": ("Gold", "Fire"), "Aftermath": ("Fire", "Fire"), "Arrow": ("Bone", "Blood"), "Fog": ("Smoke", "Smoke"),
+    "Scar": ("Rock", "Lightning"), "Lance": ("Physical", "Blood"), "Splash": ("Blood", "Blood"), "Facet": ("Arcane", "Arcane"),
 }
 
 
@@ -948,8 +1290,8 @@ def draw_frame(job):
     name, i = job
     draw, size, _, _ = SHEETS[name]
     f = draw(i, size)
-    # A clear border keeps neighbouring frames from bleeding in. Beams and bolts must reach the edge to join up.
-    if name not in ("Beam", "Bolt"):
+    # A clear border keeps neighbouring frames from bleeding in. Beams, bolts and blades must reach the edge to join up.
+    if name not in ("Beam", "Bolt", "Edge"):
         for edge in (np.s_[0], np.s_[-1], np.s_[:, 0], np.s_[:, -1]):
             f["alpha"][edge] = 0
     return np.uint8(np.clip(np.dstack([f["heat"], f["mix"], f["heat"], f["alpha"]]), 0, 1) * 255 + 0.5)

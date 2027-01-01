@@ -4,11 +4,13 @@
 #include "CollisionShape.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGPickup.h"
 #include "RPG.h"
 #include "Subsystems/SubsystemCollection.h"
@@ -21,6 +23,15 @@ namespace RPGLootPrivate
 	constexpr float GroundMargin = 45.f;
 	constexpr float BodyRadius = 30.f;
 	constexpr float ItemSpacing = 55.f;
+	/** Few drops, each worth a step. Kills between two things to wear, and between two potions. */
+	const FIntPoint WornEvery(22, 32);
+	constexpr int32 PotionEvery = 7;
+	/** Hurt and without a potion */
+	constexpr int32 PotionInNeed = 3;
+	constexpr int32 EnoughPotions = 5;
+	/** Chance that somebody with a name on the list of the rich leaves something to wear. */
+	constexpr float RichWorn = 0.35f;
+	constexpr int32 GoldPile = 25;
 }
 
 void URPGLootSubsystem::Initialize(FSubsystemCollectionBase& Collection)
@@ -29,6 +40,7 @@ void URPGLootSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (URPGEventSubsystem* Events = Collection.InitializeDependency<URPGEventSubsystem>())
 	{
 		Events->OnEnemyKilled.AddUObject(this, &URPGLootSubsystem::HandleEnemyKilled);
+		Events->OnChestOpened.AddUObject(this, &URPGLootSubsystem::HandleChestOpened);
 	}
 }
 
@@ -37,6 +49,7 @@ void URPGLootSubsystem::Deinitialize()
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		Events->OnEnemyKilled.RemoveAll(this);
+		Events->OnChestOpened.RemoveAll(this);
 	}
 	Pickups.Reset();
 	LoadedArt.Reset();
@@ -78,86 +91,164 @@ void URPGLootSubsystem::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 		return;
 	}
 
+	// Under the red moon every death counts twice.
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	const int32 Worth = Events ? FMath::Max(1, Events->LootRolls) : 1;
+	KillsSincePotion += Worth;
+	KillsSinceWorn += Worth;
+	DropTable(*Table, Event.Location, Event.KillingBlow.Knockback, Event.bBoss, Worth);
+}
+
+void URPGLootSubsystem::HandleChestOpened(FName LootTableId, const FVector& Location)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	if (const FRPGLootTableRow* Table = Data ? Data->FindLootTable(LootTableId) : nullptr)
+	{
+		// Somebody walked a long way for it.
+		DropTable(*Table, Location, FVector(-200.0, 0.0, 0.0), true, 1);
+	}
+	else
+	{
+		UE_LOG(LogRPG, Warning, TEXT("A chest has the unknown loot table '%s'"), *LootTableId.ToString());
+	}
+}
+
+void URPGLootSubsystem::DropTable(const FRPGLootTableRow& Table, const FVector& Location, const FVector& Throw, bool bFull, int32 Worth)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	// What the table holds, by kind. Every chance is a weight among things of its kind, and how often anything falls is decided below.
 	const float Luck = GetPlayerLuck();
-	int32 GoldCount = 0;
+	const URPGInventoryComponent* Bag = FindBag();
+	TArray<TPair<FName, float>> Worn;
+	TArray<TPair<FName, float>> Health;
+	TArray<TPair<FName, float>> Mana;
 	FName GoldId;
-	bool bWandDropped = false;
-	for (const FRPGLootEntry& Entry : Table->Entries)
+	bool bRich = bFull;
+	for (const FRPGLootEntry& Entry : Table.Entries)
 	{
 		const FRPGItemRow* Item = Data->FindItem(Entry.ItemId);
 		if (!Item)
 		{
-			UE_LOG(LogRPG, Warning, TEXT("Loot table '%s' has an unknown item '%s'"), *Table->Id.ToString(), *Entry.ItemId.ToString());
+			UE_LOG(LogRPG, Warning, TEXT("Loot table '%s' has an unknown item '%s'"), *Table.Id.ToString(), *Entry.ItemId.ToString());
 			continue;
 		}
-
-		const float Chance = Item->Rarity >= ERPGRarity::Rare ? Entry.Chance * (1.f + Luck) : Entry.Chance;
-		// FRand can return exactly 1, which must not fail a guaranteed drop.
-		if (Chance < 1.f && FMath::FRand() >= Chance)
-		{
-			continue;
-		}
-
 		const int32 MinCount = FMath::Max(1, Entry.MinCount);
 		const int32 Count = FMath::RandRange(MinCount, FMath::Max(MinCount, Entry.MaxCount));
-		if (Item->Type == ERPGItemType::Gold)
+		switch (Item->Type)
 		{
-			GoldCount += Count;
+		case ERPGItemType::Gold:
 			GoldId = Item->Id;
-		}
-		else
-		{
-			if (Item->Type == ERPGItemType::Staff)
+			bRich |= Entry.Chance >= 1.f;
+			GoldOwed += FMath::FRand() < Entry.Chance ? Count * Worth : 0;
+			break;
+		case ERPGItemType::Material:
+			// Nobody wants to pick up a tongue. It is worth what it would have been sold for.
+			GoldOwed += FMath::FRand() < Entry.Chance ? Count * Item->GoldValue : 0;
+			break;
+		case ERPGItemType::Potion:
+			(Item->HealAmount > 0.f ? Health : Mana).Emplace(Item->Id, Entry.Chance);
+			break;
+		case ERPGItemType::Hat:
+		case ERPGItemType::Robe:
+		case ERPGItemType::Ring:
+			if (!Bag || !Owns(*Bag, Item->Id))
 			{
-				bWandDropped = true;
-				LastWandId = Item->Id;
+				Worn.Emplace(Item->Id, Item->Rarity >= ERPGRarity::Rare ? Entry.Chance * (1.f + Luck) : Entry.Chance);
 			}
-			SpawnItem(Item->Id, Count, Event.Location, Event.KillingBlow.Knockback);
+			break;
+		default:
+			break;
 		}
 	}
 
-	KillsWithoutWand = bWandDropped ? 0 : KillsWithoutWand + 1;
-	if (Table->WandPity > 0 && KillsWithoutWand >= Table->WandPity)
+	const auto Drop = [this, &Location, &Throw](const TArray<TPair<FName, float>>& From)
 	{
-		const FName WandId = PickWand(*Table);
-		if (!WandId.IsNone())
+		const FName Id = PickWeighted(From);
+		if (!Id.IsNone())
 		{
-			KillsWithoutWand = 0;
-			LastWandId = WandId;
-			SpawnItem(WandId, 1, Event.Location, Event.KillingBlow.Knockback);
+			SpawnItem(Id, 1, Location, Throw);
+		}
+		return !Id.IsNone();
+	};
+	// More of them than the player can use in a fight are only litter.
+	const bool bWantsHealth = !Bag || Bag->CountPotions(true) < RPGLootPrivate::EnoughPotions;
+	const bool bWantsMana = !Bag || Bag->CountPotions(false) < RPGLootPrivate::EnoughPotions;
+	if (bFull)
+	{
+		// A boss or a chest leaves something to wear, and something for the road.
+		KillsSinceWorn = Drop(Worn) ? 0 : KillsSinceWorn;
+		Drop(Health);
+		Drop(Mana);
+	}
+	else if ((bRich && FMath::FRand() < RPGLootPrivate::RichWorn) || KillsSinceWorn >= NextWorn)
+	{
+		if (Drop(Worn))
+		{
+			KillsSinceWorn = 0;
+			NextWorn = FMath::RandRange(RPGLootPrivate::WornEvery.X, RPGLootPrivate::WornEvery.Y);
 		}
 	}
-
-	if (GoldCount > 0 && !TryMergeGold(GoldCount, Event.Location))
+	else if ((bWantsHealth || bWantsMana) && (bRich || KillsSincePotion >= (IsInNeed() ? RPGLootPrivate::PotionInNeed : RPGLootPrivate::PotionEvery)))
 	{
-		SpawnItem(GoldId, GoldCount, Event.Location, Event.KillingBlow.Knockback);
+		const bool bHealth = bWantsHealth && (!bWantsMana || IsInNeed() || FMath::FRand() < 0.6f);
+		KillsSincePotion = Drop(bHealth ? Health : Mana) ? 0 : KillsSincePotion;
+	}
+
+	// Gold comes in piles that are worth a step, not in a coin for every corpse.
+	if (GoldOwed > 0 && !GoldId.IsNone() && (bRich || GoldOwed >= RPGLootPrivate::GoldPile))
+	{
+		if (!TryMergeGold(GoldOwed, Location))
+		{
+			SpawnItem(GoldId, GoldOwed, Location, Throw);
+		}
+		GoldOwed = 0;
 	}
 }
 
-FName URPGLootSubsystem::PickWand(const FRPGLootTableRow& Table) const
+const URPGInventoryComponent* URPGLootSubsystem::FindBag() const
 {
-	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	TArray<const FRPGLootEntry*> Wands;
-	float TotalChance = 0.f;
-	for (const FRPGLootEntry& Entry : Table.Entries)
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	return Player ? Player->FindComponentByClass<URPGInventoryComponent>() : nullptr;
+}
+
+bool URPGLootSubsystem::Owns(const URPGInventoryComponent& Bag, FName ItemId)
+{
+	for (int32 Index = 0; Index < URPGInventoryComponent::EquipmentSlotCount; ++Index)
 	{
-		const FRPGItemRow* Item = Data ? Data->FindItem(Entry.ItemId) : nullptr;
-		if (Item && Item->Type == ERPGItemType::Staff && Entry.Chance > 0.f && Entry.ItemId != LastWandId)
+		if (Bag.GetEquipped(Index) == ItemId)
 		{
-			Wands.Add(&Entry);
-			TotalChance += Entry.Chance;
+			return true;
 		}
 	}
-	float Roll = FMath::FRand() * TotalChance;
-	for (const FRPGLootEntry* Entry : Wands)
+	return Bag.GetSlots().ContainsByPredicate([ItemId](const FRPGItemStack& Stack) { return !Stack.IsEmpty() && Stack.ItemId == ItemId; });
+}
+
+bool URPGLootSubsystem::IsInNeed() const
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(PC ? PC->GetPawn() : nullptr);
+	const URPGInventoryComponent* Bag = FindBag();
+	return Health && Bag && Health->GetHealthFraction() < 0.5f && Bag->CountPotions(true) == 0;
+}
+
+FName URPGLootSubsystem::PickWeighted(const TArray<TPair<FName, float>>& From)
+{
+	float Total = 0.f;
+	for (const TPair<FName, float>& Entry : From)
 	{
-		Roll -= Entry->Chance;
+		Total += FMath::Max(0.f, Entry.Value);
+	}
+	float Roll = FMath::FRand() * Total;
+	for (const TPair<FName, float>& Entry : From)
+	{
+		Roll -= FMath::Max(0.f, Entry.Value);
 		if (Roll <= 0.f)
 		{
-			return Entry->ItemId;
+			return Entry.Key;
 		}
 	}
-	return Wands.Num() > 0 ? Wands.Last()->ItemId : LastWandId;
+	return From.Num() > 0 ? From.Last().Key : FName();
 }
 
 bool URPGLootSubsystem::TryMergeGold(int32 Count, const FVector& Origin)

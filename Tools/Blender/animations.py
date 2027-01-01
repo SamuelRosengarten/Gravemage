@@ -1,7 +1,6 @@
 """Keyframed actions as plain functions of time, one set per rig. No bpy, so that they can be checked without Blender.
 
-The rigs of the Red Courtyard have performances of their own in acting.py, and those of the Blackwood below use the same
-machinery. They share the clip names, lengths and events.
+The rigs of the Red Courtyard have performances of their own in acting.py or beside it. They share the clip names, lengths and events.
 
 A pose maps a bone to (rotation, offset, scale). Rotations are degrees around the model axes at the bone's head, X then Y
 then Z: a positive Y leans forward or swings a hanging limb back. Offsets are fractions of the body height.
@@ -10,10 +9,15 @@ then Z: a positive Y leans forward or swings a hanging limb back. Offsets are fr
 import math
 
 import acting
+import boss_acting
 import brood_acting
 import gallows_acting
-import grave_acting
 import hero_acting
+import monster_acting
+import rank_acting
+import wanderer_acting
+import wanderers_two_acting
+import weaver_acting
 from rpg_mesh import rotate
 
 FPS = 30
@@ -29,9 +33,15 @@ ACTIONS = {
 }
 # Clips that only some rigs have.
 MORE_ACTIONS = {
-    "oak": {"Sleep": (90, True), "Wake": (72, False)},
-    "broodmother": {"Sleep": (90, True), "Wake": (72, False)},
-    "gatekeeper": {"Sleep": (90, True), "Wake": (72, False)},
+    **wanderer_acting.MORE,
+    **wanderers_two_acting.MORE,
+    **hero_acting.MORE,
+    **monster_acting.MORE,
+    **rank_acting.MORE,
+    **brood_acting.MORE,
+    **gallows_acting.MORE,
+    **weaver_acting.MORE,
+    **boss_acting.MORE,
 }
 
 
@@ -280,40 +290,6 @@ def floater(action, t, hip):
     return pose
 
 
-def gore(action, t, hip):
-    """A blob with a skull, a rib cage and an arm in it, which come along a little late."""
-    pose = blob(action, t, hip)
-    del pose["arm_l"], pose["arm_r"]
-    if action == "Idle":
-        cage, reach, turn = (3 * wave(t, 2, 0.3), 5 * wave(t, 2, 0.35), 0), 9 * wave(t, 1, 0.2), 14 * wave(t)
-    elif action == "Walk":
-        cage = (0, track(t, (0, 9), (0.3, -12), (0.75, 14), (1, 9)), 0)
-        reach, turn = track(t, (0, 14), (0.35, -30), (0.7, -12), (1, 14)), 0
-    elif action in ("Attack", "Cast"):
-        cage = (0, track(t, (0, 0), (0.42, 22), (0.6, -26), (0.7, 16), (1, 0)), 0)
-        # The arm grabs what the body falls on.
-        reach, turn = track(t, (0, 0), (0.42, -72), (0.52, -78), (0.62, 26), (0.78, 18), (1, 0)), track(t, (0, 0), (0.42, -24), (0.62, 34), (1, 0))
-    elif action == "Hit":
-        jolt = track(t, (0, 0), (0.2, 1), (0.45, 0.6), (1, 0))
-        cage, reach, turn = (0, 18 * jolt, 0), -46 * jolt, -20 * jolt
-    else:
-        cage = (track(t, (0, 0), (0.46, -30), (1, -38)), track(t, (0, 0), (0.28, -24), (0.5, 30), (1, 26)), 0)
-        reach, turn = track(t, (0, 0), (0.28, -96), (0.5, 16), (1, 10)), 0
-    pose["cage"] = (cage, NO_OFFSET, NO_SCALE)
-    pose["arm"] = ((0, reach, turn), NO_OFFSET, NO_SCALE)
-    if action == "Idle":
-        # Everything starts from the first pose of Idle, so that one is still.
-        still = gore_rest()
-        for bone, (rotation, offset, scale) in list(pose.items()):
-            base = still.get(bone, NO_ROTATION)
-            pose[bone] = (tuple(a - b for a, b in zip(rotation, base)), offset, scale)
-    return pose
-
-
-def gore_rest():
-    return {"head": (0, 6 * wave(0, 2, 0.2), 0), "cage": (3 * wave(0, 2, 0.3), 5 * wave(0, 2, 0.35), 0), "arm": (0, 9 * wave(0, 1, 0.2), 0)}
-
-
 def limp(action, t, hip):
     """A dead body in the air. Every clip is the same, because it only ever flies."""
     return {
@@ -327,158 +303,10 @@ def limp(action, t, hip):
     }
 
 
-RIGS = {"biped": biped, "heavy": heavy, "quad": quad, "blob": blob, "floater": floater, "gore": gore, "limp": limp}
+RIGS = {"biped": biped, "heavy": heavy, "quad": quad, "blob": blob, "floater": floater, "gore": monster_acting.Crawler.rig, "limp": limp}
 
 
-# The Blackwood's performers, with the inverse kinematics of acting.py
-
-def felled(angle, **more):
-    """The hips of the oak while it tips over backwards around the heels of its roots."""
-    a, heel, high = math.radians(angle), 34.0, 66.0
-    x, z = heel * math.cos(a) - high * math.sin(a) - heel, heel * math.sin(a) + high * math.cos(a) - high
-    return dict(hips=(x, 0, z), hips_r=(0, -angle, 0), limp=(min(1.0, angle / 25),), **more)
-
-
-class Oak(acting.Actor):
-    """Slow, and heavier than anything else. The great arm leads and the rest of the tree follows."""
-
-    speed = 170.0
-    seconds = {**acting.Actor.seconds, "Attack": 1.9, "Cast": 1.5, "Death": 1.7, "Sleep": 3.0, "Wake": 2.4}
-    stance = dict(hand_r=(40, -116, 40), hand_l=(24, 92, 152))
-    asleep = dict(hips=(0, 0, -36), hips_r=(0, 4, 0), body=(0, 9, 0), head=(0, 15, 0), hand_r=(46, -84, 84), hand_l=(30, 72, 128),
-                  foot_fl=(6, 4, 0, 0), foot_fr=(6, -4, 0, 0), foot_bl=(-6, 4, 0, 0), foot_br=(-6, -4, 0, 0))
-    # The arm swings from its right to its left, a hand above the ground, and pulls the trunk around.
-    attack = [
-        (0.0, {}),
-        (0.26, dict(hips=(-6, 6, 2), hips_r=(3, -3, -12), body=(0, -5, -20), head=(0, 4, 24), jaw=(0, 6, 0), hand_r=(-42, -168, 132), hand_l=(44, 70, 170))),
-        (0.48, dict(hips=(-10, 10, 0), hips_r=(5, -5, -20), body=(0, -8, -32), head=(0, 6, 44), jaw=(0, 16, 0), hand_r=(-86, -166, 150), hand_l=(58, 52, 176))),
-        (0.54, dict(hips=(-10, 10, -2), hips_r=(5, -5, -21), body=(0, -8, -34), head=(0, 6, 46), jaw=(0, 20, 0), hand_r=(-90, -160, 146), hand_l=(58, 50, 176))),
-        (0.60, dict(hips=(12, 0, -10), hips_r=(0, 7, 4), body=(0, 13, 4), head=(0, -10, -4), jaw=(0, 28, 0), hand_r=(168, -62, 44), hand_l=(6, 98, 176)), "fast"),
-        (0.68, dict(hips=(14, -8, -10), hips_r=(-4, 7, 20), body=(0, 12, 34), head=(0, -8, -30), jaw=(0, 24, 0), hand_r=(136, 66, 58), hand_l=(-20, 104, 184)), "out"),
-        (0.80, dict(hips=(8, -8, -6), hips_r=(-4, 5, 18), body=(0, 8, 32), head=(0, -4, -28), jaw=(0, 10, 0), hand_r=(120, 74, 62), hand_l=(-12, 104, 178))),
-        (1.0, {}),
-    ]
-    # Lifts the arm over its crown and drives the fist into the ground, and what is down there answers.
-    cast = [
-        (0.0, {}),
-        (0.28, dict(hips=(-6, 0, 4), hips_r=(0, -4, -4), body=(0, -8, -6), head=(0, -8, 4), jaw=(0, 14, 0), hand_r=(44, -128, 220), hand_l=(20, 100, 176))),
-        (0.46, dict(hips=(-12, 0, 8), hips_r=(0, -7, -7), body=(0, -13, -9), head=(0, -14, 6), jaw=(0, 30, 0), hand_r=(8, -104, 350), hand_l=(2, 104, 196))),
-        (0.53, dict(hips=(-13, 0, 9), hips_r=(0, -8, -7), body=(0, -14, -9), head=(0, -15, 6), jaw=(0, 34, 0), hand_r=(0, -100, 356), hand_l=(0, 104, 200))),
-        (0.60, dict(hips=(12, 0, -20), hips_r=(0, 8, 6), body=(0, 20, 8), head=(0, -16, -6), jaw=(0, 24, 0), hand_r=(142, -66, 66), hand_l=(44, 86, 156)), "fast"),
-        (0.78, dict(hips=(11, 0, -18), hips_r=(0, 8, 6), body=(0, 18, 8), head=(0, -14, -4), jaw=(0, 16, 0), hand_r=(138, -68, 64), hand_l=(40, 88, 154))),
-        (1.0, {}),
-    ]
-    hit = [
-        (0.0, {}),
-        (0.25, dict(hips=(-8, 2, -3), hips_r=(3, -6, 6), body=(2, -9, 8), head=(-4, -10, 12), jaw=(0, 24, 0), hand_r=(16, -134, 66), hand_l=(8, 104, 170)), "out"),
-        (1.0, {}),
-    ]
-    # Creaks, tips over backwards, crashes and bounces once. The hanged come down last.
-    death = [
-        (0.0, {}),
-        (0.12, dict(hips=(4, 0, -4), hips_r=(0, 5, 0), body=(0, 4, 0), head=(0, -10, 0), jaw=(0, 30, 0), hand_r=(60, -120, 90), hand_l=(40, 90, 170))),
-        (0.28, felled(9, body=(0, -3, 0), head=(0, -8, 4), jaw=(0, 34, 0), hand_r=(70, -130, 170), hand_l=(50, 96, 210))),
-        (0.42, felled(30, body=(0, -4, 0), head=(0, -6, 6), jaw=(0, 34, 0), hand_r=(110, -120, 200), hand_l=(70, 90, 220))),
-        (0.60, felled(88, body=(0, 2, 0), head=(0, 4, 8), jaw=(0, 26, 0), hand_r=(70, -150, 210), hand_l=(30, 104, 210)), "fast"),
-        (0.70, felled(80, body=(0, 4, 0), head=(0, 6, 8), jaw=(0, 30, 0), hand_r=(60, -160, 170), hand_l=(20, 108, 190)), "out"),
-        (0.80, felled(89, body=(0, 0, 0), head=(0, 0, 9), jaw=(0, 24, 0), hand_r=(8, -170, 160), hand_l=(6, 108, 180)), "fast"),
-        (1.0, felled(90, body=(0, 0, 0), head=(0, 0, 10), jaw=(0, 22, 0), hand_r=(-4, -172, 150), hand_l=(2, 108, 176))),
-    ]
-    wake = [
-        (0.0, asleep),
-        (0.12, {**asleep, "hips": (0, 3, -35), "body": (4, 8, 4), "head": (-3, 10, 0), "jaw": (0, 6, 0)}),
-        (0.20, {**asleep, "hips": (0, -4, -33), "body": (-5, 7, -5), "head": (4, 6, 0), "jaw": (0, 10, 0)}),
-        (0.28, {**asleep, "hips": (0, 4, -31), "body": (5, 5, 5), "head": (-4, 0, 0), "jaw": (0, 12, 0), "hand_r": (70, -110, 70)}),
-        # The fist pushes the trunk out of the ground, one root after the other.
-        (0.46, dict(hips=(4, 0, -12), hips_r=(0, 8, 0), body=(0, 10, 0), head=(0, -12, 0), jaw=(0, 16, 0), hand_r=(92, -112, 40), hand_l=(40, 96, 160), foot_fl=(4, 6, 20, 0), foot_br=(-4, -6, 16, 0))),
-        (0.58, dict(hips=(-2, 0, 4), hips_r=(0, -4, 0), body=(0, -8, 0), head=(0, -18, 0), jaw=(0, 34, 0), hand_r=(30, -160, 170), hand_l=(16, 112, 210), foot_fr=(0, 0, 14, 0), foot_bl=(0, 0, 12, 0))),
-        (0.80, dict(hips=(-6, 0, 6), hips_r=(0, -6, 0), body=(0, -12, 3), head=(0, -22, 0), jaw=(0, 40, 0), hand_r=(6, -170, 208), hand_l=(4, 112, 226))),
-        (1.0, {}),
-    ]
-
-    def pose(self, action, t):
-        if action == "Sleep":
-            # Breathes like an old house.
-            breath = 0.5 - 0.5 * math.cos(math.tau * t)
-            return acting.plus({**acting.DEFAULTS, **self.stance, **self.asleep}, hips=(0, 0, 2.5 * breath), body=(0, -2.5 * breath, 0), head=(0, -2 * breath, 0), jaw=(0, 7 * breath, 0))
-        return super().pose(action, t)
-
-    def idle(self, stance, t):
-        b, look = 0.5 - 0.5 * math.cos(math.tau * t), acting.bump(t, 0.45, 0.6, 0.9)
-        return acting.plus(stance, hips=(0, 2 * wave(t), -4 * b), hips_r=(1.2 * wave(t), 0, 0), body=(1.4 * wave(t), 3 * b, 3 * wave(t)), head=(4 * look, -4 * b, 13 * look), jaw=(0, 9 * b, 0),
-                           hand_r=(3 * wave(t), 0, 4 * b), hand_l=(0, 3 * wave(t), 7 * b))
-
-    def walk(self, stance, t):
-        """Two roots at a time, the fist as a crutch. The whole crown rocks with it."""
-        step, thump = wave(t, 1, 0.25), max(0.0, 1 - ((t * 2) % 1.0) * 3.0)
-        pose = acting.plus(stance, hips=(0, 6 * wave(t), 5 * abs(wave(t)) - 6 * thump), hips_r=(4.5 * wave(t), 4, 5 * step), body=(-3 * wave(t), 5 + 4 * thump, -9 * step), head=(-4 * wave(t), -6 + 5 * thump, 4 * step),
-                           jaw=(0, 9 * thump, 0), hand_r=(28 * step, 0, 3 + 18 * max(0.0, wave(t))), hand_l=(-16 * step, 6 * wave(t), 8 * abs(wave(t))))
-        for foot, phase in (("foot_fl", 0.0), ("foot_br", 0.06), ("foot_fr", 0.5), ("foot_bl", 0.56)):
-            s = (t + phase) % 1.0
-            if s < 0.58:
-                pose[foot] = (24 - 48 * s / 0.58, 0, 0, 0)
-            else:
-                k = (s - 0.58) / 0.42
-                pose[foot] = (-24 + 48 * acting.ease(k), 0, 17 * math.sin(math.pi * k), 0)
-        return pose
-
-
-class Bramble(acting.Hound):
-    """The thorn wolf. Prowls with its head below the sail of thorns."""
-
-    speed = 390.0
-    stance = {**acting.Hound.stance, "hips": (0, 0, -5), "head": (0, 17, 0), "jaw": (0, 6, 0)}
-
-    def idle(self, stance, t):
-        growl, look = acting.swing(t, 4), acting.bump(t, 0.3, 0.5, 0.9)
-        return acting.plus(stance, hips=(1.2 * wave(t), 0.8 * wave(t), -1.4 * (0.5 - 0.5 * math.cos(math.tau * t))), body=(0, 0.6 * growl, 2 * wave(t)), head=(-10 * look, 3 * look, -22 * look),
-                           jaw=(0, 2.5 * growl + 9 * look, 0), tail=(0, 5 * wave(t), 16 * wave(t)))
-
-
-class Shroom(acting.Actor):
-    """In pain. Waddles with its hands out, and its scream is what it throws."""
-
-    speed = 210.0
-    seconds = {**acting.Actor.seconds, "Cast": 1.0, "Attack": 1.0}
-    stance = dict(hips=(0, 0, -1), hand_r=(22, -41, 38), hand_l=(22, 41, 38))
-    # Claps its hands to its cheeks, swells backwards, and lets go.
-    cast = [
-        (0.0, {}),
-        (0.26, dict(hips=(-3, 0, -3), hips_r=(0, -8, 0), body=(0, -10, 0), head=(0, -4, 0), jaw=(0, -12, 0), hand_r=(24, -26, 50), hand_l=(24, 26, 50))),
-        (0.46, dict(hips=(-6, 0, 1), hips_r=(0, -14, 0), body=(0, -16, 0), head=(0, -10, 0), jaw=(0, -16, 0), hand_r=(20, -25, 58), hand_l=(20, 25, 58), foot_l=(3, 1, 0, 0), foot_r=(3, -1, 0, 0))),
-        (0.54, dict(hips=(-7, 0, 1), hips_r=(0, -15, 0), body=(0, -17, 0), head=(0, -12, 0), jaw=(0, -16, 0), hand_r=(20, -25, 59), hand_l=(20, 25, 59), foot_l=(3, 1, 0, 0), foot_r=(3, -1, 0, 0))),
-        (0.60, dict(hips=(9, 0, -4), hips_r=(0, 12, 0), body=(0, 16, 0), head=(0, -22, 0), jaw=(0, 26, 0), hand_r=(-6, -52, 44), hand_l=(-6, 52, 44), foot_l=(8, 1, 0, 0), foot_r=(-4, -1, 0, 10)), "fast"),
-        (0.80, dict(hips=(7, 0, -4), hips_r=(0, 9, 0), body=(0, 12, 0), head=(0, -14, 0), jaw=(0, 18, 0), hand_r=(0, -50, 38), hand_l=(0, 50, 38), foot_l=(8, 1, 0, 0), foot_r=(-4, -1, 0, 8))),
-        (1.0, {}),
-    ]
-    attack = cast
-    hit = [
-        (0.0, {}),
-        (0.22, dict(hips=(-7, 2, -3), hips_r=(8, -16, 8), body=(6, -14, 10), head=(-14, -18, 12), jaw=(0, 24, 0), hand_r=(4, -52, 56), hand_l=(10, 50, 60)), "out"),
-        (0.6, dict(hips=(-4, 1, -4), hips_r=(4, 6, 4), body=(2, 8, 4), head=(-6, 10, 4), jaw=(0, 8, 0))),
-        (1.0, {}),
-    ]
-    death = [
-        (0.0, {}),
-        (0.16, dict(hips=(-4, 0, 8), hips_r=(0, -24, 6), body=(0, -18, 6), head=(0, -20, 0), jaw=(0, 30, 0), hand_r=(4, -50, 66), hand_l=(4, 50, 66), limp=(0.8,)), "out"),
-        (0.44, dict(hips=(-12, 0, -8), hips_r=(10, -78, 16), body=(0, 6, 0), head=(0, 14, 0), jaw=(0, 24, 0), hand_r=(10, -54, 50), hand_l=(10, 54, 50), foot_l=(8, 4, 8, 0), foot_r=(4, -4, 4, 0), limp=(1,)), "fast"),
-        (0.60, dict(hips=(-14, 0, -4), hips_r=(8, -66, 18), body=(0, -6, 0), head=(0, -10, 0), jaw=(0, 14, 0), hand_r=(4, -56, 48), hand_l=(4, 56, 48), foot_l=(12, 4, 4, 0), foot_r=(8, -4, 2, 0), limp=(1,))),
-        (1.0, dict(hips=(-14, 0, -10), hips_r=(12, -80, 20), body=(0, 0, 0), head=(0, 6, 8), jaw=(0, 22, 0), hand_r=(0, -58, 44), hand_l=(0, 58, 44), foot_l=(6, 4, 0, 0), foot_r=(4, -6, 0, 0), limp=(1,))),
-    ]
-
-    def idle(self, stance, t):
-        sob, shake = 0.5 - 0.5 * math.cos(math.tau * 2 * t), wave(t, 8)
-        return acting.plus(stance, hips=(0, 1.4 * wave(t), -1.5 * sob), body=(2 * wave(t), 3 * sob, 0), head=(5 * wave(t), -4 * sob, 0), jaw=(0, 9 * sob, 0),
-                           hand_r=(0, 0, 3 * wave(t, 2) + 0.5 * shake), hand_l=(0, 0, 3 * wave(t, 2, 0.5) + 0.5 * shake - 3 * wave(0, 2, 0.5)))
-
-    def walk(self, stance, t):
-        step = wave(t, 1, 0.25)
-        feet = acting.walk_feet(t, 11, 8, (0, 0), (0, 0), 18)
-        return {**acting.plus(stance, hips=(1, 4 * wave(t), 3.5 * abs(wave(t)) - 2), hips_r=(10 * wave(t), 6, 9 * step), body=(-4 * wave(t), 4, -8 * step), head=(-9 * wave(t), -6 + 6 * abs(step), 0),
-                              jaw=(0, 8 + 8 * abs(step), 0), hand_r=(3 + 6 * step, 0, 8 + 5 * wave(t)), hand_l=(3 - 6 * step, 0, 8 - 5 * wave(t))), **feet}
-
-
-acting.ACTORS.update(oak=Oak, bramble=Bramble, shroom=Shroom, **brood_acting.ACTORS, **gallows_acting.ACTORS, **grave_acting.ACTORS, **hero_acting.ACTORS)
+acting.ACTORS.update(**brood_acting.ACTORS, **gallows_acting.ACTORS, **hero_acting.ACTORS, **wanderer_acting.ACTORS, **wanderers_two_acting.ACTORS, **weaver_acting.ACTORS, **monster_acting.ACTORS, **rank_acting.ACTORS, **boss_acting.ACTORS)
 
 
 def lowest_point(model, pose, height):

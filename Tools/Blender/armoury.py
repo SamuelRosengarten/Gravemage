@@ -1,4 +1,4 @@
-"""Makes the painted things that have no bones: the weapons of arms.py and the gore of butchery.py.
+"""Makes the painted things that have no bones: the weapons of arms.py and staffs.py, their halves for the forge (halves.py), the anvil of smithy.py and the gore of butchery.py.
 
     blender --background --python Tools/Blender/armoury.py -- --sculpt Greatswords [--draft]
     python Tools/Blender/armoury.py --paint Greatswords,Shields,Daggers,Gore
@@ -25,21 +25,47 @@ import numpy as np
 
 import arms
 import butchery
+import halves
+import landmarks
+import smithy
+import spoils
+import staffs
+import strawman
 from sculpted import BAKED, Sculpted, cells, fbm, ridge, step
 
 
 class Set:
     """Things that share a texture. things: name of the mesh: (builder, triangles, lies flat in the hand)."""
 
-    def __init__(self, folder, things, texels, finest, spacing, columns, grain, cluster, palette):
+    def __init__(self, folder, things, texels, finest, spacing, columns, grain, cluster, palette, pairs=False):
         self.folder, self.things, self.texels, self.finest = folder, things, texels, finest
         self.spacing, self.columns, self.grain, self.cluster, self.palette = spacing, columns, grain, cluster, palette
+        # Grips stand behind the heads of the same number
+        self.pairs = pairs
+
+    def place(self, index, thing):
+        """Where a thing stands in the lattice."""
+        names = [n for n in self.things if ("_Grip" in n) == ("_Grip" in thing)] if self.pairs else None
+        index = names.index(thing) if names else index
+        return (-95.0 if names and "_Grip" in thing else 0.0, self.spacing[0] * (index % self.columns), self.spacing[1] * (index // self.columns))
 
 
 SETS = {
     "Greatswords": Set("/Game/Weapons", arms.GREATSWORDS, 1024, 0.30, (78, 62), 3, 0.85, 0.75, 256),
     "Shields": Set("/Game/Weapons", arms.SHIELDS, 1024, 0.32, (92, 106), 4, 0.85, 0.75, 256),
     "Daggers": Set("/Game/Weapons", arms.DAGGERS, 1024, 0.17, (34, 30), 4, 0.55, 0.5, 256),
+    "Staffs": Set("/Game/Weapons", staffs.STAFFS, 1024, 0.32, (92, 66), 3, 0.85, 0.75, 256),
+    "Wands": Set("/Game/Weapons", staffs.WANDS, 1024, 0.30, (84, 72), 3, 0.85, 0.75, 256),
+    "GreatswordHalves": Set("/Game/Weapons", halves.GREATSWORDS, 1024, 0.27, (78, 62), 3, 0.85, 0.42, 256, True),
+    "ShieldHalves": Set("/Game/Weapons", halves.SHIELDS, 1024, 0.30, (92, 106), 4, 0.85, 0.42, 256),
+    "DaggerHalves": Set("/Game/Weapons", halves.DAGGERS, 1024, 0.15, (34, 30), 4, 0.55, 0.26, 256, True),
+    "StaffHalves": Set("/Game/Weapons", halves.STAFFS, 1024, 0.30, (92, 66), 3, 0.85, 0.42, 256, True),
+    "WandHalves": Set("/Game/Weapons", halves.WANDS, 1024, 0.28, (84, 72), 3, 0.85, 0.42, 256, True),
+    "Pieces": Set("/Game/Weapons", spoils.PIECES, 1024, 0.13, (27, 27), 5, 0.42, 0.24, 256),
+    "Hearts": Set("/Game/Weapons", spoils.HEARTS, 512, 0.13, (27, 27), 3, 0.42, 0.24, 256),
+    "Straw": Set("/Game/Weapons", strawman.THINGS, 1024, 0.46, (130, 190), 3, 0.9, 0.6, 256),
+    "Forge": Set("/Game/Weapons", smithy.FORGE, 1024, 0.42, (200, 105), 1, 0.9, 0.8, 256),
+    "Landmarks": Set("/Game/Environment/Landmark", landmarks.THINGS, 1024, 0.42, (150, 190), 2, 0.9, 0.8, 256),
     "Gore": Set("/Game/Gore", butchery.GORE, 512, 0.34, (62, 74), 3, 0.7, 0.7, 128),
 }
 
@@ -59,7 +85,7 @@ def assemble(name):
     whole, things = Sculpted(name), []
     whole.grain, whole.palette, whole.bones = chosen.grain, chosen.palette, [("root", (0.0, 0.0, 0.0), None)]
     for index, (thing, (builder, triangles, flat)) in enumerate(chosen.things.items()):
-        origin = (0.0, chosen.spacing[0] * (index % chosen.columns), chosen.spacing[1] * (index // chosen.columns))
+        origin = chosen.place(index, thing)
         figure = Sculpted(thing)
         figure.grain, figure.bones = chosen.grain, whole.bones
         builder(figure)

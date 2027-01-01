@@ -1,0 +1,14 @@
+# A boss and a Wanderer leave their trophies. The log must say "the player has the Heartwood now" and "the Clapper". Run trophykept afterwards.
+0 fresh
+2 rpg.Seed 7
+3 rpg.God
+5 rpg.Teleport 5300 8900
+7 rpg.SkipToBoss
+11 rpg.Kill Enemies
+14 shot showui filename="@OUT@/1-heartwood.png"
+15 rpg.GotoWanderer Bellringer
+22 rpg.Kill Enemies
+24 shot showui filename="@OUT@/2-clapper.png"
+25 rpg.Forge open
+27.5 shot showui filename="@OUT@/3-wall.png"
+28 quit

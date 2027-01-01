@@ -1,0 +1,30 @@
+# Watchfires, a chest and a shrine, the map, travel, and waking up at the last fire. Run worldsave straight after it.
+0 fresh
+1 rpg.Peace 1
+2 rpg.Seed 7
+6 shot showui filename="@OUT@/01-start.png"
+# Lights it by standing there, then rests
+7 rpg.Teleport 20 200
+8.2 shot showui filename="@OUT@/02-lit.png"
+12 rpg.Teleport 3900 8300
+14 rpg.Teleport 3100 7200
+15 shot showui filename="@OUT@/03-chest.png"
+16 rpg.Teleport 5350 10700
+17 shot showui filename="@OUT@/04-shrine.png"
+18 rpg.Key M
+20 shot showui filename="@OUT@/05-map.png"
+# Down to the camp and there
+21 rpg.Key Down
+21.5 shot showui filename="@OUT@/06-map-chosen.png"
+22 rpg.Key Enter
+26 shot showui filename="@OUT@/07-arrived.png"
+# Refused: not lit
+27 rpg.Travel RedFordBank
+28 rpg.Teleport 1000 3000
+30 rpg.Kill Player
+32 shot showui filename="@OUT@/08-dead.png"
+35 shot showui filename="@OUT@/09-awake.png"
+37 rpg.Travel BlackwoodGrove
+41 shot showui filename="@OUT@/10-grove.png"
+42 rpg.Travel
+43 quit

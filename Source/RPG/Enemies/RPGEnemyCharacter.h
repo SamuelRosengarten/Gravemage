@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Core/RPGDataRows.h"
+#include "Core/RPGInterfaces.h"
 #include "Core/RPGTypes.h"
 #include "Enemies/RPGEnemyCombat.h"
 #include "GameFramework/Character.h"
@@ -35,7 +36,7 @@ enum class ERPGEnemyState : uint8
  * Runs without a controller, a nav mesh or timers: one small state machine driven by Tick, so hit-stop slows it down too.
  */
 UCLASS()
-class RPG_API ARPGEnemyCharacter : public ACharacter
+class RPG_API ARPGEnemyCharacter : public ACharacter, public IRPGCampMember
 {
 	GENERATED_BODY()
 
@@ -53,14 +54,18 @@ public:
 	void Stir(float Seconds);
 
 	/** Starts the fight now, wherever the player is. */
-	void Alert();
+	virtual void Alert() override;
 
 	/** Down on its knees for so long, unless it is a boss or has none. Only a much heavier blow ends it sooner. */
 	void Kneel(float Seconds);
 
 	bool IsEnemyAlive() const;
+	/** From now on it lives in a camp of an open world: it notices, calls and gives up by distance, not by the floor it is on. */
+	virtual void SetCampOrders(const FRPGCampOrders& InOrders) override;
+	virtual void Strengthen(float HealthScale, float DamageScale, float XPScale) override;
+	int32 GetCamp() const { return Orders.Camp; }
 	/** Has seen the player and fights. */
-	bool IsAwake() const { return State != ERPGEnemyState::Idle && State != ERPGEnemyState::Returning && State != ERPGEnemyState::Dead; }
+	virtual bool IsAwake() const override { return State != ERPGEnemyState::Idle && State != ERPGEnemyState::Returning && State != ERPGEnemyState::Dead; }
 	/** True while it telegraphs or attacks. */
 	bool IsAttacking() const { return State == ERPGEnemyState::Windup || State == ERPGEnemyState::Attack; }
 	/** Eggs: they neither walk nor fight, and nothing moves them. */
@@ -95,6 +100,8 @@ protected:
 	virtual void TickFight(float DeltaSeconds);
 	virtual void TickCorpse(float DeltaSeconds);
 	virtual bool ShouldKeepFighting() const;
+	/** Whether whoever is near hears it when it is struck. */
+	virtual bool CallsOthers() const { return true; }
 	/** Knockback and stagger. */
 	virtual void ReactToHit(const FRPGDamageInfo& Info, float Applied);
 
@@ -158,6 +165,9 @@ private:
 	void HandleDamaged(const FRPGDamageInfo& Info, float Applied);
 	void HandleDeath(const FRPGDamageInfo& Info);
 
+	bool LivesInCamp() const { return Orders.Camp != INDEX_NONE; }
+	/** Walks its round, or stands at the fire. */
+	void TickCamp(float DeltaSeconds);
 	void TickIdle(float DeltaSeconds);
 	void TickReturning(float DeltaSeconds);
 	void TickChase(float DeltaSeconds);
@@ -195,6 +205,12 @@ private:
 	URPGEnemySpawnSubsystem* GetSpawner() const;
 
 	UPROPERTY(Transient) TObjectPtr<URPGEnemyRopeComponent> Rope;
+
+	FRPGCampOrders Orders;
+	/** The point of its round that it walks to, and the direction in which it goes on from there. */
+	int32 PatrolPoint = 0;
+	int32 PatrolStep = 1;
+	float PatrolSince = 0.f;
 
 	FRPGEnemyAttack ChargeAttack;
 	FVector SteerDirection = FVector::ZeroVector;

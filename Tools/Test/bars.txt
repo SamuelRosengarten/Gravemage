@@ -1,43 +1,102 @@
-# The bars and the toolbar of the four classes: full, half with a fresh wound, and nearly empty. Run it again with -Width 2560 -Height 1440.
-# With an oath sworn at the anvil the seal shows it. rpg.Class saves each character first.
+# The block of the player for the four classes: full with the attack ready, a fresh wound with the attack resting, low without enough for it, and empty.
+# Then the oath of the Warrior from its words to its break, a level, and the boss with everything else on the screen. 70 seconds.
+# Again with -Width 2560 -Height 1440. rpg.Class saves each character first.
+0 fresh
 0.5 rpg.Zone Courtyard
 4 rpg.Class Mage
 5 rpg.Health 100
+5.05 rpg.Flasks 5 3
 5.1 rpg.Mana 100
-5.9 shot showui filename="@OUT@/Mage-1-full.png"
-6 rpg.Health 55
-6.1 rpg.Mana 50
-6.4 shot showui filename="@OUT@/Mage-2-half.png"
-8 rpg.Health 16
-8.1 rpg.Mana 0
-8.3 shot showui filename="@OUT@/Mage-3-empty.png"
-9 rpg.Class Warrior
-10 rpg.Health 100
-10.1 rpg.Mana 100
-10.9 shot showui filename="@OUT@/Warrior-1-full.png"
-11 rpg.Health 55
-11.1 rpg.Mana 50
-11.4 shot showui filename="@OUT@/Warrior-2-half.png"
-13 rpg.Health 16
-13.1 rpg.Mana 0
-13.9 shot showui filename="@OUT@/Warrior-3-empty.png"
-14 rpg.Class Guardian
-15 rpg.Health 100
-15.1 rpg.Mana 100
-15.9 shot showui filename="@OUT@/Guardian-1-full.png"
-16 rpg.Health 55
-16.1 rpg.Mana 58
-16.4 shot showui filename="@OUT@/Guardian-2-half.png"
-18 rpg.Health 16
-18.1 rpg.Mana 0
-18.9 shot showui filename="@OUT@/Guardian-3-empty.png"
-19 rpg.Class Assassin
-20 rpg.Health 100
-20.9 shot showui filename="@OUT@/Assassin-1-full.png"
-21 rpg.Health 55
-21.1 rpg.Mana 20
-21.4 shot showui filename="@OUT@/Assassin-2-half.png"
-23 rpg.Health 16
-23.1 rpg.Mana 0
-23.2 shot showui filename="@OUT@/Assassin-3-empty.png"
-24 quit
+6 shot showui filename="@OUT@/Mage-1-full.png"
+7 rpg.Key RightMouseButton 0.1
+7.2 rpg.Flasks 2 0
+7.25 rpg.Health 55
+7.3 rpg.Mana 50
+7.4 shot showui filename="@OUT@/Mage-2-wounded.png"
+9.2 rpg.Flasks 0 1
+9.3 rpg.Health 16
+9.4 rpg.Mana 4
+9.55 shot showui filename="@OUT@/Mage-3-low.png"
+11 rpg.Flasks 0 0
+11.2 rpg.Mana 0
+11.25 shot showui filename="@OUT@/Mage-4-empty.png"
+12 rpg.Class Warrior
+13 rpg.Health 100
+13.05 rpg.Flasks 5 3
+13.1 rpg.Mana 100
+14 shot showui filename="@OUT@/Warrior-1-full.png"
+15 rpg.Key RightMouseButton 0.1
+15.2 rpg.Flasks 2 0
+15.25 rpg.Health 55
+15.3 rpg.Mana 50
+15.4 shot showui filename="@OUT@/Warrior-2-wounded.png"
+17.2 rpg.Flasks 0 1
+17.3 rpg.Health 16
+17.4 rpg.Mana 4
+17.55 shot showui filename="@OUT@/Warrior-3-low.png"
+19 rpg.Flasks 0 0
+19.2 rpg.Mana 0
+19.25 shot showui filename="@OUT@/Warrior-4-empty.png"
+20 rpg.Class Guardian
+21 rpg.Health 100
+21.05 rpg.Flasks 5 3
+21.1 rpg.Mana 100
+22 shot showui filename="@OUT@/Guardian-1-full.png"
+23 rpg.Key RightMouseButton 0.1
+23.2 rpg.Flasks 2 0
+23.25 rpg.Health 55
+23.3 rpg.Mana 50
+23.4 shot showui filename="@OUT@/Guardian-2-wounded.png"
+25.2 rpg.Flasks 0 1
+25.3 rpg.Health 16
+25.4 rpg.Mana 4
+25.55 shot showui filename="@OUT@/Guardian-3-low.png"
+27 rpg.Flasks 0 0
+27.2 rpg.Mana 0
+27.25 shot showui filename="@OUT@/Guardian-4-empty.png"
+28 rpg.Class Assassin
+29 rpg.Health 100
+29.05 rpg.Flasks 5 3
+29.1 rpg.Mana 100
+30 shot showui filename="@OUT@/Assassin-1-full.png"
+31 rpg.Key RightMouseButton 0.1
+31.2 rpg.Flasks 2 0
+31.25 rpg.Health 55
+31.3 rpg.Mana 50
+31.4 shot showui filename="@OUT@/Assassin-2-wounded.png"
+33.2 rpg.Flasks 0 1
+33.3 rpg.Health 16
+33.4 rpg.Mana 4
+33.55 shot showui filename="@OUT@/Assassin-3-low.png"
+35 rpg.Flasks 0 0
+35.2 rpg.Mana 0
+35.25 shot showui filename="@OUT@/Assassin-4-empty.png"
+# The oath: unrolled when it is sworn, kept, warned after 3 seconds without a blow and broken after 5
+36 rpg.Class Warrior
+37 rpg.Health 100
+37.1 rpg.God
+37.2 rpg.Flasks 5 3
+37.4 rpg.Swear NoRest
+37.55 shot showui filename="@OUT@/Oath-1-unrolls.png"
+38.4 shot showui filename="@OUT@/Oath-2-sworn.png"
+39 rpg.Spawn Oathbroken 2 900
+39.5 rpg.Fervour 3
+40.3 shot showui filename="@OUT@/Oath-3-fervour.png"
+43.9 shot showui filename="@OUT@/Oath-4-warning.png"
+44.75 shot showui filename="@OUT@/Oath-5-broken.png"
+46.5 shot showui filename="@OUT@/Oath-6-quiet.png"
+47 rpg.Kill Enemies
+47.2 rpg.XP 3000
+49.4 rpg.ShowLevelUp
+50 shot showui filename="@OUT@/Level-1.png"
+50.5 shot showui filename="@OUT@/Level-2.png"
+51 rpg.Shield 60
+51.6 shot showui filename="@OUT@/Shield.png"
+52 rpg.Shield 0
+52.2 rpg.SkipToBoss
+52.4 rpg.Teleport -330 1900
+59.7 rpg.GiveWand SwordHeadstone
+59.8 rpg.Flasks 3 2
+60 rpg.Key RightMouseButton 0.1
+60.4 shot showui filename="@OUT@/Boss.png"
+61.2 quit
