@@ -1,0 +1,15 @@
+# A new character of level 1 plays the Blackwood, from the camp to the oak and out at the ledge.
+#   .\Tools\Test\run.ps1 blackwoodbot -TimeoutSeconds 1200
+0 fresh
+4 shot showui filename="@OUT@/01-start.png"
+5 rpg.Autoplay 1 average
+40 shot showui filename="@OUT@/02.png"
+80 shot showui filename="@OUT@/03.png"
+130 shot showui filename="@OUT@/04.png"
+180 shot showui filename="@OUT@/05.png"
+240 shot showui filename="@OUT@/06.png"
+300 shot showui filename="@OUT@/07.png"
+360 shot showui filename="@OUT@/08.png"
+420 shot showui filename="@OUT@/09.png"
+500 shot showui filename="@OUT@/10.png"
+600 quit

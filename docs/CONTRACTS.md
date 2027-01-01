@@ -28,14 +28,14 @@ The first area at this level is the castle courtyard. The older lands stay as th
 
 ## Class names fixed by config
 
-`URPGWandBeltComponent`, `URPGInventoryComponent`, `URPGProgressionComponent`, `ARPGHUD`, `ARPGZoneGenerator`. See `Config/DefaultGame.ini`. A class that is missing is skipped with a warning.
+`URPGWandBeltComponent`, `URPGInventoryComponent`, `URPGProgressionComponent`, `ARPGHUD`, `ARPGZoneGenerator`, `URPGWorldProgressComponent`. See `Config/DefaultGame.ini`. A class that is missing is skipped with a warning.
 
 ## Rules
 
 - All damage goes through `URPGHealthComponent::ApplyDamage`.
 - The world has no nav mesh. Enemies steer directly and avoid obstacles with sweeps.
 - The playable ground is flat at Z = 0. The camera looks 42 degrees down. Units are cm. World +X is up the screen, +Y is right.
-- Collision: characters are `ECC_Pawn`, spell and enemy projectiles are `ECC_RPGProjectile`, pickups are `ECC_RPGPickup`. Props block `ECC_WorldStatic`.
+- Collision: characters are `ECC_Pawn`, spell and enemy projectiles are `ECC_RPGProjectile`, pickups are `ECC_RPGPickup`. Props block `ECC_WorldStatic`. Blockers and barriers keep the player in.
 - Art is optional at runtime: check that a package exists before loading it, and fall back to `/Engine/BasicShapes` with `BasicShapeMaterial` (vector parameter `Color`).
 - JSON files are arrays of objects. Keys are the exact property names. Enums are their value names. Colours are `{"R":1,"G":0.5,"B":0.1,"A":1}` in linear space and may exceed 1 for glow.
 
@@ -66,4 +66,8 @@ The first area at this level is the castle courtyard. The older lands stay as th
 
 ## Keys
 
-Core: WASD move, mouse aim, Space dash, wheel zoom. Magic: left mouse, right mouse, Q, E, R, F, one per wand. Loot and UI: I inventory, K merging table, H health potion, G mana potion, Escape pause. Graphics: F5 quality preset, F6 photo mode, F7 gore level, F8 upscaler, F9 pixel look.
+Core: WASD move, mouse aim, Space dash, wheel zoom. Magic: left mouse, right mouse, Q, E, R, F, one per wand. Loot and UI: I inventory, K merging table, H health potion, G mana potion, Escape pause, M map. Graphics: F5 quality preset, F6 photo mode, F7 gore level, F8 upscaler, F9 pixel look.
+
+## Sound names
+
+The sounds of an area are an `AREAS` line in `Tools/Audio/sound_table.py`. Sounds of enemies are named `<Id><Voice|Step|Windup|Attack|Shot|Hurt|Death>`, those of bosses `<Cue>_<BossId>`.

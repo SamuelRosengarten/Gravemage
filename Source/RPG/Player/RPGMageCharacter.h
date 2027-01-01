@@ -12,10 +12,12 @@ class URPGHealthComponent;
 class URPGStatsComponent;
 class URPGVisualComponent;
 class UPointLightComponent;
+class URPGClassComponent;
+class URPGHeldWeaponComponent;
 class USpringArmComponent;
 struct FInputActionValue;
 
-/** The player. Moves, aims and dashes. Spells, inventory and levelling are extension components added from config. */
+/** The player, whatever the class. Moves, aims and dashes. Weapons, inventory and levelling are extension components added from config. */
 UCLASS(Config = Game)
 class RPG_API ARPGMageCharacter : public ACharacter
 {
@@ -37,10 +39,20 @@ public:
 
 	/** Turns to the aim point and keeps facing it for Duration seconds, for casting while moving. */
 	void FaceAim(float Duration);
+	/** The same for a direction that was chosen, by a blow that found someone a little beside the cursor. */
+	void FaceTowards(const FVector& Direction, float Duration);
+
+	/** Share of the normal walking speed, until it is set again. */
+	void SetMoveScale(float Scale);
+	/** Something else moves the body, a leap or a lunge: no walking, no dashing and no being pushed around. */
+	void SetCarried(bool bInCarried);
+	/** Nothing hurts for this long. Never shortens a protection that is already running. */
+	void Protect(float Seconds);
 
 	URPGHealthComponent* GetHealth() const { return Health; }
 	URPGStatsComponent* GetStats() const { return Stats; }
 	URPGVisualComponent* GetVisual() const { return Visual; }
+	URPGHeldWeaponComponent* GetHeldWeapon() const { return HeldWeapon; }
 	UCameraComponent* GetCamera() const { return Camera; }
 	/** Every key and what it does. Null before the first possession. */
 	const UInputMappingContext* GetInputContext() const { return InputContext; }
@@ -51,9 +63,9 @@ private:
 	void Move(const FInputActionValue& Value);
 	void StickAim(const FInputActionValue& Value);
 	void Dash();
-	/** Nothing hurts for this long. Never shortens a protection that is already running. */
-	void Protect(float Seconds);
 	void EndProtection();
+	/** Colours of the class. */
+	void ApplyClassLook();
 	void Zoom(const FInputActionValue& Value);
 	void ApplyStats();
 	void HandleDamaged(const FRPGDamageInfo& Info, float Applied);
@@ -66,7 +78,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGHealthComponent> Health;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGStatsComponent> Stats;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGVisualComponent> Visual;
-	/** The crystal of the staff. Keeps the mage readable in the darkest corner. */
+	/** Known before any extension begins, because the inventory asks it which weapons to give. */
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGClassComponent> ClassState;
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGHeldWeaponComponent> HeldWeapon;
+	/** The crystal of the staff. Keeps the player readable in the darkest corner. */
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UPointLightComponent> StaffLight;
 
 	UPROPERTY(Config) TArray<FSoftClassPath> ExtensionComponentClasses;
@@ -90,6 +105,10 @@ private:
 	FVector2D LastStickAim = FVector2D::ZeroVector;
 	FVector2D LastMousePosition = FVector2D::ZeroVector;
 	float FaceAimUntil = 0.f;
+	/** Zero follows the cursor. */
+	FVector FaceDirection = FVector::ZeroVector;
+	float MoveScale = 1.f;
+	bool bCarried = false;
 	float NextDashTime = 0.f;
 	float NextPushTime = 0.f;
 	bool bUsingStick = false;

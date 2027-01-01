@@ -2,8 +2,10 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Crafting/RPGWandFX.h"
+#include "Crafting/RPGWeaponModel.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "Magic/RPGSpellFXManager.h"
@@ -47,6 +49,8 @@ namespace RPGSpellProjectileTuning
 	constexpr float BoneLength = 95.f;
 	constexpr float ArmLength = 105.f;
 	constexpr float TendonWidth = 9.f;
+	/** Knives fly straight, everything larger spins. */
+	constexpr float ThrownDegreesPerSecond = 1400.f;
 }
 
 int32 ARPGSpellProjectile::LiveCount = 0;
@@ -95,9 +99,12 @@ ARPGSpellProjectile* ARPGSpellProjectile::Launch(UWorld* World, const FRPGSpellC
 			Projectile->Passed.Add(Ignored);
 		}
 		Projectile->bTendon = !bSecondary && InSpell.Row.Body == ERPGSpellBody::Arm;
+		Projectile->bSmall = bSecondary;
 		Projectile->Path = InSpell.Row.Path;
-		// The scattered bolts of the hive hunt, the shot that carries them flies straight.
-		if (bSecondary && Projectile->Path == ERPGSpellPath::Straight && InSpell.Row.Twist == ERPGSpellTwist::HomingShards)
+		// The scattered bolts of the hive hunt, the shot that carries them flies straight. Thrown swords and shields hunt instead of coming back.
+		const bool bCanHunt = Projectile->Path == ERPGSpellPath::Straight
+			|| (Projectile->Path == ERPGSpellPath::Returning && InSpell.Row.Family != ERPGWeaponFamily::Wand);
+		if (bSecondary && bCanHunt && InSpell.Row.Twist == ERPGSpellTwist::HomingShards)
 		{
 			Projectile->Path = ERPGSpellPath::Homing;
 		}
@@ -120,6 +127,19 @@ void ARPGSpellProjectile::Begin(const FRPGSpellCast& InSpell, const FVector& InD
 	// Safety net. The range normally ends the flight long before this.
 	SetLifeSpan(8.f);
 	BuildVisual();
+}
+
+void ARPGSpellProjectile::BuildThrownWeapon(float Scale)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGItemRow* Weapon = Data ? Data->FindItem(Spell.WandId) : nullptr;
+	Thrown = NewObject<USceneComponent>(this);
+	Thrown->SetMobility(EComponentMobility::Movable);
+	Thrown->SetupAttachment(RootComponent);
+	Thrown->SetRelativeScale3D(FVector(Scale));
+	Thrown->RegisterComponent();
+	// A merged weapon throws the look of the whole. Splinters, and echoes that no weapon threw, are plain.
+	RPGWeaponModel::AddThrown(*this, *Thrown, Weapon ? Weapon->GetLookId() : FName(), Spell.Row.Family, bSmall || !Weapon);
 }
 
 void ARPGSpellProjectile::BuildVisual()
@@ -157,6 +177,12 @@ void ARPGSpellProjectile::BuildVisual()
 		Model = RPGWandFX::AddGore(this, TEXT("SM_Gore_Arm"), RPGSpellProjectileTuning::ArmLength * Scale);
 		FX->AttachProjectile(RootComponent, Spell.Look, BodySize, Model ? ERPGFXBody::Halo : ERPGFXBody::Skull);
 		break;
+	case ERPGSpellBody::Sword:
+	case ERPGSpellBody::Shield:
+	case ERPGSpellBody::Knife:
+		BuildThrownWeapon(Scale);
+		FX->AttachProjectile(RootComponent, Spell.Look, BodySize * 0.8f, ERPGFXBody::Halo);
+		break;
 	default:
 		FX->AttachProjectile(RootComponent, Spell.Look, BodySize);
 		break;
@@ -166,8 +192,8 @@ void ARPGSpellProjectile::BuildVisual()
 		// The other half burns around the first, so that both can be read in flight.
 		FX->AttachProjectile(RootComponent, FRPGFXLook(Spell.Look.Second), BodySize * 0.9f, ERPGFXBody::Halo);
 	}
-	const bool bSmall = !bHeavy && !bFused;
-	FX->AttachLight(RootComponent, Spell.Look.LightColor(), bSmall ? 45.f : 240.f, bSmall ? 500.f : 1100.f);
+	const bool bDim = !bHeavy && !bFused;
+	FX->AttachLight(RootComponent, Spell.Look.LightColor(), bDim ? 45.f : 240.f, bDim ? 500.f : 1100.f);
 	FX->AttachNiagara(Spell.Row.TravelFX, RootComponent);
 }
 
@@ -284,6 +310,11 @@ void ARPGSpellProjectile::TickFlight(float DeltaSeconds)
 		{
 			RPGWandFX::BloodStream(GetWorld(), Thrower->GetActorLocation() + FVector(0.f, 0.f, 15.f), End, RPGSpellProjectileTuning::TendonWidth, 0.05f);
 		}
+	}
+
+	if (Thrown && Spell.Row.Body != ERPGSpellBody::Knife)
+	{
+		Thrown->AddRelativeRotation(FRotator(0.f, RPGSpellProjectileTuning::ThrownDegreesPerSecond * DeltaSeconds, 0.f));
 	}
 
 	if (!bComingBack && Travelled >= Spell.Row.Range - 1.f)

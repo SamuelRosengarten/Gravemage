@@ -68,7 +68,10 @@ class Hud:
     def player(self, state=None):
         """SRPGHudOverlay::DrawPlayer."""
         s = dict(hp=460, most=460, mp=284, mana=284, level=7, xp=0.62, trail=0.0, gain=0.0, shield=0, cost=0, flash=None, glow=None, pulse=0.0, gold="1,540") | (state or {})
-        x, y = self.w // 2 - 157, self.h - 62 - 3 - player.HEIGHT
+        x, y = 8, 8
+        hx, hy, hw, hh = player.HEALTH
+        mx, my, mw, mh = player.MANA
+        vx, vy, vw, vh = player.XP
 
         def strip(name, cell, start, end, alpha=1.0):
             a, b = round(cell[2] * start), round(cell[2] * end)
@@ -81,7 +84,7 @@ class Hud:
                 self.rect(x + cell[0] + n - 1, y + cell[1], 1, cell[3], (255, 236, 214, 170))
 
         if s["glow"]:
-            self.halo(x - 3, y - 3, player.WIDTH + 6, player.HEIGHT + 6, s["glow"])
+            px.paste(self.c, px.tint(self.a["player_glow"], s["glow"], 1.0), x - 4, y - 4)
         self.sprite("player_back", x, y)
         health, low = s["hp"] / s["most"], s["hp"] / s["most"] < 0.35
         strip("trail", player.HEALTH, health, s["trail"])
@@ -89,34 +92,35 @@ class Hud:
         n = strip("health", player.HEALTH, 0, health)
         strip("health_low", player.HEALTH, 0, health, s["pulse"])
         if s["flash"] and n:
-            self.rect(x + 5, y + 5, n, 18, s["flash"])
+            self.rect(x + hx, y + hy, n, hh, s["flash"])
         edge(player.HEALTH, n)
         if s["shield"]:
             m = strip("shield", player.HEALTH, 0, s["shield"] / s["most"])
-            self.sprite("player_shield", x + 5, y + 21, 1.0, m)
-            self.rect(x + 5 + m - 2, y + 5, 2, 18, (190, 238, 246, 255))
+            self.sprite("player_shield", x + hx, y + hy + hh - 2, 1.0, m)
+            self.rect(x + hx + m - 2, y + hy, 2, hh, (190, 238, 246, 255))
         short = s["cost"] > s["mp"]
         if short:
             strip("missing", player.MANA, s["mp"] / s["mana"], s["cost"] / s["mana"])
-            self.rect(x + 5 + round(305 * s["cost"] / s["mana"]) - 2, y + 25, 2, 10, (255, 214, 190, 255))
+            self.rect(x + mx + round(mw * s["cost"] / s["mana"]) - 2, y + my, 2, mh, (255, 214, 190, 255))
         edge(player.MANA, strip("mana", player.MANA, 0, s["mp"] / s["mana"]))
-        edge(player.XP, strip("xp", player.XP, 0, s["xp"]))
+        full = round(vh * s["xp"])
+        if full:
+            self.sprite("player_xp", x + vx, y + vy + vh - full, 1.0, vw, full)
         if s.get("level_up"):
-            self.rect(x + player.XP[0], y + player.XP[1], player.XP[2], 3, (255, 250, 230, 255))
-            self.sprite("player_sweep", x + 190, y + 4, 0.8)
+            self.rect(x + vx, y + vy, vw, vh, (255, 250, 230, 120))
+            self.sprite("player_sweep", x + 130, y + hy, 0.8)
         self.sprite("player_frame", x, y)
 
-        middle, label = x + 157, f"{s['hp']} / {s['most']}"
-        self.text(label, middle, y + 10, colour=(255, 176, 148) if low else CREAM, align="centre")
+        label = f"{s['hp']} / {s['most']}"
+        self.text(label, x + hx + hw // 2, y + hy + 4, colour=(255, 176, 148) if low else CREAM, align="centre")
         if s["shield"]:
-            self.text(f"+{s['shield']}", middle + font.measure(self.a.fonts, "Bold", label) // 2 + 7, y + 10, colour=FROST)
-        self.text(f"{s['mp']} / {s['mana']}", middle, y + 26, colour=(255, 160, 140) if short else (222, 236, 255), align="centre")
-        self.text(f"LV {s['level']}", x + 11, y + 38, colour=GOLD if s.get("level_up") else (226, 178, 252))
-        self.text("XP", x + player.WIDTH - 11, y + 38, colour=(178, 140, 204), align="right")
-        left = x + player.WIDTH + 14
-        self.rect(left, y + 33, 22 + font.measure(self.a.fonts, "Bold", s["gold"]), 14, (12, 9, 16, 205))
-        self.sprite("item_Gold_16", left, y + 32)
-        self.text(s["gold"], left + 18, y + 36, colour=(224, 184, 104))
+            self.text(f"+{s['shield']}", x + hx + hw // 2 + font.measure(self.a.fonts, "Bold", label) // 2 + 7, y + hy + 4, colour=FROST)
+        self.text(f"{s['mp']} / {s['mana']}", x + mx + mw // 2, y + my + 1, colour=(255, 160, 140) if short else (222, 236, 255), align="centre")
+        self.text(str(s["level"]), x + player.CENTRE + 1, y + player.CENTRE - 7, "Title", GOLD if s.get("level_up") else CREAM, "centre")
+        left = x + mx + mw + 18
+        self.rect(left, y + my + 1, 22 + font.measure(self.a.fonts, "Bold", s["gold"]), 14, (12, 9, 16, 150))
+        self.sprite("item_Gold_16", left, y + my)
+        self.text(s["gold"], left + 18, y + my + 4, colour=(224, 184, 104))
 
     def halo(self, x, y, w, h, colour):
         yy, xx = np.mgrid[0:h, 0:w]
@@ -611,16 +615,16 @@ STATES = (("full health", dict(gold="1,540")),
 
 
 def player_sheet(atlas):
-    """The player's bars in every state, as at 1080p, over a piece of a real fight."""
+    """The player's block in every state, twice as large as at 1080p, over a piece of a real fight."""
     ground = Image.open(ROOT / "source" / "fight.jpg").convert("RGB")
-    out = Image.new("RGB", (ground.width * 2, ground.height * 3))
+    w, h = 560, 140
+    out = Image.new("RGB", (w * 4, h * 6))
     for i, (_, state) in enumerate(STATES):
         hud = Hud(atlas, 1920, 1080)
-        hud.slots(), hud.player(state)
-        x, y = (1920 - ground.width) // 2, 1080 - ground.height
+        hud.player(state)
         whole = Image.new("RGB", (1920, 1080))
-        whole.paste(ground, (x, y))
-        out.paste(hud.over(whole).crop((x, y, x + ground.width, 1080)), (i % 2 * ground.width, i // 2 * ground.height))
+        whole.paste(ground, (0, -80 * (i % 2)))
+        out.paste(hud.over(whole).crop((0, 0, w, h)).resize((w * 2, h * 2), Image.NEAREST), (i % 2 * w * 2, i // 2 * h * 2))
     return out
 
 

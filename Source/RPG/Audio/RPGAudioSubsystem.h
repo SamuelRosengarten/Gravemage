@@ -12,6 +12,8 @@ class APawn;
 class APlayerController;
 class UActorComponent;
 class UPointLightComponent;
+class UPrimitiveComponent;
+struct FRPGAudioArea;
 class URPGAudioMixer;
 class URPGHealthComponent;
 class URPGStatsComponent;
@@ -71,6 +73,18 @@ private:
 		bool bHazard = false;
 		bool bWarning = false;
 		bool bStruck = false;
+		/** The enemy's row id and the model it wears, which name its own sounds. */
+		FName Id;
+		FName Look;
+		/** When it is heard next without doing anything. */
+		double NextVoice = 0.0;
+	};
+
+	/** Something that closes a way, watched for the moment it closes and opens. */
+	struct FBarrier
+	{
+		TWeakObjectPtr<UPrimitiveComponent> Component;
+		bool bClosed = false;
 	};
 
 	struct FSlotMemory
@@ -175,6 +189,14 @@ private:
 	void WatchHazard(FWatched& Hazard);
 	void WatchFoe(FWatched& Foe);
 	void WatchBoss();
+	void WatchBarriers();
+	/** The sounds of the zone the player is in, or null for one without its own. */
+	const FRPGAudioArea* GetArea() const;
+	/** A sound that one enemy has for this moment, such as ThornWolfHurt, or None. */
+	FName FindFoeCue(const ANSICHAR* Moment, FName EnemyId, FName Look) const;
+	/** A boss's own version of a sound, such as BossSlam_HollowGrandfather, or the common one. */
+	FName BossVariant(FName Common, FName EnemyId) const;
+	FName GetLookOf(FName EnemyId) const;
 	void UpdateMusic(float RealDelta);
 	void UpdateAmbience(double Now);
 	void UpdateEmitters();
@@ -216,7 +238,7 @@ private:
 	const FRPGSpellRow& GetPart(const FRPGSpellRow& Row, ERPGElement Element) const;
 	const FRPGSpellRow* FindPayload(const FRPGSpellRow& Row, ERPGSpellShape Shape) const;
 
-	/** Finds the fires and the water of the zone. */
+	/** Finds the fires, the water and the barriers of the zone. */
 	void FindEmitters();
 	/** Null once every light of the zone is known. */
 	UPointLightComponent* FindNewLight() const;
@@ -231,6 +253,7 @@ private:
 	TArray<FArrival> NewActors;
 	TArray<TWeakObjectPtr<AActor>> Arrows;
 	TArray<FWatched> Watched;
+	TArray<FBarrier> Barriers;
 	TArray<FLater> Later;
 	FDelegateHandle SpawnedHandle;
 	FDelegateHandle DestroyedHandle;

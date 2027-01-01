@@ -1,0 +1,166 @@
+[
+	{
+		"Id": "Mage",
+		"DisplayName": "Mage",
+		"Description": "Big spells from afar. Fragile up close.",
+		"Family": "Wand",
+		"StartWeapons": [
+			"StaffTwig",
+			"WandCandle"
+		],
+		"Stats": {},
+		"Color": {
+			"R": 0.62,
+			"G": 0.35,
+			"B": 1.0,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": true
+	},
+	{
+		"Id": "Warrior",
+		"DisplayName": "Warrior",
+		"Description": "Slow, heavy blows in the middle of the crowd.",
+		"Family": "Greatsword",
+		"StartWeapons": [
+			"SwordDoorstop",
+			"SwordHeadstone"
+		],
+		"Stats": {
+			"MaxHealth": 40,
+			"Armor": 15,
+			"MaxMana": -20
+		},
+		"Color": {
+			"R": 0.95,
+			"G": 0.25,
+			"B": 0.12,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": true
+	},
+	{
+		"Id": "Guardian",
+		"DisplayName": "Guardian",
+		"Description": "Blocks, bashes and gives back what it took.",
+		"Family": "SwordShield",
+		"StartWeapons": [
+			"ShieldPotlid",
+			"ShieldTombdoor"
+		],
+		"Stats": {
+			"MaxHealth": 30,
+			"Armor": 30,
+			"MaxMana": -20
+		},
+		"Color": {
+			"R": 0.95,
+			"G": 0.75,
+			"B": 0.35,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": true
+	},
+	{
+		"Id": "Assassin",
+		"DisplayName": "Assassin",
+		"Description": "Quick cuts, deep wounds, gone again.",
+		"Family": "Dagger",
+		"StartWeapons": [
+			"DaggerSpoons",
+			"DaggerLetters"
+		],
+		"Stats": {
+			"MoveSpeed": 60,
+			"CritChance": 0.08,
+			"MaxHealth": -10
+		},
+		"Color": {
+			"R": 0.35,
+			"G": 0.95,
+			"B": 0.55,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": true
+	},
+	{
+		"Id": "Summoner",
+		"DisplayName": "Summoner",
+		"Description": "The dead of this fight win the next one.",
+		"Family": "Bell",
+		"StartWeapons": [],
+		"Stats": {
+			"MaxMana": 25,
+			"MaxHealth": -10
+		},
+		"Color": {
+			"R": 0.45,
+			"G": 0.85,
+			"B": 1.0,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": false
+	},
+	{
+		"Id": "Reaper",
+		"DisplayName": "Reaper",
+		"Description": "Every enemy hit gives a little life back.",
+		"Family": "Scythe",
+		"StartWeapons": [],
+		"Stats": {
+			"MaxHealth": 15,
+			"LifeSteal": 0.02
+		},
+		"Color": {
+			"R": 0.75,
+			"G": 0.1,
+			"B": 0.35,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": false
+	},
+	{
+		"Id": "Ranger",
+		"DisplayName": "Ranger",
+		"Description": "Keeps its distance, aims well and leaves traps.",
+		"Family": "Bow",
+		"StartWeapons": [],
+		"Stats": {
+			"MoveSpeed": 30,
+			"CritChance": 0.04
+		},
+		"Color": {
+			"R": 0.7,
+			"G": 0.8,
+			"B": 0.3,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": false
+	},
+	{
+		"Id": "Alchemist",
+		"DisplayName": "Alchemist",
+		"Description": "Whoever stands in the puddle loses.",
+		"Family": "Flask",
+		"StartWeapons": [],
+		"Stats": {
+			"AfflictionPower": 0.15,
+			"PotionPower": 0.25
+		},
+		"Color": {
+			"R": 0.6,
+			"G": 1.0,
+			"B": 0.2,
+			"A": 1
+		},
+		"VisualId": "Mage",
+		"bPlayable": false
+	}
+]

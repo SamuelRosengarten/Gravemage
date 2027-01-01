@@ -20,6 +20,10 @@ namespace
 	/** Of the master material made by Tools/Unreal/import_assets.py. Multiplies the vertex colours. */
 	const FName TintParameter(TEXT("Tint"));
 
+	/** Of all characters that carry something, see human_bones in Tools/Blender/courtiers.py. */
+	const FName WeaponBone(TEXT("weapon"));
+	const FName LeftHandBone(TEXT("palm_l"));
+
 	/** Loads an asset without logging a warning when it has not been imported yet. */
 	template <typename AssetType>
 	AssetType* LoadOptional(const FString& Folder, const FString& Name)
@@ -43,11 +47,7 @@ void URPGVisualComponent::InitVisual(FName VisualId, float Height, const FLinear
 
 	if (USkeletalMesh* Mesh = LoadOptional<USkeletalMesh>(Folder, TEXT("SK_") + Id))
 	{
-		Skeletal = NewObject<USkeletalMeshComponent>(GetOwner());
-		Skeletal->SetupAttachment(this);
-		Skeletal->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Skeletal->SetSkeletalMesh(Mesh);
-		Skeletal->RegisterComponent();
+		Skeletal = AddBody(Mesh);
 
 		FlashParameter = TintParameter;
 		for (int32 Index = 0; Index < Skeletal->GetNumMaterials(); ++Index)
@@ -59,7 +59,7 @@ void URPGVisualComponent::InitVisual(FName VisualId, float Height, const FLinear
 			}
 		}
 
-		for (const TCHAR* Action : { TEXT("Idle"), TEXT("Walk"), TEXT("Attack"), TEXT("Cast"), TEXT("Hit"), TEXT("Death") })
+		for (const TCHAR* Action : { TEXT("Idle"), TEXT("Walk"), TEXT("Attack"), TEXT("Cast"), TEXT("Hit"), TEXT("Death"), TEXT("Sleep"), TEXT("Wake") })
 		{
 			if (UAnimSequence* Animation = LoadOptional<UAnimSequence>(Folder, FString::Printf(TEXT("A_%s_%s"), *Id, Action)))
 			{
@@ -86,6 +86,74 @@ void URPGVisualComponent::InitVisual(FName VisualId, float Height, const FLinear
 	}
 }
 
+USkeletalMeshComponent* URPGVisualComponent::AddBody(USkeletalMesh* Mesh)
+{
+	USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(GetOwner());
+	Body->SetupAttachment(this);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetSkeletalMesh(Mesh);
+	Body->RegisterComponent();
+	return Body;
+}
+
+void URPGVisualComponent::SetTint(const FLinearColor& Color)
+{
+	// The shapes have colours of their own, the model is painted and only tinted.
+	if (Skeletal)
+	{
+		for (int32 Index = 0; Index < Materials.Num(); ++Index)
+		{
+			RestColors[Index] = Color;
+			Materials[Index]->SetVectorParameterValue(FlashParameter, Color);
+		}
+	}
+}
+
+void URPGVisualComponent::AttachToHand(USceneComponent& Item, bool bLeft)
+{
+	const FName Bone = bLeft ? LeftHandBone : WeaponBone;
+	const USkeletalMesh* Mesh = Skeletal ? Skeletal->GetSkeletalMeshAsset() : nullptr;
+	const int32 BoneIndex = Mesh ? Mesh->GetRefSkeleton().FindBoneIndex(Bone) : INDEX_NONE;
+	if (BoneIndex == INDEX_NONE)
+	{
+		Item.AttachToComponent(this, FAttachmentTransformRules::KeepRelativeTransform);
+		Item.SetRelativeLocationAndRotation(FVector(12.f, bLeft ? -34.f : 34.f, 48.f), FRotator::ZeroRotator);
+		return;
+	}
+
+	if (!bLeft && !Twin)
+	{
+		Twin = AddBody(Skeletal->GetSkeletalMeshAsset());
+		Twin->SetVisibility(false);
+		Twin->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+		// Both start the next loop together.
+		CurrentLoop = NAME_None;
+	}
+	if (!bLeft)
+	{
+		Skeletal->HideBoneByName(Bone, PBO_None);
+	}
+
+	// At rest the weapon of the model points along X. Whatever way the bone itself was turned on export, this undoes it.
+	const FReferenceSkeleton& Skeleton = Mesh->GetRefSkeleton();
+	FTransform Rest = Skeleton.GetRefBonePose()[BoneIndex];
+	for (int32 Parent = Skeleton.GetParentIndex(BoneIndex); Parent != INDEX_NONE; Parent = Skeleton.GetParentIndex(Parent))
+	{
+		Rest = Rest * Skeleton.GetRefBonePose()[Parent];
+	}
+	Item.AttachToComponent(bLeft ? Skeletal : Twin, FAttachmentTransformRules::KeepRelativeTransform, Bone);
+	Item.SetUsingAbsoluteScale(true);
+	Item.SetRelativeLocationAndRotation(FVector::ZeroVector, Rest.GetRotation().Inverse());
+}
+
+void URPGVisualComponent::ShowOwnWeapon()
+{
+	if (Skeletal && Skeletal->IsBoneHiddenByName(WeaponBone))
+	{
+		Skeletal->UnHideBoneByName(WeaponBone);
+	}
+}
+
 UStaticMeshComponent* URPGVisualComponent::AddShape(const TCHAR* MeshPath, const FVector& Location, const FVector& Scale, const FLinearColor& Color)
 {
 	UStaticMeshComponent* Shape = NewObject<UStaticMeshComponent>(GetOwner());
@@ -107,6 +175,18 @@ UStaticMeshComponent* URPGVisualComponent::AddShape(const TCHAR* MeshPath, const
 	return Shape;
 }
 
+void URPGVisualComponent::PlayOnBody(UAnimSequence* Animation, float Rate, bool bLoop)
+{
+	for (USkeletalMeshComponent* Body : { Skeletal.Get(), Twin.Get() })
+	{
+		if (Body)
+		{
+			Body->PlayAnimation(Animation, bLoop);
+			Body->SetPlayRate(Rate);
+		}
+	}
+}
+
 void URPGVisualComponent::PlayLoop(FName Action)
 {
 	if (CurrentLoop == Action)
@@ -116,8 +196,7 @@ void URPGVisualComponent::PlayLoop(FName Action)
 	CurrentLoop = Action;
 	if (UAnimSequence* Animation = Animations.FindRef(Action))
 	{
-		Skeletal->SetPlayRate(1.f);
-		Skeletal->PlayAnimation(Animation, true);
+		PlayOnBody(Animation, 1.f, true);
 	}
 }
 
@@ -135,8 +214,7 @@ void URPGVisualComponent::PlayAction(FName Action, float Duration)
 	{
 		if (UAnimSequence* Animation = Animations.FindRef(Action))
 		{
-			Skeletal->PlayAnimation(Animation, false);
-			Skeletal->SetPlayRate(Animation->GetPlayLength() / ActionDuration);
+			PlayOnBody(Animation, Animation->GetPlayLength() / ActionDuration, false);
 			CurrentLoop = NAME_None;
 		}
 	}

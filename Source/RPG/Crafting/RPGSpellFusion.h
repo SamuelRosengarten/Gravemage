@@ -14,6 +14,9 @@ class URPGDataSubsystem;
  *
  * Fusing trades speed for weight. The new attack waits almost as long as its slowest part, and every part hits as hard as that
  * wait deserves, so a quick little bolt grows into something heavy.
+ *
+ * The weapons of the other classes follow the same rules. What moves the player carries, a plain cut or a thrown blade is carried.
+ * Weapons of two families never fuse.
  */
 namespace RPGSpellFusion
 {
@@ -30,6 +33,9 @@ namespace RPGSpellFusion
 
 	/** A simple spell put in several times. One copy is the spell itself. */
 	FRPGSpellRow Grow(const FRPGSpellRow& Base, int32 Copies);
+
+	/** The same attack with a larger radius and reach, for the player's stat AreaSize. */
+	FRPGSpellRow ScaleArea(const FRPGSpellRow& Base, float Scale);
 
 	/** The hand-named fusion with exactly these ingredients, or null. */
 	const FRPGFusionRow* FindRecipe(const URPGDataSubsystem& Data, const TArray<FName>& Ingredients);

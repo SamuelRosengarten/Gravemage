@@ -1,0 +1,7 @@
+0 fresh
+2 rpg.Zone Blackwood
+8 rpg.Zone Courtyard
+14 rpg.Autoplay 1 average
+14.5 shot showui filename="@OUT@/01.png"
+40 shot showui filename="@OUT@/02.png"
+62 quit

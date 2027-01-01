@@ -8,6 +8,7 @@
 
 class ARPGFXField;
 class URPGEnemyTelegraphComponent;
+class URPGVisualComponent;
 
 enum class ERPGEnemyHazardStyle : uint8
 {
@@ -16,7 +17,13 @@ enum class ERPGEnemyHazardStyle : uint8
 	/** Something heavy drops on a marked circle. */
 	Falling,
 	/** A ring that expands along the ground. Dash through it. */
-	Shockwave
+	Shockwave,
+	/** One of several circles that a heavy arm passes over, one after the other. */
+	Blow,
+	/** A body flies in from afar and bursts on a marked circle. */
+	Thrown,
+	/** A ring of thorns that closes and stays. Hurts whoever is outside of it. */
+	Thorns
 };
 
 /** Boss attack that lives on its own: draws its warning, hurts the player once at most, then removes itself. */
@@ -35,14 +42,28 @@ public:
 	static ARPGEnemyHazard* SpawnShockwave(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location,
 		float StartRadius, float InMaxRadius, float InSpeed);
 
+	/** One circle of a blow that comes from Origin. All circles of a blow share Contact, so that it lands once at most. */
+	static ARPGEnemyHazard* SpawnBlow(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
+		float InRadius, float InDelay, const TSharedRef<bool>& Contact);
+
+	/** Strikes the circle after Delay seconds with something thrown from InOrigin. VisualId is its body in Content/Characters. */
+	static ARPGEnemyHazard* SpawnThrown(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
+		float InRadius, float InDelay, FName InVisualId);
+
+	/** Closes from StartRadius to EndRadius within Seconds, then stays until it is destroyed. */
+	static ARPGEnemyHazard* SpawnThorns(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location,
+		float InStartRadius, float EndRadius, float Seconds);
+
 	/** For show only: the player was already hurt by the blow that caused it. */
 	void MarkContactUsed() { bContactUsed = true; }
 
 	virtual void Tick(float DeltaSeconds) override;
 
 	bool IsShockwave() const { return Style == ERPGEnemyHazardStyle::Shockwave; }
-	/** It can still hurt the player. */
-	bool IsDangerous() const { return !bStruck && !bContactUsed; }
+	/** Only the inside of its radius is safe. */
+	bool IsThorns() const { return Style == ERPGEnemyHazardStyle::Thorns; }
+	/** It can still hurt the player inside its circle or on its ring. Never true for thorns. */
+	bool IsDangerous() const { return !bStruck && !bContactUsed && !IsThorns() && !(SharedContact && *SharedContact); }
 	/** Of the marked circle, or of the ring at this moment. */
 	float GetRadius() const { return Radius; }
 	float GetRingSpeed() const { return RingSpeed; }
@@ -54,11 +75,15 @@ private:
 	void BeginStrike();
 	void TickCircle();
 	void TickShockwave(float DeltaSeconds);
+	void TickThorns(float DeltaSeconds);
+	void TickThrown();
 	void PlaceRing();
 
 	/** The shared sprite field, or null while its art is missing. */
 	ARPGFXField* GetArt() const;
 	void TickFaller();
+	/** The glowing line on the ground of a shockwave or of thorns. */
+	void AddFront(ARPGFXField& Field);
 	void PlaceFront(ARPGFXField& Field);
 
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USceneComponent> Root;
@@ -66,11 +91,21 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Shapes;
 	/** What comes down on a Falling circle. Sprites follow it. */
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Faller;
+	/** Of something thrown. */
+	UPROPERTY(Transient) TObjectPtr<URPGVisualComponent> Body;
 	FRPGFXHandle Front;
 	float NextFlames = 0.f;
 
 	FRPGEnemyAttack Attack;
 	ERPGEnemyHazardStyle Style = ERPGEnemyHazardStyle::Eruption;
+	/** Where a blow or something thrown comes from. */
+	FVector Origin = FVector::ZeroVector;
+	FName VisualId;
+	TSharedPtr<bool> SharedContact;
+	float ThornsFrom = 0.f;
+	/** Seconds the player has been in the thorns. */
+	float TimeOutside = 0.f;
+	int32 Sprouts = 0;
 	float Elapsed = 0.f;
 	float Delay = 1.f;
 	float Radius = 100.f;

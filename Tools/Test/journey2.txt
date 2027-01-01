@@ -1,0 +1,19 @@
+# The whole journey as a player gets it: title, New game, the Blackwood, the Red Courtyard, the end screen. The bot plays, and is started again
+# after the way out of an area.
+#   .\Tools\Test\run.ps1 journey2 -TimeoutSeconds 2400 -Extra:-RealStart
+0 fresh
+4 shot showui filename="@OUT@/01-title.png"
+5 rpg.NewGame
+12 rpg.Autoplay 1 average
+120 shot showui filename="@OUT@/02.png"
+300 shot showui filename="@OUT@/03.png"
+400 rpg.Autoplay 1 average
+420 shot showui filename="@OUT@/04.png"
+520 rpg.Autoplay 1 average
+600 shot showui filename="@OUT@/05.png"
+700 rpg.Autoplay 1 average
+800 shot showui filename="@OUT@/06.png"
+1000 shot showui filename="@OUT@/07.png"
+1200 shot showui filename="@OUT@/08.png"
+1400 shot showui filename="@OUT@/09.png"
+1600 quit

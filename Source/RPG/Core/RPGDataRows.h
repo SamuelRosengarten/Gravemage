@@ -18,7 +18,25 @@ enum class ERPGSpellShape : uint8
 	Chain,
 	Beam,
 	Blink,
-	Shield
+	Shield,
+
+	// Of the weapons that are swung. All of them can be payloads too: at a point, without the player.
+	/** Count cuts in front of the player, TickInterval apart. Range is the reach, Arc the width. Every third cast is a heavy one. */
+	Swing,
+	/** A blow on the ground Range ahead that hits Radius, and a shock wave that runs out to Radius times Wave. */
+	Slam,
+	/** Hits everyone within Radius every TickInterval for Duration, while the player walks on. */
+	Whirl,
+	/** Range forwards, through everyone. Hits each of them once within Radius of the way. */
+	Lunge,
+	/** Jumps to the cursor, up to Range away, and comes down like a slam. */
+	Leap,
+	/** Held up for as long as the key is, at most Duration. Blocks what comes from the front Arc, stores it and gives it back. */
+	Guard,
+	/** A place of Radius for Duration that takes the share Ward of all damage off the player inside: smoke, or a banner. */
+	Shelter,
+	/** Sits on one enemy for Duration, remembers what it suffers and bursts within Radius when it dies or the time is up. */
+	Mark
 };
 
 /** What makes a hand-named fusion more than the sum of its spells. Content/Data/Fusions.json explains each one to the player. */
@@ -47,7 +65,13 @@ enum class ERPGSpellTwist : uint8
 	/** The impact repeats twice. */
 	Echo,
 	/** Goes through every enemy. */
-	Pierce
+	Pierce,
+	/** Whoever has little life left loses it. Bosses are only hit harder. */
+	Executioner,
+	/** Enemies that burn, bleed or rot take more. */
+	Hemorrhage,
+	/** Every enemy hit takes a moment off the cooldown. */
+	Momentum
 };
 
 /** How a projectile travels. */
@@ -75,7 +99,13 @@ enum class ERPGSpellBody : uint8
 	/** A severed arm. */
 	Arm,
 	/** Everything in blood red, whatever the element. */
-	Blood
+	Blood,
+	/** The player's own weapon, thrown. */
+	Sword,
+	Shield,
+	Knife,
+	/** Shelters only: a flag in the ground instead of smoke. */
+	Banner
 };
 
 /** A spell carried inside a fused one. Always a simple spell, so a payload can never carry another payload. */
@@ -98,6 +128,8 @@ struct RPG_API FRPGSpellRow
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") FName Id;
+	/** The kind of weapon that has this attack. Only attacks of one family can be fused. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") ERPGWeaponFamily Family = ERPGWeaponFamily::Wand;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") FString DisplayName;
 	/** One plain sentence. Fused spells get theirs from the phrases and nouns of their parts. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") FString Description;
@@ -137,6 +169,17 @@ struct RPG_API FRPGSpellRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") ERPGSpellBody Body = ERPGSpellBody::Auto;
 	/** Elements whose side effects every hit has: burning, slowing, arcing, pulling, poisoning, bleeding. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") TArray<ERPGElement> Infusions;
+
+	/** Swings and guards only: degrees, half to each side. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee") float Arc = 120.f;
+	/** Slams and leaps only: how far the shock wave runs, in radii. 0 for none. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee") float Wave = 0.f;
+	/** Extra damage against the wounded, as a share. All of it at the very end of their life, none at full health. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee") float Execute = 0.f;
+	/** Extra damage from behind, as a share. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee") float BackStab = 0.f;
+	/** Shelters only: share of the damage that does not reach the player inside. 1 lets every blow miss. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee") float Ward = 0.f;
 
 	/** Optional Niagara systems. Built-in effects are used while these do not exist. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spell") FSoftObjectPath CastFX;
@@ -252,6 +295,8 @@ struct RPG_API FRPGWandProps
 {
 	GENERATED_BODY()
 
+	/** What kind of weapon it is. The name of this struct is older than the other kinds. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") ERPGWeaponFamily Family = ERPGWeaponFamily::Wand;
 	/** Its one attack, a row of Spells.json or a fused id. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") FName SpellId;
 	/** Seconds after a cast before any other wand can be used. */
@@ -349,6 +394,60 @@ struct RPG_API FRPGWandDropRow
 	/** Weights of Common, Uncommon, Rare, Epic and Legendary. A wand is never below its own rarity in Items.json. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand drop") TArray<float> RarityWeights;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand drop") TArray<FName> WandIds;
+	/** Rows without enemies: WandIds belong to the row with this Id as well. Lets a boss leave a weapon for each class. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand drop") FName AddTo;
+	/** Rows without enemies: what any other row drops when it has nothing for the player's class. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand drop") bool bPool = false;
+};
+
+/** Content/Data/Classes.json, see docs/CLASSES.md */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGClassRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FName Id;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FString DisplayName;
+	/** How it plays, in one sentence. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FString Description;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") ERPGWeaponFamily Family = ERPGWeaponFamily::Wand;
+	/** Item ids of the weapons a new character starts with. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") TArray<FName> StartWeapons;
+	/** Added to the stats that every character has. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") TMap<ERPGStat, float> Stats;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FLinearColor Color = FLinearColor::White;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FName VisualId = TEXT("Mage");
+	/** False shows it as sealed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") bool bPlayable = false;
+};
+
+UENUM(BlueprintType)
+enum class ERPGUpgradeKind : uint8
+{
+	Start,
+	Small,
+	Notable,
+	Keystone
+};
+
+/** Content/Data/Upgrades.json: one node of the upgrade tree of a class. */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGUpgradeRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") FName Id;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") FName ClassId;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") FString DisplayName;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") ERPGUpgradeKind Kind = ERPGUpgradeKind::Small;
+	/** Life, Damage, Speed or Class. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") FName Branch;
+	/** Place in the tree. The start is 0, 0 and neighbours are about 1 apart. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") float X = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") float Y = 0.f;
+	/** One owned neighbour is enough to buy a node. Links count in both directions. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TArray<FName> Links;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TMap<ERPGStat, float> Stats;
 };
 
 /** Content/Data/Zones.json */
@@ -367,6 +466,16 @@ struct RPG_API FRPGZoneRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") int32 EnemyCount = 20;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FName BossId;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FName NextZoneId;
+	/** Areas of one biome share a map. None keeps an area off the map. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") FName Biome;
+	/** From the top left of the map, 0 to 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") float MapX = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") float MapY = 0.5f;
+	/** All of them must be cleared before this area opens. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") TArray<FName> OpensAfter;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") int32 LevelMin = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") int32 LevelMax = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Map") FString MapText;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor GroundColor = FLinearColor(0.12f, 0.3f, 0.08f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor AccentColor = FLinearColor(0.4f, 0.25f, 0.1f);
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Zone") FLinearColor SunColor = FLinearColor(1.f, 0.9f, 0.75f);

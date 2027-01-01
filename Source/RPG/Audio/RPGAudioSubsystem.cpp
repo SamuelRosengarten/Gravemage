@@ -31,6 +31,8 @@ namespace RPGAudioTuning
 	constexpr float PlayerStrideLength = 165.f;
 	constexpr float KnightStrideLength = 125.f;
 	constexpr float BossStrideLength = 190.f;
+	/** Creatures with steps of their own. */
+	constexpr float BeastStrideLength = 130.f;
 	/** Only the dash is this fast. Knockback is not. */
 	constexpr float DashSpeed = 1400.f;
 	constexpr float BossChargeSpeed = 1000.f;
@@ -216,6 +218,7 @@ void URPGAudioSubsystem::Tick(float DeltaTime)
 	WatchStream();
 	WatchFoes();
 	WatchBoss();
+	WatchBarriers();
 	UpdateListener(World->GetFirstPlayerController());
 	UpdateMusic(RealDelta);
 	UpdateAmbience(Now);
@@ -340,6 +343,44 @@ const URPGAudioSubsystem::FWatched* URPGAudioSubsystem::FindWatched(const AActor
 	return Watched.FindByPredicate([Actor](const FWatched& Entry) { return Entry.Actor.Get() == Actor; });
 }
 
+// --- Whose sound -----------------------------------------------------------------------------------------------------
+
+const FRPGAudioArea* URPGAudioSubsystem::GetArea() const
+{
+	return Mixer ? Mixer->FindArea(ZoneId) : nullptr;
+}
+
+FName URPGAudioSubsystem::FindFoeCue(const ANSICHAR* Moment, FName EnemyId, FName Look) const
+{
+	// Only areas with sounds of their own have voices for their enemies, so that the older lands and the courtyard stay as they were.
+	if (!GetArea())
+	{
+		return NAME_None;
+	}
+	for (const FName Who : { EnemyId, Look })
+	{
+		const FName Own = Who.IsNone() ? FName() : FName(*(Who.ToString() + FString(Moment)));
+		if (!Own.IsNone() && Mixer->HasCue(Own))
+		{
+			return Own;
+		}
+	}
+	return NAME_None;
+}
+
+FName URPGAudioSubsystem::BossVariant(FName Common, FName EnemyId) const
+{
+	const FName Own = EnemyId.IsNone() ? FName() : FName(*(Common.ToString() + TEXT("_") + EnemyId.ToString()));
+	return !Own.IsNone() && Mixer && Mixer->HasCue(Own) ? Own : Common;
+}
+
+FName URPGAudioSubsystem::GetLookOf(FName EnemyId) const
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGEnemyRow* Row = Data ? Data->FindEnemy(EnemyId) : nullptr;
+	return Row ? RPGAudioTuning::GetLook(*Row) : EnemyId;
+}
+
 // --- Events ----------------------------------------------------------------------------------------------------------
 
 void URPGAudioSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, float Applied)
@@ -359,6 +400,7 @@ void URPGAudioSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info
 	const float Severity = FMath::Clamp(Applied / FMath::Max(1.f, Health->GetMaxHealth()), 0.f, 1.f);
 	const FWatched* Entry = FindWatched(Victim);
 	const EFoe Foe = Entry ? Entry->Foe : EFoe::Beast;
+	const FName FoeId = Entry ? Entry->Id : FName();
 
 	const FRPGSpellRow* Attack = FindAttack(Info.SourceId);
 	const FRPGSpellRow* Part = Attack ? &GetPart(*Attack, Info.Element) : nullptr;
@@ -409,10 +451,17 @@ void URPGAudioSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info
 	switch (Foe)
 	{
 	case EFoe::Knight:
-	case EFoe::Boss:
-		Play(Cue("ArmorHit"), Location, Weight, Foe == EFoe::Boss ? 0.8f : 1.f);
+		Play(Cue("ArmorHit"), Location, Weight);
 		Play(Cue("FleshHit"), Location, Weight * 0.6f);
 		break;
+	case EFoe::Boss:
+	{
+		// A boss that is no knight has its own sound for what the blow lands on. The common one is plate, pitched down.
+		const FName Armor = BossVariant(Cue("ArmorHit"), FoeId);
+		Play(Armor, Location, Weight, Armor == Cue("ArmorHit") ? 0.8f : 1.f);
+		Play(Cue("FleshHit"), Location, Weight * 0.6f);
+		break;
+	}
 	case EFoe::Archer:
 		Play(Cue("BoneCrack"), Location, Weight * 0.6f);
 		Play(Cue("FleshHit"), Location, Weight * 0.5f);
@@ -434,12 +483,17 @@ void URPGAudioSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info
 	{
 		if (Severity > 0.025f)
 		{
-			Play(Cue("BossHurt"), Victim->GetActorLocation());
+			Play(BossVariant(Cue("BossHurt"), FoeId), Victim->GetActorLocation());
 		}
 	}
 	else if (FMath::FRand() < 0.35f + Severity)
 	{
-		if (Foe == EFoe::Knight)
+		const FName Own = Entry ? FindFoeCue("Hurt", Entry->Id, Entry->Look) : FName();
+		if (!Own.IsNone())
+		{
+			Play(Own, Victim->GetActorLocation());
+		}
+		else if (Foe == EFoe::Knight)
 		{
 			Play(Cue("KnightHurt"), Victim->GetActorLocation());
 		}
@@ -494,7 +548,7 @@ void URPGAudioSubsystem::HandlePlayerDamage(const FRPGDamageInfo& Info)
 		// The interface closes the bag on death.
 		if (bBossActive)
 		{
-			After(1.4f, [this]() { Play(Cue("BossTaunt"), GetPlayerLocation()); });
+			After(1.4f, [this]() { Play(BossVariant(Cue("BossTaunt"), BossId), GetPlayerLocation()); });
 		}
 	}
 }
@@ -506,16 +560,27 @@ void URPGAudioSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 
 	Play(Cue("GoreBurst"), Location, 1.f, Event.bBoss ? 0.8f : 1.f);
 	Play(Cue("BoneCrack"), Location);
+	const FName Own = Foe == EFoe::Boss ? FName() : FindFoeCue("Death", Event.EnemyId, GetLookOf(Event.EnemyId));
+	if (!Own.IsNone())
+	{
+		Play(Own, Location);
+	}
 	switch (Foe)
 	{
 	case EFoe::Knight:
-		Play(Cue("KnightDeath"), Location);
+		if (Own.IsNone())
+		{
+			Play(Cue("KnightDeath"), Location);
+		}
 		break;
 	case EFoe::Archer:
-		Play(Cue("ArcherDeath"), Location);
+		if (Own.IsNone())
+		{
+			Play(Cue("ArcherDeath"), Location);
+		}
 		break;
 	case EFoe::Boss:
-		Play(Cue("BossDeath"), Location);
+		Play(BossVariant(Cue("BossDeath"), Event.EnemyId), Location);
 		// The music leaves first, and the sting takes over when he hits the ground.
 		if (Mixer)
 		{
@@ -568,6 +633,7 @@ void URPGAudioSubsystem::HandleZoneEntered(FName NewZoneId)
 	Arrows.Reset();
 	bPortalOpen = false;
 	bBossActive = false;
+	Barriers.Reset();
 	bEmittersPending = true;
 	const UWorld* World = GetWorld();
 	EmittersTime = World ? World->GetRealTimeSeconds() + 0.4 : 0.0;
@@ -807,6 +873,11 @@ void URPGAudioSubsystem::WatchPlayerMovement(APawn& Pawn)
 	case ERPGZoneTheme::Mud: Step = Cue("StepMud"); break;
 	default: break;
 	}
+	const FRPGAudioArea* Area = GetArea();
+	if (Area && !Area->Step.IsNone())
+	{
+		Step = Area->Step;
+	}
 	Play(Mixer->HasCue(Step) ? Step : Cue("StepStone"), Location - FVector(0.0, 0.0, 60.0));
 }
 
@@ -851,14 +922,19 @@ void URPGAudioSubsystem::WatchNewActors()
 				}
 			}
 			const EFoe Foe = Shooter ? Shooter->Foe : EFoe::Beast;
+			const FName Own = Shooter && Foe != EFoe::Boss ? FindFoeCue("Shot", Shooter->Id, Shooter->Look) : FName();
 			if (Foe == EFoe::Archer)
 			{
-				Play(Cue("ArrowShot"), Location);
+				Play(Own.IsNone() ? Cue("ArrowShot") : Own, Location);
 				Arrows.Add(Actor);
+			}
+			else if (Foe == EFoe::Boss)
+			{
+				Play(BossVariant(Cue("BossVolley"), Shooter->Id), Location);
 			}
 			else
 			{
-				Play(Foe == EFoe::Boss ? Cue("BossVolley") : Cue("EnemyShot"), Location);
+				Play(Own.IsNone() ? Cue("EnemyShot") : Own, Location);
 			}
 			continue;
 		}
@@ -871,7 +947,7 @@ void URPGAudioSubsystem::WatchNewActors()
 		if (RPGAudioTuning::IsNamed(*Actor, TEXT("EnemyHazard")) && !Telegraph->IsComponentTickEnabled())
 		{
 			// No warning shape: this is the ring that runs away from a blow on the ground.
-			Play(Cue("BossSlam"), Location);
+			Play(BossVariant(Cue("BossSlam"), bBossActive ? BossId : FName()), Location);
 			continue;
 		}
 
@@ -884,6 +960,9 @@ void URPGAudioSubsystem::WatchNewActors()
 		{
 			Entry.Foe = ClassifyFoe(Row->Id);
 			Entry.Windup = Row->AttackWindup;
+			Entry.Id = Row->Id;
+			Entry.Look = RPGAudioTuning::GetLook(*Row);
+			Entry.NextVoice = GetWorld()->GetTimeSeconds() + FMath::FRandRange(0.5f, 5.f);
 		}
 		else
 		{
@@ -913,9 +992,11 @@ void URPGAudioSubsystem::WatchHazard(FWatched& Hazard)
 {
 	const FVector Location = Hazard.Actor->GetActorLocation();
 	const bool bWarning = Hazard.Telegraph->IsComponentTickEnabled();
+	// While a boss is up, what bursts out of the ground is his.
+	const FName Master = bBossActive ? BossId : FName();
 	if (bWarning && !Hazard.bWarning)
 	{
-		Play(Cue("Telegraph"), Location, 0.8f);
+		Play(BossVariant(Cue("Telegraph"), Master), Location, 0.8f);
 	}
 
 	// Nothing announces the blow, but the hazard adds its shapes at that moment: several spikes when they burst out, a single
@@ -930,11 +1011,11 @@ void URPGAudioSubsystem::WatchHazard(FWatched& Hazard)
 		if (Added == 1)
 		{
 			Play(Cue("MeteorWhistle"), Location, 0.7f, 1.15f);
-			After(RPGAudioTuning::HazardFallTime, [this, Location]() { Play(Cue("HazardStrike"), Location); });
+			After(RPGAudioTuning::HazardFallTime, [this, Location, Master]() { Play(BossVariant(Cue("HazardStrike"), Master), Location); });
 		}
 		else
 		{
-			Play(Cue("HazardStrike"), Location);
+			Play(BossVariant(Cue("HazardStrike"), Master), Location);
 		}
 	}
 	Hazard.bWarning = bWarning;
@@ -959,7 +1040,33 @@ void URPGAudioSubsystem::WatchFoe(FWatched& Foe)
 		return;
 	}
 
-	if (bBegins)
+	// Now and then it is heard for no reason.
+	const double Time = GetWorld()->GetTimeSeconds();
+	if (Foe.Foe != EFoe::Boss && Time >= Foe.NextVoice)
+	{
+		Foe.NextVoice = Time + FMath::FRandRange(3.5f, 9.f);
+		const FName Voice = FindFoeCue("Voice", Foe.Id, Foe.Look);
+		if (!Voice.IsNone())
+		{
+			Play(Voice, Location);
+		}
+	}
+
+	const FName OwnWindup = bBegins && Foe.Foe != EFoe::Boss ? FindFoeCue("Windup", Foe.Id, Foe.Look) : FName();
+	if (!OwnWindup.IsNone())
+	{
+		Play(OwnWindup, Location);
+		// The attack itself, when the warning runs out. A stagger hides the warning, and then nothing lunges.
+		const FName Attack = FindFoeCue("Attack", Foe.Id, Foe.Look);
+		After(FMath::Max(0.05f, Foe.Windup - 0.08f), [this, Attack, Weak = Foe.Actor, Telegraph = Foe.Telegraph]()
+		{
+			if (!Attack.IsNone() && Weak.IsValid() && Telegraph.IsValid() && Telegraph->IsComponentTickEnabled())
+			{
+				Play(Attack, Weak->GetActorLocation());
+			}
+		});
+	}
+	else if (bBegins)
 	{
 		switch (Foe.Foe)
 		{
@@ -978,7 +1085,7 @@ void URPGAudioSubsystem::WatchFoe(FWatched& Foe)
 			Play(Cue("BowDraw"), Location);
 			break;
 		case EFoe::Boss:
-			Play(Cue("BossWindup"), Location);
+			Play(BossVariant(Cue("BossWindup"), Foe.Id), Location);
 			break;
 		default:
 			Play(Cue("Telegraph"), Location);
@@ -988,24 +1095,31 @@ void URPGAudioSubsystem::WatchFoe(FWatched& Foe)
 
 	if (Foe.Foe == EFoe::Boss && Speed > RPGAudioTuning::BossChargeSpeed && PreviousSpeed <= RPGAudioTuning::BossChargeSpeed)
 	{
-		Play(Cue("BossCharge"), Location);
+		Play(BossVariant(Cue("BossCharge"), Foe.Id), Location);
 	}
 
 	const bool bWalks = Speed > 40.f && Speed < RPGAudioTuning::BossChargeSpeed && Moved < 150.f;
-	if (!bWalks || Foe.Foe == EFoe::Beast)
+	if (!bWalks)
 	{
 		return;
 	}
 	Foe.Stride += Moved;
-	const float StrideLength = Foe.Foe == EFoe::Boss ? RPGAudioTuning::BossStrideLength : RPGAudioTuning::KnightStrideLength;
+	const float StrideLength = Foe.Foe == EFoe::Boss ? RPGAudioTuning::BossStrideLength
+		: (Foe.Foe == EFoe::Beast ? RPGAudioTuning::BeastStrideLength : RPGAudioTuning::KnightStrideLength);
 	if (Foe.Stride >= StrideLength)
 	{
 		Foe.Stride = 0.f;
 		if (Foe.Foe == EFoe::Boss)
 		{
-			Play(Cue("BossStep"), Location);
+			Play(BossVariant(Cue("BossStep"), Foe.Id), Location);
+			return;
 		}
-		else
+		const FName OwnStep = FindFoeCue("Step", Foe.Id, Foe.Look);
+		if (!OwnStep.IsNone())
+		{
+			Play(OwnStep, Location);
+		}
+		else if (Foe.Foe != EFoe::Beast)
 		{
 			const bool bKnight = Foe.Foe == EFoe::Knight;
 			Play(Cue("KnightStep"), Location, bKnight ? 1.f : 0.4f, bKnight ? 1.f : 1.3f);
@@ -1017,7 +1131,19 @@ void URPGAudioSubsystem::WatchBoss()
 {
 	const AActor* Actor = Boss.Get();
 	const URPGHealthComponent* Health = URPGHealthComponent::Find(Actor);
-	if (!bBossActive || !Health || !Health->IsAlive() || !Mixer)
+	const bool bUp = bBossActive && Health && Health->IsAlive();
+	if (!Mixer)
+	{
+		return;
+	}
+
+	// What a boss carries with him, for as long as he stands.
+	const FName Carried = BossId.IsNone() ? FName() : JoinCue("BossLoop_", BossId.ToString());
+	if (!Carried.IsNone() && Mixer->HasCue(Carried))
+	{
+		Mixer->HoldAt(FName(TEXT("BossCarried")), Carried, bUp ? Actor->GetActorLocation() : GetPlayerLocation(), bUp && !Mixer->bMuteWorld ? 1.f : 0.f, true, 1.5f);
+	}
+	if (!bUp)
 	{
 		return;
 	}
@@ -1034,6 +1160,26 @@ void URPGAudioSubsystem::WatchBoss()
 
 // --- Music and places ------------------------------------------------------------------------------------------------
 
+void URPGAudioSubsystem::WatchBarriers()
+{
+	for (FBarrier& Barrier : Barriers)
+	{
+		const UPrimitiveComponent* Component = Barrier.Component.Get();
+		if (!Component)
+		{
+			continue;
+		}
+		// A barrier is solid exactly while it is closed, whatever its models do.
+		const bool bClosed = Component->GetCollisionEnabled() != ECollisionEnabled::NoCollision;
+		if (bClosed != Barrier.bClosed)
+		{
+			Barrier.bClosed = bClosed;
+			const FVector At = Component->GetComponentLocation();
+			Play(bClosed ? Cue("BarrierClose") : Cue("BarrierOpen"), FVector(At.X, At.Y, 0.0));
+		}
+	}
+}
+
 void URPGAudioSubsystem::UpdateMusic(float RealDelta)
 {
 	TimeWithoutZone = ZoneId.IsNone() ? TimeWithoutZone + RealDelta : 0.f;
@@ -1046,8 +1192,26 @@ void URPGAudioSubsystem::UpdateMusic(float RealDelta)
 	// Both pieces run from the same moment on, and the fight only decides which one is heard.
 	const float BossMusic = bBossActive ? 1.f : 0.f;
 	const float Fade = bBossActive ? 1.4f : 3.5f;
-	Mixer->Hold(Cue("MusicExplore"), bInZone ? 1.f - BossMusic : 0.f, Fade, true, bInZone);
-	Mixer->Hold(Cue("MusicBoss"), bInZone ? BossMusic : 0.f, Fade, true, bInZone);
+	const FRPGAudioArea* Area = GetArea();
+	const FName Explore = Area && Mixer->HasCue(Area->Music) ? Area->Music : Cue("MusicExplore");
+	const FName Fight = Area && Mixer->HasCue(Area->BossMusic) ? Area->BossMusic : Cue("MusicBoss");
+
+	// The pieces of other areas are let go.
+	TArray<FName, TInlineAllocator<8>> Pieces = { Cue("MusicExplore"), Cue("MusicBoss") };
+	for (const TPair<FName, FRPGAudioArea>& Other : Mixer->GetAreas())
+	{
+		Pieces.AddUnique(Other.Value.Music);
+		Pieces.AddUnique(Other.Value.BossMusic);
+	}
+	for (const FName Piece : Pieces)
+	{
+		if (Piece != Explore && Piece != Fight && !Piece.IsNone())
+		{
+			Mixer->Hold(Piece, 0.f, Fade, true);
+		}
+	}
+	Mixer->Hold(Explore, bInZone ? 1.f - BossMusic : 0.f, Fade, true, bInZone);
+	Mixer->Hold(Fight, bInZone ? BossMusic : 0.f, Fade, true, bInZone);
 }
 
 void URPGAudioSubsystem::UpdateAmbience(double Now)
@@ -1058,8 +1222,17 @@ void URPGAudioSubsystem::UpdateAmbience(double Now)
 		float Level;
 	};
 	TArray<FBed, TInlineAllocator<2>> Beds;
-	TArray<FName, TInlineAllocator<6>> Spots;
-	switch (Theme)
+	TArray<FName, TInlineAllocator<8>> Spots;
+	const FRPGAudioArea* Area = GetArea();
+	if (Area)
+	{
+		for (const TPair<FName, float>& Bed : Area->Beds)
+		{
+			Beds.Add({ Bed.Key, Bed.Value });
+		}
+		Spots.Append(Area->Spots);
+	}
+	else switch (Theme)
 	{
 	case ERPGZoneTheme::Forest:
 		Beds.Add({ Cue("AmbNight"), 1.f });
@@ -1089,14 +1262,22 @@ void URPGAudioSubsystem::UpdateAmbience(double Now)
 		Spots = { Cue("SpotCrow"), Cue("SpotWolf"), Cue("SpotBell"), Cue("SpotChain"), Cue("SpotCreak"), Cue("SpotWhisper") };
 		break;
 	}
-	if (!Mixer->HasCue(Beds[0].Name))
+	if (Beds.IsEmpty() || !Mixer->HasCue(Beds[0].Name))
 	{
 		Beds.Reset();
 		Beds.Add({ Cue("AmbCourtyard"), 1.f });
 	}
 
 	const bool bHere = !ZoneId.IsNone();
-	for (const FName Bed : { Cue("AmbCourtyard"), Cue("AmbWind"), Cue("AmbNight"), Cue("AmbSwamp"), Cue("AmbHell"), Cue("AmbMachine") })
+	TArray<FName, TInlineAllocator<12>> AllBeds = { Cue("AmbCourtyard"), Cue("AmbWind"), Cue("AmbNight"), Cue("AmbSwamp"), Cue("AmbHell"), Cue("AmbMachine") };
+	for (const TPair<FName, FRPGAudioArea>& Other : Mixer->GetAreas())
+	{
+		for (const TPair<FName, float>& Bed : Other.Value.Beds)
+		{
+			AllBeds.AddUnique(Bed.Key);
+		}
+	}
+	for (const FName Bed : AllBeds)
 	{
 		const FBed* Wanted = Beds.FindByPredicate([Bed](const FBed& Entry) { return Entry.Name == Bed; });
 		// The fight leaves little room for the wind.
@@ -1118,7 +1299,7 @@ void URPGAudioSubsystem::UpdateAmbience(double Now)
 	if (Now >= NextSpot && !GetWorld()->IsPaused())
 	{
 		NextSpot = Now + FMath::FRandRange(9.f, 24.f);
-		if (!bBossActive)
+		if (!bBossActive && !Spots.IsEmpty())
 		{
 			const double Angle = FMath::FRandRange(0.f, UE_TWO_PI);
 			const FVector Away(FMath::Cos(Angle) * 1700.0, FMath::Sin(Angle) * 1700.0, 300.0);
@@ -1157,6 +1338,7 @@ void URPGAudioSubsystem::FindEmitters()
 
 	Fires.Reset();
 	Waters.Reset();
+	Barriers.Reset();
 	FireSlots.Init(INDEX_NONE, RPGAudioTuning::FireLoops);
 
 	const auto AddFire = [this](const FVector& Location)
@@ -1195,6 +1377,20 @@ void URPGAudioSubsystem::FindEmitters()
 	// Everywhere else the names of the meshes tell.
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
+		// Only areas with sounds of their own hear their barriers.
+		if (GetArea())
+		{
+			TInlineComponentArray<UPrimitiveComponent*> Bodies(*It);
+			for (UPrimitiveComponent* Body : Bodies)
+			{
+				if (Body->GetClass()->GetName().Contains(TEXT("BarrierComponent")))
+				{
+					// The exit is closed from the start, which is not to be heard.
+					Barriers.Add({ Body, Body->GetCollisionEnabled() != ECollisionEnabled::NoCollision });
+				}
+			}
+		}
+
 		TInlineComponentArray<UStaticMeshComponent*> Meshes(*It);
 		for (const UStaticMeshComponent* Component : Meshes)
 		{
@@ -1246,6 +1442,9 @@ void URPGAudioSubsystem::UpdateEmitters()
 	const FVector Ears = GetPlayerLocation();
 	const float Level = Mixer->bMuteWorld ? 0.f : 1.f;
 
+	const FRPGAudioArea* Area = GetArea();
+	const FName Burning = Area && Mixer->HasCue(Area->Fire) ? Area->Fire : Cue("FireLoop");
+
 	// The few nearest fires burn audibly. A loop stays with its fire for as long as that is one of them.
 	TArray<int32> Nearest;
 	for (int32 Index = 0; Index < Fires.Num(); ++Index)
@@ -1276,7 +1475,7 @@ void URPGAudioSubsystem::UpdateEmitters()
 			Nearest.RemoveAt(0);
 		}
 		const bool bBurns = Fires.IsValidIndex(Slot);
-		Mixer->HoldAt(Cue(RPGAudioTuning::FireKeys[Index]), Cue("FireLoop"), bBurns ? Fires[Slot] : Ears, bBurns ? Level : 0.f, false);
+		Mixer->HoldAt(Cue(RPGAudioTuning::FireKeys[Index]), Burning, bBurns ? Fires[Slot] : Ears, bBurns ? Level : 0.f, false);
 	}
 
 	// Water is long, so its sound walks along the bank with the player.

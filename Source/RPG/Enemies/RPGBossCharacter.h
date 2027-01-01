@@ -34,6 +34,8 @@ protected:
 	virtual void TickCorpse(float DeltaSeconds) override;
 	virtual bool ShouldKeepFighting() const override;
 	virtual void ReactToHit(const FRPGDamageInfo& Info, float Applied) override;
+	virtual bool TickRest(float DeltaSeconds) override;
+	virtual float GetDeathSeconds() const override;
 
 private:
 	/** Starts the next phase when health calls for it. Returns true if it did. */
@@ -52,6 +54,8 @@ private:
 	bool IsMoveUsable(int32 Index, float Gap) const;
 	void BeginMove(const FRPGBossMove& Move, float WindupSeconds);
 	void PlaceMoveTelegraph();
+	/** Marks the crescent that the arm will pass over. Its circles strike on their own. */
+	void PlaceSweep();
 	void TickMoveWindup(float DeltaSeconds);
 	void StartSteps();
 	void TickSteps(float DeltaSeconds);
@@ -66,6 +70,10 @@ private:
 	void StepEruption(int32 Step);
 	void StepRootLines(int32 Step);
 	void StepSummon();
+	void StepBomb(int32 Step);
+	void StepThorns();
+	/** A dead tree topples and shakes the ground. */
+	void TickFallingTree();
 
 	FRPGEnemyAttack MakeMoveAttack(const TCHAR* AttackName, float Scale, float Knockback) const;
 	void TrackEffect(AActor* Effect);
@@ -83,6 +91,8 @@ private:
 	/** Projectiles and hazards in flight, removed when the fight ends. */
 	TArray<TWeakObjectPtr<AActor>> Effects;
 	TArray<TWeakObjectPtr<ARPGEnemyCharacter>> Minions;
+	/** The ring that closes the arena, while it stands. */
+	TWeakObjectPtr<AActor> Thorns;
 
 	int32 Phase = 1;
 	int32 NextStep = 0;
@@ -93,6 +103,9 @@ private:
 	float RecoverTime = 0.5f;
 	float NextRagePulse = 0.f;
 	float NextMinionDeath = 0.f;
+	float NextSleepTime = 0.f;
+	float AwakeAt = 0.f;
+	bool bTreeLanded = false;
 	/** The floor of a composed area that it rose on. */
 	FBox2D Arena = FBox2D(ForceInit);
 	/** On the enemy clock. Negative while the player is in the arena. */

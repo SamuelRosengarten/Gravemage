@@ -5,7 +5,7 @@
 
 class URPGDataSubsystem;
 
-/** Making, merging and describing wands. Depends on Core only. */
+/** Making, merging and describing wands, and the weapons of every other class, which follow the same rules. Depends on Core only. */
 namespace RPGWandCraft
 {
 	constexpr int32 MaxTraits = 4;
@@ -13,7 +13,7 @@ namespace RPGWandCraft
 
 	inline bool IsWand(const FRPGItemRow& Row) { return Row.Type == ERPGItemType::Staff; }
 
-	/** A new unique id for an owned wand. */
+	/** A new unique id for an owned wand. The word stays the same for every family, because saves know it. */
 	FName MakeId();
 	bool IsInstanceId(FName Id);
 
@@ -32,6 +32,9 @@ namespace RPGWandCraft
 
 	/** Forces every number of a loaded wand into the legal range. Does not look at the attack or the parents. */
 	void Sanitize(FRPGItemRow& Row);
+
+	/** Whether the trait would do anything for the attack. A merge may have put it into one where it does not. */
+	bool Suits(ERPGWandTrait Trait, const FRPGSpellRow& Spell);
 
 	/** Copies of the attack that one cast really releases. Jumps, shields and beams are never copied. */
 	int32 GetCopies(const FRPGWandProps& Wand, const FRPGSpellRow& Spell);

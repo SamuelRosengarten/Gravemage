@@ -39,12 +39,27 @@ namespace RPGSpellFusionRules
 		{
 		case ERPGSpellShape::Blink: return 0;
 		case ERPGSpellShape::Shield: return 1;
-		case ERPGSpellShape::GroundArea: return 2;
-		case ERPGSpellShape::Projectile: return 3;
-		case ERPGSpellShape::Beam: return 4;
-		case ERPGSpellShape::Chain: return 5;
-		default: return 6;
+		case ERPGSpellShape::Guard: return 2;
+		case ERPGSpellShape::Leap: return 3;
+		case ERPGSpellShape::Lunge: return 4;
+		case ERPGSpellShape::Shelter: return 5;
+		case ERPGSpellShape::GroundArea: return 6;
+		case ERPGSpellShape::Mark: return 7;
+		case ERPGSpellShape::Whirl: return 8;
+		case ERPGSpellShape::Slam: return 9;
+		case ERPGSpellShape::Swing: return 10;
+		case ERPGSpellShape::Projectile: return 11;
+		case ERPGSpellShape::Beam: return 12;
+		case ERPGSpellShape::Chain: return 13;
+		default: return 14;
 		}
+	}
+
+	/** Goes off without a wind-up, because it saves the player or carries them away. */
+	bool IsInstant(ERPGSpellShape Shape)
+	{
+		return Shape == ERPGSpellShape::Blink || Shape == ERPGSpellShape::Shield || Shape == ERPGSpellShape::Guard || Shape == ERPGSpellShape::Lunge
+			|| Shape == ERPGSpellShape::Shelter;
 	}
 
 	bool IsBombardment(const FRPGSpellRow& Row)
@@ -154,6 +169,10 @@ namespace RPGSpellFusionRules
 		case ERPGSpellShape::Beam:
 			Row.Radius *= 1.f + (Scale - 1.f) * 2.f;
 			break;
+		case ERPGSpellShape::Swing:
+		case ERPGSpellShape::Guard:
+			Row.Range *= Scale;
+			break;
 		default:
 			Row.Radius *= Scale;
 			break;
@@ -181,8 +200,92 @@ namespace RPGSpellFusionRules
 		return Names[Low][High];
 	}
 
+	/** Null for wands, which have names of their own. */
+	const TCHAR* GetMeleeName(ERPGSpellShape Carrier, ERPGSpellShape Payload)
+	{
+		switch (Carrier)
+		{
+		case ERPGSpellShape::Guard:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Lunge: return TEXT("Counterclaim");
+			case ERPGSpellShape::Swing: return TEXT("Riposte");
+			case ERPGSpellShape::Slam: return TEXT("Bulwark");
+			case ERPGSpellShape::Projectile: return TEXT("Rebuttal");
+			case ERPGSpellShape::Shelter: return TEXT("Stronghold");
+			default: return TEXT("Refusal");
+			}
+		case ERPGSpellShape::Leap:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Whirl: return TEXT("Cartwheel");
+			case ERPGSpellShape::Slam: return TEXT("Landslide");
+			case ERPGSpellShape::Swing: return TEXT("Pounce");
+			case ERPGSpellShape::Projectile: return TEXT("Splashdown");
+			default: return TEXT("Arrival");
+			}
+		case ERPGSpellShape::Lunge:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Lunge: return TEXT("Stampede");
+			case ERPGSpellShape::Shelter: return TEXT("Vanishing Act");
+			case ERPGSpellShape::Mark: return TEXT("Signature");
+			case ERPGSpellShape::Slam: return TEXT("Collision");
+			case ERPGSpellShape::Projectile: return TEXT("Hit and Run");
+			default: return TEXT("Passage");
+			}
+		case ERPGSpellShape::Shelter:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Shelter: return TEXT("Double Curtain");
+			case ERPGSpellShape::Mark: return TEXT("Conspiracy");
+			case ERPGSpellShape::Projectile: return TEXT("Ambush");
+			case ERPGSpellShape::Slam: return TEXT("Last Stand");
+			default: return TEXT("Hiding Place");
+			}
+		case ERPGSpellShape::Mark:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Projectile: return TEXT("Open Letter");
+			case ERPGSpellShape::Swing: return TEXT("Verdict");
+			default: return TEXT("Sentence");
+			}
+		case ERPGSpellShape::Whirl:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Projectile: return TEXT("Carousel");
+			case ERPGSpellShape::Slam: return TEXT("Millstone");
+			default: return TEXT("Threshing");
+			}
+		case ERPGSpellShape::Slam:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Slam: return TEXT("Double Knock");
+			case ERPGSpellShape::Projectile: return TEXT("Shrapnel");
+			default: return TEXT("Quake");
+			}
+		case ERPGSpellShape::Swing:
+			switch (Payload)
+			{
+			case ERPGSpellShape::Swing: return TEXT("Double Edge");
+			case ERPGSpellShape::Projectile: return TEXT("Parting Gift");
+			default: return TEXT("Edge");
+			}
+		default:
+			return nullptr;
+		}
+	}
+
 	const TCHAR* GetShapeName(const FRPGSpellRow& Carrier, const FRPGSpellRow& Payload)
 	{
+		if (const TCHAR* Melee = GetMeleeName(Carrier.Shape, Payload.Shape))
+		{
+			return Melee;
+		}
+		if (Carrier.Family != ERPGWeaponFamily::Wand)
+		{
+			return TEXT("Volley");
+		}
 		const bool bBeam = Payload.Shape == ERPGSpellShape::Beam;
 		switch (Carrier.Shape)
 		{
@@ -275,8 +378,33 @@ namespace RPGSpellFusionRules
 	FString MakeClause(const FRPGSpellRow& Carrier, const FRPGSpellRow& Payload)
 	{
 		const FString Noun = GetNoun(Payload);
+		const bool bFlies = Payload.Shape == ERPGSpellShape::Projectile;
+		// Needs someone to sit on.
+		const bool bMarks = Payload.Shape == ERPGSpellShape::Mark;
 		switch (Carrier.Shape)
 		{
+		case ERPGSpellShape::Guard:
+			return bFlies ? FString::Printf(TEXT("throws %s forward when you lower it"), *Noun)
+				: bMarks ? FString::Printf(TEXT("leaves %s on the attacker when you lower it"), *Noun)
+				: FString::Printf(TEXT("answers with %s when you lower it"), *Noun);
+		case ERPGSpellShape::Leap:
+			return bFlies ? FString::Printf(TEXT("throws %s ahead where you land"), *Noun) : FString::Printf(TEXT("sets off %s where you land"), *Noun);
+		case ERPGSpellShape::Lunge:
+			return bFlies ? FString::Printf(TEXT("throws %s ahead at the end"), *Noun)
+				: bMarks ? FString::Printf(TEXT("leaves %s on the last one you hit"), *Noun)
+				: FString::Printf(TEXT("ends in %s"), *Noun);
+		case ERPGSpellShape::Shelter:
+			return bFlies || Payload.Shape == ERPGSpellShape::Lunge ? FString::Printf(TEXT("keeps sending %s at the nearest enemy"), *Noun)
+				: Payload.Shape == ERPGSpellShape::Swing ? FString::Printf(TEXT("keeps lashing out with %s"), *Noun)
+				: FString::Printf(TEXT("goes out with %s"), *Noun);
+		case ERPGSpellShape::Mark:
+			return FString::Printf(TEXT("bursts into %s"), *Noun);
+		case ERPGSpellShape::Whirl:
+			return bFlies ? FString::Printf(TEXT("keeps throwing %s"), *Noun) : FString::Printf(TEXT("ends in %s"), *Noun);
+		case ERPGSpellShape::Slam:
+			return bFlies ? FString::Printf(TEXT("throws %s out of the crater"), *Noun) : FString::Printf(TEXT("sets off %s where it lands"), *Noun);
+		case ERPGSpellShape::Swing:
+			return bFlies ? FString::Printf(TEXT("sends %s after them with the last cut"), *Noun) : FString::Printf(TEXT("ends in %s"), *Noun);
 		case ERPGSpellShape::Blink:
 			switch (Payload.Shape)
 			{
@@ -402,7 +530,7 @@ namespace RPGSpellFusionRules
 		OutRow.DisplayName = bExactRecipe ? Twist->DisplayName : MakeName(Parts);
 		OutRow.Description = MakeSentence(Parts);
 		OutRow.ManaCost = FMath::RoundToFloat(FMath::Min(ManaSum * ManaDiscount * (Twist ? Twist->ManaScale : 1.f), MaxManaCost));
-		const bool bInstant = OutRow.Shape == ERPGSpellShape::Blink || OutRow.Shape == ERPGSpellShape::Shield;
+		const bool bInstant = IsInstant(OutRow.Shape);
 		// A stream that is held must not stutter.
 		const bool bStream = OutRow.Shape == ERPGSpellShape::Beam && OutRow.Duration > 0.f;
 		OutRow.CastTime = bInstant || bStream ? 0.f : FMath::Max(CastTime, MinCastTime);
@@ -541,7 +669,57 @@ FRPGSpellRow RPGSpellFusion::Grow(const FRPGSpellRow& Base, int32 Copies)
 		Row.Radius *= 1.f + 0.25f * Extra;
 		Row.Duration *= 1.f + 0.35f * Extra;
 		break;
+	case ERPGSpellShape::Swing:
+		Row.Damage *= 1.f + 1.5f * Extra;
+		Row.Range *= 1.f + 0.22f * Extra;
+		Row.Arc = FMath::Min(360.f, Row.Arc + 40.f * Extra);
+		Row.Knockback *= 1.f + 0.3f * Extra;
+		break;
+	case ERPGSpellShape::Slam:
+		Row.Damage *= 1.f + 1.5f * Extra;
+		Row.Radius *= 1.f + 0.32f * Extra;
+		Row.Knockback *= 1.f + 0.3f * Extra;
+		break;
+	case ERPGSpellShape::Whirl:
+		Row.Damage *= 1.f + 1.2f * Extra;
+		Row.Radius *= 1.f + 0.28f * Extra;
+		Row.Duration *= 1.f + 0.2f * Extra;
+		break;
+	case ERPGSpellShape::Lunge:
+		Row.Damage *= 1.f + 1.6f * Extra;
+		Row.Radius *= 1.f + 0.35f * Extra;
+		Row.Range *= 1.f + 0.25f * Extra;
+		break;
+	case ERPGSpellShape::Leap:
+		Row.Damage *= 1.f + 1.5f * Extra;
+		Row.Radius *= 1.f + 0.32f * Extra;
+		Row.Range *= 1.f + 0.2f * Extra;
+		break;
+	case ERPGSpellShape::Guard:
+		Row.Damage *= 1.f + 1.4f * Extra;
+		Row.Range *= 1.f + 0.25f * Extra;
+		Row.Arc = FMath::Min(360.f, Row.Arc + 60.f * Extra);
+		Row.Duration *= 1.f + 0.25f * Extra;
+		break;
+	case ERPGSpellShape::Shelter:
+		Row.Damage *= 1.f + 1.2f * Extra;
+		Row.Radius *= 1.f + 0.25f * Extra;
+		Row.Duration *= 1.f + 0.25f * Extra;
+		Row.Ward = FMath::Min(Row.Ward >= 1.f ? 1.f : 0.8f, Row.Ward * (1.f + 0.3f * Extra));
+		break;
+	case ERPGSpellShape::Mark:
+		Row.Damage *= 1.f + 1.4f * Extra;
+		Row.Radius *= 1.f + 0.35f * Extra;
+		break;
 	}
+	return Row;
+}
+
+FRPGSpellRow RPGSpellFusion::ScaleArea(const FRPGSpellRow& Base, float Scale)
+{
+	FRPGSpellRow Row = Base;
+	Row.Radius *= Scale;
+	Row.Range *= Scale;
 	return Row;
 }
 
@@ -562,10 +740,14 @@ bool RPGSpellFusion::Combine(const URPGDataSubsystem& Data, FName First, FName S
 	{
 		return Fail(TEXT("One of these has forgotten what it does."));
 	}
+	if (Data.FindSpell(Ingredients[0])->Family != Data.FindSpell(Others[0])->Family)
+	{
+		return Fail(TEXT("These two have never been introduced. Only weapons of one kind become one."));
+	}
 	Ingredients.Append(Others);
 	if (Ingredients.Num() > MaxIngredients)
 	{
-		return Fail(TEXT("Too much for one stick. A wand can hold three simple attacks, no more."));
+		return Fail(TEXT("Too much for one weapon. It can hold three simple attacks, no more."));
 	}
 	return RPGSpellFusionRules::Build(Data, Ingredients, OutRow) || Fail(TEXT("They refuse."));
 }
@@ -630,6 +812,22 @@ TArray<FString> RPGSpellFusion::GetEffectWords(const FRPGSpellRow& Row)
 		case ERPGElement::Nature: Words.Add(TEXT("Poisons")); break;
 		case ERPGElement::Physical: Words.Add(TEXT("Bleeds")); break;
 		}
+	}
+	if (Row.Execute > 0.f)
+	{
+		Words.Add(TEXT("Hits the wounded harder"));
+	}
+	if (Row.BackStab > 0.f)
+	{
+		Words.Add(TEXT("Hits harder from behind"));
+	}
+	if (Row.Ward >= 1.f)
+	{
+		Words.Add(TEXT("Hides you"));
+	}
+	else if (Row.Ward > 0.f)
+	{
+		Words.Add(FString::Printf(TEXT("Takes %d%% of the damage"), FMath::RoundToInt(Row.Ward * 100.f)));
 	}
 	if (!Row.IsFused() && Row.Element == ERPGElement::Frost && !Row.Infusions.Contains(ERPGElement::Frost))
 	{

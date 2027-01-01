@@ -51,6 +51,12 @@ void URPGBurnComponent::Apply(AActor* Victim, const FRPGDamageInfo& Hit, ERPGEle
 	Ailment->TickDamage.Knockback = FVector::ZeroVector;
 }
 
+bool URPGBurnComponent::IsAiling(const AActor* Actor)
+{
+	const URPGBurnComponent* Burn = Actor ? Actor->FindComponentByClass<URPGBurnComponent>() : nullptr;
+	return Burn && Burn->Ailments.Num() > 0;
+}
+
 void URPGBurnComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);

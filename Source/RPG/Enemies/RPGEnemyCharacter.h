@@ -77,6 +77,9 @@ protected:
 	/** Back home after a fight that nobody won. */
 	virtual void RecoverHealth();
 	virtual void OnKilled() {}
+	/** While nobody is near. Returns true when it does something else than wander around. */
+	virtual bool TickRest(float DeltaSeconds) { return false; }
+	virtual float GetDeathSeconds() const { return 0.45f; }
 	virtual void TickFight(float DeltaSeconds);
 	virtual void TickCorpse(float DeltaSeconds);
 	virtual bool ShouldKeepFighting() const;

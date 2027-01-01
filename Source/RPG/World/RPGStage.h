@@ -8,6 +8,7 @@ class UBoxComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPointLightComponent;
+class UStaticMeshComponent;
 class USceneComponent;
 
 /**
@@ -74,6 +75,45 @@ struct FRPGStageCamera
 	UPROPERTY() float Ahead = 0.f;
 };
 
+/** The light and the air of a stage. LOOK in its Blender file overrides single values. */
+USTRUCT()
+struct FRPGStageLook
+{
+	GENERATED_BODY()
+
+	/** Moonlight: it draws edges, long shadows and shafts in the haze. */
+	UPROPERTY() float MoonPitch = -40.f;
+	UPROPERTY() float MoonYaw = 148.f;
+	UPROPERTY() float Moon = 5.2f;
+	UPROPERTY() TArray<double> MoonColor = { 0.6, 0.74, 1.0 };
+	/** Light without shadows that keeps the dark parts blue and readable. */
+	UPROPERTY() float Fill = 1.3f;
+	UPROPERTY() float Sky = 6.f;
+	UPROPERTY() float Exposure = 0.4f;
+	/** How thick the air is, and how much of the moon and of each flame it catches. */
+	UPROPERTY() float Haze = 0.016f;
+	UPROPERTY() TArray<double> HazeColor = { 0.03, 0.05, 0.11 };
+	UPROPERTY() float MoonShafts = 4.f;
+	UPROPERTY() float LightShafts = 3.f;
+	/** Multiplies the light of flames and lamps. */
+	UPROPERTY() float Lamps = 1.f;
+	UPROPERTY() float Bloom = 1.1f;
+	/** Star-shaped glare around everything very bright. */
+	UPROPERTY() bool Glare = true;
+	UPROPERTY() float LensFlare = 0.35f;
+	UPROPERTY() float Vignette = 0.5f;
+	/** Softness of what is far in front of or behind the player, like a photograph of a model. 0 keeps everything sharp. */
+	UPROPERTY() float Blur = 1.f;
+	/** Tint of the darkest and of the brightest parts. */
+	UPROPERTY() TArray<double> ShadowTint = { 0.94, 0.97, 1.1 };
+	UPROPERTY() TArray<double> LightTint = { 1.05, 1.0, 0.94 };
+	/** Soft discs of light around flames and lamps. 0 for none. */
+	UPROPERTY() float Halos = 1.f;
+	/** Tiny things that drift through the mist. */
+	UPROPERTY() float Motes = 1.f;
+	UPROPERTY() TArray<double> MoteColor = { 1.0, 0.8, 0.5 };
+};
+
 USTRUCT()
 struct FRPGStageData
 {
@@ -85,11 +125,14 @@ struct FRPGStageData
 	UPROPERTY() TArray<FRPGStageEffect> Effects;
 	UPROPERTY() TArray<FRPGStageBlocker> Blockers;
 	UPROPERTY() FRPGStageCamera Camera;
+	UPROPERTY() FRPGStageLook Look;
 	UPROPERTY() FRPGEncounterData Encounter;
 	/** Solid ground, as groups of four: lowest X and Y, highest X and Y. */
 	UPROPERTY() TArray<double> Floors;
 	/** Middle of the boss arena. */
 	UPROPERTY() TArray<double> Ritual;
+	/** A stage without art, for tests: its ground and blockers are drawn as grey boxes. */
+	UPROPERTY() bool Grey = false;
 
 	/** False if there is no such file, which is the case for generated zones. */
 	static bool Load(FName ZoneId, FRPGStageData& Out);
@@ -102,6 +145,8 @@ public:
 	/** Adds every component it creates to OutComponents, which owns them. */
 	void Build(AActor& Owner, const FRPGStageData& Data, FName ZoneId, TArray<TObjectPtr<USceneComponent>>& OutComponents);
 	void Tick(double Time);
+	/** An empty or unknown name does nothing. */
+	void HidePart(const FString& Part);
 	void Reset();
 
 	/** The ritual circle and its light, if this stage has them. */
@@ -117,6 +162,8 @@ private:
 		float Phase = 0.f;
 	};
 	TArray<FFlame> Flames;
+	/** The large meshes of the stage, by name. */
+	TMap<FString, TWeakObjectPtr<UStaticMeshComponent>> Parts;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Circle;
 	TWeakObjectPtr<UPointLightComponent> CircleLight;
 };

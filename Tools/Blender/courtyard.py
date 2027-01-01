@@ -18,7 +18,7 @@ TERRACE_Z = 175
 STAIRS_Y, STAIRS_HALF = 1560, 190
 RITUAL = (30, 1900)
 # How the game looks at this area. Lower and wider than elsewhere, with the player below the middle, so that the castle shows.
-CAMERA = {"pitch": 33, "fov": 48, "arm": 2450, "ahead": 300}
+CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 300}
 
 def _wave(text, at_once, **groups):
     """at_once is how many may be alive together. The rest waits behind the gates."""

@@ -1,6 +1,5 @@
 #include "Magic/RPGWandBeltComponent.h"
 
-#include "Components/CapsuleComponent.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
@@ -9,16 +8,17 @@
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Crafting/RPGWandFX.h"
-#include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
+#include "Magic/RPGMeleeComponent.h"
 #include "Magic/RPGSpellFXManager.h"
 #include "Magic/RPGSpellGroundArea.h"
 #include "Magic/RPGSpellProjectile.h"
 #include "Magic/RPGSpellShield.h"
+#include "Player/RPGHeldWeaponComponent.h"
 #include "Player/RPGMageCharacter.h"
 #include "RPG.h"
 #include "TimerManager.h"
@@ -50,11 +50,7 @@ namespace RPGWandBeltTuning
 	constexpr int32 LevelWithoutProgression = 10;
 	constexpr double NotifyInterval = 0.8;
 
-	/** Chains prefer enemies this close to the cursor over everything else in range. */
-	constexpr float ChainAimRadius = 350.f;
-	constexpr float ChainAimDot = 0.55f;
 	constexpr float MinBlinkDistance = 200.f;
-	constexpr int32 BlinkAttempts = 6;
 
 	constexpr float CopyInterval = 0.2f;
 	constexpr float CopyOffset = 260.f;
@@ -79,6 +75,13 @@ namespace RPGWandBeltTuning
 	constexpr int32 MaxCarriers = 3;
 	/** Taken off the cooldown per kill. */
 	constexpr double RefundSeconds = 3.0;
+	/** Momentum: taken off for each enemy hit, but never more than this share of the whole cooldown. */
+	constexpr float MomentumSeconds = 0.35f;
+	constexpr float MomentumShare = 0.5f;
+
+	/** Attacks that are used without a pause live from their cooldown alone, so attack speed shortens it. */
+	constexpr float QuickCooldown = 1.2f;
+	constexpr float MinSwiftness = 0.4f;
 }
 
 URPGWandBeltComponent::URPGWandBeltComponent()
@@ -94,6 +97,7 @@ void URPGWandBeltComponent::BeginPlay()
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		Events->OnEnemyKilled.AddUObject(this, &URPGWandBeltComponent::OnEnemyKilled);
+		Events->OnDamageDealt.AddUObject(this, &URPGWandBeltComponent::OnDamageDealt);
 	}
 	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
 	{
@@ -102,7 +106,10 @@ void URPGWandBeltComponent::BeginPlay()
 	if (!GetMage())
 	{
 		UE_LOG(LogRPG, Error, TEXT("The wand belt only works on ARPGMageCharacter"));
+		return;
 	}
+	Melee = NewObject<URPGMeleeComponent>(GetOwner());
+	Melee->RegisterComponent();
 }
 
 void URPGWandBeltComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -110,6 +117,7 @@ void URPGWandBeltComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		Events->OnEnemyKilled.RemoveAll(this);
+		Events->OnDamageDealt.RemoveAll(this);
 	}
 	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
 	{
@@ -167,6 +175,10 @@ void URPGWandBeltComponent::OnSlotPressed(int32 SlotIndex)
 
 void URPGWandBeltComponent::OnSlotHeld(int32 SlotIndex)
 {
+	if (Melee)
+	{
+		Melee->HoldGuard(SlotIndex);
+	}
 	TryCast(SlotIndex, false);
 }
 
@@ -300,7 +312,8 @@ FRPGSpellCast URPGWandBeltComponent::MakeCast(const FCastOrder& Order, const FRP
 	const auto GetTotal = [Stats, &Order](ERPGStat Stat) { return Stats->GetStat(Stat) + Order.WandStats.FindRef(Stat); };
 
 	FRPGSpellCast Spell;
-	Spell.Row = Row;
+	const float Area = FMath::Max(0.3f, 1.f + Stats->GetStat(ERPGStat::AreaSize));
+	Spell.Row = RPGSpellFusion::ScaleArea(Row, Area);
 	Spell.Look = RPGWandFX::MakeLook(Row);
 	Spell.WandId = Order.WandId;
 	Spell.Caster = GetOwner();
@@ -308,6 +321,7 @@ FRPGSpellCast URPGWandBeltComponent::MakeCast(const FCastOrder& Order, const FRP
 	const float ArcaneCrit = Row.Infusions.Contains(ERPGElement::Arcane) ? RPGWandBeltTuning::ArcaneCrit : 0.f;
 	Spell.CritChance = FMath::Clamp(GetTotal(ERPGStat::CritChance) + ArcaneCrit, 0.f, 1.f);
 	Spell.CritDamage = FMath::Max(1.f, GetTotal(ERPGStat::CritDamage));
+	Spell.AfflictionPower = Stats->GetStat(ERPGStat::AfflictionPower);
 	Spell.Pierces = Order.Wand.Has(ERPGWandTrait::Piercing) ? 1 : 0;
 	Spell.bSplits = Order.Wand.Has(ERPGWandTrait::Splitting);
 	Spell.CritMana = Order.Wand.Has(ERPGWandTrait::Leech) ? RPGWandBeltTuning::LeechMana : 0.f;
@@ -323,7 +337,7 @@ FRPGSpellCast URPGWandBeltComponent::MakeCast(const FCastOrder& Order, const FRP
 			{
 				FRPGSpellRow Grown = RPGSpellFusion::Grow(*Base, Payload.Copies);
 				Grown.Damage *= Payload.Power;
-				Payloads.Add(MoveTemp(Grown));
+				Payloads.Add(RPGSpellFusion::ScaleArea(Grown, Area));
 			}
 		}
 		Spell.Payloads = MakeShared<TArray<FRPGSpellRow>>(MoveTemp(Payloads));
@@ -423,7 +437,7 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 		{
 			Notify(GetPlayerLevel() < UnlockLevel
 				? FText::Format(NSLOCTEXT("RPGWandBelt", "Locked", "[{0}] opens at level {1}"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex)), UnlockLevel)
-				: FText::Format(NSLOCTEXT("RPGWandBelt", "Empty", "No wand on [{0}]. Open your bag with I"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex))));
+				: FText::Format(NSLOCTEXT("RPGWandBelt", "Empty", "Nothing on [{0}]. Open your bag with I"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex))));
 		}
 		return;
 	}
@@ -442,10 +456,19 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 		}
 		return;
 	}
+	if (Melee->IsCarried())
+	{
+		if (bExplain)
+		{
+			QueueCast(SlotIndex, 0.08f);
+		}
+		return;
+	}
 
 	FCastOrder Order;
 	Order.WandId = Wand->Id;
 	Order.SpellId = Row->Id;
+	Order.Slot = SlotIndex;
 	Order.Wand = Wand->Wand;
 	Order.WandStats = Wand->Stats;
 	const FRPGWandProps& Props = Order.Wand;
@@ -457,6 +480,9 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 		return;
 	}
 
+	// The shield gives back what it holds before anything else begins.
+	Melee->LowerGuard();
+
 	const double Pause = Now - LastCastTime;
 	FrenzyStacks = Pause < RPGWandBeltTuning::FrenzyPause ? FMath::Min(FrenzyStacks + 1, RPGWandBeltTuning::MaxFrenzyStacks) : 0;
 	const float Haste = Props.Has(ERPGWandTrait::Frenzy) ? 1.f - RPGWandBeltTuning::FrenzyPerStack * FrenzyStacks : 1.f;
@@ -466,16 +492,27 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 	LastCastTime = Now;
 
 	const float Reduction = FMath::Clamp(Mage->GetStats()->GetStat(ERPGStat::CooldownReduction), 0.f, RPGWandBeltTuning::MaxCooldownReduction);
-	const float CastTime = FMath::Max(0.f, Row->CastTime);
+	const float Swiftness = 1.f / FMath::Max(RPGWandBeltTuning::MinSwiftness, 1.f + Mage->GetStats()->GetStat(ERPGStat::AttackSpeed));
+	const float CastTime = FMath::Max(0.f, Row->CastTime) * Swiftness;
 	FWandState& State = WandStates.FindOrAdd(Order.WandId);
-	State.CooldownTotal = Numbers.Cooldown * Haste * (1.f - Reduction);
+	State.CooldownTotal = Numbers.Cooldown * Haste * (1.f - Reduction) * (Row->Cooldown <= RPGWandBeltTuning::QuickCooldown ? Swiftness : 1.f);
+	State.MomentumLeft = Row->Twist == ERPGSpellTwist::Momentum ? State.CooldownTotal * RPGWandBeltTuning::MomentumShare : 0.f;
 	State.ReadyTime = Now + State.CooldownTotal;
 	++State.Casts;
-	NextCastTime = Now + CastTime + Props.CastDelay * Haste;
+	NextCastTime = Now + CastTime + Props.CastDelay * Haste * Swiftness;
 
 	// Held wands keep facing the cursor until the next shot, or the body would swing back between two bolts.
 	Mage->FaceAim(FMath::Max(CastTime + 0.25f, FMath::Min(State.CooldownTotal + 0.1f, 0.7f)));
-	Mage->GetVisual()->PlayAction(TEXT("Cast"), CastTime + 0.22f);
+	Mage->GetHeldWeapon()->Use(Order.WandId);
+	const bool bWand = Row->Family == ERPGWeaponFamily::Wand;
+	if (bWand)
+	{
+		Mage->GetVisual()->PlayAction(TEXT("Cast"), CastTime + 0.22f);
+	}
+	else
+	{
+		Melee->WindUp(*Row, CastTime);
+	}
 
 	if (CastTime <= 0.01f)
 	{
@@ -486,7 +523,8 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 	PendingCast = Order;
 	bCasting = true;
 	World->GetTimerManager().SetTimer(CastTimer, this, &URPGWandBeltComponent::ReleasePendingCast, CastTime, false);
-	if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
+	// Runes and streaming power are for mages. Steel only needs to be raised.
+	if (ARPGSpellFXManager* FX = bWand ? ARPGSpellFXManager::Get(this) : nullptr)
 	{
 		FX->BeginCast(GetMuzzle(), RPGWandFX::MakeLook(*Row), CastTime, (Row->IsFused() ? 1.45f : 1.f) * Order.Power);
 	}
@@ -516,7 +554,16 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 	Spell.SpellPower *= RPGWandCraft::GetCopyPower(Copies);
 
 	RPGSpellCombat::RememberLook(Spell, GetWorld());
-	if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this))
+	if (Row->Shape != ERPGSpellShape::Guard && Row->Shape != ERPGSpellShape::Shelter && Melee->TakeAmbush())
+	{
+		Spell.CritChance = 1.f;
+	}
+	if (Row->Shape == ERPGSpellShape::Guard)
+	{
+		Melee->RaiseGuard(Spell, Order.Slot);
+		return;
+	}
+	if (ARPGSpellFXManager* FX = Row->Family == ERPGWeaponFamily::Wand ? ARPGSpellFXManager::Get(this) : nullptr)
 	{
 		const FVector Direction = GetMage()->GetAimDirection();
 		const float Power = (Row->IsFused() ? 2.f : Row->CastTime > 0.01f ? 1.6f : 0.8f) * Order.Power;
@@ -537,7 +584,7 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 		ReleaseLater(Spell, Order.Wand.Spread, Index, RPGWandBeltTuning::CopyInterval * ++Later);
 	}
 	// The trait can only be on a wand whose attack may be repeated, but a merge may have put it into another one.
-	if (Order.bRepeats && Row->Shape != ERPGSpellShape::Blink && Row->Shape != ERPGSpellShape::Shield && Row->Shape != ERPGSpellShape::Beam)
+	if (Order.bRepeats && RPGWandCraft::Suits(ERPGWandTrait::Echoing, *Row))
 	{
 		ReleaseLater(Spell, Order.Wand.Spread, 0, RPGWandBeltTuning::CopyInterval * ++Later);
 	}
@@ -582,6 +629,21 @@ void URPGWandBeltComponent::ReleaseShape(const FRPGSpellCast& Spell, int32 Copie
 		// Shields have no damage to deal, so Damage is how much they absorb.
 		ARPGSpellShield::Raise(GetOwner(), Spell, Spell.Row.Damage * Spell.SpellPower);
 		break;
+	default:
+		Melee->Release(Spell);
+		break;
+	}
+}
+
+void URPGWandBeltComponent::OnDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied)
+{
+	// Wounds that burn or bleed name the weapon as well, but they do not push.
+	FWandState* State = Info.SourceTeam == ERPGTeam::Player && !Info.Knockback.IsNearlyZero() ? WandStates.Find(Info.SourceId) : nullptr;
+	if (State && State->MomentumLeft > 0.f)
+	{
+		const float Taken = FMath::Min(State->MomentumLeft, RPGWandBeltTuning::MomentumSeconds);
+		State->MomentumLeft -= Taken;
+		State->ReadyTime -= Taken;
 	}
 }
 
@@ -606,7 +668,7 @@ void URPGWandBeltComponent::OnEnemyKilled(const FRPGEnemyKilledEvent& Event)
 		}
 	}
 
-	if (!Wand->Wand.Has(ERPGWandTrait::KillEcho) || Now < NextKillEchoTime || Row->Shape == ERPGSpellShape::Blink || Row->Shape == ERPGSpellShape::Shield)
+	if (!Wand->Wand.Has(ERPGWandTrait::KillEcho) || Now < NextKillEchoTime || !RPGWandCraft::Suits(ERPGWandTrait::KillEcho, *Row))
 	{
 		return;
 	}
@@ -687,25 +749,7 @@ void URPGWandBeltComponent::ReleaseChain(const FRPGSpellCast& Spell)
 	const FVector AimDirection = Mage->GetAimDirection();
 	ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(this);
 
-	AActor* Next = nullptr;
-	double BestDistance = UE_BIG_NUMBER;
-	for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargets(GetWorld(), Origin, Spell.Row.Range))
-	{
-		AActor* Candidate = Target.Get();
-		if (!Candidate)
-		{
-			continue;
-		}
-		const FVector Location = Candidate->GetActorLocation();
-		const double Distance = FVector::Dist2D(Location, AimPoint);
-		const bool bInCone = FVector::DotProduct((Location - Origin).GetSafeNormal2D(), AimDirection) > RPGWandBeltTuning::ChainAimDot;
-		if ((bInCone || Distance < RPGWandBeltTuning::ChainAimRadius) && Distance < BestDistance)
-		{
-			BestDistance = Distance;
-			Next = Candidate;
-		}
-	}
-
+	AActor* Next = RPGMeleeCombat::FindAimed(*Mage, Spell.Row.Range);
 	const FVector From = GetMuzzle();
 	if (!Next)
 	{
@@ -788,36 +832,11 @@ void URPGWandBeltComponent::ReleaseBlink(const FRPGSpellCast& Spell)
 	const FVector Start = Mage->GetActorLocation();
 	const FVector Direction = Mage->GetAimDirection();
 	const float Wanted = static_cast<float>(FVector::Dist2D(Mage->GetAimPoint(), Start));
-	float Distance = FMath::Clamp(Wanted, FMath::Min(RPGWandBeltTuning::MinBlinkDistance, Spell.Row.Range), Spell.Row.Range);
-
-	// Slightly smaller than the body and lifted, so the sweep does not catch on the floor. Enemies do not block it, walls do.
-	float BodyRadius = 0.f;
-	float BodyHalfHeight = 0.f;
-	Mage->GetCapsuleComponent()->GetScaledCapsuleSize(BodyRadius, BodyHalfHeight);
-	const FCollisionShape Shape = FCollisionShape::MakeCapsule(BodyRadius * 0.9f, BodyHalfHeight * 0.85f);
-	const FVector Lift(0.f, 0.f, BodyHalfHeight * 0.2f);
-
-	FHitResult Wall;
-	if (RPGSpellCombat::SweepWorld(GetWorld(), Start + Lift, Start + Lift + Direction * Distance, Shape, Mage, Wall))
+	const float Distance = RPGMeleeCombat::FindClearWay(*Mage, Direction,
+		FMath::Clamp(Wanted, FMath::Min(RPGWandBeltTuning::MinBlinkDistance, Spell.Row.Range), Spell.Row.Range), false);
+	if (Distance > 1.f)
 	{
-		Distance = Wall.bStartPenetrating ? 0.f : FMath::Max(0.f, Wall.Distance - 12.f);
-	}
-
-	// Another body may stand at the destination. TeleportTo looks for room around it, otherwise come up a little shorter.
-	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
-	for (int32 Attempt = 0; Attempt < RPGWandBeltTuning::BlinkAttempts && Distance > 1.f; ++Attempt)
-	{
-		const float Fraction = 1.f - static_cast<float>(Attempt) / RPGWandBeltTuning::BlinkAttempts;
-		const FVector Landing = Start + Direction * Distance * Fraction;
-		// Never into the river or the abyss.
-		if (Events && !Events->HasFloor(Landing))
-		{
-			continue;
-		}
-		if (Mage->TeleportTo(Landing, Direction.Rotation()))
-		{
-			break;
-		}
+		RPGMeleeCombat::Land(*Mage, Start, Start + Direction * Distance);
 	}
 	const FVector Exit = Mage->GetActorLocation();
 

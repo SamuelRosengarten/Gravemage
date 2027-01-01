@@ -27,9 +27,21 @@ TILES = {
     "ground_grass": (384, 40, 2.0, 0.85, 1.0),
     "blood_water": (384, 28, 1.4, 0.08, 0.2),
     "bark_leaves": (256, 32, 2.4, 0.8, 1.0),
+    "bark_dead": (256, 32, 3.2, 0.7, 1.0),
+    "leaves_red": (256, 32, 2.6, 0.6, 1.0),
+    "forest_floor": (384, 40, 2.4, 0.75, 1.0),
+    "forest_road": (384, 40, 3.0, 0.38, 0.9),
+    "tent_cloth": (256, 32, 1.6, 0.85, 1.0),
+    "swamp_mud": (384, 40, 2.4, 0.3, 0.85),
+    "wet_planks": (256, 32, 2.4, 0.42, 0.95),
+    "thatch": (256, 32, 2.8, 0.8, 1.0),
+    "egg_skin": (256, 32, 1.8, 0.16, 0.5),
 }
+# Drawn so that they repeat exactly. Cutting them would only make a seam.
+SEAMLESS = {"bark_dead", "leaves_red", "forest_floor", "forest_road", "tent_cloth", "swamp_mud", "wet_planks", "thatch", "egg_skin"}
 # name: (width in texels, colours)
-CUTOUTS = {"decal_rune_circle": (1024, 24), "decal_ivy": (384, 32), "window_stained": (192, 40), "door_wood": (256, 40)}
+CUTOUTS = {"decal_rune_circle": (1024, 24), "decal_ivy": (384, 32), "window_stained": (192, 40), "door_wood": (256, 40), "leaf_spray": (192, 24), "decal_blood": (192, 16),
+           "reeds": (192, 24), "fish_net": (192, 16), "web": (192, 16)}
 FLIPBOOKS = {"fx_flame": 1024, "fx_smoke": 1024}
 
 
@@ -113,7 +125,8 @@ def tile(name):
     size, colours, bump, smooth, rough = TILES[name]
     rgb = to_array(load(name).resize((size * 2, size * 2), Image.LANCZOS))
     before = seam_error(rgb)
-    rgb = to_array(to_image(crop_to_repeat(rgb)).resize((size * 2, size * 2), Image.LANCZOS))
+    if name not in SEAMLESS:
+        rgb = to_array(to_image(crop_to_repeat(rgb)).resize((size * 2, size * 2), Image.LANCZOS))
     rgb = flatten_light(rgb)
     small = to_image(rgb).resize((size, size), Image.BOX)
     colour = palette(small, colours).convert("RGB")

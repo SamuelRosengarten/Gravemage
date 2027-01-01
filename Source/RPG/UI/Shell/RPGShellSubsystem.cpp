@@ -1,5 +1,7 @@
 #include "UI/Shell/RPGShellSubsystem.h"
 
+#include "Core/RPGClasses.h"
+#include "Loot/RPGSaveGame.h"
 #include "Engine/GameInstance.h"
 #include "Graphics/RPGSettings.h"
 #include "Kismet/GameplayStatics.h"
@@ -9,8 +11,6 @@
 namespace RPGShellPrivate
 {
 	/** The slots of Loot/RPGSaveGame.cpp. */
-	const TCHAR* const SaveSlots[] = { TEXT("RPG_Main"), TEXT("RPG_Backup") };
-	constexpr int32 SaveUser = 0;
 }
 
 URPGRunRecord& URPGRunRecord::Get()
@@ -70,14 +70,7 @@ void URPGShellSubsystem::Deinitialize()
 
 bool URPGShellSubsystem::SaveFileExists()
 {
-	for (const TCHAR* Slot : RPGShellPrivate::SaveSlots)
-	{
-		if (UGameplayStatics::DoesSaveGameExist(Slot, RPGShellPrivate::SaveUser))
-		{
-			return true;
-		}
-	}
-	return false;
+	return !URPGSaveGame::GetLastClass().IsNone();
 }
 
 bool URPGShellSubsystem::HasSave() const
@@ -89,7 +82,21 @@ void URPGShellSubsystem::StartNewGame(const UObject* WorldContext)
 {
 	bShowTitle = false;
 	bWipePending = true;
-	ReloadMap(WorldContext, TEXT("NewGame"));
+	// The game mode buries the old character of this class, when the old world can no longer save it.
+	const FName ClassId = ChosenClass.IsNone() ? RPGClasses::GetDefaultClass() : ChosenClass;
+	ReloadMap(WorldContext, TEXT("NewGame=") + ClassId.ToString());
+}
+
+void URPGShellSubsystem::ChooseClass(FName ClassId)
+{
+	ChosenClass = ClassId;
+}
+
+void URPGShellSubsystem::ContinueAs(const UObject* WorldContext, FName ClassId)
+{
+	ChosenClass = ClassId;
+	bClassPending = true;
+	RestartArea(WorldContext);
 }
 
 void URPGShellSubsystem::RestartArea(const UObject* WorldContext)
@@ -118,18 +125,17 @@ void URPGShellSubsystem::ReloadMap(const UObject* WorldContext, const FString& O
 
 void URPGShellSubsystem::HandleWorldInitialized(UWorld* World, const UWorld::InitializationValues Values)
 {
+	if (bClassPending && World && World->IsGameWorld())
+	{
+		// Now, because the character of the title has just been saved and was the last one until here.
+		bClassPending = false;
+		URPGSaveGame::SetLastClass(ChosenClass);
+	}
 	if (!bWipePending || !World || !World->IsGameWorld())
 	{
 		return;
 	}
 	bWipePending = false;
-	for (const TCHAR* Slot : RPGShellPrivate::SaveSlots)
-	{
-		if (UGameplayStatics::DoesSaveGameExist(Slot, RPGShellPrivate::SaveUser))
-		{
-			UGameplayStatics::DeleteGameInSlot(Slot, RPGShellPrivate::SaveUser);
-		}
-	}
 	URPGRunRecord& Record = URPGRunRecord::Get();
 	Record.Reset();
 	Record.bStarted = true;

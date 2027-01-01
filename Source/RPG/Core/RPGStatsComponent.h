@@ -30,16 +30,18 @@ public:
 	bool TrySpendMana(float Amount);
 	void RestoreMana(float Amount);
 	float GetMana() const { return Mana; }
-	float GetMaxMana() const { return GetStat(ERPGStat::MaxMana); }
+	float GetMaxMana() const { return FMath::Max(1.f, GetStat(ERPGStat::MaxMana)); }
 
 	FRPGOnStatsChanged OnStatsChanged;
 	FRPGOnManaChanged OnManaChanged;
 
 private:
-	/** SpellPower is a damage multiplier, CritDamage a multiplier on critical hits, MoveSpeed cm/s, ManaRegen per second. */
+	/** SpellPower is a damage multiplier, CritDamage a multiplier on critical hits, MoveSpeed cm/s, ManaRegen and HealthRegen per second. */
 	UPROPERTY(EditAnywhere, Category = "Stats")
 	TMap<ERPGStat, float> BaseStats;
 
 	TMap<FName, TMap<ERPGStat, float>> Modifiers;
 	float Mana = 0.f;
+	/** Life that has grown back but is not a whole point yet. */
+	float RegenOwed = 0.f;
 };

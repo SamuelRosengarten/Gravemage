@@ -1,4 +1,5 @@
 # The courtyard from fixed spots, with and without the interface.
+0.5 rpg.Zone Courtyard
 5 rpg.God
 5 rpg.Teleport -60 1350
 7.5 shot showui filename="@OUT@/1-court.png"

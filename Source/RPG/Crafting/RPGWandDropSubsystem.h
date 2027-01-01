@@ -8,7 +8,7 @@
 struct FRPGEnemyKilledEvent;
 
 /**
- * Lets enemies leave wands behind, by Content/Data/WandDrops.json. Wands are what the whole game is about, so they do not depend
+ * Lets enemies leave wands behind, or whatever weapon the player's class uses, by Content/Data/WandDrops.json. Wands are what the whole game is about, so they do not depend
  * on luck: every few kills one drops for certain, and none is repeated until every other one has been seen.
  * Each wand is rolled when it falls. What lies on the ground is exactly what is picked up.
  */

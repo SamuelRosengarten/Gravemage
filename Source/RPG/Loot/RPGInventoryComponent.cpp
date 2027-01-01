@@ -1,5 +1,6 @@
 #include "Loot/RPGInventoryComponent.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
@@ -23,8 +24,8 @@ namespace RPGInventoryPrivate
 		TEXT("Equipment.Hat"), TEXT("Equipment.Robe"), TEXT("Equipment.Ring")
 	};
 
-	/** The humble one for the left mouse button and a fire one for the right. */
-	const TCHAR* const StarterWands[] = { TEXT("StaffTwig"), TEXT("WandCandle") };
+	/** For wands that have forgotten what they were, when their class has no first weapon either. */
+	const TCHAR* const PlainWand = TEXT("StaffTwig");
 
 	int32 GetMaxStack(const FRPGItemRow& Row)
 	{
@@ -111,6 +112,16 @@ const FRPGItemRow* URPGInventoryComponent::FindRow(FName ItemId) const
 {
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	return Data && !ItemId.IsNone() ? Data->FindItem(ItemId) : nullptr;
+}
+
+const TCHAR* URPGInventoryComponent::GetNoun(bool bPlural) const
+{
+	return RPGClasses::GetWeaponNoun(RPGClasses::GetFamily(GetOwner()), bPlural);
+}
+
+bool URPGInventoryComponent::CanUse(const FRPGItemRow& Row) const
+{
+	return RPGWandCraft::IsWand(Row) && Row.Wand.Family == RPGClasses::GetFamily(GetOwner());
 }
 
 void URPGInventoryComponent::Notify(const FString& Message) const
@@ -220,7 +231,7 @@ void URPGInventoryComponent::OnLevelUp(int32 NewLevel)
 		for (const FRPGItemStack& Stack : Slots)
 		{
 			const FRPGItemRow* Row = Stack.IsEmpty() ? nullptr : FindRow(Stack.ItemId);
-			if (Row && RPGWandCraft::IsWand(*Row) && (!Waiting || Row->Rarity > Waiting->Rarity))
+			if (Row && CanUse(*Row) && (!Waiting || Row->Rarity > Waiting->Rarity))
 			{
 				Waiting = Row;
 			}
@@ -231,7 +242,7 @@ void URPGInventoryComponent::OnLevelUp(int32 NewLevel)
 		}
 		else
 		{
-			Notify(FString::Printf(TEXT("Key %s opens. It wants a wand."), *Key));
+			Notify(FString::Printf(TEXT("Key %s opens. It wants a %s."), *Key, GetNoun()));
 		}
 	}
 }
@@ -316,7 +327,7 @@ int32 URPGInventoryComponent::AddWands(const FRPGItemRow& Row, int32 Count)
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	while (Data && Count > 0)
 	{
-		const int32 BeltSlot = FindFreeBeltSlot();
+		const int32 BeltSlot = CanUse(Row) ? FindFreeBeltSlot() : INDEX_NONE;
 		const int32 BagSlot = FindFreeBagSlot();
 		if (BeltSlot == INDEX_NONE && BagSlot == INDEX_NONE)
 		{
@@ -356,7 +367,7 @@ int32 URPGInventoryComponent::AddWands(const FRPGItemRow& Row, int32 Count)
 bool URPGInventoryComponent::PlaceOnBelt(FName WandId, int32 SlotIndex)
 {
 	const FRPGItemRow* Row = FindRow(WandId);
-	if (!Row || !RPGWandCraft::IsWand(*Row) || !IsBeltSlotOpen(SlotIndex))
+	if (!Row || !CanUse(*Row) || !IsBeltSlotOpen(SlotIndex))
 	{
 		return false;
 	}
@@ -460,11 +471,11 @@ bool URPGInventoryComponent::TakeApart(FName WandId)
 	}
 	const FName First = Row->Wand.Parents[0];
 	const FName Second = Row->Wand.Parents[1];
-	const int32 BeltSlot = FindFreeBeltSlot();
+	const int32 BeltSlot = CanUse(*Row) ? FindFreeBeltSlot() : INDEX_NONE;
 	const int32 BagSlot = FindFreeBagSlot();
 	if (BeltSlot == INDEX_NONE && BagSlot == INDEX_NONE)
 	{
-		Notify(TEXT("Two wands need two places. Make some room first."));
+		Notify(FString::Printf(TEXT("Two %s need two places. Make some room first."), GetNoun(true)));
 		return false;
 	}
 
@@ -495,9 +506,11 @@ void URPGInventoryComponent::GiveStarterWands()
 	{
 		return;
 	}
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(RPGInventoryPrivate::StarterWands); ++Index)
+	const FRPGClassRow* Class = RPGClasses::FindRow(GetOwner());
+	const TArray<FName> Starters = Class ? Class->StartWeapons : TArray<FName>{ RPGInventoryPrivate::PlainWand };
+	for (int32 Index = 0; Index < FMath::Min(Starters.Num(), Belt.Num()); ++Index)
 	{
-		const FRPGItemRow* Base = FindRow(RPGInventoryPrivate::StarterWands[Index]);
+		const FRPGItemRow* Base = FindRow(Starters[Index]);
 		const FRPGItemRow* Wand = Base ? RegisterWand(RPGWandCraft::Make(*Base)) : nullptr;
 		if (Wand)
 		{
@@ -571,10 +584,15 @@ bool URPGInventoryComponent::UseSlot(int32 SlotIndex)
 	}
 	if (RPGWandCraft::IsWand(*Row))
 	{
+		if (!CanUse(*Row))
+		{
+			Notify(FString::Printf(TEXT("Nobody ever showed you how to hold a %s. It can still be sold."), RPGClasses::GetWeaponNoun(Row->Wand.Family)));
+			return false;
+		}
 		const int32 BeltSlot = FindFreeBeltSlot();
 		if (BeltSlot == INDEX_NONE)
 		{
-			Notify(TEXT("Every open key has a wand. Drag this one onto the key you want."));
+			Notify(FString::Printf(TEXT("Every open key has a %s. Drag this one onto the key you want."), GetNoun()));
 			return false;
 		}
 		return PlaceOnBelt(Row->Id, BeltSlot);
@@ -646,7 +664,7 @@ int32 URPGInventoryComponent::SellSlot(int32 SlotIndex, bool bWholeStack)
 	const FRPGItemRow* Row = FindRow(Slots[SlotIndex].ItemId);
 	if (Row && RPGWandCraft::IsWand(*Row) && GetWands().Num() <= 1)
 	{
-		Notify(TEXT("Your last wand. The merchant is not that cruel."));
+		Notify(FString::Printf(TEXT("Your last %s. The merchant is not that cruel."), GetNoun()));
 		return 0;
 	}
 	const int32 Count = bWholeStack ? Slots[SlotIndex].Count : 1;
@@ -674,6 +692,12 @@ void URPGInventoryComponent::DrinkManaPotion()
 	DrinkBest(false);
 }
 
+float URPGInventoryComponent::GetPotionPower() const
+{
+	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
+	return Stats ? FMath::Max(0.f, 1.f + Stats->GetStat(ERPGStat::PotionPower)) : 1.f;
+}
+
 void URPGInventoryComponent::DrinkBest(bool bHealth)
 {
 	const URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
@@ -691,7 +715,7 @@ void URPGInventoryComponent::DrinkBest(bool bHealth)
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
 		const FRPGItemRow* Row = Slots[Index].IsEmpty() ? nullptr : FindRow(Slots[Index].ItemId);
-		const float Amount = !Row || Row->Type != ERPGItemType::Potion ? 0.f : (bHealth ? Row->HealAmount : Row->ManaAmount);
+		const float Amount = !Row || Row->Type != ERPGItemType::Potion ? 0.f : (bHealth ? Row->HealAmount : Row->ManaAmount) * GetPotionPower();
 		if (Amount <= 0.f)
 		{
 			continue;
@@ -732,8 +756,8 @@ bool URPGInventoryComponent::DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row)
 		return false;
 	}
 
-	Health->Heal(Row.HealAmount);
-	Stats->RestoreMana(Row.ManaAmount);
+	Health->Heal(Row.HealAmount * GetPotionPower());
+	Stats->RestoreMana(Row.ManaAmount * GetPotionPower());
 	PotionReadyTime = World->GetTimeSeconds() + PotionCooldown;
 	RemoveFromSlot(SlotIndex, 1);
 	OnInventoryChanged.Broadcast();
@@ -799,7 +823,8 @@ bool URPGInventoryComponent::RepairWand(FRPGItemRow& Wand) const
 		const FRPGItemRow* Look = Data->FindItem(Wand.Wand.LookId);
 		if (!Look || Look->Wand.bInstance || !Data->FindSpell(Look->Wand.SpellId))
 		{
-			Look = Data->FindItem(RPGInventoryPrivate::StarterWands[0]);
+			const FRPGClassRow* Class = RPGClasses::FindRow(GetOwner());
+			Look = Data->FindItem(Class && Class->StartWeapons.Num() > 0 ? Class->StartWeapons[0] : FName(RPGInventoryPrivate::PlainWand));
 		}
 		if (!Look)
 		{
@@ -807,6 +832,7 @@ bool URPGInventoryComponent::RepairWand(FRPGItemRow& Wand) const
 		}
 		Wand.Wand.LookId = Look->Id;
 		Wand.Wand.SpellId = Look->Wand.SpellId;
+		Wand.Wand.Family = Look->Wand.Family;
 		Wand.Wand.Parents.Reset();
 	}
 	return true;

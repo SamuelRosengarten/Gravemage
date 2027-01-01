@@ -1,6 +1,7 @@
 #include "Enemies/RPGEnemyHazard.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGVisualComponent.h"
 #include "Enemies/RPGEnemyTelegraphComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -20,6 +21,13 @@ namespace RPGEnemyHazardTuning
 	constexpr int32 RingSegments = 28;
 	constexpr float RingHeight = 45.f;
 	constexpr float RingHalfWidth = 22.f;
+	/** Of something thrown. It hangs in the air for long enough to be seen coming. */
+	constexpr float FlightTime = 0.95f;
+	constexpr float FlightHeight = 380.f;
+	constexpr float BodyHeight = 110.f;
+	/** Thorns bite this often, and for the first time only after this long. */
+	constexpr float ThornBite = 0.7f;
+	constexpr float SproutInterval = 0.07f;
 }
 
 ARPGEnemyHazard::ARPGEnemyHazard()
@@ -70,18 +78,7 @@ ARPGEnemyHazard* ARPGEnemyHazard::SpawnShockwave(UWorld* World, const FRPGEnemyA
 		Hazard->RingSpeed = InSpeed;
 		if (ARPGFXField* Field = Hazard->GetArt())
 		{
-			FRPGFXSprite Ring;
-			Ring.Sheet = ERPGFXSheet::Telegraph;
-			Ring.SetFrames(static_cast<int32>(ERPGFXMark::ShockFront), 1);
-			Ring.SetRamps(RPGFX::GetHostileRamp(InAttack.Element), RPGFX::GetHostileRamp(InAttack.Element));
-			Ring.bFlat = true;
-			Ring.Lifetime = 0.f;
-			// Gone as soon as the hazard is.
-			Ring.Follow = Hazard->Root.Get();
-			Ring.Glow = 1.15f;
-			Ring.Cover = 0.75f;
-			Ring.Importance = ERPGFXImportance::Key;
-			Hazard->Front = Field->Spawn(Ring);
+			Hazard->AddFront(*Field);
 			Hazard->PlaceFront(*Field);
 			return Hazard;
 		}
@@ -90,6 +87,55 @@ ARPGEnemyHazard* ARPGEnemyHazard::SpawnShockwave(UWorld* World, const FRPGEnemyA
 			// Alternating brightness makes the motion of the ring readable.
 			const FLinearColor Color = InAttack.Color * (Index % 2 == 0 ? 1.5f : 0.7f);
 			Hazard->Shapes.Add(RPGEnemyCombat::AddShape(Hazard, Hazard->Root, ERPGEnemyShape::Cube, Color));
+		}
+		Hazard->PlaceRing();
+	}
+	return Hazard;
+}
+
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnBlow(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
+	float InRadius, float InDelay, const TSharedRef<bool>& Contact)
+{
+	ARPGEnemyHazard* Hazard = SpawnCircle(World, ERPGEnemyHazardStyle::Blow, InAttack, Location, InRadius, InDelay);
+	if (Hazard)
+	{
+		Hazard->Origin = InOrigin;
+		Hazard->SharedContact = Contact;
+	}
+	return Hazard;
+}
+
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnThrown(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
+	float InRadius, float InDelay, FName InVisualId)
+{
+	ARPGEnemyHazard* Hazard = SpawnCircle(World, ERPGEnemyHazardStyle::Thrown, InAttack, Location, InRadius, InDelay);
+	if (Hazard)
+	{
+		Hazard->Origin = InOrigin;
+		Hazard->VisualId = InVisualId;
+	}
+	return Hazard;
+}
+
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnThorns(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location,
+	float InStartRadius, float EndRadius, float Seconds)
+{
+	ARPGEnemyHazard* Hazard = SpawnHazard(World, Location);
+	if (Hazard)
+	{
+		Hazard->Style = ERPGEnemyHazardStyle::Thorns;
+		Hazard->Attack = InAttack;
+		Hazard->Radius = Hazard->ThornsFrom = InStartRadius;
+		Hazard->MaxRadius = EndRadius;
+		Hazard->Delay = FMath::Max(0.1f, Seconds);
+		if (ARPGFXField* Field = Hazard->GetArt())
+		{
+			Hazard->AddFront(*Field);
+			return Hazard;
+		}
+		for (int32 Index = 0; Index < RPGEnemyHazardTuning::RingSegments; ++Index)
+		{
+			Hazard->Shapes.Add(RPGEnemyCombat::AddShape(Hazard, Hazard->Root, ERPGEnemyShape::Cube, InAttack.Color * (Index % 2 == 0 ? 1.f : 0.5f)));
 		}
 		Hazard->PlaceRing();
 	}
@@ -111,6 +157,10 @@ void ARPGEnemyHazard::Tick(float DeltaSeconds)
 	{
 		TickShockwave(DeltaSeconds);
 	}
+	else if (Style == ERPGEnemyHazardStyle::Thorns)
+	{
+		TickThorns(DeltaSeconds);
+	}
 	else
 	{
 		TickCircle();
@@ -122,14 +172,24 @@ void ARPGEnemyHazard::BeginStrike()
 	bStruck = true;
 
 	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
-	if (Target.IsValidTarget())
+	if (Target.IsValidTarget() && !(SharedContact && *SharedContact))
 	{
 		// Forgiving: the player's centre has to be inside, give or take a third of the body.
 		const FVector Away = Target.Pawn->GetActorLocation() - GetActorLocation();
 		if (Away.Size2D() <= Radius + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f)
 		{
-			RPGEnemyCombat::HitTarget(Target, Attack, Away);
+			if (SharedContact)
+			{
+				*SharedContact = true;
+			}
+			// An arm pushes away from the one it belongs to.
+			RPGEnemyCombat::HitTarget(Target, Attack, Style == ERPGEnemyHazardStyle::Blow ? Target.Pawn->GetActorLocation() - Origin : Away);
 		}
+	}
+	if (Style == ERPGEnemyHazardStyle::Thrown && Faller)
+	{
+		// The body is a tree of components, which goes with the actor a moment later.
+		Faller->SetVisibility(false, true);
 	}
 
 	if (ARPGFXField* Field = GetArt())
@@ -138,6 +198,15 @@ void ARPGEnemyHazard::BeginStrike()
 		if (Style == ERPGEnemyHazardStyle::Eruption)
 		{
 			RPGFX::Eruption(*Field, GetActorLocation(), Radius, Attack.Element, StandTime);
+		}
+		else if (Style == ERPGEnemyHazardStyle::Blow)
+		{
+			RPGFX::Cut(*Field, Origin, GetActorLocation(), Radius, Attack.Element);
+			Field->Shake(0.25f);
+		}
+		else if (Style == ERPGEnemyHazardStyle::Thrown)
+		{
+			RPGFX::Crash(*Field, GetActorLocation(), Radius, Attack.Element);
 		}
 		else
 		{
@@ -212,10 +281,42 @@ void ARPGEnemyHazard::TickFaller()
 	Faller->SetRelativeLocation(FVector(0.f, Remaining * Tuning::FallHeight * 0.22f, Remaining * Tuning::FallHeight + Radius * 0.45f));
 }
 
+void ARPGEnemyHazard::TickThrown()
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	const float Flight = FMath::Min(Tuning::FlightTime, Delay);
+	const float Alpha = (Elapsed - (Delay - Flight)) / Flight;
+	if (Alpha < 0.f)
+	{
+		return;
+	}
+	if (!Faller)
+	{
+		Faller = NewObject<USceneComponent>(this);
+		Faller->SetupAttachment(Root);
+		Faller->RegisterComponent();
+		Body = NewObject<URPGVisualComponent>(this);
+		Body->SetupAttachment(Faller);
+		// Turns around its middle, not around its feet.
+		Body->SetRelativeLocation(FVector(0.f, 0.f, -Tuning::BodyHeight * 0.5f));
+		Body->RegisterComponent();
+		Body->InitVisual(VisualId, Tuning::BodyHeight, Attack.Color);
+	}
+	const float Along = FMath::Min(Alpha, 1.f);
+	FVector Offset = FMath::Lerp(Origin - GetActorLocation(), FVector(0.f, 0.f, Tuning::BodyHeight * 0.4f), Along);
+	Offset.Z += 4.f * Tuning::FlightHeight * Along * (1.f - Along);
+	Faller->SetRelativeLocationAndRotation(Offset, FRotator(-540.f * Along, static_cast<float>((GetActorLocation() - Origin).Rotation().Yaw), 0.f));
+}
+
 void ARPGEnemyHazard::TickCircle()
 {
 	namespace Tuning = RPGEnemyHazardTuning;
 
+	if (Style == ERPGEnemyHazardStyle::Thrown && !bStruck)
+	{
+		TickThrown();
+	}
 	if (Style == ERPGEnemyHazardStyle::Falling && !bStruck && Elapsed >= Delay - Tuning::FallTime)
 	{
 		TickFaller();
@@ -247,7 +348,7 @@ void ARPGEnemyHazard::TickCircle()
 		return;
 	}
 
-	if (Style == ERPGEnemyHazardStyle::Falling)
+	if (Style != ERPGEnemyHazardStyle::Eruption)
 	{
 		// Splashes outwards and flattens.
 		if (!Shapes.IsEmpty())
@@ -273,6 +374,23 @@ void ARPGEnemyHazard::TickCircle()
 	}
 }
 
+void ARPGEnemyHazard::AddFront(ARPGFXField& Field)
+{
+	const ERPGFXRamp Ramp = RPGFX::GetHostileRamp(Attack.Element);
+	FRPGFXSprite Ring;
+	Ring.Sheet = ERPGFXSheet::Telegraph;
+	Ring.SetFrames(static_cast<int32>(ERPGFXMark::ShockFront), 1);
+	Ring.SetRamps(Ramp, Ramp);
+	Ring.bFlat = true;
+	Ring.Lifetime = 0.f;
+	// Gone as soon as the hazard is.
+	Ring.Follow = Root.Get();
+	Ring.Glow = 1.15f;
+	Ring.Cover = 0.75f;
+	Ring.Importance = ERPGFXImportance::Key;
+	Front = Field.Spawn(Ring);
+}
+
 void ARPGEnemyHazard::PlaceFront(ARPGFXField& Field)
 {
 	if (FRPGFXSprite* Ring = Field.Find(Front))
@@ -294,7 +412,7 @@ void ARPGEnemyHazard::PlaceRing()
 {
 	namespace Tuning = RPGEnemyHazardTuning;
 
-	const float Fade = FMath::Clamp((MaxRadius - Radius) / 200.f, 0.05f, 1.f);
+	const float Fade = IsThorns() ? 1.f : FMath::Clamp((MaxRadius - Radius) / 200.f, 0.05f, 1.f);
 	const float SegmentLength = UE_TWO_PI * Radius / Tuning::RingSegments;
 	for (int32 Index = 0; Index < Shapes.Num(); ++Index)
 	{
@@ -302,6 +420,49 @@ void ARPGEnemyHazard::PlaceRing()
 		const FRotator Facing(0.f, Angle, 0.f);
 		const FVector Scale(Tuning::RingHalfWidth * 2.f / 100.f, SegmentLength / 100.f, Tuning::RingHeight * Fade / 100.f);
 		Shapes[Index]->SetRelativeTransform(FTransform(Facing, Facing.Vector() * Radius + FVector(0.f, 0.f, Tuning::RingHeight * Fade * 0.5f), Scale));
+	}
+}
+
+void ARPGEnemyHazard::TickThorns(float DeltaSeconds)
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	Radius = FMath::Lerp(ThornsFrom, MaxRadius, FMath::Min(1.f, Elapsed / Delay));
+
+	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
+	const FVector Inwards = Target.Pawn ? GetActorLocation() - Target.Pawn->GetActorLocation() : FVector::ZeroVector;
+	if (Target.IsValidTarget() && Inwards.Size2D() > Radius + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f)
+	{
+		TimeOutside += DeltaSeconds;
+		if (TimeOutside >= Tuning::ThornBite)
+		{
+			TimeOutside = 0.f;
+			RPGEnemyCombat::HitTarget(Target, Attack, Inwards);
+		}
+	}
+	else
+	{
+		TimeOutside = 0.f;
+	}
+
+	ARPGFXField* Field = GetArt();
+	if (!Field)
+	{
+		PlaceRing();
+		return;
+	}
+	if (FRPGFXSprite* Ring = Field->Find(Front))
+	{
+		Ring->SetSize((Radius + Tuning::RingHalfWidth + 6.f) * 2.f);
+		Ring->ProgressStart = Ring->ProgressEnd = Radius;
+	}
+	if (Elapsed >= NextFlames)
+	{
+		NextFlames = Elapsed + Tuning::SproutInterval;
+		// Steps of the golden angle fill the ring evenly, however long it stands.
+		const FVector Direction = FRotator(0.f, FMath::Fmod(137.508f * Sprouts++, 360.f), 0.f).Vector();
+		RPGFX::Sprout(*Field, ERPGFXSheet::Roots, GetActorLocation() + Direction * (Radius + FMath::FRandRange(70.f, 150.f)),
+			FMath::FRandRange(180.f, 250.f), ERPGFXRamp::Bark, RPGFX::GetHostileRamp(Attack.Element), 0.f, 2.4f);
 	}
 }
 

@@ -10,6 +10,7 @@ class URPGHealthComponent;
 DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnHealthChanged, float /*Health*/, float /*MaxHealth*/);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnDamaged, const FRPGDamageInfo&, float /*Applied*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnDeath, const FRPGDamageInfo&);
+DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnFilterDamage, const FRPGDamageInfo&, float& /*Amount*/);
 
 UCLASS(ClassGroup = (RPG), meta = (BlueprintSpawnableComponent))
 class RPG_API URPGHealthComponent : public UActorComponent
@@ -55,6 +56,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Health")
 	float Armor = 0.f;
 
+	/** Asked first, before resistances: a raised shield or smoke lowers Amount. At 0 the hit never happened. */
+	FRPGOnFilterDamage OnFilterDamage;
 	FRPGOnHealthChanged OnHealthChanged;
 	FRPGOnDamaged OnDamaged;
 	FRPGOnDeath OnDeath;

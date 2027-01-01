@@ -145,7 +145,7 @@ def bind(item, armature, model):
 
 def key_action(armature, model, rig, action):
     """Keys every frame of one action and makes it the only one that plays."""
-    frames, _ = animations.ACTIONS[action]
+    frames, _ = animations.actions(rig)[action]
     height = model.bounds()[1][2]
     armature.animation_data_clear()
     for old in list(bpy.data.actions):

@@ -109,7 +109,9 @@ enum class ERPGFXAmbient : uint8
 	/** Long banks of mist that creep along the ground. */
 	Fog,
 	/** Tiny motes that hang in the light. */
-	Dust
+	Dust,
+	/** A soft disc of light around a flame or a lamp. Two of them overlap and breathe. */
+	Halo
 };
 
 /** A box that keeps Count sprites alive. */

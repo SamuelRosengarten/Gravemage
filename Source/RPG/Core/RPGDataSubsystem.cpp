@@ -13,9 +13,9 @@
 namespace
 {
 	template <typename RowType>
-	void LoadRows(const TCHAR* FileName, TMap<FName, RowType>& OutRows, TArray<FName>* OutIds = nullptr)
+	void LoadRows(const TCHAR* FileName, TMap<FName, RowType>& OutRows, TArray<FName>* OutIds = nullptr, const FString& Folder = FPaths::ProjectContentDir() / TEXT("Data"))
 	{
-		const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / FileName;
+		const FString Path = Folder / FileName;
 
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *Path))
@@ -65,6 +65,14 @@ namespace
 
 		UE_LOG(LogRPG, Log, TEXT("Loaded %d rows from %s"), OutRows.Num(), FileName);
 	}
+
+#if !UE_BUILD_SHIPPING
+	/** Areas for test scripts only. The folder is not packaged. */
+	FString GetTestStageFolder()
+	{
+		return FPaths::ProjectDir() / TEXT("Tools/Test/Stages");
+	}
+#endif
 }
 
 const URPGDataSubsystem* URPGDataSubsystem::Get(const UObject* WorldContext)
@@ -88,8 +96,81 @@ void URPGDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LoadRows(TEXT("Items.json"), Items);
 	LoadRows(TEXT("LootTables.json"), LootTables);
 	LoadRows(TEXT("Zones.json"), Zones, &ZoneIds);
+#if !UE_BUILD_SHIPPING
+	if (FPaths::FileExists(GetTestStageFolder() / TEXT("Zones.json")))
+	{
+		LoadRows(TEXT("Zones.json"), Zones, &ZoneIds, GetTestStageFolder());
+	}
+#endif
+	for (const FName ZoneId : ZoneIds)
+	{
+		if (!FindStageFile(ZoneId).IsEmpty())
+		{
+			Stages.Add(ZoneId);
+		}
+	}
 	LoadRows(TEXT("Fusions.json"), Fusions, &FusionIds);
 	LoadRows(TEXT("WandDrops.json"), WandDrops);
+	LoadRows(TEXT("Classes.json"), Classes, &ClassIds);
+	LoadRows(TEXT("Upgrades.json"), Upgrades, &UpgradeIds);
+}
+
+FString URPGDataSubsystem::FindStageFile(FName ZoneId)
+{
+	if (ZoneId.IsNone())
+	{
+		return FString();
+	}
+	const FString Name = ZoneId.ToString() + TEXT(".json");
+	const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / Name;
+	if (FPaths::FileExists(Path))
+	{
+		return Path;
+	}
+#if !UE_BUILD_SHIPPING
+	const FString TestPath = GetTestStageFolder() / Name;
+	if (FPaths::FileExists(TestPath))
+	{
+		return TestPath;
+	}
+#endif
+	return FString();
+}
+
+FName URPGDataSubsystem::GetFirstZone() const
+{
+	for (const FName ZoneId : ZoneIds)
+	{
+		const FRPGZoneRow* Row = FindZone(ZoneId);
+		if (Row && !Row->Biome.IsNone() && HasStage(ZoneId))
+		{
+			return ZoneId;
+		}
+	}
+	return ZoneIds.Num() > 0 ? ZoneIds[0] : FName();
+}
+
+FName URPGDataSubsystem::GetNextZone(FName ZoneId) const
+{
+	const FRPGZoneRow* Row = FindZone(ZoneId);
+	// As many steps as there are areas, in case the rows lead in a circle.
+	for (int32 Step = 0; Row && Step < Zones.Num(); ++Step)
+	{
+		const FName Next = Row->NextZoneId;
+		Row = FindZone(Next);
+		// The older lands have no biome. They are generated and need no stage.
+		if (Row && (Row->Biome.IsNone() || HasStage(Next)))
+		{
+			return Next;
+		}
+	}
+	return FName();
+}
+
+bool URPGDataSubsystem::EndsBiome(FName ZoneId) const
+{
+	const FRPGZoneRow* Row = FindZone(ZoneId);
+	return Row && !Row->Biome.IsNone() && HasStage(ZoneId) && GetNextZone(ZoneId).IsNone();
 }
 
 const FRPGSpellRow* URPGDataSubsystem::FindSpell(FName Id) const
@@ -129,6 +210,51 @@ const FRPGWandDropRow* URPGDataSubsystem::FindWandDrop(FName EnemyId, FName Loot
 		}
 	}
 	return ByTable;
+}
+
+TArray<FName> URPGDataSubsystem::ListWandDrops(const FRPGWandDropRow& Row, ERPGWeaponFamily Family) const
+{
+	TArray<FName> Ids;
+	const auto Collect = [this, Family, &Ids](const FRPGWandDropRow& From)
+	{
+		for (const FName& Id : From.WandIds)
+		{
+			const FRPGItemRow* Item = FindItem(Id);
+			if (Item && Item->Type == ERPGItemType::Staff && Item->Wand.Family == Family)
+			{
+				Ids.AddUnique(Id);
+			}
+		}
+	};
+	Collect(Row);
+	for (const TPair<FName, FRPGWandDropRow>& Drop : WandDrops)
+	{
+		if (Drop.Value.AddTo == Row.Id)
+		{
+			Collect(Drop.Value);
+		}
+	}
+	if (Ids.IsEmpty())
+	{
+		for (const TPair<FName, FRPGWandDropRow>& Drop : WandDrops)
+		{
+			if (Drop.Value.bPool)
+			{
+				Collect(Drop.Value);
+			}
+		}
+	}
+	return Ids;
+}
+
+const FRPGClassRow* URPGDataSubsystem::FindClass(FName Id) const
+{
+	return Classes.Find(Id);
+}
+
+const FRPGUpgradeRow* URPGDataSubsystem::FindUpgrade(FName Id) const
+{
+	return Upgrades.Find(Id);
 }
 
 const FRPGItemRow* URPGDataSubsystem::FindItem(FName Id) const

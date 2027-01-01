@@ -337,6 +337,10 @@ void ARPGEnemyCharacter::TickIdle(float DeltaSeconds)
 		return;
 	}
 
+	if (TickRest(DeltaSeconds))
+	{
+		return;
+	}
 	if (Clock >= NextWanderTime)
 	{
 		NextWanderTime = Clock + FMath::FRandRange(2.5f, 6.f);
@@ -942,7 +946,7 @@ void ARPGEnemyCharacter::HandleDeath(const FRPGDamageInfo& Info)
 	CorpseVelocity.Z = FMath::FRandRange(320.f, 480.f) / Weight;
 	bCorpseMoving = true;
 
-	Visual->PlayAction(TEXT("Death"), 0.45f);
+	Visual->PlayAction(TEXT("Death"), GetDeathSeconds());
 	SetLifeSpan(RPGEnemyTuning::CorpseSeconds);
 	OnKilled();
 

@@ -37,9 +37,16 @@ float URPGHealthComponent::ApplyDamage(const FRPGDamageInfo& Info)
 		return 0.f;
 	}
 
+	float Amount = Info.Amount;
+	OnFilterDamage.Broadcast(Info, Amount);
+	if (Amount <= 0.f)
+	{
+		return 0.f;
+	}
+
 	const float Resistance = FMath::Clamp(Resistances.FindRef(Info.Element), -1.f, 1.f);
 	const float ArmorScale = 100.f / (100.f + FMath::Max(0.f, Armor));
-	const float Applied = Info.Amount * (1.f - Resistance) * ArmorScale;
+	const float Applied = Amount * (1.f - Resistance) * ArmorScale;
 	if (Applied <= 0.f)
 	{
 		return 0.f;

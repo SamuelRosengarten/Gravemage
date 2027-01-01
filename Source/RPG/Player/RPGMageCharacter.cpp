@@ -3,6 +3,8 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Core/RPGClasses.h"
+#include "Core/RPGDataRows.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGStatsComponent.h"
@@ -17,6 +19,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "Player/RPGClassComponent.h"
+#include "Player/RPGHeldWeaponComponent.h"
 #include "RPG.h"
 #include "TimerManager.h"
 
@@ -31,6 +35,8 @@ namespace
 	/** Pushes closer together than this are ignored. Otherwise a crowd could keep the mage in the air. */
 	constexpr float PushInterval = 0.7f;
 	constexpr float RespawnMercy = 2.5f;
+	/** How much of the class's colour lies over the shared model. The Mage keeps the colours it was painted in. */
+	constexpr float ClassTint = 0.55f;
 }
 
 ARPGMageCharacter::ARPGMageCharacter()
@@ -69,6 +75,10 @@ ARPGMageCharacter::ARPGMageCharacter()
 	Visual = CreateDefaultSubobject<URPGVisualComponent>(TEXT("Visual"));
 	Visual->SetupAttachment(RootComponent);
 	Visual->SetRelativeLocation(FVector(0.f, 0.f, -CapsuleHalfHeight));
+
+	ClassState = CreateDefaultSubobject<URPGClassComponent>(TEXT("ClassState"));
+	HeldWeapon = CreateDefaultSubobject<URPGHeldWeaponComponent>(TEXT("HeldWeapon"));
+	HeldWeapon->SetupAttachment(Visual);
 
 	StaffLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("StaffLight"));
 	StaffLight->SetupAttachment(RootComponent);
@@ -113,7 +123,10 @@ void ARPGMageCharacter::BeginPlay()
 
 	SpawnLocation = GetActorLocation();
 	AimPoint = SpawnLocation + GetActorForwardVector() * StickAimDistance;
-	Visual->InitVisual(TEXT("Mage"), CapsuleHalfHeight * 2.f, FLinearColor(0.16f, 0.1f, 0.5f), true);
+	const FRPGClassRow* Class = RPGClasses::FindRow(this);
+	Visual->InitVisual(Class ? Class->VisualId : RPGClasses::GetDefaultClass(), CapsuleHalfHeight * 2.f, FLinearColor(0.16f, 0.1f, 0.5f), true);
+	ClassState->OnClassChanged.AddUObject(this, &ARPGMageCharacter::ApplyClassLook);
+	ApplyClassLook();
 
 	Health->OnDamaged.AddUObject(this, &ARPGMageCharacter::HandleDamaged);
 	Health->OnDeath.AddUObject(this, &ARPGMageCharacter::HandleDeath);
@@ -136,7 +149,43 @@ void ARPGMageCharacter::ApplyStats()
 {
 	Health->SetMaxHealth(Stats->GetStat(ERPGStat::MaxHealth));
 	Health->Armor = Stats->GetStat(ERPGStat::Armor);
-	GetCharacterMovement()->MaxWalkSpeed = Stats->GetStat(ERPGStat::MoveSpeed);
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(100.f, Stats->GetStat(ERPGStat::MoveSpeed)) * MoveScale;
+}
+
+void ARPGMageCharacter::ApplyClassLook()
+{
+	const FRPGClassRow* Class = RPGClasses::FindRow(this);
+	if (!Class)
+	{
+		return;
+	}
+	// A class with a model of its own needs no help to be recognised.
+	const bool bBorrowed = Class->Id != Class->VisualId;
+	Visual->SetTint(bBorrowed ? FMath::Lerp(FLinearColor::White, Class->Color, ClassTint) : FLinearColor::White);
+	StaffLight->SetLightColor(bBorrowed ? FMath::Lerp(FLinearColor(1.f, 0.9f, 0.8f), Class->Color, 0.4f) : FLinearColor(0.62f, 0.6f, 1.f));
+}
+
+void ARPGMageCharacter::SetMoveScale(float Scale)
+{
+	if (MoveScale != Scale)
+	{
+		MoveScale = Scale;
+		ApplyStats();
+	}
+}
+
+void ARPGMageCharacter::SetCarried(bool bInCarried)
+{
+	if (bCarried == bInCarried)
+	{
+		return;
+	}
+	bCarried = bInCarried;
+	// Who dies on the way stays down. The respawn brings the legs back.
+	if (Health->IsAlive())
+	{
+		GetCharacterMovement()->SetMovementMode(bCarried ? MOVE_None : MOVE_Walking);
+	}
 }
 
 void ARPGMageCharacter::BuildInput()
@@ -255,7 +304,7 @@ void ARPGMageCharacter::Dash()
 
 bool ARPGMageCharacter::IsDashReady() const
 {
-	return GetWorld()->GetTimeSeconds() >= NextDashTime && Health->IsAlive();
+	return GetWorld()->GetTimeSeconds() >= NextDashTime && Health->IsAlive() && !bCarried;
 }
 
 void ARPGMageCharacter::Protect(float Seconds)
@@ -281,9 +330,16 @@ FVector ARPGMageCharacter::GetAimDirection() const
 
 void ARPGMageCharacter::FaceAim(float Duration)
 {
+	FaceTowards(GetAimDirection(), Duration);
+	FaceDirection = FVector::ZeroVector;
+}
+
+void ARPGMageCharacter::FaceTowards(const FVector& Direction, float Duration)
+{
+	FaceDirection = Direction.GetSafeNormal2D();
 	FaceAimUntil = GetWorld()->GetTimeSeconds() + Duration;
 	GetCharacterMovement()->bOrientRotationToMovement = false;
-	SetActorRotation(GetAimDirection().Rotation());
+	SetActorRotation(FaceDirection.Rotation());
 }
 
 void ARPGMageCharacter::UpdateAim()
@@ -329,7 +385,7 @@ void ARPGMageCharacter::Tick(float DeltaSeconds)
 	{
 		if (GetWorld()->GetTimeSeconds() < FaceAimUntil)
 		{
-			SetActorRotation(GetAimDirection().Rotation());
+			SetActorRotation((FaceDirection.IsZero() ? GetAimDirection() : FaceDirection).Rotation());
 		}
 		else
 		{
@@ -375,6 +431,7 @@ void ARPGMageCharacter::Respawn()
 		SetActorLocation(SpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	Visual->ResetActions();
+	bCarried = false;
 	Health->InitHealth(Stats->GetStat(ERPGStat::MaxHealth));
 	Stats->RestoreMana(Stats->GetMaxMana());
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);

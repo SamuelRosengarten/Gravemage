@@ -142,25 +142,86 @@ namespace RPGAudioMix
 		return Found ? *Found : FTuning{ "", 0.04f, 0.07f, 0.12f };
 	}
 
-	/** How many takes each cue has. Written by Tools/Audio/build_sounds.py. */
-	TMap<FName, int32> LoadTakeCounts()
+	/** Content/Data/Sounds.txt. Written by Tools/Audio/build_sounds.py. */
+	struct FSoundList
 	{
-		TMap<FName, int32> Counts;
+		/** How many takes each cue has. */
+		TMap<FName, int32> Takes;
+		/** The shortest time between two of a cue, where the list names one. */
+		TMap<FName, float> Intervals;
+		TMap<FName, FRPGAudioArea> Areas;
+	};
+
+	/** "area <ZoneId> bed=<Cue>:<Level> spot=<Cue> step=<Cue> fire=<Cue> music=<Cue> bossmusic=<Cue>", all but the id optional. */
+	FRPGAudioArea ParseArea(const TArray<FString>& Words)
+	{
+		FRPGAudioArea Area;
+		for (int32 Index = 2; Index < Words.Num(); ++Index)
+		{
+			FString Key;
+			FString Value;
+			if (!Words[Index].Split(TEXT("="), &Key, &Value))
+			{
+				continue;
+			}
+			FString Name;
+			FString Level;
+			if (Key == TEXT("bed") && Value.Split(TEXT(":"), &Name, &Level))
+			{
+				Area.Beds.Emplace(FName(*Name), FCString::Atof(*Level));
+			}
+			else if (Key == TEXT("spot"))
+			{
+				Area.Spots.Add(FName(*Value));
+			}
+			else if (Key == TEXT("step"))
+			{
+				Area.Step = FName(*Value);
+			}
+			else if (Key == TEXT("fire"))
+			{
+				Area.Fire = FName(*Value);
+			}
+			else if (Key == TEXT("music"))
+			{
+				Area.Music = FName(*Value);
+			}
+			else if (Key == TEXT("bossmusic"))
+			{
+				Area.BossMusic = FName(*Value);
+			}
+		}
+		return Area;
+	}
+
+	FSoundList LoadSoundList()
+	{
+		FSoundList List;
 		TArray<FString> Lines;
 		const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / TEXT("Sounds.txt");
 		if (FPaths::FileExists(Path) && FFileHelper::LoadFileToStringArray(Lines, *Path))
 		{
 			for (const FString& Line : Lines)
 			{
-				FString Name;
-				FString Count;
-				if (Line.Split(TEXT(" "), &Name, &Count))
+				TArray<FString> Words;
+				Line.ParseIntoArrayWS(Words);
+				if (Words.Num() < 2)
 				{
-					Counts.Add(FName(*Name), FCString::Atoi(*Count));
+					continue;
+				}
+				if (Words[0] == TEXT("area"))
+				{
+					List.Areas.Add(FName(*Words[1]), ParseArea(Words));
+					continue;
+				}
+				List.Takes.Add(FName(*Words[0]), FCString::Atoi(*Words[1]));
+				if (Words.Num() > 2)
+				{
+					List.Intervals.Add(FName(*Words[0]), FCString::Atof(*Words[2]));
 				}
 			}
 		}
-		return Counts;
+		return List;
 	}
 
 	float GetMasterVolume()
@@ -195,7 +256,7 @@ void URPGAudioMixer::Startup()
 		return FPackageName::DoesPackageExist(Package) ? LoadObject<USoundWave>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name)) : nullptr;
 	};
 
-	// Every name that the game may ask for. Those of lands that have no sounds yet are simply absent.
+	// What is asked for when Content/Data/Sounds.txt is missing. With it, the list there is loaded, so new sounds need no code.
 	static const ANSICHAR* const Names[] = {
 		"MusicTitle", "MusicExplore", "MusicBoss", "StingVictory", "StingDeath",
 		"ArcaneBolt", "FireCast", "FireExplosion", "FrostNova", "LightningZap", "VoidOpen", "VoidLoop", "VoidCollapse",
@@ -225,17 +286,27 @@ void URPGAudioMixer::Startup()
 		"WandWeight", "WandBlow", "WandPickup", "WandPlace", "WandApart", "WandSlotOpen",
 	};
 	// Without this list a cue that has fewer takes than before would still play the old ones, for as long as their assets exist.
-	const TMap<FName, int32> TakeCounts = RPGAudioMix::LoadTakeCounts();
-	for (const ANSICHAR* Name : Names)
+	RPGAudioMix::FSoundList List = RPGAudioMix::LoadSoundList();
+	Areas = MoveTemp(List.Areas);
+	TArray<FName> Wanted;
+	List.Takes.GenerateKeyArray(Wanted);
+	if (Wanted.IsEmpty())
 	{
-		const int32* Known = TakeCounts.Find(FName(Name));
-		if (!Known && TakeCounts.Num() > 0)
+		for (const ANSICHAR* Name : Names)
 		{
-			continue;
+			Wanted.Add(FName(Name));
 		}
+	}
+	for (const FName Name : Wanted)
+	{
+		const int32* Known = List.Takes.Find(Name);
 		const int32 Takes = Known ? FMath::Min(*Known, RPGAudioMix::MaxVariations) : RPGAudioMix::MaxVariations;
 		FRPGAudioCue Set;
-		const FString Base = FString(TEXT("SW_")) + FString(Name);
+		if (const float* Interval = List.Intervals.Find(Name))
+		{
+			Set.Interval = *Interval;
+		}
+		const FString Base = FString(TEXT("SW_")) + Name.ToString();
 		USoundWave* Single = Known && Takes > 1 ? nullptr : LoadWave(Base);
 		if (Single)
 		{
@@ -255,7 +326,7 @@ void URPGAudioMixer::Startup()
 		}
 		if (Set.Waves.Num() > 0)
 		{
-			Cues.Add(FName(Name), MoveTemp(Set));
+			Cues.Add(Name, MoveTemp(Set));
 		}
 	}
 
@@ -345,7 +416,7 @@ UAudioComponent* URPGAudioMixer::Play(FName Name, const FVector& Location, float
 	}
 
 	const RPGAudioMix::FTuning Tuning = RPGAudioMix::FindTuning(Name);
-	Set->ReadyTime = Now + Tuning.Interval;
+	Set->ReadyTime = Now + (Set->Interval >= 0.f ? Set->Interval : Tuning.Interval);
 	const float FinalPitch = Pitch * (1.f + FMath::FRandRange(-Tuning.PitchSpread, Tuning.PitchSpread));
 	const float Crowd = Wave->Priority < RPGAudioMix::SoloPriority ? static_cast<float>(CountFreshVoices(Now)) : 0.f;
 	const float Room = FMath::InvSqrt(1.f + RPGAudioMix::CrowdDamping * Crowd);
@@ -401,6 +472,7 @@ FRPGAudioLoop* URPGAudioMixer::FindOrStartLoop(FName Key, FName Name, const FVec
 
 	FRPGAudioLoop& Loop = Loops.Add(Key);
 	Loop.Component = Component;
+	Loop.Cue = Name;
 	return &Loop;
 }
 
@@ -425,6 +497,13 @@ void URPGAudioMixer::HoldAt(FName Key, FName Name, const FVector& Location, floa
 	if (Target <= 0.f && !Loops.Contains(Key))
 	{
 		return;
+	}
+	// The fires of one area may sound unlike those of the last, and so may one boss after another.
+	FRPGAudioLoop* Old = Loops.Find(Key);
+	if (Old && Target > 0.f && Old->Cue != Name)
+	{
+		StopLoop(*Old);
+		Loops.Remove(Key);
 	}
 	FRPGAudioLoop* Loop = FindOrStartLoop(Key, Name, &Location);
 	if (!Loop || !Loop->Component)

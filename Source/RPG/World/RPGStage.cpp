@@ -4,6 +4,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGDataSubsystem.h"
 #include "Engine/StaticMesh.h"
 #include "FX/RPGFXField.h"
 #include "GameFramework/Actor.h"
@@ -11,11 +12,13 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
-#include "Misc/Paths.h"
 #include "RPG.h"
 
 namespace RPGStage
 {
+	/** Every stage shares the painted materials that Tools/Unreal/import_stage.py makes. They live where the first one was built. */
+	const TCHAR* const SharedMaterials = TEXT("/Game/Environment/Courtyard/Materials");
+
 	FVector ToVector(const TArray<double>& Values)
 	{
 		return Values.Num() == 3 ? FVector(Values[0], Values[1], Values[2]) : FVector::ZeroVector;
@@ -43,9 +46,9 @@ namespace RPGStage
 
 bool FRPGStageData::Load(FName ZoneId, FRPGStageData& Out)
 {
-	const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / ZoneId.ToString() + TEXT(".json");
+	const FString Path = URPGDataSubsystem::FindStageFile(ZoneId);
 	FString Text;
-	if (!FPaths::FileExists(Path) || !FFileHelper::LoadFileToString(Text, *Path))
+	if (Path.IsEmpty() || !FFileHelper::LoadFileToString(Text, *Path))
 	{
 		return false;
 	}
@@ -55,7 +58,7 @@ bool FRPGStageData::Load(FName ZoneId, FRPGStageData& Out)
 		UE_LOG(LogRPG, Error, TEXT("%s: %s"), *Path, *Reason.ToString());
 		return false;
 	}
-	return Out.Parts.Num() > 0;
+	return Out.Parts.Num() > 0 || Out.Grey;
 }
 
 void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName ZoneId, TArray<TObjectPtr<USceneComponent>>& OutComponents)
@@ -88,6 +91,7 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Component->SetCanEverAffectNavigation(false);
 		Add(Component);
+		Parts.Add(Part, Component);
 		if (Part == TEXT("Decals"))
 		{
 			Circle = Component->CreateDynamicMaterialInstance(0);
@@ -131,17 +135,20 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		Add(Box);
 	}
 
+	// Flames and lamps. The large lights only stand for the moon and have no source that could glow.
+	const auto IsLamp = [](const FRPGStageLight& Light) { return Light.Flicker > 0.f || Light.Radius <= 600.f; };
 	for (const FRPGStageLight& Light : Data.Lights)
 	{
 		UPointLightComponent* Component = NewObject<UPointLightComponent>(&Owner);
 		Component->SetRelativeLocation(ToVector(Light.At));
 		Component->SetIntensityUnits(ELightUnits::Candelas);
-		Component->SetIntensity(Light.Candelas);
+		const float Candelas = Light.Candelas * (IsLamp(Light) ? Data.Look.Lamps : 1.f);
+		Component->SetIntensity(Candelas);
 		Component->SetLightColor(ToColor(Light.Color));
 		Component->SetAttenuationRadius(Light.Radius);
 		Component->SetSourceRadius(9.f);
 		Component->SetCastShadows(Light.Shadows);
-		Component->SetVolumetricScatteringIntensity(1.6f);
+		Component->SetVolumetricScatteringIntensity(Data.Look.LightShafts);
 		Add(Component);
 		if (Light.Tag == TEXT("ritual"))
 		{
@@ -149,13 +156,13 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		}
 		if (Light.Flicker > 0.f)
 		{
-			Flames.Add({ Component, Light.Candelas, Light.Flicker, Flames.Num() * 17.3f });
+			Flames.Add({ Component, Candelas, Light.Flicker, Flames.Num() * 17.3f });
 		}
 	}
 
 	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
-	UMaterialInterface* FlameMaterial = LoadStageAsset<UMaterialInterface>(Folder / TEXT("Materials"), TEXT("MI_fx_flame"));
-	UMaterialInterface* SmokeMaterial = LoadStageAsset<UMaterialInterface>(Folder / TEXT("Materials"), TEXT("MI_fx_smoke"));
+	UMaterialInterface* FlameMaterial = LoadStageAsset<UMaterialInterface>(SharedMaterials, TEXT("MI_fx_flame"));
+	UMaterialInterface* SmokeMaterial = LoadStageAsset<UMaterialInterface>(SharedMaterials, TEXT("MI_fx_smoke"));
 	// The shared sprite field draws embers, fog and dust. Without its textures, mist falls back to a card.
 	ARPGFXField* Field = ARPGFXField::Get(&Owner);
 	const auto AddAmbient = [Field](ERPGFXAmbient Kind, const FVector& Center, const FVector& Extent, int32 Count, float Scale)
@@ -174,6 +181,28 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 	if (Field)
 	{
 		Field->ClearAmbient();
+	}
+
+	if (Field && Data.Look.Halos > 0.f)
+	{
+		for (const FRPGStageLight& Light : Data.Lights)
+		{
+			if (!IsLamp(Light))
+			{
+				continue;
+			}
+			const FLinearColor Tint = ToColor(Light.Color);
+			FRPGFXAmbientArea Area;
+			Area.Kind = ERPGFXAmbient::Halo;
+			Area.Center = ToVector(Light.At);
+			Area.Extent = FVector::ZeroVector;
+			Area.Wind = FVector::ZeroVector;
+			Area.Count = 2;
+			Area.Scale = FMath::Clamp(Light.Radius / 700.f, 0.35f, 1.3f);
+			Area.Tint = Tint / FMath::Max(0.01f, Tint.GetMax());
+			Area.Opacity = Data.Look.Halos * FMath::Clamp(Light.Candelas / 20.f, 0.35f, 1.f);
+			Field->AddAmbient(Area);
+		}
 	}
 
 	int32 Seed = 0;
@@ -225,6 +254,17 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		{
 			AddCard(SmokeMaterial, At - FVector(0.0, 0.0, Effect.Size * 0.25), Effect.Size * 1.9, Effect.Size * 0.6, Color, 0.14f);
 			AddAmbient(ERPGFXAmbient::Fog, At, FVector(320.0, 320.0, 30.0), 5, 1.2f);
+			if (Field && Data.Look.Motes > 0.f)
+			{
+				FRPGFXAmbientArea Area;
+				Area.Kind = ERPGFXAmbient::Dust;
+				Area.Center = FVector(At.X, At.Y, 160.0);
+				Area.Extent = FVector(620.0, 620.0, 130.0);
+				Area.Count = FMath::RoundToInt32(12.f * Data.Look.Motes);
+				Area.Scale = 1.1f;
+				Area.Tint = ToColor(Data.Look.MoteColor);
+				Field->AddAmbient(Area);
+			}
 		}
 	}
 	if (Data.Ritual.Num() == 2)
@@ -236,9 +276,18 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 	UE_LOG(LogRPG, Log, TEXT("Built stage %s: %d parts, %d kinds of props, %d lights"), *ZoneId.ToString(), Data.Parts.Num(), Props.Num(), Data.Lights.Num());
 }
 
+void FRPGStageBuilder::HidePart(const FString& Part)
+{
+	if (UPrimitiveComponent* Component = Parts.FindRef(Part).Get())
+	{
+		Component->SetVisibility(false);
+	}
+}
+
 void FRPGStageBuilder::Reset()
 {
 	Flames.Reset();
+	Parts.Reset();
 	Circle.Reset();
 	CircleLight.Reset();
 }

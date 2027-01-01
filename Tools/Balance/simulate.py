@@ -3,6 +3,10 @@
     python Tools/Balance/simulate.py                    the files as they are now
     python Tools/Balance/simulate.py --ref 2a36962      the files of an older commit, for "before" figures
     python Tools/Balance/simulate.py --runs 200 --seed 3
+    python Tools/Balance/simulate.py --area Blackwood   an area with fights along a path, from a new game
+
+An area with a path is read from Content/Data/<Id>.json. While that file does not exist, the waves in PLANNED stand in for it.
+Whoever dies there starts the whole fight over, but keeps experience and loot.
 
 Read from the project, never copied here:
   Enemies.json, Zones.json and Courtyard.json (waves, gates), Spells.json, Items.json, LootTables.json and WandDrops.json,
@@ -47,6 +51,25 @@ ROOT = Path(__file__).resolve().parents[2]
 STEP = 0.05
 COURT = (-640.0, 640.0, 620.0, 2640.0)
 PLAYER_RADIUS = 38.0
+
+
+def planned(court, gates, *waves):
+    return dict(court=court, gates=gates, waves=[dict(atOnce=most, groups=[dict(enemy=e, count=c) for e, c in groups.items()]) for most, groups in waves])
+
+
+# Stand-ins for areas whose stage has not been built yet, in the shape of the "encounter" of their file.
+PLANNED = {
+    "Blackwood": dict(
+        fights=[
+            planned([-450, 850, 850, 2750], [700, 1330, 640, 2120, -330, 2480, -300, 1130, 330, 2560],
+                    (3, dict(Slime=5)), (4, dict(Slime=5, ThornWolf=1)), (4, dict(ThornWolf=2, Slime=2))),
+            planned([960, 3480, 2140, 5220], [2030, 4195, 1840, 4640, 1080, 4900, 1090, 3850, 1500, 5080],
+                    (3, dict(ThornWolf=4)), (4, dict(Slime=4, SporeShroom=2, ThornWolf=1)), (5, dict(ThornWolf=3, SporeShroom=2, Slime=2))),
+            planned([2080, 5980, 3400, 7880], [3250, 6560, 3280, 7300, 2210, 7500, 2200, 6500, 2700, 7740, 3000, 6130],
+                    (4, dict(SporeShroom=4, Slime=3)), (5, dict(ThornWolf=5, SporeShroom=2)), (5, dict(Straggler=2, SporeShroom=3, ThornWolf=1, Slime=2))),
+        ],
+        boss=dict(enemy="HollowGrandfather", at=[5560, 9250], court=[4350, 8350, 6000, 10150])),
+}
 
 PLAYERS = {
     #          shots   dodges an attack of     time spent  walking   drinks  loot     rest between
@@ -118,18 +141,36 @@ def boss_profile(text, row):
         moves.append(move)
     if not moves:
         sys.exit(f"Could not read the moves of {row['Id']}")
-    return dict(minion=re.search(r"MinionId = TEXT\(\"(\w+)\"\)", body).group(1), pause=pause, moves=moves)
+    minion = re.search(r"MinionId = TEXT\(\"(\w+)\"\)", body)
+    return dict(minion=minion and minion.group(1), pause=pause, moves=moves)
 
 
 class Game:
-    def __init__(self, ref, wands):
+    def __init__(self, ref, wands, area="Courtyard"):
         source = Source(ref, wands)
         self.enemies = source.rows("Content/Data/Enemies.json")
-        self.boss_id = source.rows("Content/Data/Zones.json")["Courtyard"]["BossId"]
-        encounter = json.loads(source.text("Content/Data/Courtyard.json"))["encounter"]
-        self.waves = encounter["waves"]
-        gates = encounter["gates"]
-        self.gates = list(zip(gates[::2], gates[1::2]))
+        zones = source.rows("Content/Data/Zones.json")
+        if area not in zones:
+            sys.exit(f"Zones.json has no area {area}")
+        self.boss_id = zones[area]["BossId"]
+        path = f"Content/Data/{area}.json"
+        self.planned = area in PLANNED and not (git_show(ref, path) if ref else (ROOT / path).exists())
+        encounter = PLANNED[area] if self.planned else json.loads(source.text(path))["encounter"]
+        pairs = lambda flat: list(zip(flat[::2], flat[1::2]))
+        self.path = "fights" in encounter
+        if self.path:
+            # Name, waves, gates, court, middle of the court and where the player stands after a death.
+            place = lambda c: (tuple((c[0], c[2], c[1], c[3])), ((c[0] + c[2]) / 2, (c[1] + c[3]) / 2), ((c[0] + c[2]) / 2, c[1] + 120))
+            self.fights = [dict(waves=f["waves"], gates=pairs(f["gates"]), place=place(f["court"])) for f in encounter["fights"]]
+            self.boss_id = encounter["boss"].get("enemy") or self.boss_id
+            self.boss_at, self.boss_place = tuple(encounter["boss"]["at"]), place(encounter["boss"]["court"])
+        else:
+            court = (COURT, (0.0, 1650.0), (0.0, 700.0))
+            self.fights = [dict(waves=encounter["waves"], gates=pairs(encounter["gates"]), place=court)]
+            self.boss_at, self.boss_place = (30, 1900), court
+        missing = {g["enemy"] for f in self.fights for w in f["waves"] for g in w["groups"]} | {self.boss_id}
+        if missing - set(self.enemies):
+            sys.exit(f"Enemies.json has no row for {', '.join(sorted(missing - set(self.enemies)))}")
 
         self.spells = source.wand_rows("Spells.json")
         self.items = source.wand_rows("Items.json")
@@ -294,11 +335,18 @@ class Run:
         self.belt[1] = self.make("WandCandle")
         self.kills_left, self.seen = {}, set()
         self.next_cast, self.mercy_until, self.blink_until = 0.0, 0.0, 0.0
-        self.x, self.y = 0.0, 900.0
+        self.enter(game.fights[0]["place"])
+        self.x, self.y = (self.x, self.y) if game.path else (0.0, 900.0)
         self.foes, self.areas = [], []
         self.gate = 0
+        self.wand_kills = []
+        self.kills = 0
         self.hp, self.mana = self.stat("MaxHealth"), self.stat("MaxMana")
         self.reset_log()
+
+    def enter(self, place):
+        self.court, self.middle, self.start = place
+        self.x, self.y = self.start
 
     def reset_log(self):
         self.log = dict(taken=0.0, dealt=0.0, healed=0.0, low=1.0, deaths=0, kills=0, potions=0)
@@ -348,6 +396,7 @@ class Run:
     def reward(self, foe):
         row = foe.row
         self.log["kills"] += 1
+        self.kills += 1
         self.gain(row["XP"])
         table = next((t for t in self.g.loot.values() if row["Id"] in t.get("EnemyIds", [])), None) or self.g.loot.get(row["LootTableId"])
         for entry in table["Entries"] if table else []:
@@ -368,6 +417,7 @@ class Run:
             if fresh and random.random() < self.p["loot"] + 0.2:
                 pick = random.choice(fresh)
                 self.seen.add(pick)
+                self.wand_kills.append(self.kills)
                 wand = self.make(pick, random.choices(range(5), drop["RarityWeights"])[0])
                 free = [s for s, needed in enumerate(SLOT_LEVELS) if needed <= self.level and not self.belt[s]]
                 if free:
@@ -447,9 +497,9 @@ class Run:
         d = math.hypot(dx, dy) or 1.0
         return dx / d, dy / d, d
 
-    @staticmethod
-    def inside(x, y):
-        return min(COURT[1], max(COURT[0], x)), min(COURT[3], max(COURT[2], y))
+    def inside(self, x, y):
+        court = self.court
+        return min(court[1], max(court[0], x)), min(court[3], max(court[2], y))
 
     def near(self, x, y, radius):
         return [f for f in self.foes if f.health > 0 and math.hypot(f.x - x, f.y - y) <= radius + f.radius]
@@ -468,8 +518,8 @@ class Run:
             dx, dy, d = self.towards(foe)
             if d < 620:
                 px, py = px + dx * (620 - d), py + dy * (620 - d)
-        px += (0 - self.x) * 0.25
-        py += (1650 - self.y) * 0.25
+        px += (self.middle[0] - self.x) * 0.25
+        py += (self.middle[1] - self.y) * 0.25
         size = math.hypot(px, py)
         if size > 1:
             speed = self.stat("MoveSpeed") * self.p["kite"] * dt
@@ -697,7 +747,7 @@ class Run:
         self.shield = 0.0
         self.areas.clear()
         self.t += 3.0 + 4.0
-        self.x, self.y = 0.0, 700.0
+        self.x, self.y = self.start
         self.hp, self.mana = self.stat("MaxHealth"), self.stat("MaxMana")
         for foe in self.foes:
             foe.state, foe.until, foe.next_attack = "chase", self.t, self.t + random.uniform(0.2, 0.7)
@@ -716,14 +766,15 @@ class Run:
                 self.act(foe, STEP)
         self.foes = [f for f in self.foes if f.health > 0]
 
-    def wave(self, wave):
+    def wave(self, wave, gates):
+        """Returns whether it was won, or "lost" when the player died in an area where that starts the fight over."""
         queue = [g["enemy"] for g in wave["groups"] for _ in range(g["count"])]
         random.shuffle(queue)
         cap = wave.get("atOnce", 0) or 999
         start, spawn_at = self.t, self.t
         while queue or self.foes:
             if queue and self.t >= spawn_at and len(self.foes) < cap:
-                gate = self.g.gates[self.gate % len(self.g.gates)]
+                gate = gates[self.gate % len(gates)]
                 self.gate += 1
                 self.foes.append(Foe(self.g.enemies[queue.pop()], gate))
                 self.foes[-1].next_attack += self.t
@@ -731,6 +782,9 @@ class Run:
             self.tick()
             if self.hp <= 0:
                 self.die(lambda: None)
+                if self.g.path:
+                    self.foes.clear()
+                    return "lost"
             if self.t - start > 900:
                 return False
         self.hp = min(self.stat("MaxHealth"), self.hp + self.stat("MaxHealth") * self.g.rest_heal)
@@ -739,10 +793,12 @@ class Run:
 
     def boss(self):
         row, profile = self.g.enemies[self.g.boss_id], self.g.boss
-        boss = Foe(row, (30, 1900))
+        self.enter(self.g.boss_place) if self.g.path else None
+        boss = Foe(row, self.g.boss_at)
         self.foes = [boss]
         phase, move, ready_at, last = 1, None, {}, None
         next_move, start = self.t + 1.2, self.t
+        self.thorns, bite = None, 0.0
         while boss.health > 0:
             self.tick()
             if self.t - start > 1200:
@@ -754,7 +810,13 @@ class Run:
                 self.foes = [boss]
                 self.die(lambda: None)
                 phase, move, ready_at, next_move = 1, None, {}, self.t + 1.2
+                self.thorns = None
                 continue
+            if self.thorns and self.t >= bite:
+                # Now and then somebody backs into them.
+                bite = self.t + 5.0
+                if random.random() < (1 - self.p["boss"]) * 0.4:
+                    self.hurt(self.thorns)
             fraction = boss.health / row["MaxHealth"]
             wanted = 3 if fraction <= 0.33 else 2 if fraction <= 0.66 else 1
             if wanted > phase:
@@ -776,13 +838,14 @@ class Run:
                     if phase not in entry["Phases"] or self.t < ready_at.get(key, 0):
                         continue
                     pattern = entry["Pattern"]
-                    if pattern == "Slam" and gap >= entry["Size"] or pattern == "Charge" and gap <= 150 or pattern == "Summon" and minions + entry["Count"] > self.g.max_minions:
+                    if pattern == "Slam" and gap >= entry["Size"] or pattern == "Charge" and gap <= 150 or pattern == "Summon" and minions + entry["Count"] > self.g.max_minions \
+                            or pattern == "Sweep" and gap >= entry["Size"] * 1.8 or pattern == "Thorns" and self.thorns:
                         continue
                     usable.append(key)
                 if len(usable) > 1 and last in usable:
                     usable.remove(last)
                 if usable:
-                    last = random.choice(usable)
+                    last = next((k for k in usable if profile["moves"][k]["Pattern"] == "Thorns"), None) or random.choice(usable)
                     move = dict(profile["moves"][last], key=last, step=0)
                     move["at"] = self.t + move["Windup"]
                     ready_at[last] = self.t + move["Windup"] + move["Cooldown"] + 1.0
@@ -826,6 +889,16 @@ class Run:
             # One in three is aimed, the others are in the way now and then.
             if random.random() < (1 - miss) * (0.7 if step % 3 == 0 else 0.2):
                 self.hurt(damage)
+        elif pattern == "Sweep":
+            steps, wait = move["Repeat"], move["Delay"]
+            # Out of the crescent or through it. The second one comes sooner.
+            if gap <= move["Size"] * 2 and random.random() >= miss:
+                self.hurt(damage)
+        elif pattern == "Bombs":
+            if random.random() < (1 - miss) * (0.7 if step % 2 == 0 else 0.25):
+                self.hurt(damage)
+        elif pattern == "Thorns":
+            steps, self.thorns = 1, damage
         elif pattern == "Eruptions":
             if random.random() < (1 - miss) * 0.55:
                 self.hurt(damage)
@@ -857,24 +930,38 @@ def play(game, skill):
         stages.append(entry)
         run.reset_log()
 
-    for index, wave in enumerate(game.waves):
-        start, level = run.t, run.level
-        record(f"wave {index + 1}", start, level, run.wave(wave))
-        last = index + 1 == len(game.waves)
-        # The clock stands still while the table or the bag is open, so a rest is as long as the player likes.
-        rest = max(game.rise if last else game.pause, skill["rest"])
-        run.t += rest
-        run.craft()
-        run.mana = min(run.stat("MaxMana"), run.mana + run.stat("ManaRegen") * rest)
+    for number, fight in enumerate(game.fights, 1):
+        if game.path:
+            run.enter(fight["place"])
+        index = 0
+        begun, level = run.t, run.level
+        while index < len(fight["waves"]):
+            if not game.path:
+                begun, level = run.t, run.level
+            done = run.wave(fight["waves"][index], fight["gates"])
+            if done == "lost" and run.t - begun < 1800:
+                index = 0
+                continue
+            if not game.path:
+                record(f"wave {index + 1}", begun, level, done)
+            index += 1
+            last = index == len(fight["waves"])
+            if last and game.path:
+                record(f"fight {number}", begun, level, done is True)
+            # The clock stands still while the table or the bag is open, so a rest is as long as the player likes.
+            rest = max(game.rise if last and number == len(game.fights) else game.pause, skill["rest"])
+            run.t += rest
+            run.craft()
+            run.mana = min(run.stat("MaxMana"), run.mana + run.stat("ManaRegen") * rest)
     start, level = run.t, run.level
     record("boss", start, level, run.boss())
-    return stages, run.t
+    return stages, run.t, run.wand_kills
 
 
 def play_all(job):
-    ref, wands, name, runs, seed = job
+    ref, wands, name, runs, seed, area = job
     random.seed(seed)
-    game = Game(ref, wands)
+    game = Game(ref, wands, area)
     return [play(game, PLAYERS[name]) for _ in range(runs)]
 
 
@@ -882,25 +969,29 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--ref", default="", help="commit to read the enemies, waves and code from. Empty for the files as they are.")
     parser.add_argument("--wands", default="feature/wandcrafting", help="where the wand data is until it is merged")
+    parser.add_argument("--area", default="Courtyard", help="id of a composed area in Zones.json")
     parser.add_argument("--runs", type=int, default=60)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
 
-    game = Game(args.ref, args.wands)
-    print(f"Red Courtyard, {args.ref or 'files as they are'}, {args.runs} runs per player. Times in seconds, medians unless noted.")
-    health = [sum(game.enemies[g['enemy']]["MaxHealth"] * g["count"] for g in wave["groups"]) for wave in game.waves]
-    count = [sum(g["count"] for g in wave["groups"]) for wave in game.waves]
+    game = Game(args.ref, args.wands, args.area)
+    waves = [wave for fight in game.fights for wave in fight["waves"]]
+    if game.planned:
+        print(f"Content/Data/{args.area}.json does not exist yet: planned waves.")
+    print(f"{args.area}, {args.ref or 'files as they are'}, {args.runs} runs per player. Times in seconds, medians unless noted.")
+    health = [sum(game.enemies[g['enemy']]["MaxHealth"] * g["count"] for g in wave["groups"]) for wave in waves]
+    count = [sum(g["count"] for g in wave["groups"]) for wave in waves]
     print(f"Enemies per wave {count}, their health {health}, boss {game.enemies[game.boss_id]['MaxHealth']}, "
           f"{game.slots} may attack at once, boss minions {game.boss['minion']}\n")
 
-    jobs = [(args.ref, args.wands, name, args.runs, args.seed) for name in PLAYERS]
+    jobs = [(args.ref, args.wands, name, args.runs, args.seed, args.area) for name in PLAYERS]
     with multiprocessing.Pool(len(jobs)) as pool:
         results = pool.map(play_all, jobs)
     for name, runs in zip(PLAYERS, results):
         print(f"{name.upper()}")
         print("  stage    level   kills  time to kill  damage/s   hurt   healed  potions   lowest health  deaths/run  died in")
         for index in range(len(runs[0][0])):
-            stage = [stages[index] for stages, _ in runs]
+            stage = [stages[index] for stages, *_ in runs]
             mid = lambda key: statistics.median(s[key] for s in stage)
             time = mid("time")
             deaths = statistics.mean(s["deaths"] for s in stage)
@@ -908,11 +999,13 @@ def main():
             print(f"  {stage[0]['name']:<8} {mid('level'):.0f} > {mid('end_level'):.0f} {mid('kills'):6.0f} {time:12.0f} {statistics.median(s['dealt'] / max(1, s['time']) for s in stage):10.0f}"
                   f" {mid('taken'):7.0f} {mid('healed'):7.0f} {mid('potions'):8.0f} {100 * mid('low'):13.0f}% {deaths:11.2f} {100 * died:7.0f}%"
                   + ("" if all(s["done"] for s in stage) else f"   NOT FINISHED in {sum(not s['done'] for s in stage)} runs"))
-        total = [time for _, time in runs]
-        deaths = [sum(s["deaths"] for s in stages) for stages, _ in runs]
+        total = [time for _, time, _ in runs]
+        deaths = [sum(s["deaths"] for s in stages) for stages, *_ in runs]
         ordered = sorted(total)
         print(f"  whole run {statistics.median(total) / 60:.1f} min (shortest tenth {ordered[len(ordered) // 10] / 60:.1f}, longest tenth {ordered[-1 - len(ordered) // 10] / 60:.1f}),"
-              f" {statistics.mean(deaths):.1f} deaths, {100 * sum(1 for d in deaths if d == 0) / len(deaths):.0f}% without dying\n")
+              f" {statistics.mean(deaths):.1f} deaths, {100 * sum(1 for d in deaths if d == 0) / len(deaths):.0f}% without dying")
+        first = [kills[0] if kills else 999 for *_, kills in runs]
+        print(f"  first wand picked up after {statistics.median(first):.0f} kills (at most {max(first)}), {statistics.median(len(kills) for *_, kills in runs):.0f} wands found\n")
 
 
 if __name__ == "__main__":

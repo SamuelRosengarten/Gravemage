@@ -12,7 +12,7 @@
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "AndroidFileServer", "Enabled": false },
-		{ "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": [ "Win64" ] },
+		{ "Name": "DLSS", "Enabled": true, "Optional": true, "PlatformAllowList": [ "Win64" ], "TargetAllowList": [ "Editor" ] },
 		{ "Name": "FSR", "Enabled": true, "Optional": true, "PlatformAllowList": [ "Win64" ] }
 	]
 }

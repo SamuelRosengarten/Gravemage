@@ -19,6 +19,9 @@ public:
 	/** Hit is the blow that caused it. TotalDamage is spread over the whole effect. */
 	static void Apply(AActor* Victim, const FRPGDamageInfo& Hit, ERPGElement Element, float TotalDamage);
 
+	/** Burns, bleeds or is poisoned. */
+	static bool IsAiling(const AActor* Actor);
+
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 private:

@@ -1,5 +1,6 @@
 # The crafting table, then nine merged wands on the left mouse button, each into a fresh crowd.
 # Paths of screenshots are filled in by run.ps1. Wands are named by their ids in Items.json.
+0.5 rpg.Zone Courtyard
 4 rpg.God
 4 rpg.XP 3000
 4.5 rpg.ResetWands

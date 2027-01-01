@@ -14,7 +14,7 @@ namespace RPGStatText
 		bool bPercent;
 	};
 
-	/** In display order. */
+	/** Of clothes and rings, in display order. The bag has room for exactly these. */
 	inline const TArray<FLabel>& GetLabels()
 	{
 		static const TArray<FLabel> Labels =
@@ -31,6 +31,30 @@ namespace RPGStatText
 			{ ERPGStat::Luck, TEXT("Luck"), TEXT("Luck"), true }
 		};
 		return Labels;
+	}
+
+	/** The rest, which only classes and their upgrades have. */
+	inline const TArray<FLabel>& GetClassLabels()
+	{
+		static const TArray<FLabel> Labels =
+		{
+			{ ERPGStat::AttackSpeed, TEXT("Attack speed"), TEXT("Swiftness"), true },
+			{ ERPGStat::LifeSteal, TEXT("Life steal"), TEXT("Thirst"), true },
+			{ ERPGStat::AreaSize, TEXT("Reach and radius"), TEXT("Reach"), true },
+			{ ERPGStat::AfflictionPower, TEXT("Burning, bleeding and poison"), TEXT("Wounds"), true },
+			{ ERPGStat::PotionPower, TEXT("Potion strength"), TEXT("Potions"), true },
+			{ ERPGStat::HealthRegen, TEXT("Health per second"), TEXT("Healing"), false },
+			{ ERPGStat::SummonPower, TEXT("Servants"), TEXT("Servants"), true }
+		};
+		return Labels;
+	}
+
+	/** Never null for a stat of the game. */
+	inline const FLabel* Find(ERPGStat Stat)
+	{
+		const auto IsIt = [Stat](const FLabel& Label) { return Label.Stat == Stat; };
+		const FLabel* Label = GetLabels().FindByPredicate(IsIt);
+		return Label ? Label : GetClassLabels().FindByPredicate(IsIt);
 	}
 
 	/** At most one decimal, and none when it would be zero. */
