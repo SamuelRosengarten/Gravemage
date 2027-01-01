@@ -54,6 +54,8 @@ namespace RPGLootStyle
 		{ TEXT("StaffLantern"), TEXT("WandLantern") },
 		{ TEXT("StaffMeatHook"), TEXT("WandMeatHook") },
 		{ TEXT("StaffRotroot"), TEXT("WandRotroot") },
+		{ TEXT("StaffCradle"), TEXT("WandCradle") },
+		{ TEXT("StaffNoose"), TEXT("WandNoose") },
 		{ TEXT("StaffTyrantFemur"), TEXT("WandFemur") },
 		{ TEXT("WandCandle"), TEXT("WandCandle") },
 		{ TEXT("WandNail"), TEXT("WandNail") },

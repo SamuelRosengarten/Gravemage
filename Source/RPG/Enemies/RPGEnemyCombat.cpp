@@ -2,6 +2,7 @@
 
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGHealthComponent.h"
 #include "Engine/HitResult.h"
@@ -10,7 +11,10 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 #include "RPG.h"
 
 bool FRPGEnemyTarget::IsValidTarget() const
@@ -96,6 +100,90 @@ bool RPGEnemyCombat::SweepObstacles(const UObject* WorldContext, const FVector& 
 
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGEnemyObstacle), false);
 	return World->SweepSingleByChannel(OutHit, Start, End, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(Radius), Params, Responses);
+}
+
+bool RPGEnemyCombat::HoldBack(const FRPGEnemyTarget& Target, float Fraction)
+{
+	const ACharacter* Character = Cast<ACharacter>(Target.Pawn);
+	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (!Movement)
+	{
+		return true;
+	}
+	const double Speed = Movement->Velocity.Size2D();
+	if (Speed > Movement->MaxWalkSpeed * 1.4)
+	{
+		return false;
+	}
+	const double Allowed = Movement->MaxWalkSpeed * Fraction;
+	if (Speed > Allowed)
+	{
+		const double Scale = Speed > 1.0 ? Allowed / Speed : 0.0;
+		Movement->Velocity.X *= Scale;
+		Movement->Velocity.Y *= Scale;
+	}
+	return true;
+}
+
+bool RPGEnemyCombat::DragTarget(const FRPGEnemyTarget& Target, const FVector& Direction, float Fraction)
+{
+	const ACharacter* Character = Cast<ACharacter>(Target.Pawn);
+	UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	if (!Movement)
+	{
+		return true;
+	}
+	if (Movement->Velocity.Size2D() > Movement->MaxWalkSpeed * 1.4)
+	{
+		return false;
+	}
+	const FVector Pull = Direction.GetSafeNormal2D() * Movement->MaxWalkSpeed * Fraction;
+	Movement->Velocity.X = Pull.X;
+	Movement->Velocity.Y = Pull.Y;
+	return true;
+}
+
+FVector RPGEnemyCombat::GetBonePlace(const USceneComponent* Body, FName Bone, const FVector& Fallback)
+{
+	TArray<USceneComponent*> Parts;
+	Body->GetChildrenComponents(true, Parts);
+	for (const USceneComponent* Part : Parts)
+	{
+		const USkeletalMeshComponent* Model = Cast<USkeletalMeshComponent>(Part);
+		if (Model && Model->GetBoneIndex(Bone) != INDEX_NONE)
+		{
+			return Model->GetBoneLocation(Bone);
+		}
+	}
+	return Fallback;
+}
+
+void RPGEnemyCombat::ShowBone(const USceneComponent* Body, FName Bone, bool bShow)
+{
+	TArray<USceneComponent*> Parts;
+	Body->GetChildrenComponents(true, Parts);
+	for (USceneComponent* Part : Parts)
+	{
+		USkeletalMeshComponent* Model = Cast<USkeletalMeshComponent>(Part);
+		if (!Model || Model->GetBoneIndex(Bone) == INDEX_NONE || Model->IsBoneHiddenByName(Bone) != bShow)
+		{
+			continue;
+		}
+		if (bShow)
+		{
+			Model->UnHideBoneByName(Bone);
+		}
+		else
+		{
+			Model->HideBoneByName(Bone, PBO_None);
+		}
+	}
+}
+
+UMaterialInterface* RPGEnemyCombat::LoadStageMaterial(const TCHAR* Name)
+{
+	const FString Package = FString(TEXT("/Game/Environment/Courtyard/Materials")) / Name;
+	return FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, Name)) : nullptr;
 }
 
 float RPGEnemyCombat::DistanceToSegment2D(const FVector& Point, const FVector& Start, const FVector& End)

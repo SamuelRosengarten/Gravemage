@@ -14,8 +14,10 @@ import random
 import blackwood as wood
 import kit
 import kit_forest as forest
+import kit_ground
 import kit_river as river
 import rpg_mesh as shapes
+import sleepers
 from blackwood import CRIMSON, FIRE, FLAME, LAMP, MOON, VIEW_SLOPE, blood, moon, smooth, wobble
 from courtyard import Stage
 from kit_river import WATER_Z
@@ -163,9 +165,12 @@ def _fight(room, way_in, way_out, gates, waves):
 
 
 # FRPGStageLook in Source/RPG/World/RPGStage.h explains the values.
-LOOK = {"Exposure": 0.6, "Fill": 1.45, "Moon": 4.6, "MoonPitch": -50, "MoonYaw": 128, "MoonColor": [0.56, 0.74, 1.0], "Sky": 5.0,
+LOOK = {"Exposure": 0.72, "Fill": 1.45, "Moon": 4.6, "MoonPitch": -50, "MoonYaw": 128, "MoonColor": [0.56, 0.74, 1.0], "Sky": 5.0,
         "Haze": 0.009, "HazeColor": [0.03, 0.014, 0.026], "MoonShafts": 2.6, "LightShafts": 5.0, "Lamps": 1.9,
-        "Bloom": 1.7, "LensFlare": 0.12, "Vignette": 0.55, "Halos": 1.5, "Motes": 1.8, "MoteColor": [0.4, 1.0, 0.5]}
+        "Bloom": 1.7, "LensFlare": 0.12, "Vignette": 0.55, "Halos": 1.5, "Motes": 1.8, "MoteColor": [0.4, 1.0, 0.5],
+        # Thick mist on the water, fireflies in the reeds, ash over the village, blood from the stones of the circle
+        "Life": [{"Kind": "Mist", "Count": 30}, {"Kind": "Fireflies", "Count": 26, "Color": [0.5, 1.0, 0.6]}, {"Kind": "Ash", "Count": 24, "Opacity": 0.7},
+                 {"Kind": "Leaves", "Count": 8}, {"Kind": "Drips", "Count": 5, "Blood": True}]}
 
 ENCOUNTER = {
     "start": [1710, -130],
@@ -737,8 +742,7 @@ def circle(s, planter):
             put(fallen[i % 2], x, y, math.degrees(a) + 12, 0.8, radius=120)
     # The nest, and her on it
     s.put(river.nest(), (BOSS_AT[0], BOSS_AT[1], 1), 0)
-    s.parts.append(brood := river.sleeping_brood())
-    brood.verts = [(x + BOSS_AT[0], y + BOSS_AT[1], z) for x, y, z in brood.verts]
+    s.parts.append(sleepers.sleeper("SleepingBrood", "Broodmother", BOSS_AT)[0])
     planter.taken.append((*BOSS_AT, 380))
     for i, (x, y, size, light) in enumerate(((5840, 12760, 54, 14), (5850, 13440, 58, 14), (5930, 13090, 46, 0), (5600, 12490, 46, 9), (5610, 13740, 48, 9), (5230, 12330, 36, 0), (4960, 13960, 34, 0))):
         clutch(s, planter, 10 + i, x, y, size, light, 62 if x > 5500 else 44)
@@ -830,4 +834,6 @@ def build():
         place(s, planter)
     growth(s, planter)
     mist(s)
+    kit_ground.hang(s)
+    kit_ground.marsh(s, dry, water, ground, region)
     return s

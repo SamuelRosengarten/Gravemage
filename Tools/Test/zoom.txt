@@ -1,0 +1,24 @@
+# Every area at the usual view and as far out as the wheel goes, for holes at the edges.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone Blackwood
+8 rpg.Zoom 1.8
+9 rpg.Teleport 2740 6800
+11.4 shot showui filename="@OUT@/01-thicket.png"
+12 rpg.Teleport 5175 8950
+14.4 shot showui filename="@OUT@/02-grove.png"
+15 rpg.Zone RedFord
+21 rpg.Teleport 1710 -130
+23.4 shot showui filename="@OUT@/03-ford-start.png"
+24 rpg.Teleport 1400 6000
+26.4 shot showui filename="@OUT@/04-village.png"
+27 rpg.Teleport 5050 12850
+29.4 shot showui filename="@OUT@/05-circle.png"
+30 rpg.Zone Courtyard
+36 rpg.Teleport -100 1500
+38.4 shot showui filename="@OUT@/06-courtyard.png"
+39 stat unit
+40 shot showui filename="@OUT@/07-frametime.png"
+40.5 rpg.Zoom 1.35
+43 shot showui filename="@OUT@/08-courtyard-usual.png"
+44 quit

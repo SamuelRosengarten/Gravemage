@@ -1,0 +1,43 @@
+# The bars and the toolbar of the four classes: full, half with a fresh wound, and nearly empty. Run it again with -Width 2560 -Height 1440.
+# With an oath sworn at the anvil the seal shows it. rpg.Class saves each character first.
+0.5 rpg.Zone Courtyard
+4 rpg.Class Mage
+5 rpg.Health 100
+5.1 rpg.Mana 100
+5.9 shot showui filename="@OUT@/Mage-1-full.png"
+6 rpg.Health 55
+6.1 rpg.Mana 50
+6.4 shot showui filename="@OUT@/Mage-2-half.png"
+8 rpg.Health 16
+8.1 rpg.Mana 0
+8.3 shot showui filename="@OUT@/Mage-3-empty.png"
+9 rpg.Class Warrior
+10 rpg.Health 100
+10.1 rpg.Mana 100
+10.9 shot showui filename="@OUT@/Warrior-1-full.png"
+11 rpg.Health 55
+11.1 rpg.Mana 50
+11.4 shot showui filename="@OUT@/Warrior-2-half.png"
+13 rpg.Health 16
+13.1 rpg.Mana 0
+13.9 shot showui filename="@OUT@/Warrior-3-empty.png"
+14 rpg.Class Guardian
+15 rpg.Health 100
+15.1 rpg.Mana 100
+15.9 shot showui filename="@OUT@/Guardian-1-full.png"
+16 rpg.Health 55
+16.1 rpg.Mana 58
+16.4 shot showui filename="@OUT@/Guardian-2-half.png"
+18 rpg.Health 16
+18.1 rpg.Mana 0
+18.9 shot showui filename="@OUT@/Guardian-3-empty.png"
+19 rpg.Class Assassin
+20 rpg.Health 100
+20.9 shot showui filename="@OUT@/Assassin-1-full.png"
+21 rpg.Health 55
+21.1 rpg.Mana 20
+21.4 shot showui filename="@OUT@/Assassin-2-half.png"
+23 rpg.Health 16
+23.1 rpg.Mana 0
+23.2 shot showui filename="@OUT@/Assassin-3-empty.png"
+24 quit

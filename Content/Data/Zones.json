@@ -41,7 +41,7 @@
     "Theme": "Medieval",
     "Seed": 43,
     "HalfExtent": 3000,
-    "EnemyIds": ["Oathbroken", "GraveArcher"],
+    "EnemyIds": ["Oathbroken", "GraveArcher", "Straggler", "CarrionHound", "OathVeteran", "Hangman", "CrowSwarm"],
     "EnemyCount": 5,
     "BossId": "Gatekeeper",
     "NextZoneId": "Courtyard",

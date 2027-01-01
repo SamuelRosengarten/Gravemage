@@ -197,7 +197,7 @@ void ARPGGoreField::ThrowChunks(const FVector& Location, const FVector& Directio
 	}
 }
 
-void ARPGGoreField::Dismember(const FVector& Location, const FVector& Direction, ERPGElement Element, float Size)
+void ARPGGoreField::Dismember(const FVector& Location, const FVector& Direction, ERPGElement Element, float Size, bool bHuman)
 {
 	const FVector Center = Location + FVector(0.f, 0.f, 60.f * Size);
 	const auto Scaled = [Size](int32 Count) { return FMath::CeilToInt(Count * Size); };
@@ -206,9 +206,12 @@ void ARPGGoreField::Dismember(const FVector& Location, const FVector& Direction,
 	Spray(Center, FVector::ZeroVector, Scaled(50), 1.f);
 	const float PieceSize = FMath::Sqrt(Size);
 	ThrowChunks(Center, Direction, Scaled(7), ERPGGoreChunk::Meat, 1.f, PieceSize);
-	ThrowChunks(Center, Direction, Scaled(5), ERPGGoreChunk::Bone, 1.f, PieceSize);
-	ThrowChunks(Center, Direction, 2, ERPGGoreChunk::Arm, 1.f, PieceSize);
-	ThrowChunks(Center, Direction, 1, ERPGGoreChunk::Ribs, 0.7f, PieceSize);
+	if (bHuman)
+	{
+		ThrowChunks(Center, Direction, Scaled(5), ERPGGoreChunk::Bone, 1.f, PieceSize);
+		ThrowChunks(Center, Direction, 2, ERPGGoreChunk::Arm, 1.f, PieceSize);
+		ThrowChunks(Center, Direction, 1, ERPGGoreChunk::Ribs, 0.7f, PieceSize);
+	}
 	ThrowChunks(Center, Direction, Scaled(1), ERPGGoreChunk::Guts, 0.6f, PieceSize);
 
 	if (Element == ERPGElement::Fire || Element == ERPGElement::Lightning)
@@ -220,6 +223,11 @@ void ARPGGoreField::Dismember(const FVector& Location, const FVector& Direction,
 		ThrowChunks(Center, Direction, Scaled(14), ERPGGoreChunk::Ice, 1.2f);
 	}
 
+	AddFountain(Location + FVector(0.f, 0.f, 25.f), FVector::ZeroVector, 1.2f * Size);
+	if (!bHuman)
+	{
+		return;
+	}
 	// The head goes straight up and trails blood all the way.
 	FPiece& Head = AddPiece(ERPGGoreChunk::Skull);
 	Head.Position = Center + FVector(0.f, 0.f, 40.f * Size);
@@ -227,8 +235,6 @@ void ARPGGoreField::Dismember(const FVector& Location, const FVector& Direction,
 	Head.Spin = RPGGoreField::RandomRotation(720.f);
 	Head.Scale = Layers[static_cast<int32>(ERPGGoreChunk::Skull)].bSculpted ? FVector(1.35f * PieceSize) : FVector(0.4f * Size);
 	Head.Life = RPGGoreField::ChunkLife;
-
-	AddFountain(Location + FVector(0.f, 0.f, 25.f), FVector::ZeroVector, 1.2f * Size);
 }
 
 void ARPGGoreField::AddFountain(const FVector& Location, const FVector& Direction, float Duration)

@@ -30,7 +30,6 @@ public:
 	UPROPERTY(Config) int32 Preset;
 	/** INDEX_NONE until the player chooses: DLSS where it works, otherwise the engine's own. */
 	UPROPERTY(Config) int32 Upscaler;
-	UPROPERTY(Config) int32 PixelLook;
 	UPROPERTY(Config) float EffectBrightness;
 
 	/** 0 none, 1 blood, 2 extreme. The same as rpg.Gore. */
@@ -39,18 +38,17 @@ public:
 	/** 0 all, 1 only critical hits, 2 none. */
 	UPROPERTY(Config) int32 DamageNumbers;
 	UPROPERTY(Config) bool bHints;
+	/** The keys that differ from the defaults, see Core/RPGKeys.h. Not part of SetDefaults: the Controls page resets them. */
+	UPROPERTY(Config) TArray<FString> KeyBindings;
 
 	static TArray<FText> GetPresetNames();
 	static TArray<FText> GetUpscalerNames();
-	static TArray<FText> GetPixelLookNames();
 	static TArray<FText> GetGoreNames();
 	static TArray<FText> GetDamageNumberNames();
 	/** The plugins are optional, see docs/UPSCALERS.md. */
 	static bool IsUpscalerAvailable(int32 Index);
 	/** The one in use, never INDEX_NONE. */
 	int32 GetUpscaler() const;
-	/** Rows of the pixel grid, 0 for none. */
-	float GetPixelRows() const;
 
 	void SetDefaults();
 	/** Makes every value legal again and hands it to the engine. Call it for each new world. */
@@ -58,11 +56,7 @@ public:
 	void ApplySound() const;
 	void ApplyPreset() const;
 	void ApplyUpscaler() const;
-	/** Tells the graphics component of the player, which owns the material. */
-	void ApplyPixelLook() const { OnPixelLookChanged.Broadcast(); }
 	/** Gore, brightness of effects and screen shake. */
 	void ApplyGame(UWorld* World) const;
 	void Save();
-
-	FSimpleMulticastDelegate OnPixelLookChanged;
 };

@@ -27,7 +27,7 @@ import re
 # Everything that answers a blow, a step or a key. The builder starts all layers of these right at their attack.
 SUDDEN = re.compile(r"Hit[A-Z]|WandHit|FleshHit|BoneCrack|GoreBurst|ArmorHit|Click|Hover|Step|BossStep|PlayerHurt|KnightHurt|ArcaneBolt|LightningZap|FireExplosion|FrostNova|BossSlam"
                     r"|MeteorImpact|HazardStrike|MergeSuccess|WandWeight|WandBlow|WandErupt|ArrowHit|ShieldHit|WandCast_NailSpray|BossVolley|ItemPlace"
-                    r"|BarrierClose|(Slime|ThornWolf|SporeShroom)(Step|Hurt|Attack|Shot)")
+                    r"|BarrierClose|(Slime|ThornWolf|SporeShroom|Drowned|Broodling|BroodEgg|Hangman|CrowSwarm)(Step|Hurt|Attack|Shot)")
 
 SOUNDS = {}
 
@@ -47,6 +47,8 @@ def sound(name, loudness, group, space, when, feel, pick="a", sound_class="Effec
 AREAS = {
     "Blackwood": dict(beds={"AmbBlackwood": 1.0}, spots=["SpotForestOwl", "SpotTreeCreak", "SpotHangRope", "SpotFarScream", "SpotLeafGust"],
                       step="StepEarth", fire="CampfireLoop", music="MusicBlackwood"),
+    "RedFord": dict(beds={"AmbRedFord": 1.0}, spots=["SpotBell", "SpotReeds", "SpotFordWater", "SpotFarScream"], step="StepEarth"),
+    "GallowsGate": dict(beds={"AmbGallows": 1.0}, spots=["SpotGallowsRope", "SpotCrowFlock", "SpotCrow", "SpotChain", "SpotCreak"]),
 }
 
 
@@ -469,3 +471,271 @@ sound("BossDeath_HollowGrandfather", -11.5, "Important", "Boss", "The boss dies 
       a=["bw-tree-crack-fall@0+4.5 f0.8 | thelibrary-groany-monster-pain-118-96-k@0+2.2 p0.5 g-5 f0.8 | baxter-10-hit-deep-thud@0+1.5 g-3 d2.25 f0.8 | bw-stones-debris@10.69+2.0 p0.8 g-4 d2.3 f1.0"])
 sound("BossLoop_HollowGrandfather", -27, "Loops", "Far", "The hanged men swing in the oak, looping", "Ropes creak slowly under weight", loop=6.0,
       a=["bw-rope-hang@9+8.5 p0.75 | bluezone-0254-creaking-tree-005@0.13+2.7 p0.6 g-9 d2.5 f0.8"])
+
+# The Broodmother: a wet mother of spiders with a woman's voice
+
+sound("BossRoar_Broodmother", -11.5, "Important", "Boss", "The boss appears, and at each third of her health", "A woman's shriek out of something huge and wet",
+      a=["emma-scream@0.1+2.6 p0.72 f0.7 | banshee p0.7 g-5 | organic-giant@0+2.4 g-5 f0.6 | mic-skitter#1 p0.55 g-12 d0.3",
+         "alien-scream@0.2+2.4 p0.72 f0.7 | fem-shriek@0.5+2.4 p0.66 g-3 f0.7 | organic-giant@0+2.4 p0.85 g-6 f0.6"])
+sound("BossWindup_Broodmother", -17, "Warnings", "Far", "The spider mother rears up", "A breath drawn in, wet joints click", every=0.9,
+      a=["fem-agony rev p0.75 i0.2 f0.05 | mic-skitter#1 p0.5 g-6 | mattia-meat-blood-medium-movement-various-09@0.4+0.9 p0.8 g-4 f0.2",
+         "emma-choke@2.3+0.66 p0.55 i0.15 | crab-crack p0.7 g-5 | mic-skitter#2 p0.55 g-6 d0.35"])
+sound("BossStep_Broodmother", -21, "EnemySteps", "Far", "The spider mother walks on many legs", "A run of sharp feet and a wet belly",
+      a=["bw-step-needles-113 p0.7 | crab-crack p0.65 g-6 d0.07 | bw-step-needles-186 p0.65 d0.14 | mattia-impact-slime-various-16 p0.7 g-7 d0.1",
+         "bw-step-needles-186 p0.7 | bw-step-needles-14@0.03+0.35 p0.65 d0.08 | crab-crack p0.75 g-7 d0.15 | bw-step-needles-113 p0.6 d0.21",
+         "crab-attack p0.7 g-2 | bw-step-needles-14@0.03+0.35 p0.75 g-3 d0.03 | bw-step-needles-113 p0.65 g-5 d0.12 | mattia-impact-slime-various-05 p0.65 g-9 d0.18"])
+sound("BossHurt_Broodmother", -17, "Voices", "Far", "The spider mother takes a heavy hit", "A woman's cry, too deep, and something bursts", every=3.5,
+      a=["emma-pain p0.68 f0.1 | mattia-impact-slime-various-05 p0.7 g-6", "fem-agony p0.72 f0.15 | crab-attack p0.7 g-7"])
+sound("ArmorHit_Broodmother", -19, "Hits", "Near", "An attack hits the spider mother, often", "Shell that cracks over something soft", every=0.05,
+      a=["crab-crack p0.85 | mattia-impact-slime-various-22@0+0.45 g-5 f0.2", "egg-break@0+0.45 p0.7 f0.15 | mattia-liquid-splat-impact-slime-various-09 g-3",
+         "crab-attack p1.1 | soundbits-splatter-splat-153#1 g-5"])
+sound("Telegraph_Broodmother", -22, "Warnings", "Far", "A warning before webs or legs come down", "Legs scratch and something swells", every=0.12,
+      a=["mic-scratch@0.4+0.9 p0.6 i0.3 f0.2 | articulate-wriggle-tortured-squishy-slime@0.19+0.9 p0.6 g-3 i0.3 f0.2",
+         "mic-scratch@6.1+0.9 p0.6 i0.3 f0.2 | articulate-wriggle-tortured-squishy-slime@5.14+0.9 p0.6 g-3 i0.3 f0.2"])
+sound("HazardStrike_Broodmother", -15.5, "Hazards", "Far", "Webs or legs strike the ground", "A wet stab into earth", every=0.06,
+      a=["crab-attack p0.6 | mattia-impact-slime-various-63@0.09+0.7 p0.7 g-2 f0.2 | alexander-soil-dirt-debris-heavy-13@0.04+0.7 g-6 f0.2",
+         "crab-crack p0.6 | mattia-impact-slime-various-22@0+0.7 p0.7 g-2 f0.2 | mechanical-hit-debris-rbd-02@0+0.6 g-8 f0.2",
+         "egg-break@0+0.7 p0.6 f0.2 | mattia-impact-slime-various-05 p0.7 g-2 | alexander-soil-dirt-debris-heavy-13@0.4+0.7 g-6 f0.2"])
+sound("BossSlam_Broodmother", -11.5, "Explosions", "Boss", "The spider mother lands and a shockwave runs out", "A huge soft body hits the mud", every=0.12,
+      a=["bodyfall p0.6 | sound-smash-juicy-smash-07#1 p0.7 g-2 | baxter-10-hit-deep-thud@0+1.5 g-3 f0.8 | alexander-soil-dirt-debris-heavy-13@0+1.4 g-5 f0.6",
+         "bodyfall p0.5 | mattia-impact-slime-various-05 p0.55 g-2 | baxter-03-hit-big-drum@0+1.5 g-3 f0.8 | alexander-soil-dirt-debris-heavy-13@0+1.4 p0.85 g-5 f0.6"])
+sound("BossVolley_Broodmother", -17, "Hazards", "Far", "The spider mother spits", "A wet retching shot", every=0.1,
+      a=["david-spells-cast-short-whistling-04@0+0.5 p0.7 f0.2 | mattia-liquid-splat-impact-slime-various-09 p0.75 g-2 | mic-plop#1 p0.8 g-5",
+         "david-spells-cast-short-whistling-04@0+0.5 p0.82 f0.2 | soundbits-splatter-splat-153#1 p0.7 g-2 | emma-choke@1.5+0.45 p0.6 g-6"])
+sound("BossCharge_Broodmother", -14, "Explosions", "Boss", "The spider mother leaps or rushes", "Eight legs drum and she screams", every=0.6,
+      a=["fem-shriek@0.5+1.4 p0.75 f0.4 | bw-step-needles-113 p0.7 | bw-step-needles-186 p0.65 d0.12 | bw-step-needles-113 p0.8 d0.23 | bw-step-needles-186 p0.75 d0.34 | bw-step-needles-113 p0.65 d0.47 | mic-skitter#1 p0.55 g-7 d0.5"])
+sound("BossTaunt_Broodmother", -15, "Important", None, "The spider mother stands over the dead player", "A low woman's laugh, legs scratching", every=1.0,
+      a=["emma-laugh p0.68 | mic-scratch@0+1.0 p0.6 g-10 | articulate-wriggle-tortured-squishy-slime@2.36+0.8 p0.6 g-8 d0.3"])
+sound("BossDeath_Broodmother", -11.5, "Important", "Boss", "The spider mother dies and bursts", "A long scream, then everything inside her comes out", every=1.0,
+      a=["fem-shriek@0.5+2.8 p0.7 f0.6 | emma-scream@0.1+2.4 p0.52 g-4 d1.1 f1 | organic-giant@0+2.2 g-6 f0.6 | rdgsfx007-humanoid-guts-04@0+1.4 p0.65 d2.4 f0.6 | sound-smash-juicy-smash-07#1 p0.6 d2.5 | baxter-10-hit-deep-thud@0+1.4 g-3 d2.5 f0.8"])
+sound("BossLoop_Broodmother", -27, "Loops", "Far", "The sacs on her back move, looping", "Wet stirring and small feet", loop=5.0,
+      a=["articulate-wriggle-tortured-squishy-slime@10+7.5 p0.65 | alexander-growl-energy-entity-drone-quad-lr@20+7.5 p0.7 g-5 | mic-scratch@8+7.5 p0.7 g-9"])
+
+# The Gatekeeper: a huge executioner in iron and chains, with an axe, who breathes under a hood
+
+sound("BossRoar_Gatekeeper", -11.5, "Important", "Boss", "The boss wakes, and at each third of his health", "A deep muffled roar under a hood, chains strain",
+      a=["gamemaster-growl-long-05@0+2.8 p0.6 l2000 f0.8 | axe-chains#1 p0.6 g-6 | mask-breath@0+2 p0.62 g-7 | chain-scrape@15.5+2.4 p0.65 g-7 f0.5",
+         "lukas-6-black-boss-scream-04 p0.52 l2200 f0.6 | yeti-breathe@0+2.8 p1.5 h40 g-4 f0.5 | axe-chains#5 p0.65 g-7 | chain-scrape@19.1+2.4 p0.7 g-7 f0.5"])
+sound("BossWindup_Gatekeeper", -17, "Warnings", "Far", "The executioner lifts his axe", "Breath under the hood, iron scrapes", every=0.9,
+      a=["mask-breath@0+1.1 p0.72 i0.04 f0.1 | steel-drag@2.4+1.1 p0.9 g-5 f0.2 | soundopoli-chain-movement-on-variety-001#1 g-8",
+         "mask-breath@1.6+1.1 p0.66 f0.1 | rock-sword-unsheathe#3 p0.6 g-4 f0.4 | soundopoli-chain-movement-on-variety-001#3 g-7"])
+sound("BossStep_Gatekeeper", -21, "EnemySteps", "Far", "The executioner walks", "Iron boots, stone gives, chains swing",
+      a=["soundrange-boulder-impact-on-stones-14 p0.58 f0.3 | axe-drop#1 p0.65 g-7 | soundopoli-chain-movement-on-variety-001#2 g-11 d0.06",
+         "baxter-10-hit-deep-thud@0+0.7 p1.1 f0.3 | axe-drop#5 p0.6 g-6 | soundopoli-chain-movement-on-variety-001#4 g-11 d0.08",
+         "soundrange-boulder-impact-on-stones-14 p0.66 f0.3 | axe-drop#6 p0.6 g-7 | soundopoli-chain-movement-on-variety-001#6 g-11 d0.05"])
+sound("BossHurt_Gatekeeper", -17, "Voices", "Far", "The executioner takes a heavy hit", "A grunt in a closed hood", every=3.5,
+      a=["soundbits-male-grunt-shout-317 p0.55 l2600 | chain-hit#1 p0.7 g-9", "gamemaster-hurt-pain-01 p0.6 l2400 | axe-chains#2 p0.8 g-11 f0.3"])
+sound("ArmorHit_Gatekeeper", -19, "Hits", "Near", "An attack hits the executioner, often", "Heavy iron plate and a loose chain", every=0.05,
+      a=["axe-chains#1 p0.78 f0.3", "shield-block#2 p0.75 f0.2 | chain-hit#1 p0.8 g-7 f0.3", "axe-chains#4 p0.66 f0.3"])
+sound("Telegraph_Gatekeeper", -22, "Warnings", "Far", "A warning before hooks or a gallows fall", "Chains rise and rattle", every=0.12,
+      a=["soundopoli-chain-movement-on-variety-001#5 p0.75 i0.2 f0.15 | chain-scrape@1.7+0.9 p0.65 g-4 i0.3 f0.15",
+         "soundopoli-chain-movement-on-variety-001#1 p0.8 i0.2 f0.15 | chain-scrape@7.1+0.9 p0.65 g-4 i0.3 f0.15"])
+sound("HazardStrike_Gatekeeper", -15.5, "Hazards", "Far", "Hooks or a gallows hit the ground", "Timber and iron slam down", every=0.06,
+      a=["axe-chains#3 p0.72 f0.3 | rock-wood-break-small#1 g-3 f0.4 | soundrange-boulder-impact-on-stones-14 g-4",
+         "axe-chains#6 p0.68 f0.3 | rock-wood-break-small#2 g-3 f0.4 | mechanical-drop-on-debris-rbd-03#1 g-5",
+         "axe-chains#2 p0.62 f0.3 | mechanical-chain-metal-drop-on-floor-vs-02 p0.7 g-3 | soundrange-boulder-impact-on-stones-14 p0.8 g-4"])
+sound("BossSlam_Gatekeeper", -11.5, "Explosions", "Boss", "The axe comes down and a shockwave runs out", "Iron splits the stones", every=0.12,
+      a=["axe-chains#5 p0.55 | mechanical-smash-on-debris-rbd-04#1 p0.8 g-2 | bluezone-0212-impact-007@0+1.9 g-1 f0.9",
+         "axe-chains#1 p0.5 | mechanical-drop-on-debris-rbd-03#1 p0.75 g-2 | baxter-03-hit-big-drum@0+1.8 g-2 f0.9"])
+sound("BossVolley_Gatekeeper", -17, "Hazards", "Far", "The executioner throws hooks", "A chain runs out through the air", every=0.1,
+      a=["soundholde-slow-long-swings-stereo-ortf-8040#10 p0.72 | chain-scrape@5.3+0.9 p0.8 g-2 f0.3 | chain-hit#1 g-9",
+         "soundholde-slow-long-swings-stereo-ortf-8040#12 p0.7 | chain-scrape@14.3+0.9 p0.75 g-2 f0.3 | chain-hit#1 p0.85 g-9"])
+sound("BossCharge_Gatekeeper", -14, "Explosions", "Boss", "The executioner rushes the player", "Iron at a run, chains whipping", every=0.6,
+      a=["studio-23-footsteps-metal-boots-loop-jogging@0+1.6 p0.55 f0.4 | mask-breath@0+1.6 p0.75 g-5 | chain-scrape@19.1+1.6 p0.8 g-7 f0.4"])
+sound("BossTaunt_Gatekeeper", -15, "Important", None, "The executioner stands over the dead player", "Slow breath in the hood, a low laugh", every=1.0,
+      a=["gamemaster-taunt-03 p0.55 l2200 f0.6 | mask-breath@0+2.4 p0.6 g-5 f0.4 | soundopoli-chain-movement-on-variety-001#2 g-9 d0.8"])
+sound("BossDeath_Gatekeeper", -11.5, "Important", "Boss", "The executioner dies and falls in his chains", "A last breath, then the axe and all the iron", every=1.0,
+      a=["gamemaster-death-01 p0.55 l2800 f0.7 | mask-breath@1+2 p0.6 g-5 | bodyfall p0.55 d2.3 | axe-chains#1 p0.5 d2.35 | axe-drop#1 p0.5 g-3 d2.75 | chain-scrape@25.2+1.4 p0.7 g-5 d2.9 f0.6 | baxter-03-hit-big-drum@0+1.6 g-4 d2.35 f0.8"])
+sound("BossLoop_Gatekeeper", -27, "Loops", "Far", "His chains and his breath, looping", "Iron swings slowly, a hooded man breathes", loop=5.0,
+      a=["chain-scrape@19.1+6 p0.55 | mask-breath@0+3 p0.6 g-5 d1.5"])
+
+# The Drowned
+
+sound("DrownedVoice", -28, "Voices", "Near", "A drowned one is near, now and then", "A groan through a throat full of water", every=1.5,
+      a=["grunt-gasp@7+0.6 p0.66 l1500 f0.1 | under-bubbles#3 p0.9 g-3 f0.3", "grunt-gasp@12.1+0.46 p0.6 l1400 | under-bubbles#1 g-2 d0.15 | mic-plop#1 p0.8 g-7"])
+sound("DrownedStep", -30, "EnemySteps", "Near", "A drowned one wades", "Heavy wet feet", every=0.12,
+      a=["puddle-steps#1 p0.75 f0.2", "puddle-steps#5 p0.72 f0.15", "puddle-steps#14 p0.75 f0.15"])
+sound("DrownedWindup", -22, "Warnings", "Far", "A drowned one raises its arms", "Water runs, a gurgle rises", every=0.15,
+      a=["under-bubbles#3 p0.75 i0.25 f0.1 | grunt-gasp@10.3+0.6 p0.6 l1600 i0.15 g-3", "under-bubbles#1 p0.65 i0.25 | grunt-gasp@18+0.9 p0.65 l1500 i0.15 g-3 f0.1"])
+sound("DrownedAttack", -19, "Hazards", "Near", "A drowned one strikes", "A wet heavy arm",
+      a=["soundholde-slow-long-swings-stereo-ortf-8040#4 p0.75 | puddle-steps#10 p0.7 g-3 | mattia-impact-slime-various-05 p0.75 g-4 d0.15",
+         "soundholde-slow-long-swings-stereo-ortf-8040#7 p0.75 | puddle-steps#1 p0.85 g1 | mattia-impact-slime-various-16 p0.75 g-7 d0.08"])
+sound("DrownedHurt", -21, "Voices", "Near", "A drowned one is hit", "Water bursts out of it", every=0.5,
+      a=["under-bubbles#1 p1.1 f0.1 | mattia-liquid-splat-impact-slime-various-09 g-4", "grunt-gasp@5.5+0.34 p0.7 l2200 | under-bubbles#2 g-2",
+         "mic-plop#1 p0.9 f0.1 | grunt-gasp@2.3+0.27 p0.7 l2200 g-3"])
+sound("DrownedDeath", -17, "Deaths", "Far", "A drowned one falls back into the water", "A last gurgle, then a splash", every=0.08,
+      a=["grunt-gasp@18+1.16 p0.6 l1800 f0.3 | under-bubbles#3 p0.75 g-3 d0.2 | puddle-steps#1 p0.5 d0.9",
+         "under-bubbles#3 p0.6 f0.3 | grunt-gasp@10.3+0.59 p0.55 l1800 g-2 | bodyfall p0.8 g-3 d0.8 | puddle-steps#10 p0.55 d0.85"])
+
+# Broodlings and their eggs
+
+sound("BroodlingVoice", -29, "Voices", "Near", "A broodling is near, now and then", "Small thin chittering", every=1.5,
+      a=["mic-skitter#1 p0.62 h500", "mic-skitter#2 p0.66 h500"])
+sound("BroodlingStep", -31, "EnemySteps", "Near", "A broodling scurries", "Tiny quick feet", every=0.1,
+      a=["bw-step-needles-186@0+0.18 p1.5 f0.05 | mic-scratch#2 p1.1 g-4", "bw-step-needles-113@0+0.18 p1.6 f0.05 | mic-scratch#5 g-4", "bw-step-needles-14@0.03+0.2 p1.5 f0.05 | mic-scratch#7 g-4"])
+sound("BroodlingWindup", -23, "Warnings", "Far", "A broodling gathers itself to jump", "A rising chirr", every=0.15,
+      a=["mic-skitter#1 p0.85 i0.2 | mic-scratch@0.5+0.4 p1.2 g-5", "mic-skitter#2 p0.9 i0.2 | mic-scratch@6.5+0.4 p1.2 g-5"])
+sound("BroodlingAttack", -20, "Hazards", "Near", "A broodling jumps and bites", "A snap of small jaws",
+      a=["mic-skitter#2 p0.9 | crab-attack p1.6 g-4", "mic-skitter#1 p1.0 | crab-crack p1.6 g-4"])
+sound("BroodlingHurt", -22, "Voices", "Near", "A broodling is hit", "A sharp little squeal", every=0.5,
+      a=["mic-skitter#1 p1.25 f0.05 | soundbits-splatter-splat-153#1 p1.4 g-6", "mic-skitter#2 p1.35 f0.05 | mattia-liquid-splat-impact-slime-various-09 p1.4 g-6",
+         "mic-skitter#1 p1.5 f0.05 | crab-crack p1.5 g-7"])
+sound("BroodlingDeath", -18, "Deaths", "Far", "A broodling is crushed", "A crunch and a squeal that stops", every=0.08,
+      a=["crab-crack p1.3 | mic-skitter#2 p0.8 d0.08 | mattia-liquid-splat-impact-slime-various-09 p1.2 d0.04", "egg-break@0+0.4 p1.2 f0.1 | mic-skitter#1 p0.75 d0.08 | soundbits-splatter-splat-153#1 p1.2 d0.03"])
+sound("BroodEggVoice", -29, "Voices", "Near", "An egg stirs, now and then", "Something turns under a wet skin", every=1.5,
+      a=["articulate-wriggle-tortured-squishy-slime@11.2+0.8 p0.75 i0.1 f0.25 | mic-scratch#2 p0.7 g-8 d0.3", "articulate-wriggle-tortured-squishy-slime@15+0.8 p0.75 i0.1 f0.25 | mic-scratch#5 p0.7 g-8 d0.25"])
+sound("BroodEggHurt", -21, "Voices", "Near", "An egg is hit", "A leathery wet slap", every=0.4,
+      a=["mattia-impact-slime-various-16 p0.9 | egg-break@0+0.3 p0.9 g-6 f0.1", "mattia-impact-slime-various-63@0.09+0.35 p0.9 f0.1 | egg-break@0.5+0.3 p0.9 g-6 f0.1"])
+sound("BroodEggDeath", -17, "Deaths", "Far", "An egg is broken", "It splits and slops out", every=0.08,
+      a=["egg-break@0+1.4 p0.75 f0.5 | sound-smash-juicy-smash-07#1 g-3 f0.2", "egg-break@0+1.4 p0.65 f0.5 | rdgsfx007-humanoid-guts-04@0+0.9 g-3 f0.3"])
+
+# The Hangman
+
+sound("HangmanVoice", -28, "Voices", "Near", "A hangman is near, now and then", "A choked wheeze, the rope creaks", every=1.5,
+      a=["emma-choke@0+1.3 p0.66 l2800 f0.2 | bw-rope-hang@4.4+1.4 p0.9 g-7 f0.3", "muffled-gasp@1.2+1.3 p0.72 l3000 f0.2 | pulley-creak#2 p0.8 g-6"])
+sound("HangmanStep", -30, "EnemySteps", "Near", "A hangman walks", "Dragging boots, a rope swings", every=0.12,
+      a=["levan-fs-concrete-crouch-n-02 p0.72 f0.15 | pulley-creak#7 p1.1 g-9", "levan-fs-concrete-crouch-n-05 p0.72 f0.15 | pulley-creak#8 p1.1 g-9",
+         "levan-fs-concrete-crouch-n-02 p0.65 f0.15 | pulley-creak#13 p1.1 g-9"])
+sound("HangmanWindup", -21, "Warnings", "Far", "A hangman swings up the noose", "Rope pulled tight, a strangled breath", every=0.15,
+      a=["pulley-creak#1 p0.9 | emma-choke@2.3+0.66 p0.66 g-4 | rock-ck-rope-whoosh-fast-light-01#2 p0.55 g-5 d0.35",
+         "pulley-creak#8 p0.9 | muffled-gasp@0.1+0.73 p0.72 g-4 | rock-ck-rope-whoosh-fast-light-01#4 p0.55 g-5 d0.35"])
+sound("HangmanAttack", -18, "Hazards", "Near", "The noose is thrown", "A rope whips out and snaps tight",
+      a=["soundbits-swoosh-rope-whip-075 p0.72 | rock-ck-rope-whoosh-fast-light-01#1 p0.8 d0.05 | pulley-creak#3 g-3 d0.28",
+         "soundbits-swoosh-rope-whip-075 p0.82 | rock-ck-rope-whoosh-fast-light-01#5 p0.75 d0.05 | pulley-creak#1 p1.15 g-3 d0.28"])
+sound("HangmanHurt", -21, "Voices", "Near", "A hangman is hit", "A strangled grunt", every=0.5,
+      a=["emma-choke@1.5+0.47 p0.68 f0.1", "muffled-gasp@3.3+0.6 p0.75 f0.15", "emma-choke@3.3+0.67 p0.64 f0.1"])
+sound("HangmanDeath", -17, "Deaths", "Far", "A hangman dies", "The last air leaves a crushed throat, the rope goes slack", every=0.08,
+      a=["emma-choke@0+1.3 p0.56 l3000 f0.4 | bw-rope-hang@6.1+1.2 g-5 d0.5 f0.4 | red-feet-mid-mono-med-impact-02 g-3 d0.8",
+         "muffled-gasp@1.2+1.6 p0.62 f0.5 | pulley-creak#2 p0.6 g-4 d0.4 | bodyfall p0.9 g-3 d0.85"])
+
+# The crow swarm
+
+sound("CrowSwarmVoice", -28, "Voices", "Near", "A swarm of crows is near, now and then", "Crows quarrel, wings beat", every=1.5,
+      a=["gamemaster-bird-crow-call-caw-squawk-close-01#1 | gamemaster-bird-crow-call-caw-squawk-close-01#2 p1.15 g-3 d0.28 | soundholde-tshirt-fast-short-swings-stereo-ort#1 p1.4 g-9 d0.1",
+         "gamemaster-bird-crow-call-caw-squawk-close-01#2 p0.9 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p1.22 g-4 d0.22 | soundholde-tshirt-fast-short-swings-stereo-ort#3 p1.4 g-9 d0.35"])
+sound("CrowSwarmStep", -29, "EnemySteps", "Near", "A swarm of crows flaps along", "Many wingbeats", every=0.12,
+      a=["soundholde-tshirt-fast-short-swings-stereo-ort#5 p1.45 f0.05 | soundholde-tshirt-fast-short-swings-stereo-ort#6 p1.7 g-3 d0.07",
+         "soundholde-tshirt-fast-short-swings-stereo-ort#7 p1.5 f0.05 | soundholde-tshirt-fast-short-swings-stereo-ort#8 p1.75 g-3 d0.08",
+         "soundholde-tshirt-fast-short-swings-stereo-ort#9 p1.4 f0.05 | soundholde-tshirt-fast-short-swings-stereo-ort#2 p1.65 g-3 d0.06"])
+sound("CrowSwarmWindup", -21, "Warnings", "Far", "The crows bunch up before they dive", "Shrieks rise over a flurry of wings", every=0.15,
+      a=["goshawk#5 p0.82 i0.1 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p1.2 g-3 d0.25 | soundholde-tshirt-fast-short-swings-stereo-ort#1 p1.4 g-5 | soundholde-tshirt-fast-short-swings-stereo-ort#2 p1.5 g-5 d0.12 | soundholde-tshirt-fast-short-swings-stereo-ort#3 p1.6 g-4 d0.23 | soundholde-tshirt-fast-short-swings-stereo-ort#4 p1.7 g-3 d0.33",
+         "goshawk#7 p0.82 i0.1 | gamemaster-bird-crow-call-caw-squawk-close-01#2 p1.2 g-3 d0.25 | soundholde-tshirt-fast-short-swings-stereo-ort#5 p1.4 g-5 | soundholde-tshirt-fast-short-swings-stereo-ort#6 p1.5 g-5 d0.12 | soundholde-tshirt-fast-short-swings-stereo-ort#7 p1.6 g-4 d0.23 | soundholde-tshirt-fast-short-swings-stereo-ort#8 p1.7 g-3 d0.33"])
+sound("CrowSwarmAttack", -18, "Hazards", "Near", "The crows dive", "A rush of air and screaming birds",
+      a=["soundholde-slow-long-swings-stereo-ortf-8040#5 p1.3 | goshawk#3 p0.85 g-2 | gamemaster-bird-crow-call-caw-squawk-close-01#2 p1.1 g-3 d0.15 | soundholde-tshirt-fast-short-swings-stereo-ort#4 p1.5 g-6 d0.2",
+         "soundholde-slow-long-swings-stereo-ortf-8040#8 p1.35 | goshawk#8 p0.85 g-2 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p1.05 g-3 d0.15 | soundholde-tshirt-fast-short-swings-stereo-ort#9 p1.5 g-6 d0.2"])
+sound("CrowSwarmHurt", -21, "Voices", "Near", "A crow of the swarm is hit", "An angry squawk", every=0.5,
+      a=["gamemaster-bird-crow-call-caw-squawk-close-01#1 p1.35 f0.1", "goshawk#2 p0.9 f0.1", "gamemaster-bird-crow-call-caw-squawk-close-01#2 p1.45 f0.1"])
+sound("CrowSwarmDeath", -17, "Deaths", "Far", "The swarm breaks apart", "A last cry, wings fall away", every=0.08,
+      a=["gamemaster-bird-crow-call-caw-squawk-close-01#1 p0.8 | goshawk#9 p0.72 g-3 d0.2 | soundholde-tshirt-fast-short-swings-stereo-ort#1 p1.2 g-5 d0.3 | soundholde-tshirt-fast-short-swings-stereo-ort#3 p1.0 g-7 d0.5 | soundholde-tshirt-fast-short-swings-stereo-ort#5 p0.85 g-9 d0.72",
+         "goshawk#11 p0.7 | gamemaster-bird-crow-call-caw-squawk-close-01#2 p0.75 g-3 d0.22 | soundholde-tshirt-fast-short-swings-stereo-ort#2 p1.2 g-5 d0.3 | soundholde-tshirt-fast-short-swings-stereo-ort#4 p1.0 g-7 d0.5 | soundholde-tshirt-fast-short-swings-stereo-ort#6 p0.85 g-9 d0.72"])
+
+# The Red Ford: a slow red river, reeds, a bell far away
+
+sound("AmbRedFord", -29, "Loops", None, "The background of the ford, always there, looping", "A slow thick river, wind in dry reeds", loop=12.0, **AMBIENCE,
+      a=["river-calm@4+15 p0.6 h50 l3500 | river-gurgle@5+15 p0.55 l2400 g-6 | reeds-wind@40+15 h200 g-7"])
+sound("SpotReeds", -30, when="Now and then, far away", feel="The reeds whisper as if someone walks in them", **SPOT,
+      a=["reeds-wind@62+3 h400 i0.9 f1.2", "reeds-wind@128+3 h400 i0.9 f1.2"])
+sound("SpotFordWater", -30, when="Now and then, far away", feel="Something heavy turns in the river", **SPOT,
+      a=["mic-plop#1 p0.55 f0.2 | under-bubbles#2 p0.7 g-4 d0.35 f0.3", "under-bubbles#3 p0.65 f0.5 | puddle-steps#1 p0.5 g-6"])
+
+# The Gallows Gate: ropes, wind, far fires, crows
+
+sound("AmbGallows", -29, "Loops", None, "The background before the gate, always there, looping", "Cold wind in masts and wires, fires far off", loop=12.0, **AMBIENCE,
+      a=["masts-wind@30+15 h40 | hzandbits-howl-tonal-mumble@8+15 h80 g-5 | pole-low-intensity-with-crackling-mkh-8060@60+15 l1600 g-9"])
+sound("SpotGallowsRope", -30, when="Now and then, far away", feel="A rope creaks with a body's weight", **SPOT,
+      a=["pulley-creak@0.8+1.6 p0.68 l3500 f0.5 | bw-rope-hang@2.34+1.2 p0.7 g-5 f0.4", "pulley-creak@17.9+1.6 p0.68 l3500 f0.5 | bw-rope-hang@6.1+1.2 p0.7 g-5 f0.4"])
+sound("SpotCrowFlock", -29, when="Now and then, far away", feel="Crows argue over the gallows", **SPOT,
+      a=["gamemaster-bird-crow-call-caw-squawk-close-01#1 p0.86 l3800 | gamemaster-bird-crow-call-caw-squawk-close-01#2 p0.98 l3000 g-5 d0.45 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p0.76 l2500 g-8 d1.0",
+         "gamemaster-bird-crow-call-caw-squawk-close-01#2 p0.82 l3800 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p1.02 l3000 g-6 d0.35 | gamemaster-bird-crow-call-caw-squawk-close-01#2 p0.9 l2500 g-7 d0.85"])
+
+# The wands of the Broodmother and the Gatekeeper, from the recordings of related attacks
+
+sound("WandCast_CatsCradle", -19, "Casts", "Near", "Threads of silk jump from enemy to enemy", "Wet threads that hiss and pull tight",
+      a=["soundbits-swoosh-rope-whip-075 p1.5 | articulate-wriggle-tortured-squishy-slime@11.2+0.7 p1.6 g-5 f0.2", "soundbits-swoosh-rope-whip-075 p1.7 | articulate-wriggle-tortured-squishy-slime@13+0.7 p1.6 g-5 f0.2"])
+sound("WandHit_CatsCradle", -20, "Hits", "Near", "A thread catches an enemy and yanks", "A sticky snap",
+      a=["stuart-impact-lite-02@0+0.2 p1.7 f0.08 | mattia-liquid-splat-impact-slime-various-09 p1.8 h1200 g-3", "stuart-impact-lite-02@0+0.2 p2.0 f0.08 | mattia-liquid-splat-impact-slime-various-09 p2.1 h1200 g-3"])
+sound("WandCast_ShortDrop", -18, "Casts", "Near", "A noose is thrown along a line and snaps tight", "A rope that runs and stops dead",
+      a=["rock-ck-rope-whoosh-fast-light-01#2 p0.75 | pulley-creak@0.8+0.6 p0.75 d0.12 f0.2 | bw-rope-hang@2.34+0.5 g-3 d0.2 f0.2", "rock-ck-rope-whoosh-fast-light-01#4 p0.75 | pulley-creak@17.9+0.6 p0.75 d0.12 f0.2 | bw-rope-hang@6.1+0.5 g-3 d0.2 f0.2"])
+sound("WandHit_ShortDrop", -18, "Hits", "Near", "The rope catches a neck and hauls", "Rope bites, a neck creaks",
+      a=["bw-rope-hang@2.34+0.5 p0.75 l2200 f0.15 | membrans-cracking-34 p0.7 l3000 g-2 | pulley-creak@0.8+0.35 p0.9 g-3 l2600 f0.1", "bw-rope-hang@6.1+0.5 p0.75 l2200 f0.15 | membrans-cracking-18 p0.7 l3000 g-2 | pulley-creak@17.9+0.35 p0.9 g-3 l2600 f0.1"])
+
+# The blows of the three melee families. The code tells them apart by the attack, so each attack has its own swing and its own hit,
+# see URPGAudioSubsystem::FindVoice. Blows on armour and on the shield are the common ArmorHit and ShieldHit of the code.
+# id: (what it does, what is heard as it starts, two takes of what is heard when it hits)
+
+MELEE = {
+    # Greatsword: slow, heavy air, then an axe's weight in meat
+    "WideCleave": ("a wide cut", "soundholde-slow-long-swings-stereo-ortf-8040#2 p0.8 | swing-low@0+0.8 g-4 f0.3",
+                   "axe-flesh#1 l3500 | timothy-flesh-bone-crunch-hard-5@0+0.45 g-6 l3500 f0.15", "axe-flesh#2 l3500 | timothy-bone-break-wet-juicy-hard-2 g-7 l3500"),
+    "Gravestone": ("an overhead blow", "swing-design p0.8 f0.3 | soundholde-slow-long-swings-stereo-ortf-8040#6 p0.7 g-4",
+                   "bluezone-0212-impact-007@0+0.6 f0.3 | timothy-bone-break-wet-juicy-hard-2 g-3", "bluezone-0212-impact-007@0+0.6 p1.1 f0.3 | timothy-flesh-bone-crunch-hard-5@0+0.5 g-3 f0.15"),
+    "StormVane": ("a whirl with lightning", "soundholde-slow-long-swings-stereo-ortf-8040#3 | soundholde-slow-long-swings-stereo-ortf-8040#7 d0.22 | hear-arc-weld-electrical-sparks-3#1 g-1",
+                  "axe-flesh#3 g-6 | hear-arc-weld-electrical-sparks-3#4 g3 h500", "axe-flesh#4 g-6 | hear-arc-weld-electrical-sparks-3@0.36+0.3 g3 h500 f0.1"),
+    "DropIn": ("a leap", "swing-low@0+0.7 p0.7 rev i0.1 | soundbits-cloth-leather-fight-174 g-4",
+               "bodyfall | axe-flesh#4 g-4 p0.8", "bodyfall p1.2 | axe-flesh#5 g-4 p0.8"),
+    "ReturnedHeirloom": ("a thrown blade that comes back", "noizboy-hkap-2-spin-whoosh-2 p0.7 | bluezone-0217-effect-004@0+0.5 g-7 f0.2",
+                         "bluezone-0217-impact-014@0+0.45 p1.25 f0.2 | axe-flesh#5 g-5", "bluezone-0217-impact-014@0+0.45 p1.4 f0.2 | axe-flesh#1 g-5 p1.15"),
+    "LastCourtesy": ("a finishing blow", "david-swsh-swing-3-large-03@0.12+0.8 p0.75 f0.3 | rock-sword-unsheathe#1 g-9 f0.3",
+                     "game-01-horror-hammer-impact-huge#2 f0.2 | sword-ring@0+0.6 g-9 p0.8 f0.3", "game-01-horror-hammer-impact-huge#3 f0.2 | sword-ring@0+0.6 g-9 p0.72 f0.3"),
+    "CrematorsSweep": ("a burning cut", "soundrange-torch-whoosh-20 p0.8 f0.3 | soundholde-slow-long-swings-stereo-ortf-8040#9 p0.8 g-3",
+                       "axe-flesh#2 g-5 | articulate-chemical-acid-sizzle-burn-short-02@0+0.5 g2 f0.2 | gregor-impacts-large-ignition-03@0+0.4 g-6 f0.15", "axe-flesh#3 g-5 | articulate-chemical-acid-sizzle-burn-short-02@0.6+0.5 g2 f0.2 | gregor-impacts-large-ignition-03@0+0.4 g-6 p1.2 f0.15"),
+    "CrimsonVerdict": ("a leap that drinks blood", "david-slash-impact-v-2-assorted-18@0+0.7 rev i0.1 p0.8 | airborne-whoosh-fabric-glove-airy-breathy-punc p0.65 g-3",
+                       "timothy-impact-blood-squirt-wet-hard-49#1 | axe-flesh#1 g-5 p0.75", "timothy-impact-blood-squirt-wet-hard-49#2 | axe-flesh#2 g-5 p0.75"),
+    "OldRoots": ("a blow that wakes roots", "bluezone-0254-creaking-tree-005@0.13+0.7 p1.2 f0.2 | swing-low@0+0.8 g-4 f0.3",
+                 "rock-wood-break-small#1 p0.8 l2600 f0.2 | bluezone-0254-crushing-branches-001-001@0+0.4 g-3 l3500 f0.15 | axe-flesh#3 g-7", "rock-wood-break-small#2 p0.8 l2600 f0.2 | bluezone-0254-crushing-branches-001-001@0+0.4 g-3 p1.2 l3500 f0.15 | axe-flesh#4 g-7"),
+    # Sword and shield: a short bright cut, and the shield's boss
+    "CarvingLesson": ("a quick cut", "swing-high | timothy-metal-knife-swing-17 h300 g-4",
+                      "timothy-slash-remove-from-flesh-medium-14@0+0.4 f0.15", "timothy-slash-remove-from-flesh-hard-4#2 f0.15"),
+    "NobodyHome": ("the shield held up", "shield-block#1 p1.1 f0.3 | double-leather-rustle-03 g-5 f0.2",
+                   "shield-block#3 p1.35 f0.2 | double-weapon-impact-parry-01 g-3 f0.2", "shield-block#3 p1.5 f0.2 | double-weapon-impact-parry-01 p1.15 g-3 f0.2"),
+    "FirmRefusal": ("a rush behind the shield", "david-cast-short-push-14@0+0.5 f0.3 | swing-high p0.8 g-3",
+                    "shield-block#5 p1.1 f0.2 | david-impact-creation-20@0+0.45 g3 f0.2", "shield-block#4 p1.15 f0.2 | david-impact-creation-20@0+0.45 p0.85 g3 f0.2"),
+    "BurningHearse": ("a burning rush", "sound-fire-spell-dragon-trap-03@0.05+0.8 f0.3 | studio-23-footsteps-metal-boots-loop-jogging@0+0.7 g-7 f0.2",
+                      "shield-block#1 p0.8 f0.2 | gregor-impacts-large-ignition-03@0+0.5 g-3 f0.2", "shield-block#2 p0.8 f0.2 | gregor-impacts-large-ignition-03@0+0.5 p1.2 g-3 f0.2"),
+    "HeadOnAPlatter": ("a thrown blade", "rock-ck-rope-whoosh-fast-light-01#2 p0.7 | sword-ring@0+0.5 g-9 f0.3",
+                       "sword-ring@0+0.5 p0.7 f0.3 | coll-punch-02-b#2 g-2", "sword-ring@0+0.5 p0.62 f0.3 | coll-punch-02-b#4 g-2"),
+    "LostCause": ("a ward is planted", "certified-church-choir-dm@0+1.2 i0.1 f0.5 | shield-block#2 p0.7 g-4",
+                  "prismo-bowl-strike-sustain-d-02@0+0.5 p1.5 f0.3 | shield-block#3 g-6", "prismo-bowl-strike-sustain-d-02@0+0.5 p1.7 f0.3 | shield-block#5 g-6"),
+    "IceCellar": ("a blow that freezes", "sword-slide p0.7 | articulate-ice-whoosh-ice-bloc-debris-01@0.95+0.6 g-3 f0.2",
+                  "gamemaster-bullet-impact-ice-06@0+0.45 p0.8 f0.2 | flysound-ic-0151-big-chisel-hit-debris-06@0+0.45 g-4 f0.2", "stuart-smash-light-02@0+0.45 p0.75 f0.2 | flysound-ic-0318-kettlebell-smash-debris-02#1 g-4 f0.2"),
+    "OldMansShade": ("roots shelter the fighter", "bw-wood-creaking@0+1.0 p0.8 f0.3 | eneas-compact-wood-branches-eneas-mentzel-14@0.12+1.0 g-4 f0.3",
+                     "bluezoneco-branch-leaf-foliage-impact-short-01@0+0.45 f0.15 | the-stick-hit-07-defend#1 p0.8 g-3", "bluezoneco-branch-leaf-foliage-impact-short-01@0+0.45 p1.2 f0.15 | the-stick-hit-13-wild p0.8 g-3"),
+    "RedRefusal": ("the shield held up in blood", "shield-block#2 p0.8 f0.3 | timothy-flesh-wet-blood-splat-soft-14 g-7",
+                   "shield-block#4 p0.72 f0.2 | timothy-impact-blood-squirt-wet-medium-104 g3 | double-weapon-impact-parry-01 p0.8 g-4 f0.2", "shield-block#5 p0.72 f0.2 | timothy-flesh-wet-blood-splat-medium-11#1 g3 | double-weapon-impact-parry-01 p0.7 g-4 f0.2"),
+    # Dagger: quick, thin, into the body
+    "SpoonFlurry": ("three quick cuts", "knife-whoosh | knife-whoosh p1.2 d0.09 | knife-whoosh p0.9 d0.18",
+                    "dagger-flesh#1 | timothy-impact-in-to-flesh-removed-6@0+0.3 g-4 f0.1", "dagger-flesh#3 | timothy-impact-in-to-flesh-removed-6@0+0.3 p1.2 g-4 f0.1"),
+    "SpecialDelivery": ("knives are thrown", "soundbits-swoosh-rope-whip-075 p1.4 | knife-swing5 h300",
+                        "soundmorph-3-crossbow-arrow-hit-2@0+0.35 p1.1 f0.1 | dagger-flesh#3 g-3", "soundmorph-3-crossbow-arrow-hit-2@0+0.35 p1.25 f0.1 | dagger-flesh#6 g-3"),
+    "EmbalmersStitch": ("a lunge to stab", "knife-swing4 h200 p0.8 | airborne-whoosh-fabric-glove-airy-breathy-punc p1.2 g-3",
+                        "game-01-horror-stab-medium-10@0+0.4 f0.15 | soundbits-blood-squeeze-drip-045@0+0.3 g-4 f0.15", "game-01-horror-stab-medium-10@0+0.4 p1.15 f0.15 | soundbits-blood-squeeze-drip-045@0.5+0.3 g-4 f0.15"),
+    "SmokeBreak": ("the fighter vanishes in smoke", "airborne-exhale-ghost-evil-hostile-snarl-1@0.3+0.9 p0.8 i0.1 f0.4 | gamemaster-dark-portal-effect-04@0+0.6 rev g-4 i0.2",
+                   "bluezone-0217-impact-014@0+0.35 p1.6 f0.15 | dagger-flesh#6 g-3", "bluezone-0217-impact-014@0+0.35 p1.8 f0.15 | dagger-flesh#7 g-3"),
+    "ApothecarysDose": ("two poisoned cuts", "knife-whoosh p0.7 g-3 | knife-whoosh p0.95 g-3 d0.12 | sound-water-pouring-02@0.8+0.45 g1 f0.15",
+                        "dagger-flesh#7 g-4 | articulate-chemical-acid-sizzle-burn-short-02@1.15+0.3 f0.1 l5000 | mattia-liquid-splat-impact-slime-various-09 p0.8 g2", "dagger-flesh#9 g-4 | articulate-chemical-acid-sizzle-burn-short-02@0.6+0.3 f0.1 l5000 | mattia-liquid-splat-impact-slime-various-09 p0.95 g2"),
+    "EarlyObituary": ("a mark of death is set", "bell@2.49+1.0 p1.4 f0.6 | articulate-male-whisper-breathe-language-short@0+0.8 g-3 f0.2",
+                      "bell@2.49+0.4 p2.2 f0.25 | dagger-flesh#9 g-3", "bell@10.69+0.4 p2.2 f0.25 | dagger-flesh#1 g-3"),
+    "MeltingEvidence": ("knives of ice", "knife-whoosh p0.7 g-4 | stuart-smash-light-02@0+0.3 f0.1",
+                        "stuart-impact-lite-02@0+0.35 f0.1 | dagger-flesh#1 p0.7 g-4", "stuart-impact-lite-02@0+0.35 p1.25 f0.1 | dagger-flesh#3 p0.7 g-4"),
+    "RedCrossing": ("a lunge through the enemy", "knife-swing5 h200 p0.7 | rock-ck-rope-whoosh-fast-light-01#4 p0.9",
+                    "timothy-slash-remove-from-flesh-hard-1#1 p1.15 f0.15 | dagger-flesh#3 g-4", "timothy-slash-remove-from-flesh-hard-1#2 p1.15 f0.15 | dagger-flesh#6 g-4"),
+    "Splinters": ("splinters are thrown", "inmotionau-woodbrk-snap-09-in-motion-audio#1 | soundbits-swoosh-rope-whip-075 p1.6 g-3",
+                  "inmotionau-woodbrk-snap-09-in-motion-audio#3 p1.3 f0.1 | dagger-flesh#6 g-2", "inmotionau-woodbrk-snap-09-in-motion-audio#2 p1.4 f0.1 | dagger-flesh#7 g-2"),
+    # The weapons of the Broodmother and the Gatekeeper, from the recordings of related attacks
+    "SilkSpindle": ("a whirl that winds silk around everyone", "soundbits-swoosh-rope-whip-075 p0.7 | soundholde-slow-long-swings-stereo-ortf-8040#7 p0.9 d0.2 g-2 | rock-ck-rope-whoosh-fast-light-01#5 p0.7 d0.4 g-3",
+                    "soundbits-swoosh-rope-whip-075 p0.75 | pulley-creak@0.8+0.25 p1.6 f0.1 | mattia-impact-slime-various-16 p0.9 g-2 l4000", "soundbits-swoosh-rope-whip-075 p0.65 | pulley-creak@17.9+0.25 p1.6 f0.1 | mattia-impact-slime-various-05 p0.9 g-2 l4000"),
+    "BurstSac": ("the egg sac bursts", "sound-attack-flesh-rip-01@0.06+0.6 p0.8 f0.3 | soundbits-cloth-leather-fight-174 p0.8 g-4 d0.04",
+                 "mattia-liquid-splat-impact-slime-various-09 p0.75 | timothy-flesh-wet-blood-splat-soft-14 g-4 p1.2", "mattia-liquid-splat-impact-slime-various-09 p0.9 | timothy-flesh-wet-blood-splat-soft-4 g-4 p1.2"),
+    "WidowsPounce": ("a pounce with both fangs", "knife-swing4 p0.65 | airborne-exhale-ghost-evil-hostile-snarl-1@0.3+0.5 p1.9 g-7 f0.15",
+                     "dagger-flesh#1 p0.8 | mattia-impact-slime-various-63@0.09+0.45 g-4 f0.15", "dagger-flesh#7 p0.8 | mattia-impact-slime-various-16 g-5 p1.3"),
+    "SplitTheRoad": ("an axe splits the road", "david-swsh-swing-3-large-03@0.12+0.8 p0.6 f0.3 | bluezone-0212-impact-007@0+0.6 p0.8 d0.25 g-4 f0.3",
+                     "axe-flesh#1 p0.75 | flysound-ic-0318-kettlebell-smash-debris-02#1 g-4 f0.2", "axe-flesh#3 p0.75 | flysound-ic-0151-big-chisel-hit-debris-06@0+0.45 p0.7 g-4 f0.2"),
+    "FallingGallows": ("gallows timber is called down", "bw-wood-creaking@0+1.0 p0.6 f0.3 | mechanical-chain-metal-drop-on-floor-vs-02 p0.7 g-6 f0.2",
+                       "mechanical-chain-metal-drop-on-floor-vs-02 p0.8 f0.3 | the-stick-hit-07-defend#1 p0.5 g-2", "mechanical-chain-metal-drop-on-floor-vs-02 p0.95 f0.3 | the-stick-hit-13-wild p0.5 g-2"),
+    "Trapdoor": ("a drop through a trapdoor", "bluezone-0254-crushing-branches-001-001@0+0.4 p0.7 f0.2 | pulley-creak@0.8+0.5 p0.9 g-4 f0.15 | rock-ck-rope-whoosh-fast-light-01#3 p0.6 d0.08",
+                 "bw-rope-hang@2.34+0.4 p1.4 f0.1 | dagger-flesh#9 g-2", "bw-rope-hang@6.1+0.4 p1.4 f0.1 | dagger-flesh#6 p0.8 g-2"),
+}
+
+for attack, (what, cast, first, second) in MELEE.items():
+    sound(f"WandCast_{attack}", -19, "Casts", "Near", f"A melee attack starts: {what}", "Real steel and air, short", a=[cast])
+    sound(f"WandHit_{attack}", -19, "Hits", "Near", f"It hits an enemy: {what}", "Wet, into the body", a=[first, second])

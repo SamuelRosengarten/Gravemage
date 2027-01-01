@@ -169,4 +169,135 @@ BossCharge_HollowGrandfather 1 0.6
 BossTaunt_HollowGrandfather 1 1
 BossDeath_HollowGrandfather 1 1
 BossLoop_HollowGrandfather 1
+BossRoar_Broodmother 2
+BossWindup_Broodmother 2 0.9
+BossStep_Broodmother 3
+BossHurt_Broodmother 2 3.5
+ArmorHit_Broodmother 3 0.05
+Telegraph_Broodmother 2 0.12
+HazardStrike_Broodmother 3 0.06
+BossSlam_Broodmother 2 0.12
+BossVolley_Broodmother 2 0.1
+BossCharge_Broodmother 1 0.6
+BossTaunt_Broodmother 1 1
+BossDeath_Broodmother 1 1
+BossLoop_Broodmother 1
+BossRoar_Gatekeeper 2
+BossWindup_Gatekeeper 2 0.9
+BossStep_Gatekeeper 3
+BossHurt_Gatekeeper 2 3.5
+ArmorHit_Gatekeeper 3 0.05
+Telegraph_Gatekeeper 2 0.12
+HazardStrike_Gatekeeper 3 0.06
+BossSlam_Gatekeeper 2 0.12
+BossVolley_Gatekeeper 2 0.1
+BossCharge_Gatekeeper 1 0.6
+BossTaunt_Gatekeeper 1 1
+BossDeath_Gatekeeper 1 1
+BossLoop_Gatekeeper 1
+DrownedVoice 2 1.5
+DrownedStep 3 0.12
+DrownedWindup 2 0.15
+DrownedAttack 2
+DrownedHurt 3 0.5
+DrownedDeath 2 0.08
+BroodlingVoice 2 1.5
+BroodlingStep 3 0.1
+BroodlingWindup 2 0.15
+BroodlingAttack 2
+BroodlingHurt 3 0.5
+BroodlingDeath 2 0.08
+BroodEggVoice 2 1.5
+BroodEggHurt 2 0.4
+BroodEggDeath 2 0.08
+HangmanVoice 2 1.5
+HangmanStep 3 0.12
+HangmanWindup 2 0.15
+HangmanAttack 2
+HangmanHurt 3 0.5
+HangmanDeath 2 0.08
+CrowSwarmVoice 2 1.5
+CrowSwarmStep 3 0.12
+CrowSwarmWindup 2 0.15
+CrowSwarmAttack 2
+CrowSwarmHurt 3 0.5
+CrowSwarmDeath 2 0.08
+AmbRedFord 1
+SpotReeds 2
+SpotFordWater 2
+AmbGallows 1
+SpotGallowsRope 2
+SpotCrowFlock 2
+WandCast_CatsCradle 2
+WandHit_CatsCradle 2
+WandCast_ShortDrop 2
+WandHit_ShortDrop 2
+WandCast_WideCleave 1
+WandHit_WideCleave 2
+WandCast_Gravestone 1
+WandHit_Gravestone 2
+WandCast_StormVane 1
+WandHit_StormVane 2
+WandCast_DropIn 1
+WandHit_DropIn 2
+WandCast_ReturnedHeirloom 1
+WandHit_ReturnedHeirloom 2
+WandCast_LastCourtesy 1
+WandHit_LastCourtesy 2
+WandCast_CrematorsSweep 1
+WandHit_CrematorsSweep 2
+WandCast_CrimsonVerdict 1
+WandHit_CrimsonVerdict 2
+WandCast_OldRoots 1
+WandHit_OldRoots 2
+WandCast_CarvingLesson 1
+WandHit_CarvingLesson 2
+WandCast_NobodyHome 1
+WandHit_NobodyHome 2
+WandCast_FirmRefusal 1
+WandHit_FirmRefusal 2
+WandCast_BurningHearse 1
+WandHit_BurningHearse 2
+WandCast_HeadOnAPlatter 1
+WandHit_HeadOnAPlatter 2
+WandCast_LostCause 1
+WandHit_LostCause 2
+WandCast_IceCellar 1
+WandHit_IceCellar 2
+WandCast_OldMansShade 1
+WandHit_OldMansShade 2
+WandCast_RedRefusal 1
+WandHit_RedRefusal 2
+WandCast_SpoonFlurry 1
+WandHit_SpoonFlurry 2
+WandCast_SpecialDelivery 1
+WandHit_SpecialDelivery 2
+WandCast_EmbalmersStitch 1
+WandHit_EmbalmersStitch 2
+WandCast_SmokeBreak 1
+WandHit_SmokeBreak 2
+WandCast_ApothecarysDose 1
+WandHit_ApothecarysDose 2
+WandCast_EarlyObituary 1
+WandHit_EarlyObituary 2
+WandCast_MeltingEvidence 1
+WandHit_MeltingEvidence 2
+WandCast_RedCrossing 1
+WandHit_RedCrossing 2
+WandCast_Splinters 1
+WandHit_Splinters 2
+WandCast_SilkSpindle 1
+WandHit_SilkSpindle 2
+WandCast_BurstSac 1
+WandHit_BurstSac 2
+WandCast_WidowsPounce 1
+WandHit_WidowsPounce 2
+WandCast_SplitTheRoad 1
+WandHit_SplitTheRoad 2
+WandCast_FallingGallows 1
+WandHit_FallingGallows 2
+WandCast_Trapdoor 1
+WandHit_Trapdoor 2
 area Blackwood bed=AmbBlackwood:1 spot=SpotForestOwl spot=SpotTreeCreak spot=SpotHangRope spot=SpotFarScream spot=SpotLeafGust step=StepEarth fire=CampfireLoop music=MusicBlackwood
+area RedFord bed=AmbRedFord:1 spot=SpotBell spot=SpotReeds spot=SpotFordWater spot=SpotFarScream step=StepEarth
+area GallowsGate bed=AmbGallows:1 spot=SpotGallowsRope spot=SpotCrowFlock spot=SpotCrow spot=SpotChain spot=SpotCreak

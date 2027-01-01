@@ -103,6 +103,11 @@ void URPGProgressionComponent::SwitchClass(FName ClassId)
 	ApplyLevelStats();
 	HandOverItems();
 	FillUp();
+	// The new class begins with its own pool, full or empty.
+	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
+	{
+		Stats->ResetResource();
+	}
 	bReadyToSave = true;
 	RequestSave();
 }
@@ -127,10 +132,10 @@ void URPGProgressionComponent::BeginPlay()
 		Class->OnUpgradesChanged().AddUObject(this, &URPGProgressionComponent::RequestSave);
 	}
 
-	// The stats component may already have filled mana up to the maximum without equipment.
+	// The stats component may already have filled its pool up to the maximum without equipment.
 	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
 	{
-		Stats->RestoreMana(Stats->GetMaxMana());
+		Stats->ResetResource();
 	}
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{

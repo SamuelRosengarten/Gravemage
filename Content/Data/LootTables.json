@@ -151,6 +151,48 @@
 		]
 	},
 	{
+		"Id": "Loot_Brood",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 0.15, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "HealthPotionSmall", "Chance": 0.03, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "MatStaringEye", "Chance": 0.03, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Broodmother",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 60, "MaxCount": 110},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 2, "MaxCount": 3},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
+			{"ItemId": "HealthPotionSmall", "Chance": 1, "MinCount": 2, "MaxCount": 3},
+			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "MatStaringEye", "Chance": 1, "MinCount": 2, "MaxCount": 6},
+			{"ItemId": "MatWarmLiver", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "MatBottledLastWords", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "MatScreamingTooth", "Chance": 0.5, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "RobeBandage", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingWorm", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeHide", "Chance": 0.12, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatEyes", "Chance": 0.06, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Gatekeeper",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 80, "MaxCount": 150},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 2, "MaxCount": 4},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 2, "MaxCount": 3},
+			{"ItemId": "HealthPotionSmall", "Chance": 1, "MinCount": 1, "MaxCount": 3},
+			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "MatBottledLastWords", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "MatScreamingTooth", "Chance": 0.7, "MinCount": 1, "MaxCount": 3},
+			{"ItemId": "RingFinger", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeHide", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatSkull", "Chance": 0.12, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeExecutioner", "Chance": 0.08, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
 		"Id": "Loot_FrostWarden",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 90, "MaxCount": 180},

@@ -1,5 +1,6 @@
 #include "UI/Art/SRPGSettingsScreen.h"
 
+#include "Core/RPGKeys.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Graphics/RPGSettings.h"
@@ -19,8 +20,21 @@ namespace RPGSettingsScreenPrivate
 	constexpr int32 ControlWidth = 190;
 	constexpr int32 ArrowWidth = 22;
 	constexpr int32 PercentWidth = 40;
-	constexpr int32 TabWidth = 88;
-	constexpr int32 TabStep = 92;
+	constexpr int32 TabWidth = 78;
+	constexpr int32 TabStep = 81;
+	constexpr int32 TabLeft = 19;
+	/** The Controls page is taller and has two columns of compact rows. */
+	constexpr int32 ControlsHeight = 250;
+	constexpr int32 ActionTop = 34;
+	constexpr int32 ActionStep = 15;
+	constexpr int32 ActionHeight = 14;
+	constexpr int32 ActionColumns = 2;
+	constexpr int32 ActionRows = (RPGKeys::Count + ActionColumns - 1) / ActionColumns;
+	constexpr int32 ColumnWidth = 204;
+	constexpr int32 ColumnStep = 208;
+	/** From the left of a column to the middle of the key and of the gamepad button. */
+	constexpr int32 KeyColumn = 126;
+	constexpr int32 PadColumn = 177;
 	constexpr int32 ButtonWidth = 122;
 	constexpr int32 ButtonHeight = 24;
 	constexpr int32 ButtonStep = ButtonWidth + 10;
@@ -51,14 +65,20 @@ void SRPGSettingsScreen::Construct(const FArguments& InArgs)
 {
 	World = InArgs._World;
 	OnHintsReset = InArgs._OnHintsReset;
+	OnBack = InArgs._OnBack;
 	ReadWindow();
 	BuildPages();
+	SetupButtons();
+}
 
+void SRPGSettingsScreen::SetupButtons()
+{
 	TArray<FRPGMenuEntry> Menu;
-	Menu.Add({ LOCTEXT("Defaults", "Defaults"), FSimpleDelegate::CreateSP(this, &SRPGSettingsScreen::RestoreDefaults), true });
+	Menu.Add({ IsControlsPage() ? LOCTEXT("ResetAll", "Reset all") : LOCTEXT("Defaults", "Defaults"),
+		FSimpleDelegate::CreateSP(this, &SRPGSettingsScreen::RestoreDefaults), true });
 	Menu.Add({ LOCTEXT("Apply", "Apply"), FSimpleDelegate::CreateSP(this, &SRPGSettingsScreen::ApplyWindow),
 		TAttribute<bool>::CreateSP(this, &SRPGSettingsScreen::IsWindowChanged) });
-	Menu.Add({ LOCTEXT("Back", "Back"), InArgs._OnBack, true });
+	Menu.Add({ LOCTEXT("Back", "Back"), OnBack, true });
 	SetupMenu(MoveTemp(Menu), 2);
 }
 
@@ -137,14 +157,6 @@ void SRPGSettingsScreen::BuildPages()
 			while (!URPGSettings::IsUpscalerAvailable(Next));
 			Settings->Upscaler = Next;
 			Settings->ApplyUpscaler();
-			Settings->Save();
-		}));
-	Picture.Rows.Add(MakeChoice(LOCTEXT("PixelLook", "Pixel look"),
-		[Settings]() { return URPGSettings::GetPixelLookNames()[Settings->PixelLook]; },
-		[Settings](int32 Step)
-		{
-			Settings->PixelLook = Cycle(Settings->PixelLook, Step, URPGSettings::GetPixelLookNames().Num());
-			Settings->ApplyPixelLook();
 			Settings->Save();
 		}));
 	Picture.Rows.Add(MakeSlider(LOCTEXT("Brightness", "Brightness of effects"), Settings->EffectBrightness, 0.3f, 1.5f, SaveGame));
@@ -228,6 +240,9 @@ void SRPGSettingsScreen::BuildPages()
 				OnHintsReset.ExecuteIfBound();
 			}
 		}));
+
+	// Its rows come from RPGKeys, and it has to stay the last page.
+	Pages.AddDefaulted_GetRef().Name = LOCTEXT("Controls", "Controls");
 }
 
 void SRPGSettingsScreen::ReadWindow()
@@ -268,6 +283,12 @@ void SRPGSettingsScreen::ApplyWindow()
 
 void SRPGSettingsScreen::RestoreDefaults()
 {
+	if (IsControlsPage())
+	{
+		RPGKeys::ResetAll();
+		Message = LOCTEXT("AllReset", "All keys are the defaults again.");
+		return;
+	}
 	URPGSettings& Settings = URPGSettings::Get();
 	Settings.SetDefaults();
 	Settings.ApplyAll(World.Get());
@@ -287,8 +308,12 @@ FRPGArtRect SRPGSettingsScreen::GetPanel(const FIntPoint& Screen) const
 {
 	using namespace RPGSettingsScreenPrivate;
 	FRPGArtRect Panel = FRPGArtRect::Centered(Screen, PanelWidth, PanelHeight);
-	// The tabs stick out above.
+	// The tabs stick out above. The Controls page only grows downwards, so that they stay where they are.
 	Panel.Y += 8;
+	if (IsControlsPage())
+	{
+		Panel.H = ControlsHeight;
+	}
 	return Panel;
 }
 
@@ -296,7 +321,7 @@ FRPGArtRect SRPGSettingsScreen::GetTabArea(const FIntPoint& Screen, int32 Index)
 {
 	using namespace RPGSettingsScreenPrivate;
 	const FRPGArtRect Panel = GetPanel(Screen);
-	return { Panel.X + 38 + Index * TabStep, Panel.Y - 18, TabWidth, 20 };
+	return { Panel.X + TabLeft + Index * TabStep, Panel.Y - 18, TabWidth, 20 };
 }
 
 FRPGArtRect SRPGSettingsScreen::GetRowArea(const FIntPoint& Screen, int32 Index) const
@@ -310,6 +335,18 @@ FRPGArtRect SRPGSettingsScreen::GetControlArea(const FRPGArtRect& RowArea) const
 {
 	using namespace RPGSettingsScreenPrivate;
 	return { RowArea.Right() - ControlWidth - 8, RowArea.Y, ControlWidth, RowArea.H };
+}
+
+FRPGArtRect SRPGSettingsScreen::GetActionArea(const FIntPoint& Screen, int32 Index) const
+{
+	using namespace RPGSettingsScreenPrivate;
+	const FRPGArtRect Panel = GetPanel(Screen);
+	return { Panel.X + 14 + (Index / ActionRows) * ColumnStep, Panel.Y + ActionTop + (Index % ActionRows) * ActionStep, ColumnWidth, ActionHeight };
+}
+
+int32 SRPGSettingsScreen::GetRowCount() const
+{
+	return IsControlsPage() ? RPGKeys::Count : GetRows().Num();
 }
 
 TArray<FRPGArtRect> SRPGSettingsScreen::GetButtonAreas(const FIntPoint& Screen) const
@@ -366,11 +403,119 @@ int32 SRPGSettingsScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 			Painter.Text(Value, Control.CenterX(), TextY, ERPGPixelFont::Bold, bActive ? RPGArtColor::Gold : RPGArtColor::Key, ERPGTextAlign::Center);
 		}
 	}
+	if (IsControlsPage())
+	{
+		DrawControls(Painter);
+	}
 	DrawButtons(Painter);
 	return Painter.GetLayer();
 }
 
+void SRPGSettingsScreen::DrawControls(FRPGArtPainter& Painter) const
+{
+	using namespace RPGSettingsScreenPrivate;
+
+	const FIntPoint Size = Painter.GetSize();
+	const FRPGArtRect Panel = GetPanel(Size);
+	for (int32 Column = 0; Column < ActionColumns; ++Column)
+	{
+		const int32 X = GetActionArea(Size, Column * ActionRows).X;
+		Painter.Text(TEXT("Key"), X + KeyColumn, Panel.Y + 20, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
+		Painter.Text(TEXT("Pad"), X + PadColumn, Panel.Y + 20, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
+	}
+
+	for (int32 Index = 0; Index < RPGKeys::Count; ++Index)
+	{
+		const ERPGAction Action = static_cast<ERPGAction>(Index);
+		const FRPGArtRect Area = GetActionArea(Size, Index);
+		const bool bActive = Index == Row;
+		const int32 TextY = Area.Y + 3;
+		if (bActive)
+		{
+			Painter.Rect(Area.X, Area.Y, Area.W, Area.H, FLinearColor(FColor(94, 34, 48)).CopyWithNewOpacity(0.55f));
+			Painter.Rect(Area.X, Area.Y, 2, Area.H, RPGArtColor::Gold);
+		}
+		const bool bFixed = RPGKeys::IsFixed(Action);
+		Painter.Text(RPGKeys::GetName(Action).ToString(), Area.X + 8, TextY, ERPGPixelFont::Bold,
+			bFixed ? RPGArtColor::Disabled : bActive ? RPGArtColor::Cream : RPGArtColor::Muted);
+		if (bActive && bWaiting)
+		{
+			Painter.Text(TEXT("press..."), Area.X + KeyColumn, TextY, ERPGPixelFont::Bold, RPGArtColor::Gold, ERPGTextAlign::Center);
+		}
+		else if (bFixed)
+		{
+			Painter.Text(RPGKeys::GetKeyLabel(Action), Area.X + KeyColumn, TextY, ERPGPixelFont::Bold, RPGArtColor::Disabled, ERPGTextAlign::Center);
+		}
+		else
+		{
+			Painter.KeyPlate(RPGKeys::GetKeyLabel(Action), Area.X + KeyColumn, Area.Y);
+		}
+
+		// Walking is the left stick, which has no other use.
+		if (!bFixed && !RPGKeys::TakesPad(Action))
+		{
+			Painter.KeyPlate(TEXT("PadLS"), Area.X + PadColumn, Area.Y);
+		}
+		else if (RPGKeys::GetPad(Action).IsValid())
+		{
+			Painter.KeyPlate(RPGKeys::GetPadLabel(Action), Area.X + PadColumn, Area.Y);
+		}
+		else
+		{
+			Painter.Text(TEXT("--"), Area.X + PadColumn, TextY, ERPGPixelFont::Bold, RPGArtColor::Disabled, ERPGTextAlign::Center);
+		}
+	}
+
+	FText Line = Message;
+	if (bWaiting)
+	{
+		Line = FText::Format(LOCTEXT("Waiting", "Press a key for {0}. Escape cancels, Delete clears."),
+			RPGKeys::GetName(static_cast<ERPGAction>(Row)));
+	}
+	else if (Line.IsEmpty())
+	{
+		Line = LOCTEXT("Choose", "Choose an action to give it another key.");
+	}
+	Painter.Text(Line.ToString(), Panel.CenterX(), Panel.Y + ActionTop + ActionRows * ActionStep + 6, ERPGPixelFont::Text,
+		bWaiting ? RPGArtColor::Gold : RPGArtColor::Cream, ERPGTextAlign::Center);
+}
+
 // --- Input -----------------------------------------------------------------------------------------------------------
+
+void SRPGSettingsScreen::StartWaiting(int32 Index)
+{
+	SelectRow(Index);
+	const ERPGAction Action = static_cast<ERPGAction>(Index);
+	if (RPGKeys::IsFixed(Action))
+	{
+		Message = FText::Format(LOCTEXT("IsFixed", "{0} is fixed."), RPGKeys::GetName(Action));
+		PlayCue(TEXT("Hover"));
+		return;
+	}
+	Message = FText::GetEmpty();
+	bWaiting = true;
+	PlayCue(TEXT("Click"));
+}
+
+void SRPGSettingsScreen::CaptureKey(const FKey& Key)
+{
+	if (!bWaiting)
+	{
+		return;
+	}
+	if (Key == EKeys::Escape || Key == EKeys::Gamepad_Special_Right)
+	{
+		bWaiting = false;
+		PlayCue(TEXT("MenuClose"));
+		return;
+	}
+	const ERPGAction Action = static_cast<ERPGAction>(Row);
+	const bool bClear = Key == EKeys::Delete;
+	const bool bDone = bClear ? RPGKeys::Clear(Action, Message) : RPGKeys::Set(Action, Key, Message);
+	// After a key that cannot be used at all, such as the wheel, it goes on waiting.
+	bWaiting = !bDone && !bClear && !RPGKeys::CanBind(Key);
+	PlayCue(bDone ? TEXT("Click") : TEXT("Hover"));
+}
 
 void SRPGSettingsScreen::ShowPage(int32 Index)
 {
@@ -382,6 +527,9 @@ void SRPGSettingsScreen::ShowPage(int32 Index)
 	Page = Next;
 	Row = 0;
 	DraggedRow = INDEX_NONE;
+	bWaiting = false;
+	Message = FText::GetEmpty();
+	SetupButtons();
 }
 
 void SRPGSettingsScreen::SelectRow(int32 Index)
@@ -416,6 +564,11 @@ void SRPGSettingsScreen::DragSlider(const FGeometry& MyGeometry, const FPointerE
 
 FReply SRPGSettingsScreen::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	// The row that waits stays chosen.
+	if (bWaiting)
+	{
+		return FReply::Handled();
+	}
 	if (DraggedRow != INDEX_NONE)
 	{
 		DragSlider(MyGeometry, MouseEvent);
@@ -432,6 +585,14 @@ FReply SRPGSettingsScreen::OnMouseMove(const FGeometry& MyGeometry, const FPoint
 			return FReply::Handled();
 		}
 	}
+	for (int32 Index = 0; IsControlsPage() && Index < RPGKeys::Count; ++Index)
+	{
+		if (GetActionArea(Screen, Index).Contains(Mouse))
+		{
+			SelectRow(Index);
+			return FReply::Handled();
+		}
+	}
 	const int32 Button = FindButton(MyGeometry, MouseEvent);
 	if (Button != INDEX_NONE)
 	{
@@ -443,6 +604,12 @@ FReply SRPGSettingsScreen::OnMouseMove(const FGeometry& MyGeometry, const FPoint
 
 FReply SRPGSettingsScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	// Normally the shell takes it first.
+	if (bWaiting)
+	{
+		CaptureKey(MouseEvent.GetEffectingButton());
+		return FReply::Handled();
+	}
 	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
 		const FIntPoint Screen = FRPGArtPainter::GetArtSize(MyGeometry);
@@ -479,6 +646,14 @@ FReply SRPGSettingsScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const 
 			}
 			return FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
 		}
+		for (int32 Index = 0; IsControlsPage() && Index < RPGKeys::Count; ++Index)
+		{
+			if (GetActionArea(Screen, Index).Contains(Mouse))
+			{
+				StartWaiting(Index);
+				return FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
+			}
+		}
 	}
 	return SRPGMenuScreen::OnMouseButtonDown(MyGeometry, MouseEvent);
 }
@@ -497,6 +672,15 @@ FReply SRPGSettingsScreen::OnMouseButtonUp(const FGeometry& MyGeometry, const FP
 FReply SRPGSettingsScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
+	// Normally the shell takes it first.
+	if (bWaiting)
+	{
+		if (!InKeyEvent.IsRepeat())
+		{
+			CaptureKey(Key);
+		}
+		return FReply::Handled();
+	}
 	const bool bBackward = Key == EKeys::Gamepad_LeftShoulder || Key == EKeys::Q || (Key == EKeys::Tab && InKeyEvent.IsShiftDown());
 	if (bBackward || Key == EKeys::Gamepad_RightShoulder || Key == EKeys::E || Key == EKeys::Tab)
 	{
@@ -505,7 +689,7 @@ FReply SRPGSettingsScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEven
 	}
 
 	const ENavigation Direction = GetNavigation(Key);
-	const int32 Last = GetRows().Num() - 1;
+	const int32 Last = GetRowCount() - 1;
 	if (Row == INDEX_NONE)
 	{
 		if (Direction == ENavigation::Up || Direction == ENavigation::Down)
@@ -527,12 +711,32 @@ FReply SRPGSettingsScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEven
 		return FReply::Handled();
 	}
 	case ENavigation::Left:
-		ChangeRow(Row, -1);
-		return FReply::Handled();
 	case ENavigation::Right:
-		ChangeRow(Row, 1);
+	{
+		const int32 Step = Direction == ENavigation::Left ? -1 : 1;
+		if (!IsControlsPage())
+		{
+			ChangeRow(Row, Step);
+		}
+		else if (Step < 0 && Row >= RPGSettingsScreenPrivate::ActionRows)
+		{
+			SelectRow(Row - RPGSettingsScreenPrivate::ActionRows);
+		}
+		else if (Step > 0 && Row < RPGSettingsScreenPrivate::ActionRows)
+		{
+			SelectRow(FMath::Min(Row + RPGSettingsScreenPrivate::ActionRows, Last));
+		}
 		return FReply::Handled();
+	}
 	case ENavigation::Accept:
+		if (IsControlsPage())
+		{
+			if (!InKeyEvent.IsRepeat())
+			{
+				StartWaiting(Row);
+			}
+			return FReply::Handled();
+		}
 		// Choices move on. A slider has nothing to confirm.
 		if (!GetRows()[Row].SetFraction && !InKeyEvent.IsRepeat())
 		{

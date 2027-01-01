@@ -1,6 +1,7 @@
 #include "UI/SRPGInventoryPanel.h"
 
 #include "Core/RPGClasses.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGInterfaces.h"
@@ -293,10 +294,12 @@ int32 SRPGInventoryPanel::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 	DrawBag(Painter, *Inventory, Origin, Hover);
 	DrawStats(Painter, *Hud, Origin);
 
-	static const RPGPanelSkin::FHint Hints[] =
+	// Made anew each time, because the keys can change.
+	const RPGPanelSkin::FHint Hints[] =
 	{
-		{ TEXT("LMB"), TEXT("Wear, drink or equip") }, { TEXT("Drag"), TEXT("Onto a key") }, { TEXT("RMB"), TEXT("Sell") },
-		{ TEXT("Shift + RMB"), TEXT("Sell all") }, { TEXT("K"), TEXT("Merge") }, { TEXT("I"), TEXT("Close") }
+		{ TEXT("LMB"), TEXT("Wear, drink or equip") }, { TEXT("Drag"), TEXT("Onto your hand") }, { TEXT("RMB"), TEXT("Sell") },
+		{ TEXT("Shift + RMB"), TEXT("Sell all") }, { RPGKeys::GetKeyLabel(ERPGAction::Anvil), TEXT("Merge") },
+		{ RPGKeys::GetKeyLabel(ERPGAction::Bag), TEXT("Close") }
 	};
 	RPGPanelSkin::Hints(Painter, Hints, Origin.X + LeftX, Origin.Y + WindowHeight - 20.f);
 
@@ -331,7 +334,7 @@ void SRPGInventoryPanel::DrawBelt(RPGPanelSkin::FCanvas& Painter, const URPGInve
 {
 	using namespace RPGInventoryPanelPrivate;
 
-	RPGPanelSkin::Text(Painter, TEXT("On your keys"), Origin.X + LeftX, Origin.Y + BeltTop - 16.f, RPGPanelSkin::EText::Heading, RPGPanelSkin::ETone::Dim);
+	RPGPanelSkin::Text(Painter, TEXT("In your hand"), Origin.X + LeftX, Origin.Y + BeltTop - 16.f, RPGPanelSkin::EText::Heading, RPGPanelSkin::ETone::Dim);
 	const FRPGItemRow* Dragged = IsDragging() ? FindItem(PressedItem) : nullptr;
 	const bool bWandInHand = Dragged && RPGWandCraft::IsWand(*Dragged);
 	for (int32 Index = 0; Index < RPGWandBelt::SlotCount; ++Index)
@@ -356,7 +359,7 @@ void SRPGInventoryPanel::DrawBelt(RPGPanelSkin::FCanvas& Painter, const URPGInve
 		{
 			RPGPanelSkin::EmptyIcon(Painter, Cell.X, Cell.Y, BeltCell, RPGPanelSkin::EEmpty::Wand);
 		}
-		RPGPanelSkin::KeyPlate(Painter, RPGWandBelt::GetKeyLabel(Index), Cell.X + BeltCell * 0.5f, Cell.Y + BeltCell - 8.f);
+		RPGPanelSkin::KeyPlate(Painter, RPGKeys::GetCapLabel(RPGKeys::GetWeapon(Index)), Cell.X + BeltCell * 0.5f, Cell.Y + BeltCell - 8.f);
 	}
 }
 
@@ -433,7 +436,7 @@ void SRPGInventoryPanel::DrawStats(RPGPanelSkin::FCanvas& Painter, const ARPGHUD
 		const float X = Origin.X + BagLeft + (Index % PerRow) * 66.f;
 		const float Y = Origin.Y + StatsTop + (Index / PerRow) * 30.f;
 		RPGPanelSkin::Text(Painter, RPGStatText::FormatValue(Stats->GetStat(Label.Stat), Label.bPercent, false), X, Y, RPGPanelSkin::EText::Value);
-		RPGPanelSkin::Text(Painter, Label.ShortName, X, Y + 12.f, RPGPanelSkin::EText::Small, RPGPanelSkin::ETone::Dim);
+		RPGPanelSkin::Text(Painter, RPGClasses::NameResource(Label.ShortName, Stats->GetResource()), X, Y + 12.f, RPGPanelSkin::EText::Small, RPGPanelSkin::ETone::Dim);
 	}
 }
 
@@ -491,7 +494,8 @@ void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGI
 	};
 
 	const FLinearColor RarityText = RPGPanelSkin::GetRarityColor(Row->Rarity);
-	for (const FString& Text : RPGPanelSkin::Wrap(Row->DisplayName, EText::Heading, TextWidth))
+	const ERPGResource Resource = RPGClasses::GetResource(HudPtr.IsValid() ? HudPtr->GetOwningPawn() : nullptr);
+	for (const FString& Text : RPGPanelSkin::Wrap(RPGClasses::NameResource(Row->DisplayName, Resource), EText::Heading, TextWidth))
 	{
 		AddColored(Text, EText::Heading, RarityText);
 	}
@@ -503,7 +507,7 @@ void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGI
 	AddLine(FString::Printf(TEXT("%s %s"), RPGLootStyle::RarityName(Row->Rarity), *FString(TypeName).ToLower()), EText::Small, ETone::Dim);
 	constexpr float Gap = 5.f;
 	NextGap = Gap;
-	AddWrapped(Row->Description, EText::Body, ETone::Dim);
+	AddWrapped(RPGClasses::NameResource(Row->Description, Resource), EText::Body, ETone::Dim);
 	NextGap = Gap;
 
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(HudPtr.Get());
@@ -521,13 +525,13 @@ void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGI
 		{
 			if (Number.Value > 0.f)
 			{
-				AddLine(Number.Label, EText::Body, ETone::Dim, Number.Text);
+				AddLine(RPGClasses::NameResource(Number.Label, Resource), EText::Body, ETone::Dim, Number.Text);
 			}
 		}
 		NextGap = Gap;
 		for (const ERPGWandTrait Trait : Row->Wand.Traits)
 		{
-			AddWrapped(FString::Printf(TEXT("%s: %s"), RPGWandCraft::GetTraitName(Trait), RPGWandCraft::GetTraitText(Trait)), EText::Body, ETone::Accent);
+			AddWrapped(FString::Printf(TEXT("%s: %s"), RPGWandCraft::GetTraitName(Trait), *RPGClasses::NameResource(RPGWandCraft::GetTraitText(Trait), Resource)), EText::Body, ETone::Accent);
 		}
 	}
 
@@ -544,7 +548,7 @@ void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGI
 			}
 			const float Difference = Value - WornValue;
 			const bool bCompare = !bWorn && !FMath::IsNearlyZero(Difference, 0.0005f);
-			AddLine(FString::Printf(TEXT("%s %s"), *RPGStatText::FormatValue(Value, Label.bPercent, true), Label.Name), EText::Body, ETone::Normal,
+			AddLine(FString::Printf(TEXT("%s %s"), *RPGStatText::FormatValue(Value, Label.bPercent, true), *RPGClasses::NameResource(Label.Name, Resource)), EText::Body, ETone::Normal,
 				bCompare ? RPGStatText::FormatValue(Difference, Label.bPercent, true) : FString(), Difference > 0.f ? ETone::Good : ETone::Bad);
 			Lines.Last().bDifference = bCompare;
 		}
@@ -560,7 +564,7 @@ void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGI
 	}
 	if (Row->ManaAmount > 0.f)
 	{
-		AddLine(FString::Printf(TEXT("Restores %d mana"), FMath::RoundToInt(Row->ManaAmount)), EText::Body, ETone::Normal);
+		AddLine(FString::Printf(TEXT("Restores %d %s"), FMath::RoundToInt(Row->ManaAmount), *FString(RPGClasses::GetResourceName(Resource)).ToLower()), EText::Body, ETone::Normal);
 	}
 	AddLine(FString::Printf(TEXT("Sells for %d gold"), Row->GoldValue), EText::Small, ETone::Accent);
 

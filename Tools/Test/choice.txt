@@ -1,0 +1,13 @@
+# A player at the title: New game, the choice of a class, the fight, the upgrade tree, all with real key presses.
+#   .\Tools\Test\run.ps1 choice -TimeoutSeconds 120 -Extra:-RealStart
+0 fresh
+4 shot showui filename="@OUT@/01-title.png"
+4.3 rpg.Key Up
+4.6 rpg.Key Enter
+6 shot showui filename="@OUT@/02-classes.png"
+6.5 rpg.Key Right
+7.5 shot showui filename="@OUT@/03-warrior.png"
+8 rpg.Key Enter
+16 shot showui filename="@OUT@/04-in-game.png"
+16.5 rpg.Class
+17 quit

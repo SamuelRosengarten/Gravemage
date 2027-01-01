@@ -1,0 +1,80 @@
+# The four classes with their own bodies: standing, seen from behind, walking and in the middle of a blow.
+0 fresh
+0.5 rpg.Zone Courtyard
+1 rpg.God
+1.1 rpg.Peace 1
+4 rpg.Zoom 0.75
+# Mage
+4.50 rpg.Class Mage
+4.60 rpg.ResetWands
+4.65 rpg.Kill Enemies
+4.70 rpg.GiveWand StaffTwig 1
+4.80 rpg.Teleport -100 900
+4.90 Input.+key Gamepad_RightY -1
+6.40 shot showui filename="@OUT@/Mage-1-idle.png"
+6.50 Input.+key D 1
+7.25 shot showui filename="@OUT@/Mage-2-walk.png"
+7.35 Input.-key D
+7.40 Input.+key Gamepad_RightY 1
+7.50 rpg.Spawn Oathbroken 3 260
+8.00 Input.+key LeftMouseButton 1
+8.14 shot showui filename="@OUT@/Mage-3-attack.png"
+8.70 shot showui filename="@OUT@/Mage-4-attack.png"
+8.80 Input.-key LeftMouseButton
+# Warrior
+9.50 rpg.Class Warrior
+9.60 rpg.ResetWands
+9.65 rpg.Kill Enemies
+9.70 rpg.GiveWand SwordDoorstop 1
+9.80 rpg.Teleport -100 900
+9.90 Input.+key Gamepad_RightY -1
+11.40 shot showui filename="@OUT@/Warrior-1-idle.png"
+11.50 Input.+key D 1
+12.25 shot showui filename="@OUT@/Warrior-2-walk.png"
+12.35 Input.-key D
+12.40 Input.+key Gamepad_RightY 1
+12.50 rpg.Spawn Oathbroken 3 260
+13.00 Input.+key LeftMouseButton 1
+13.14 shot showui filename="@OUT@/Warrior-3-attack.png"
+13.70 shot showui filename="@OUT@/Warrior-4-attack.png"
+13.80 Input.-key LeftMouseButton
+# Guardian
+14.50 rpg.Class Guardian
+14.60 rpg.ResetWands
+14.65 rpg.Kill Enemies
+14.70 rpg.GiveWand ShieldPotlid 1
+14.80 rpg.Teleport -100 900
+14.90 Input.+key Gamepad_RightY -1
+16.40 shot showui filename="@OUT@/Guardian-1-idle.png"
+16.50 Input.+key D 1
+17.25 shot showui filename="@OUT@/Guardian-2-walk.png"
+17.35 Input.-key D
+17.40 Input.+key Gamepad_RightY 1
+17.50 rpg.Spawn Oathbroken 3 260
+18.00 Input.+key LeftMouseButton 1
+18.14 shot showui filename="@OUT@/Guardian-3-attack.png"
+18.70 shot showui filename="@OUT@/Guardian-4-attack.png"
+18.80 Input.-key LeftMouseButton
+# Assassin
+19.50 rpg.Class Assassin
+19.60 rpg.ResetWands
+19.65 rpg.Kill Enemies
+19.70 rpg.GiveWand DaggerSpoons 1
+19.80 rpg.Teleport -100 900
+19.90 Input.+key Gamepad_RightY -1
+21.40 shot showui filename="@OUT@/Assassin-1-idle.png"
+21.50 Input.+key D 1
+22.25 shot showui filename="@OUT@/Assassin-2-walk.png"
+22.35 Input.-key D
+22.40 Input.+key Gamepad_RightY 1
+22.50 rpg.Spawn Oathbroken 3 260
+23.00 Input.+key LeftMouseButton 1
+23.14 shot showui filename="@OUT@/Assassin-3-attack.png"
+23.70 shot showui filename="@OUT@/Assassin-4-attack.png"
+23.80 Input.-key LeftMouseButton
+24.50 rpg.Zoom 1.35
+24.60 rpg.Class Mage
+24.70 rpg.Kill Enemies
+25.50 rpg.Spawn Oathbroken 4 300
+26.00 shot showui filename="@OUT@/usual.png"
+26.70 quit

@@ -322,7 +322,28 @@ struct RPG_API FRPGWandProps
 	/** False for the rows of Items.json, true for the wands that the player owns. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") bool bInstance = false;
 
+	// Oath and family, owned weapons only. Rules in docs/OATHS.md
+	/** Row of Oaths.json. None until one is sworn. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FName OathId;
+	/** Fights with the present oath. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") int32 KeptFights = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") int32 BrokenFights = 0;
+	/** Oath ids whose honour, shame or redeemed honour is at work in this weapon. An id is in one of the three at most. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") TArray<FName> Honours;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") TArray<FName> Shames;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") TArray<FName> Redeemed;
+	/** Of the family, but not at work: oath ids of honours, and spell ids of attacks. An heir may wake one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") TArray<FName> SleepingHonours;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") TArray<FName> SleepingAttacks;
+	/** 1 for the founder of a line. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") int32 Generation = 1;
+	/** It has earned a deed of its own, so its parents rest for good. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") bool bProven = false;
+
 	bool Has(ERPGWandTrait Trait) const { return Traits.Contains(Trait); }
+	bool HasHonour(FName Oath) const { return Honours.Contains(Oath); }
+	bool HasShame(FName Oath) const { return Shames.Contains(Oath); }
+	bool HasRedeemed(FName Oath) const { return Redeemed.Contains(Oath); }
 	bool IsMerged() const { return Parents.Num() == 2; }
 };
 
@@ -417,6 +438,7 @@ struct RPG_API FRPGClassRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") TMap<ERPGStat, float> Stats;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FLinearColor Color = FLinearColor::White;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FName VisualId = TEXT("Mage");
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") ERPGResource Resource = ERPGResource::Mana;
 	/** False shows it as sealed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") bool bPlayable = false;
 };
@@ -448,6 +470,34 @@ struct RPG_API FRPGUpgradeRow
 	/** One owned neighbour is enough to buy a node. Links count in both directions. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TArray<FName> Links;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TMap<ERPGStat, float> Stats;
+};
+
+/** Content/Data/Oaths.json: a promise that a weapon carries, and what comes of it. See docs/OATHS.md */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGOathRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FName Id;
+	/** The promise, as the weapon says it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString Words;
+	/** What keeps it, in one short sentence. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString RuleText;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") ERPGOathRule Rule = ERPGOathRule::NoRetreat;
+	/** The weapons that can swear it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") TArray<ERPGWeaponFamily> Families;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FLinearColor Color = FLinearColor::White;
+	/** Seconds, metres or wounds, whatever the rule counts. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") float Limit = 0.f;
+
+	/** The third step of fervour. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString PowerText;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString HonourName;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString HonourText;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString ShameName;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString ShameText;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString RedeemedName;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Oath") FString RedeemedText;
 };
 
 /** Content/Data/Zones.json */

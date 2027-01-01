@@ -4,6 +4,7 @@
 
 #if !UE_BUILD_SHIPPING
 
+#include "Core/RPGTypes.h"
 #include "InputCoreTypes.h"
 #include "Templates/SharedPointer.h"
 
@@ -14,6 +15,7 @@ class ARPGMageCharacter;
 class ARPGZoneGenerator;
 class UInputAction;
 class URPGEncounterComponent;
+class URPGInventoryComponent;
 struct FInputActionValue;
 struct FRPGDamageInfo;
 struct FRPGEnemyKilledEvent;
@@ -21,7 +23,8 @@ struct FRPGEnemyKilledEvent;
 /**
  * Plays a composed area the way a person would, to find out whether it can be won and how long it takes. It presses the normal
  * keys through Enhanced Input, sees only what is on the screen, reacts late, misses some attacks and aims badly, all by its skill.
- * It never changes health, mana, positions or cooldowns. It does not merge wands or change what it wears.
+ * It never changes health, mana, positions or cooldowns. It does not merge wands or change what it wears, but it swears oaths and
+ * keeps them as long as its life does not depend on it.
  * After the boss it walks through the exit, if there is one. On a journey it goes on in the next area, otherwise it stops there.
  * Started with rpg.Autoplay. Everything it logs begins with "Autoplay:".
  */
@@ -100,6 +103,12 @@ private:
 	/** Turns away from walls. */
 	FVector Steer(const FVector& Me, const FVector& Wanted, bool bStayOnFloor) const;
 	void ChooseWand(const ARPGMageCharacter& Mage);
+	/** Between two fights, for weapons that swear: the next oath that it has neither an honour nor a shame for. */
+	void ChooseOath(const ARPGMageCharacter& Mage, URPGInventoryComponent* Inventory);
+	/** Whether the sworn weapon has an oath with this rule that is not broken. */
+	bool KeepsOath(const ARPGMageCharacter& Mage, ERPGOathRule Rule) const;
+	/** Whether a dash along Walk is allowed by the oath, or life matters more. */
+	bool MayDash(const ARPGMageCharacter& Mage) const;
 	bool CanSee(const FVector& Me, const AActor* Other) const;
 	/** Of a class that has to stand next to its enemies. */
 	bool IsMelee() const;
@@ -168,6 +177,7 @@ private:
 	double HoldUntil = 0.0;
 	double NextCast = 0.0;
 	double NextPotion = 0.0;
+	double NextOath = 0.0;
 };
 
 #endif

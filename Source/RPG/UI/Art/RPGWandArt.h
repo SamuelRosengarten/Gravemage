@@ -53,7 +53,13 @@ struct FRPGWandSlotView
 	FRPGWandLook Look;
 	/** The attack. Only read while drawing. */
 	const FRPGSpellRow* Spell = nullptr;
+	/** False also for a blow that would be plain. */
 	bool bEnoughMana = true;
+	/** Without enough the blow is plain instead of refused. */
+	bool bPlainBlows = false;
+	/** What the attack costs, and of what. 0 shows nothing. */
+	int32 Cost = 0;
+	FLinearColor CostColor = FLinearColor::White;
 	float CooldownRemaining = 0.f;
 	float CooldownTotal = 0.f;
 };
@@ -95,7 +101,7 @@ namespace RPGWandArt
 	FLinearColor GetElementColor(ERPGElement Element);
 
 	/**
-	 * Any wand in a square of Size. Whole multiples of 16, 32, 40 and 80 are used, centred in the square, so that pixels stay
+	 * Any wand in a square of Size. Whole multiples of 16, 32, 40, 56 and 80 are used, centred in the square, so that pixels stay
 	 * square. Glow is the light of the head: 1 when it is ready, 0 when it is burnt out.
 	 */
 	void DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, int32 X, int32 Y, int32 Size, float Glow = 1.f,
@@ -103,6 +109,8 @@ namespace RPGWandArt
 
 	/** Time makes the head breathe. SinceReady is how long ago the cooldown ended, in seconds, for the flare. */
 	void DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 X, int32 Y, float Time, float SinceReady);
+	/** The cost of an attack, or that it would be plain, against a right edge. */
+	void DrawPrice(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 Right, int32 Y);
 
 	/** Height of the tooltip. Its width is CardWidth. */
 	int32 MeasureCard(const FRPGWandCard& Card);

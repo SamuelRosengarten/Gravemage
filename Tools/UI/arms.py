@@ -348,10 +348,90 @@ def splinter(w):
     w.core(w.rod(line[7:], 1.0, 0.3), 0.75)
 
 
+# --- the Broodmother's and the Gatekeeper's ---------------------------------------------------------------------------
+
+def foreleg(w):
+    """A leg of three joints, black and bristled, that ends in a hook."""
+    line = curve([(0, 1), (-2.6, 9), (-3.6, 16), (1.4, 24), (4.2, 30)], 24)
+    w.solid(w.rod(line, 2.0, 1.7), "dark", 1.8, 0.62, 0.9)
+    claw = curve([(4.2, 30), (4.0, 36.5), (-0.6, 39.6), (-5.2, 37.4)], 14)
+    w.solid(w.rod(claw, 1.9, 0.3), "iron", 1.6, 0.55, 0.9)
+    for x, y, s in ((-2.6, 9, -1), (-3.6, 16, -1), (1.4, 24, 1), (4.4, 29.6, 1)):
+        w.solid(circle(w.x, w.y, x, y, 2.4), "dark", 2, 0.7, 0.9)
+        for k in (-1.6, 0.4, 2.2):
+            w.solid(segment(w.x, w.y, (x + s * 1.6, y + k), (x + s * 4.4, y + k + 1.8), 0.3), "bone", 0.5, 0.6)
+    for y in (4.4, 6.2, 8.0, 12.4):  # silk where the hands go
+        w.mark(segment(w.x, w.y, (-4.6, y - 0.6), (0.6, y + 0.9), 0.45), "bone", 0.92)
+    w.core(w.rod(claw[5:], 0.7, 0.3), 0.85)
+
+
+def egg_sac(w):
+    """A pale sac of silk in front of a short fang. Something inside looks out."""
+    behind(w, "bone", 1.5, 38)
+    d = np.minimum(ellipse(w.x, w.y, 0, 19, 9.4, 11.4), ellipse(w.x, w.y, -4.6, 27, 4.4, 4.6))
+    w.solid(d, "bone", 5, 0.52, 0.85, extra=0.2 * (noise(w.x, w.y, 60, 2.2) - 0.5))
+    for a, b in (((-9, 14), (8, 27)), ((-8, 25), (9, 13)), ((-6, 9), (3, 31)), ((-9.4, 20), (9.4, 21))):
+        w.mark(np.maximum(d, segment(w.x, w.y, a, b, 0.32)), "bone", 0.95)
+    for x, y, r in ((-1.6, 16.6, 2.3), (3.6, 21.6, 1.7), (-3.6, 22.6, 1.4)):
+        w.core(circle(w.x, w.y, x, y, r), 0.9)
+
+
+def widow_fang(w):
+    handle(w, "dark", "iron", 2.6)
+    d = polygon(w.x, w.y, curve([(-3, 14.6), (-4.6, 27), (-1.6, 35), (4.4, 39.6)], 14) + curve([(4.4, 39.6), (1.4, 31), (0.6, 23), (2.8, 14.6)], 12))
+    w.put(d, "dark", np.where(w.x < -1.2, 0.82, 0.56))
+    w.mark(np.maximum(d, np.abs(circle(w.x, w.y, -0.4, 19, 2.4)) - 0.4), "bone", 0.6)
+    w.core(w.rod(curve([(-1.4, 24), (-1.6, 31), (2.2, 37)], 10), 0.9, 0.3), 0.9)
+
+
+def toll_axe(w):
+    """A bearded axe that is too big, with the toll cut into it."""
+    w.solid(w.rod([(0, 1), (0, 37)], 1.6), "wood", 1.5, 0.48, extra=w.grain(62))
+    for y in (3, 5.6, 8.2):
+        w.mark(segment(w.x, w.y, (-1.6, y - 0.5), (1.6, y + 0.5), 0.35), "leather", 0.5)
+    head = polygon(w.x, w.y, curve([(-1.4, 37), (4, 38), (12.4, 41.4)], 8) + curve([(12.4, 41.4), (14.6, 31), (10.6, 19.6)], 12)
+                   + curve([(10.6, 19.6), (7.4, 27), (1.4, 28.4)], 8) + [(-1.4, 28.4)])
+    w.put(head, "iron", np.where(w.x < 8.6, 0.48, 0.74) + 0.16 * (noise(w.x * 1.4, w.y, 63, 2.6) - 0.5))
+    w.solid(polygon(w.x, w.y, [(-1.4, 30), (-7.6, 33), (-1.4, 36)]), "iron", 1.2, 0.55, 0.9)
+    w.solid(w.band(28.6, 2.4, 1), "copper", 1, 0.6)
+    w.solid(w.band(36.6, 2.4, 1), "copper", 1, 0.6)
+    stained(w, head, 36.4, 64)
+    w.core(np.maximum(head + 0.2, -np.abs(circle(w.x, w.y, 1.4, 30.6, 12.4)) + 0.0 + (np.abs(circle(w.x, w.y, 1.4, 30.6, 11.2)) - 0.55) * 2), 0.9)
+
+
+def gallows_trap(w):
+    """A hatch of the scaffold, planks and iron, with the noose hung on it."""
+    behind(w, "iron", 2.0)
+    d = box(w.x, w.y, -9, 9, 9, 31, 0.8)
+    w.solid(d, "wood", 2.4, 0.46, 0.8, extra=0.2 * (noise(w.x * 2, w.y * 0.3, 65, 2) - 0.5))
+    for x in (-4.5, 0, 4.5):
+        w.mark(np.maximum(d, np.abs(w.x - x) - 0.3), "wood", 0.12)
+    for y in (12, 28):
+        w.solid(np.maximum(d, np.abs(w.y - y) - 1.5), "iron", 1, 0.6)
+    w.core(segment(w.x, w.y, (0, 31), (0, 23.4), 0.9), 0.85)
+    for y in (23, 21.4):
+        w.core(segment(w.x, w.y, (-1.6, y), (1.6, y), 0.7), 0.9)
+    w.core(np.abs(ellipse(w.x, w.y, 0, 16.6, 4.0, 4.4)) - 0.85, 0.9)
+
+
+def hangnail(w):
+    """A long square nail out of the gallows, its head bent over, rope around the grip."""
+    w.solid(w.rod([(0, 4), (0, 13)], 1.6), "leather", 1.4, 0.62)
+    for y in range(5, 13, 2):
+        w.mark(segment(w.x, w.y, (-1.6, y - 0.4), (1.6, y + 0.6), 0.4), "copper", 0.6)
+    w.solid(box(w.x, w.y, -4.4, 12.6, 3.4, 15, 0.4), "iron", 1.1, 0.52)
+    d = polygon(w.x, w.y, [(-2.2, 14.8), (2.2, 14.8), (1.5, 30), (0.4, 40.4), (-1.2, 31)])
+    w.put(d, "iron", np.where(w.x < 0, 0.7, 0.42) + 0.2 * (noise(w.x * 2, w.y, 66, 2) - 0.5))
+    stained(w, d, 33, 67)
+    w.core(np.maximum(d + 0.9, 20 - w.y), 0.75)
+
+
 DESIGNS = {
     "SwordDoorstop": (doorstop, "Physical"), "SwordHeadstone": (headstone, "Physical"), "SwordWeathervane": (weathervane, "Lightning"),
     "SwordPlough": (plough, "Physical"), "SwordHeirloom": (heirloom, "Void"), "SwordPoker": (poker, "Fire"), "SwordHeadsman": (headsman, "Physical"),
     "SwordVerdict": (verdict, "Physical"), "SwordGrandfather": (good_arm, "Nature"),
+    "SwordForeleg": (foreleg, "Physical"), "SwordToll": (toll_axe, "Physical"), "ShieldEggSac": (egg_sac, "Physical"), "ShieldGallows": (gallows_trap, "Physical"),
+    "DaggerWidow": (pair(widow_fang), "Nature"), "DaggerTrapdoor": (pair(hangnail), "Physical"),
     "ShieldPotlid": (potlid, "Physical"), "ShieldTombdoor": (tombdoor, "Physical"), "ShieldDoorman": (doorman, "Arcane"), "ShieldPlatter": (platter, "Physical"),
     "ShieldCellar": (cellar_lid, "Frost"), "ShieldRam": (hearse, "Fire"), "ShieldBanner": (flag, "Arcane"), "ShieldRefusal": (refusal, "Physical"), "ShieldBark": (bark, "Nature"),
     "DaggerSpoons": (pair(spoon), "Physical"), "DaggerLetters": (pair(letter_opener), "Physical"), "DaggerNeedles": (pair(needle), "Physical"),

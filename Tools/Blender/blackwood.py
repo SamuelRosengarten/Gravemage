@@ -12,7 +12,9 @@ import random
 
 import kit
 import kit_forest as forest
+import kit_ground
 import rpg_mesh as shapes
+import sleepers
 from courtyard import Stage
 
 # Surfaces that the courtyard does not have. The other forest areas use them as well.
@@ -22,7 +24,7 @@ MATERIALS = {
     "plain": {"fungus": ((0.06, 0.42, 0.34), 0.35, 0.0, (0.05, 1.0, 0.6), 0.25)},
 }
 
-CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 300}
+CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 110}
 VIEW_SLOPE = 1.4  # How far up the screen something hides the ground, per centimetre of height
 
 FIRE, LAMP, MOON, SPORE, CRIMSON = (1.0, 0.42, 0.1), (1.0, 0.6, 0.26), (0.4, 0.56, 1.0), (0.1, 1.0, 0.6), (1.0, 0.05, 0.07)
@@ -146,9 +148,14 @@ def _fight(room, way_in, way_out, gates, waves):
 
 
 # FRPGStageLook in Source/RPG/World/RPGStage.h explains the values.
-LOOK = {"Exposure": 0.6, "Fill": 1.55, "Moon": 5.2, "MoonPitch": -52, "MoonYaw": 128, "Sky": 5.5,
+LOOK = {"Exposure": 0.72, "Fill": 1.55, "Moon": 5.2, "MoonPitch": -52, "MoonYaw": 128, "Sky": 5.5,
         "Haze": 0.009, "HazeColor": [0.012, 0.026, 0.05], "MoonShafts": 3.0, "LightShafts": 5.0, "Lamps": 1.9,
-        "Bloom": 1.7, "LensFlare": 0.5, "Vignette": 0.55, "Halos": 1.5, "Motes": 1.6, "MoteColor": [0.75, 1.0, 0.45]}
+        "Bloom": 1.7, "LensFlare": 0.5, "Vignette": 0.55, "Halos": 1.5, "Motes": 1.6, "MoteColor": [0.75, 1.0, 0.45],
+        # Ash over the burnt camp, red leaves and fireflies in the thicket, blood from the branches of the grove
+        "Life": [{"Kind": "Mist", "Count": 20}, {"Kind": "Ash", "Count": 46, "Area": [-1500, 300, 1700, 3300]},
+                 {"Kind": "Leaves", "Count": 12, "Color": [0.95, 0.62, 0.42], "Area": [-1500, -1500, 9000, 4300]}, {"Kind": "Leaves", "Count": 34, "Area": [0, 4300, 9000, 8300]}, {"Kind": "Leaves", "Count": 16, "Area": [2500, 8300, 9000, 12500]},
+                 {"Kind": "Fireflies", "Count": 24, "Color": [0.55, 1.0, 0.8], "Area": [1300, 5300, 4600, 8300]}, {"Kind": "Fireflies", "Count": 12, "Area": [3500, 10000, 7000, 12500]},
+                 {"Kind": "Drips", "Count": 4, "Area": [-1500, -1500, 9000, 8300]}, {"Kind": "Drips", "Count": 4, "Blood": True, "Area": [3800, 8300, 7000, 10200]}]}
 
 ENCOUNTER = {
     "start": [0, -120],
@@ -576,10 +583,11 @@ def passage(s, planter):
 
 def grove(s, planter):
     put = functools.partial(stand, s, planter)
-    s.parts.append(oak := forest.great_oak())
-    oak.verts = [(x * 1.05 + OAK[0], y * 1.05 + OAK[1], z * 1.05) for x, y, z in oak.verts]
-    planter.taken.append((*OAK, 420))
-    s.block(OAK[0] - 250, OAK[0] + 200, OAK[1] - 230, OAK[1] + 230)
+    # The boss himself, asleep. Behind him stand those that grew from his seeds, and bear the same fruit.
+    s.parts.append(sleepers.sleeper("Oak", "HollowGrandfather", BOSS_AT)[0])
+    planter.taken.append((*BOSS_AT, 300))
+    for i, (dx, dy, yaw) in enumerate(((60, -170, 14), (-10, 190, -12))):
+        put(forest.hanging_tree(7 + i, 660 + 70 * i, 3), OAK[0] + dx, OAK[1] + dy, yaw, radius=190, block=70)
     s.light((OAK[0] - 330, OAK[1], 190), CRIMSON, 34, 1300, 0.1, True)
     s.light((OAK[0] - 240, OAK[1], 640), CRIMSON, 15, 900)
     # Thorns as high as houses stand around, and bend over the edge
@@ -661,6 +669,22 @@ def mist(s):
         s.effect("mist", (x, y, 40), 560, (0.55, 0.2, 0.26))
 
 
+def growth(s):
+    """Ash-grey grass at the camp, wine-red in the thicket, and white and red flowers where the dead lie."""
+    camp, turned = ("umbel", "thistle", "aster", "toad", "berries", "fern"), ("lily", "nightshade", "bramble", "toad", "fern", "aster")
+    thicket, thorns, shore = ("ghost", "lily", "toad", "fern", "nightshade"), ("lily", "umbel", "thistle", "spire", "bramble"), ("ghost", "umbel", "spire", "aster", "fern")
+
+    def mood(x, y):
+        r = region(x, y)
+        accents = camp if r < 0.3 else turned if y < 5900 else thicket if y < 8000 else shore if y > 10100 else thorns
+        paved = 1 - smooth(-30, 90, _line(x, y, ROAD) - 118)
+        return kit_ground.Mood(ash=0.26 - 0.14 * r + 0.16 * smooth(8300, 9000, y), wine=0.2 + 1.0 * r, murk=1.0 - 0.4 * r, accents=accents, tone=0.68 + 0.2 * r, trodden=0.8 * paved)
+
+    # Nothing grows in the river, and what stands on the road stands on its paving
+    height = lambda x, y: None if ground(x, y) < RIVER_Z + 25 else ground(x, y) + (1.3 if edge(x, y) < 0 else 0.0)
+    kit_ground.strew(s, 31, (-1500, -1500, 7600, 12300), edge, height, mood)
+
+
 def build():
     random.seed(77)
     s = Stage()
@@ -672,4 +696,6 @@ def build():
     woods(s, planter)
     hedges(s, planter)
     mist(s)
+    kit_ground.hang(s)
+    growth(s)
     return s

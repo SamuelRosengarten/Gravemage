@@ -619,6 +619,27 @@ TArray<FName> RPGSpellFusion::GetIngredients(const URPGDataSubsystem& Data, FNam
 	return Ingredients;
 }
 
+TArray<FName> RPGSpellFusion::RankIngredients(const URPGDataSubsystem& Data, FName SpellId)
+{
+	TArray<RPGSpellFusionRules::FPart> Parts;
+	for (const FName& Id : GetIngredients(Data, SpellId))
+	{
+		Parts.AddDefaulted_GetRef().Base = Data.FindSpell(Id);
+	}
+	Parts.StableSort([](const RPGSpellFusionRules::FPart& A, const RPGSpellFusionRules::FPart& B) { return RPGSpellFusionRules::CarriesBefore(A, B); });
+	TArray<FName> Ranked;
+	for (const RPGSpellFusionRules::FPart& Part : Parts)
+	{
+		Ranked.Add(Part.Base->Id);
+	}
+	return Ranked;
+}
+
+bool RPGSpellFusion::CombineAll(const URPGDataSubsystem& Data, const TArray<FName>& Attacks, FRPGSpellRow& OutRow)
+{
+	return Attacks.Num() <= MaxIngredients && RPGSpellFusionRules::Build(Data, Attacks, OutRow);
+}
+
 FRPGSpellRow RPGSpellFusion::Grow(const FRPGSpellRow& Base, int32 Copies)
 {
 	FRPGSpellRow Row = Base;

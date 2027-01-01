@@ -9,6 +9,7 @@
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGStatsComponent.h"
 #include "Core/RPGVisualComponent.h"
+#include "Core/RPGZoomComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
@@ -16,6 +17,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Core/RPGKeys.h"
+#include "EnhancedInputLibrary.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -27,8 +30,6 @@
 namespace
 {
 	constexpr float CapsuleHalfHeight = 70.f;
-	constexpr float MinZoom = 1800.f;
-	constexpr float MaxZoom = 4400.f;
 	constexpr float StickAimDistance = 800.f;
 	/** After a hit by an enemy, so that a volley or a crowd costs one wound and not five. */
 	constexpr float HitMercy = 0.35f;
@@ -67,6 +68,7 @@ ARPGMageCharacter::ARPGMageCharacter()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	Camera->SetFieldOfView(35.f);
+	CameraZoom = CreateDefaultSubobject<URPGZoomComponent>(TEXT("CameraZoom"));
 
 	Health = CreateDefaultSubobject<URPGHealthComponent>(TEXT("Health"));
 	Health->Team = ERPGTeam::Player;
@@ -84,11 +86,11 @@ ARPGMageCharacter::ARPGMageCharacter()
 	StaffLight->SetupAttachment(RootComponent);
 	// Always on the side of the camera, whichever way the mage turns
 	StaffLight->SetUsingAbsoluteRotation(true);
-	StaffLight->SetRelativeLocation(FVector(30.f, 45.f, 95.f));
+	StaffLight->SetRelativeLocation(FVector(20.f, 30.f, 230.f));
 	StaffLight->SetIntensityUnits(ELightUnits::Candelas);
-	StaffLight->SetIntensity(5.f);
+	StaffLight->SetIntensity(13.f);
 	StaffLight->SetLightColor(FLinearColor(0.62f, 0.6f, 1.f));
-	StaffLight->SetAttenuationRadius(620.f);
+	StaffLight->SetAttenuationRadius(780.f);
 	StaffLight->SetCastShadows(false);
 }
 
@@ -124,7 +126,8 @@ void ARPGMageCharacter::BeginPlay()
 	SpawnLocation = GetActorLocation();
 	AimPoint = SpawnLocation + GetActorForwardVector() * StickAimDistance;
 	const FRPGClassRow* Class = RPGClasses::FindRow(this);
-	Visual->InitVisual(Class ? Class->VisualId : RPGClasses::GetDefaultClass(), CapsuleHalfHeight * 2.f, FLinearColor(0.16f, 0.1f, 0.5f), true);
+	BodyId = Class ? Class->VisualId : RPGClasses::GetDefaultClass();
+	Visual->InitVisual(BodyId, CapsuleHalfHeight * 2.f, FLinearColor(0.16f, 0.1f, 0.5f), true);
 	ClassState->OnClassChanged.AddUObject(this, &ARPGMageCharacter::ApplyClassLook);
 	ApplyClassLook();
 
@@ -159,10 +162,20 @@ void ARPGMageCharacter::ApplyClassLook()
 	{
 		return;
 	}
+	if (BodyId != Class->VisualId)
+	{
+		BodyId = Class->VisualId;
+		URPGHeldWeaponComponent* Held = FindComponentByClass<URPGHeldWeaponComponent>();
+		if (Held)
+		{
+			Held->LetGo();
+		}
+		Visual->InitVisual(BodyId, CapsuleHalfHeight * 2.f, FLinearColor(0.16f, 0.1f, 0.5f), true);
+	}
 	// A class with a model of its own needs no help to be recognised.
 	const bool bBorrowed = Class->Id != Class->VisualId;
 	Visual->SetTint(bBorrowed ? FMath::Lerp(FLinearColor::White, Class->Color, ClassTint) : FLinearColor::White);
-	StaffLight->SetLightColor(bBorrowed ? FMath::Lerp(FLinearColor(1.f, 0.9f, 0.8f), Class->Color, 0.4f) : FLinearColor(0.62f, 0.6f, 1.f));
+	StaffLight->SetLightColor(Class->Id != RPGClasses::GetDefaultClass() ? FMath::Lerp(FLinearColor(1.f, 0.9f, 0.8f), Class->Color, 0.4f) : FLinearColor(0.62f, 0.6f, 1.f));
 }
 
 void ARPGMageCharacter::SetMoveScale(float Scale)
@@ -208,9 +221,25 @@ void ARPGMageCharacter::BuildInput()
 
 	InputContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Player"));
 
+	InputContext->MapKey(StickAimAction, EKeys::Gamepad_Right2D);
+	InputContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
+	RemapKeys();
+	RPGKeys::OnChanged().AddUObject(this, &ARPGMageCharacter::RemapKeys);
+}
+
+void ARPGMageCharacter::RemapKeys()
+{
+	InputContext->UnmapAllKeysFromAction(MoveAction);
+	InputContext->UnmapAllKeysFromAction(DashAction);
+
 	// X is right, Y is up the screen.
-	const auto MapDirection = [this](const FKey& Key, bool bVertical, bool bNegative)
+	const auto MapDirection = [this](ERPGAction Action, bool bVertical, bool bNegative)
 	{
+		const FKey Key = RPGKeys::GetKey(Action);
+		if (!Key.IsValid())
+		{
+			return;
+		}
 		FEnhancedActionKeyMapping& Mapping = InputContext->MapKey(MoveAction, Key);
 		if (bVertical)
 		{
@@ -221,15 +250,19 @@ void ARPGMageCharacter::BuildInput()
 			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(InputContext));
 		}
 	};
-	MapDirection(EKeys::D, false, false);
-	MapDirection(EKeys::A, false, true);
-	MapDirection(EKeys::W, true, false);
-	MapDirection(EKeys::S, true, true);
+	MapDirection(ERPGAction::MoveRight, false, false);
+	MapDirection(ERPGAction::MoveLeft, false, true);
+	MapDirection(ERPGAction::MoveUp, true, false);
+	MapDirection(ERPGAction::MoveDown, true, true);
 	InputContext->MapKey(MoveAction, EKeys::Gamepad_Left2D);
-	InputContext->MapKey(StickAimAction, EKeys::Gamepad_Right2D);
-	InputContext->MapKey(DashAction, EKeys::SpaceBar);
-	InputContext->MapKey(DashAction, EKeys::Gamepad_FaceButton_Bottom);
-	InputContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
+	for (const FKey& Key : { RPGKeys::GetKey(ERPGAction::Dash), RPGKeys::GetPad(ERPGAction::Dash) })
+	{
+		if (Key.IsValid())
+		{
+			InputContext->MapKey(DashAction, Key);
+		}
+	}
+	UEnhancedInputLibrary::RequestRebuildControlMappingsUsingContext(InputContext);
 }
 
 void ARPGMageCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -284,7 +317,7 @@ void ARPGMageCharacter::StickAim(const FInputActionValue& Value)
 
 void ARPGMageCharacter::Zoom(const FInputActionValue& Value)
 {
-	CameraBoom->TargetArmLength = FMath::Clamp(CameraBoom->TargetArmLength - Value.Get<float>() * 150.f, MinZoom, MaxZoom);
+	CameraZoom->AddSteps(Value.Get<float>());
 }
 
 void ARPGMageCharacter::Dash()
@@ -433,7 +466,7 @@ void ARPGMageCharacter::Respawn()
 	Visual->ResetActions();
 	bCarried = false;
 	Health->InitHealth(Stats->GetStat(ERPGStat::MaxHealth));
-	Stats->RestoreMana(Stats->GetMaxMana());
+	Stats->ResetResource();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	Protect(RespawnMercy);
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))

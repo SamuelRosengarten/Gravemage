@@ -11,7 +11,7 @@ class UWorld;
  * The map of a biome: an old sheet with a seal for each area, the roads between them and a panel about the chosen one.
  * The areas are the rows of Zones.json that share the Biome of the current one, placed by MapX and MapY. What is cleared and
  * open comes from IRPGWorldProgress on the player. Without it everything but the current area is locked.
- * Mouse: click chooses, double click travels. Keys, WASD and gamepad: directions choose, Enter travels, M closes.
+ * Mouse: click chooses, double click travels. Keys, WASD and gamepad: directions choose, Enter travels, the map key closes.
  * Pictures: Content/UI/map_<biome>.png, or map_biome1.png, and map_markers.png, both drawn by Tools/UI/make_map.py.
  */
 class SRPGMapScreen : public SRPGMenuScreen

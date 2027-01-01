@@ -26,14 +26,13 @@ void URPGGraphicsComponent::BeginPlay()
 	{
 		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_RPG_Pixelate.M_RPG_Pixelate"));
 		PixelMaterial = UMaterialInstanceDynamic::Create(Base, this);
-		Settings.OnPixelLookChanged.AddUObject(this, &URPGGraphicsComponent::ApplyPixelLook);
 	}
+	ApplyPixelLook();
 	Settings.ApplyAll(GetWorld());
 }
 
 void URPGGraphicsComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	URPGSettings::Get().OnPixelLookChanged.RemoveAll(this);
 	if (bPhotoMode)
 	{
 		bPhotoMode = false;
@@ -58,13 +57,11 @@ void URPGGraphicsComponent::SetupPlayerInput(UEnhancedInputComponent& Input, UIn
 		PhotoAction = MakeAction(TEXT("IA_PhotoMode"), EKeys::F6);
 		GoreAction = MakeAction(TEXT("IA_GoreLevel"), EKeys::F7);
 		UpscalerAction = MakeAction(TEXT("IA_Upscaler"), EKeys::F8);
-		PixelAction = MakeAction(TEXT("IA_PixelLook"), EKeys::F9);
 	}
 	Input.BindAction(PresetAction, ETriggerEvent::Started, this, &URPGGraphicsComponent::NextPreset);
 	Input.BindAction(PhotoAction, ETriggerEvent::Started, this, &URPGGraphicsComponent::TogglePhotoMode);
 	Input.BindAction(GoreAction, ETriggerEvent::Started, this, &URPGGraphicsComponent::NextGoreLevel);
 	Input.BindAction(UpscalerAction, ETriggerEvent::Started, this, &URPGGraphicsComponent::NextUpscaler);
-	Input.BindAction(PixelAction, ETriggerEvent::Started, this, &URPGGraphicsComponent::NextPixelLook);
 }
 
 void URPGGraphicsComponent::NextPreset()
@@ -93,33 +90,17 @@ void URPGGraphicsComponent::NextUpscaler()
 	Announce(LOCTEXT("Upscaler", "Upscaler"), Names[Next]);
 }
 
-void URPGGraphicsComponent::NextPixelLook()
-{
-	if (PixelMaterial)
-	{
-		URPGSettings& Settings = URPGSettings::Get();
-		const TArray<FText> Names = URPGSettings::GetPixelLookNames();
-		Settings.PixelLook = (Settings.PixelLook + 1) % Names.Num();
-		Settings.ApplyPixelLook();
-		Settings.Save();
-		Announce(LOCTEXT("PixelLook", "Look"), Names[Settings.PixelLook]);
-	}
-}
-
 void URPGGraphicsComponent::ApplyPixelLook()
 {
 	if (!PixelMaterial)
 	{
 		return;
 	}
-	const float Rows = URPGSettings::Get().GetPixelRows();
-	if (Rows > 0.f)
-	{
-		PixelMaterial->SetScalarParameterValue(TEXT("Rows"), Rows);
-	}
+	// The one look of the game: as fine as a screen of 1080 rows
+	PixelMaterial->SetScalarParameterValue(TEXT("Rows"), 1080.f);
 	if (UCameraComponent* Camera = GetOwner()->FindComponentByClass<UCameraComponent>())
 	{
-		Camera->PostProcessSettings.AddBlendable(PixelMaterial, Rows > 0.f ? 1.f : 0.f);
+		Camera->PostProcessSettings.AddBlendable(PixelMaterial, 1.f);
 	}
 }
 

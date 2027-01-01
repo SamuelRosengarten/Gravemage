@@ -97,6 +97,30 @@ float Along = AT(float2(0, -1), 1).r + AT(float2(0, 1), 1).r - 2.0 * Here;
 float Edge = saturate((max(Across, Along) - EdgeDepth) / EdgeDepth);
 Color *= lerp(1.0, float3(0.16, 0.12, 0.2), Edge * Outline);
 
+// What matters stands out. URPGFocus marks it in the custom stencil: 1 the player, 2 enemies, 3 loot. Everything else steps back: less
+// colour and a little darker, apart from light and fire, which are bright enough to keep theirs.
+#define MARK(Offset) (AT(Offset, 13).r < AT(Offset, 1).r + 12.0 ? round(AT(Offset, 25).r) : 0.0)
+float Mark = MARK(float2(0, 0));
+float Up = MARK(float2(0, -1)), Down = MARK(float2(0, 1)), Left = MARK(float2(-1, 0)), Right = MARK(float2(1, 0));
+float Light = max(Color.r, max(Color.g, Color.b));
+if (Mark < 0.5)
+{
+	float Back = Focus * (1.0 - smoothstep(0.5, 0.85, Light));
+	float Gray = dot(Color, float3(0.3, 0.55, 0.15));
+	Color = lerp(Color, lerp(Gray.xxx, Color, 0.74) * 0.95, Back);
+	// A dark line around the whole figure, whatever is behind it
+	float Beside = max(max(Up, Down), max(Left, Right));
+	Color *= lerp(1.0, 0.18, Focus * step(0.5, Beside));
+}
+else
+{
+	Color *= 1.0 + (Mark < 1.5 ? 0.14 : 0.3) * Focus;
+	float3 Rim = Mark < 1.5 ? float3(0.80, 0.86, 1.0) : Mark < 2.5 ? float3(1.0, 0.26, 0.16) : float3(1.0, 0.80, 0.34);
+	// Lit from above: the upper edge most, the sides less, the feet not at all
+	float Edged = max(step(Up, 0.5), 0.6 * max(step(Left, 0.5), step(Right, 0.5)));
+	Color = lerp(Color, max(Color, Rim * 0.85), Focus * Edged * (Mark < 1.5 ? 0.75 : 0.9));
+}
+
 // Ordered dither between a limited number of brightness steps, keeping the hue.
 static const float Bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
 uint2 P = uint2(Cell) & 3;
@@ -117,7 +141,10 @@ def pixelate():
     inputs = {
         "Scene": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0),
         "Depth": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_SCENE_DEPTH),
-        "Rows": g.scalar("Rows", 540.0),
+        "Marked": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_DEPTH),
+        "Marks": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_STENCIL),
+        "Focus": g.scalar("Focus", 1.0),
+        "Rows": g.scalar("Rows", 1080.0),
         "Levels": g.scalar("Levels", 30.0),
         "Dither": g.scalar("Dither", 0.45),
         "Outline": g.scalar("Outline", 0.7),

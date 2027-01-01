@@ -37,12 +37,19 @@ public:
 	/** Only a few regular enemies attack at the same time, so that a crowd stays readable. */
 	bool HasFreeAttackSlot() const;
 
+	/** Whoever holds the player reports it. Nobody else begins an attack meanwhile, and nobody takes hold again for a while. */
+	void ReportHold(float Seconds);
+	bool CanTakeHold() const;
+
 protected:
 	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
 
 private:
 	/** Living enemies only. */
 	UPROPERTY(Transient) TArray<TObjectPtr<ARPGEnemyCharacter>> Enemies;
+
+	/** World time. */
+	double HeldUntil = 0.0;
 
 	/** Keeps the engine shapes in memory so that the first telegraph does not hitch. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UObject>> PreloadedShapes;

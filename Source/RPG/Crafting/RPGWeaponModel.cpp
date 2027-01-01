@@ -1,5 +1,6 @@
 #include "Crafting/RPGWeaponModel.h"
 
+#include "Core/RPGFocus.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGDataRows.h"
 #include "Engine/StaticMesh.h"
@@ -82,6 +83,8 @@ namespace RPGWeaponModelParts
 			{ TEXT("SwordPoker"), EHead::Poker, EOff::None, 120.f, 9.f, DarkSteel, Brass, Ember },
 			{ TEXT("SwordVerdict"), EHead::Blade, EOff::None, 130.f, 20.f, DarkSteel, Brass, Blood },
 			{ TEXT("SwordGrandfather"), EHead::Root, EOff::None, 124.f, 20.f, Bark, Bone, Venom },
+			{ TEXT("SwordForeleg"), EHead::Root, EOff::None, 122.f, 16.f, DarkSteel, Bone, Blood },
+			{ TEXT("SwordToll"), EHead::Cleaver, EOff::None, 126.f, 34.f, DarkSteel, Wood, Blood },
 
 			{ TEXT("ShieldPotlid"), EHead::Blade, EOff::RoundShield, 60.f, 9.f, Steel, Brass, Leather },
 			{ TEXT("ShieldTombdoor"), EHead::Blade, EOff::TowerShield, 62.f, 10.f, Stone, DarkSteel, Bone },
@@ -92,6 +95,8 @@ namespace RPGWeaponModelParts
 			{ TEXT("ShieldCellar"), EHead::Cleaver, EOff::RoundShield, 56.f, 13.f, Steel, Wood, Ice },
 			{ TEXT("ShieldRefusal"), EHead::Blade, EOff::TowerShield, 72.f, 11.f, DarkSteel, Brass, Blood },
 			{ TEXT("ShieldBark"), EHead::Root, EOff::TowerShield, 64.f, 12.f, Bark, Bone, Venom },
+			{ TEXT("ShieldEggSac"), EHead::Blade, EOff::RoundShield, 56.f, 8.f, Bone, DarkSteel, Blood },
+			{ TEXT("ShieldGallows"), EHead::Poker, EOff::TowerShield, 62.f, 8.f, Wood, DarkSteel, Rust },
 
 			{ TEXT("DaggerSpoons"), EHead::Spoon, EOff::Twin, 40.f, 9.f, Steel, Leather, Blood },
 			{ TEXT("DaggerLetters"), EHead::Blade, EOff::Twin, 42.f, 6.f, Brass, Bone, Blood },
@@ -102,6 +107,8 @@ namespace RPGWeaponModelParts
 			{ TEXT("DaggerIcicles"), EHead::Blade, EOff::Twin, 46.f, 7.f, Ice, Steel, Ice },
 			{ TEXT("DaggerBothSides"), EHead::Blade, EOff::Twin, 52.f, 9.f, DarkSteel, Brass, Blood },
 			{ TEXT("DaggerSplinters"), EHead::Root, EOff::Twin, 44.f, 7.f, Bark, Bone, Venom },
+			{ TEXT("DaggerWidow"), EHead::Blade, EOff::Twin, 46.f, 8.f, DarkSteel, Bone, Venom },
+			{ TEXT("DaggerTrapdoor"), EHead::Poker, EOff::Twin, 48.f, 5.f, DarkSteel, Rust, Leather },
 		};
 		return Designs;
 	}
@@ -128,6 +135,7 @@ namespace RPGWeaponModelParts
 		Mesh.SetCanEverAffectNavigation(false);
 		Mesh.SetCastShadow(false);
 		Mesh.SetVisibleInRayTracing(false);
+		RPGFocus::Mark(Mesh);
 	}
 
 	/** Size in cm. Engine shapes are 100 cm wide with a centred pivot, and cones and cylinders stand along Z. */
@@ -324,7 +332,7 @@ void RPGWeaponModel::AddThrown(AActor& Host, USceneComponent& Parent, FName Look
 			AddShape(Host, Flat, TEXT("Cylinder"), FVector::ZeroVector, FVector(34.f, 34.f, 5.f), Design.Metal, Along);
 			return;
 		}
-		AddShield(Host, Flat, Design, ShieldSize);
+		AddOff(Host, Flat, LookId);
 		return;
 	}
 	if (bPlain)
@@ -334,6 +342,86 @@ void RPGWeaponModel::AddThrown(AActor& Host, USceneComponent& Parent, FName Look
 	}
 	// Turns around its middle and not around its grip.
 	AddMain(Host, *AddPivot(Host, Parent, FVector(-Design.Length * 0.42f, 0.f, 0.f), FRotator::ZeroRotator, 1.f), LookId);
+}
+
+namespace RPGWeaponModelParts
+{
+	/** The rim light of shields. Null while it has not been imported. */
+	UMaterialInterface* LoadGlow()
+	{
+		const TCHAR* const Package = TEXT("/Game/FX/M_FX_Shield");
+		return FPackageName::DoesPackageExist(Package) ? LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FX/M_FX_Shield.M_FX_Shield")) : nullptr;
+	}
+
+	/** The colour decides how strong the rim is as well, see SHIELD in Tools/FX/create_fx.py. This keeps it to one thing. */
+	void PaintGlow(UMaterialInstanceDynamic& Material, const FLinearColor& Color, float Strength)
+	{
+		const float Peak = FMath::Max(0.01f, FMath::Max3(Color.R, Color.G, Color.B));
+		Material.SetVectorParameterValue(TEXT("Color"), FLinearColor(Color.R / Peak, Color.G / Peak, Color.B / Peak) * 0.5f);
+		Material.SetScalarParameterValue(TEXT("Brightness"), Strength);
+	}
+
+	TArray<UStaticMeshComponent*> FindMeshes(const USceneComponent& Parent)
+	{
+		TArray<USceneComponent*> Parts;
+		Parent.GetChildrenComponents(true, Parts);
+		TArray<UStaticMeshComponent*> Meshes;
+		for (USceneComponent* Part : Parts)
+		{
+			if (UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(Part))
+			{
+				Meshes.Add(Mesh);
+			}
+		}
+		return Meshes;
+	}
+}
+
+void RPGWeaponModel::SetGlow(USceneComponent& Parent, const FLinearColor& Color, float Strength)
+{
+	using namespace RPGWeaponModelParts;
+	for (UStaticMeshComponent* Mesh : FindMeshes(Parent))
+	{
+		UMaterialInstanceDynamic* Glow = Cast<UMaterialInstanceDynamic>(Mesh->GetOverlayMaterial());
+		if (Strength <= 0.f)
+		{
+			if (Glow)
+			{
+				Mesh->SetOverlayMaterial(nullptr);
+			}
+			continue;
+		}
+		if (!Glow)
+		{
+			UMaterialInterface* Base = LoadGlow();
+			if (!Base)
+			{
+				return;
+			}
+			Glow = UMaterialInstanceDynamic::Create(Base, Mesh);
+			Mesh->SetOverlayMaterial(Glow);
+		}
+		PaintGlow(*Glow, Color, Strength);
+	}
+}
+
+void RPGWeaponModel::MakeGhost(USceneComponent& Parent, const FLinearColor& Color, float Strength)
+{
+	using namespace RPGWeaponModelParts;
+	UMaterialInterface* Base = LoadGlow();
+	if (!Base)
+	{
+		return;
+	}
+	for (UStaticMeshComponent* Mesh : FindMeshes(Parent))
+	{
+		UMaterialInstanceDynamic* Glow = UMaterialInstanceDynamic::Create(Base, Mesh);
+		PaintGlow(*Glow, Color, Strength);
+		for (int32 Slot = 0; Slot < Mesh->GetNumMaterials(); ++Slot)
+		{
+			Mesh->SetMaterial(Slot, Glow);
+		}
+	}
 }
 
 void RPGWeaponModel::AddBanner(AActor& Host, USceneComponent& Parent, const FLinearColor& Color)

@@ -30,6 +30,73 @@ namespace RPGWandCraft
 	bool Merge(const URPGDataSubsystem& Data, const FRPGItemRow& First, const FRPGItemRow& Second, FRPGItemRow& OutWand, FRPGSpellRow& OutSpell,
 		FString* OutProblem = nullptr);
 
+	// Heirs, for families that have oaths. Rules in docs/OATHS.md
+
+	constexpr int32 MaxHonours = 3;
+	constexpr int32 MaxShames = 2;
+	/** Kept or broken, until they become an honour or a shame. */
+	constexpr int32 FightsNeeded = 3;
+	/** That one thing which sleeps in the family wakes up in an heir. */
+	constexpr float BloodChance = 0.2f;
+
+	/** Whether weapons of this family swear oaths and have heirs. The others merge. */
+	bool HasOaths(const URPGDataSubsystem& Data, ERPGWeaponFamily Family);
+
+	/** What the player decides about an heir. Nothing decided takes the first that fit. */
+	struct FHeirPlan
+	{
+		/** One of FHeir::Spare, or None to leave the place empty. */
+		FName Third;
+		bool bThirdChosen = false;
+		TArray<FName> Awake;
+		bool bAwakeChosen = false;
+	};
+
+	/** What came of the plan, and what else could be chosen. */
+	struct FHeir
+	{
+		/** Attacks that it has in any case, and what the third one can be picked from. */
+		TArray<FName> Leading;
+		TArray<FName> Spare;
+		FName Third;
+		/** Oath ids of all honours of both parents, and those that stay at work. */
+		TArray<FName> Honours;
+		TArray<FName> Awake;
+		TArray<FName> Shames;
+		/** Honours and attacks that slept in the parents and would have room. Each wakes with BloodChance, one at most. */
+		TArray<FName> Blood;
+		/** Only after the forging. */
+		FName Woken;
+	};
+
+	/**
+	 * The heir of two weapons. Exact but for the blood, which stays out of a preview and is decided by bForge. The same two parents
+	 * always wake the same, so that nobody has to forge again and again. OutWand has no Id yet and OutSpell is not registered yet.
+	 */
+	bool MakeHeir(const URPGDataSubsystem& Data, const FRPGItemRow& First, const FRPGItemRow& Second, const FHeirPlan& Plan, bool bForge,
+		FRPGItemRow& OutWand, FRPGSpellRow& OutSpell, FHeir& OutHeir, FString* OutProblem = nullptr);
+
+	enum class EDeed : uint8
+	{
+		None,
+		Honour,
+		/** There are three at work already, so it sleeps. */
+		SleepingHonour,
+		Shame,
+		/** A parent's shame was made good. */
+		Redeemed
+	};
+	/** Counts one fight with the oath that the weapon has now, and says what came of it. */
+	EDeed CountFight(const URPGDataSubsystem& Data, FRPGItemRow& Weapon, bool bKept);
+
+	/** Drops oaths, honours and attacks that do not exist and puts everything within its limits. */
+	void SanitizeOaths(const URPGDataSubsystem& Data, FRPGItemRow& Row);
+
+	/** "Doorstop", for "of the line of the Doorstop". */
+	FString GetLineName(const URPGDataSubsystem& Data, const FRPGItemRow& Weapon);
+	/** 4 is "IV". */
+	FString ToRoman(int32 Number);
+
 	/** Forces every number of a loaded wand into the legal range. Does not look at the attack or the parents. */
 	void Sanitize(FRPGItemRow& Row);
 

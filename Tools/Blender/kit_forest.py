@@ -7,6 +7,7 @@ camera, which never turns, so red trees, bushes and shrubs may only be placed wi
 import math
 import random
 
+import deadkit
 import kit
 import rpg_mesh as shapes
 from kit import IRON, OLD_WOOD, Part, bone_stick, skull, stone
@@ -282,9 +283,12 @@ def great_mushroom(seed, height=190):
 
 
 def merge(part, other, at=(0, 0, 0), yaw=0.0):
-    """Puts a finished prop into another one."""
-    for f, uv, color, material, smooth in zip(other.faces, other.uvs, other.colors, other.materials, other.smooth):
-        part.face([tuple(a + b for a, b in zip(shapes.rotate(other.verts[i], (0, 0, yaw)), at)) for i in f], uv, material, color, smooth)
+    """Puts a finished prop into another one. Corners that faces share stay shared, or the dead would lose their smoothness."""
+    start = len(part.verts)
+    part.verts.extend(tuple(a + b for a, b in zip(shapes.rotate(v, (0, 0, yaw)), at)) for v in other.verts)
+    part.faces.extend(tuple(i + start for i in f) for f in other.faces)
+    for key in ("uvs", "colors", "materials", "smooth"):
+        getattr(part, key).extend(getattr(other, key))
 
 
 # The camp
@@ -423,8 +427,7 @@ def campfire(pot=True):
         # Nobody was cooking soup
         for y, r in ((-20, 13), (8, 15), (32, 12)):
             p.add(shapes.rock(r * 0.9, r * 1.1, r, int(r), 0.2, 9, 6), "flesh", (0, y, 121), tint=(0.8, 0.55, 0.5), smooth=True)
-        p.add(shapes.tube([(0, 20, 118), (-6, 24, 98), (-3, 28, 82)], [6, 5, 4], 7), "skin", tint=(0.6, 0.35, 0.3), smooth=True)
-        p.add(shapes.box(6, 9, 10, 0.2), "skin", (-3, 29, 77), tint=(0.6, 0.35, 0.3), smooth=True)
+        deadkit.arm(p, (4, 8, 118), (-12, 26, 122), (-17, 30, 98), 1)
     return p
 
 
@@ -450,8 +453,7 @@ def well():
     p.add(shapes.lathe([(0, 0), (15, 0), (19, 28), (17, 28), (0, 24)], 10), "wood_planks", (0, 0, 92), tint=(0.8, 0.5, 0.45))
     severed_head(p, (0, 0, 118), rng, 0.9, 10)
     for y, reach in ((-30, 24), (18, 34)):
-        p.add(shapes.tube([(-52, y, 78), (-76, y + 2, 95), (-92, y + 3, 84), (-95, y + 4, 84 - reach)], [5, 5.4, 4.6, 3.6], 7), "skin", smooth=True)
-        p.add(shapes.box(6, 10, 12, 0.25), "skin", (-95, y + 4, 79 - reach), smooth=True)
+        deadkit.arm(p, (-58, y, 84), (-82, y + 2, 94), (-94, y + 4, 90 - reach), y > 0)
     return p
 
 
@@ -551,86 +553,48 @@ def boulder(seed, size=80):
     return p
 
 
-# The dead. Bulky heads and hands, like everybody in this game.
+# The dead. corpses.py made them and deadkit.py bends them into the poses that are given here.
 
-def severed_head(p, at, rng, size=1.0, yaw=0.0, lean=0.0):
-    put = lambda shape, material, offset, tint=(1, 1, 1): p.add(([tuple(c * size for c in v) for v in shape[0]], shape[1]), material, tuple(a + b for a, b in zip(at, shapes.rotate(tuple(c * size for c in offset), (0, lean, yaw)))), (0, lean, yaw), tint=tint, smooth=True)
-    put(shapes.ball(14, 13, 15, 10, 7), "skin", (0, 0, 14), (0.9, 0.86, 0.88))
-    hair = rng.choice(((0.2, 0.14, 0.13), (0.36, 0.24, 0.17), (0.5, 0.48, 0.5)))
-    put(shapes.rock(15.5, 14.5, 12, rng.randrange(999), 0.14, 9, 6), "tent_cloth", (3.5, 0, 20), hair)
-    for side in (-1, 1):
-        put(shapes.ball(3.2, 3.2, 3.6, 6, 5), "iron", (-11.6, side * 5, 15), (0.03, 0.02, 0.03))
-    put(shapes.box(4, 8, 5, 0.3), "flesh", (-11.8, 0, 6), (0.4, 0.4, 0.4))
-    put(shapes.rock(8, 8, 6, 5, 0.3, 8, 5), "flesh", (1, 0, 0))
+RAGS = ((0.7, 0.56, 0.5), (0.5, 0.5, 0.6), (0.78, 0.68, 0.56), (0.56, 0.4, 0.38))
 
 
-def body(p, joints, rng, cloth=(0.7, 0.56, 0.5), sack=False, wounds=2, lost=(), head=True):
-    """A ragged refugee from its joints: head, neck, hip, and hand, elbow, knee, foot for L and R."""
-    j = joints
-    mid = tuple((a + b) / 2 for a, b in zip(j["neck"], j["hip"]))
-    tube = lambda points, radii, material, tint=(1, 1, 1), sides=8: p.add(shapes.tube(points, radii, sides), material, tint=tint, smooth=True)
-    limb(p, [j["neck"], tuple((a * 2 + b) / 3 for a, b in zip(j["neck"], mid)), mid, j["hip"], tuple(b + (b - a) * 0.28 for a, b in zip(mid, j["hip"]))], [8, 19, 18, 17, 20], 9, "tent_cloth", cloth, 0.06, rng)
-    down = shapes._normal(shapes._sub(j["hip"], j["neck"]))
-    for side in "LR":
-        shoulder = tuple(a + d * 9 + (b - a) * 0.14 for a, b, d in zip(j["neck"], j["elbow" + side], down))
-        limb(p, [shoulder, j["elbow" + side]], [8.5, 7.5], 7, "tent_cloth", tuple(c * 0.85 for c in cloth), 0.05, rng)
-        if "hand" + side in lost:
-            stump_at(p, j["elbow" + side], shoulder, 7, rng)
-        else:
-            tube([j["elbow" + side], j["hand" + side]], [5.4, 4.2], "skin")
-            p.add(shapes.ball(6, 6, 7, 7, 5), "skin", j["hand" + side], smooth=True)
-        thigh = tuple(a + (b - a) * 0.12 for a, b in zip(j["hip"], j["knee" + side]))
-        limb(p, [thigh, j["knee" + side]], [10, 8.5], 7, "tent_cloth", tuple(c * 0.55 for c in cloth), 0.05, rng)
-        if "foot" + side in lost:
-            stump_at(p, j["knee" + side], thigh, 8.5, rng)
-        else:
-            tube([j["knee" + side], j["foot" + side]], [6.4, 5], "skin", (0.8, 0.75, 0.78))
-            ahead = tuple(a + b for a, b in zip(j["foot" + side], (-7, 0, -4)))
-            p.add(shapes.ball(11, 6, 5, 7, 5), "skin", ahead, smooth=True)
-    if head:
-        turn = shapes._normal(shapes._sub(j["head"], j["neck"]))
-        tube([j["neck"], j["head"]], [6, 6], "skin")
-        if sack:
-            p.add(shapes.rock(17, 16, 19, rng.randrange(999), 0.1, 9, 7), "tent_cloth", j["head"], tint=(0.95, 0.85, 0.72), smooth=True)
-            face = tuple(a + b for a, b in zip(j["head"], (-14, 0, 0)))
-            p.add(shapes.ball(5, 9, 8, 7, 5), "flesh", face, tint=(0.6, 0.6, 0.6), smooth=True)
-        else:
-            severed_head(p, tuple(h - t * 14 for h, t in zip(j["head"], (0, 0, 1))), rng, 1.0, rng.uniform(-25, 25), rng.uniform(-10, 25))
-    else:
-        stump_at(p, j["neck"], mid, 9, rng)
-    for _ in range(wounds):
-        t = rng.uniform(0.2, 0.9)
-        at = tuple(a + (b - a) * t for a, b in zip(j["neck"], j["hip"]))
-        p.add(shapes.rock(8, 9, 11, rng.randrange(999), 0.3, 8, 5), "flesh", (at[0] - 13, at[1] + rng.uniform(-8, 8), at[2]), smooth=True)
+def severed_head(p, at, rng, size=1.0, yaw=0.0, lean=0.0, lod=deadkit.NEAR):
+    deadkit.head(p, rng.randrange(4), at, yaw, lean, size, lod=lod)
 
 
-def stump_at(p, at, inner, radius, rng):
-    away = shapes._normal(shapes._sub(at, inner))
-    p.add(shapes.rock(radius * 1.05, radius * 1.05, radius, rng.randrange(999), 0.28, 8, 5), "flesh", at, smooth=True)
-    p.add(shapes.tube([at, tuple(a + d * radius * 1.7 for a, d in zip(at, away))], [2.8, 2.4], 6), "bone", smooth=True)
-    p.add(shapes.tube([at, tuple(a + d * radius + b for a, d, b in zip(at, away, (3, 3, -9))), tuple(a + d * radius + b for a, d, b in zip(at, away, (4, 4, -20)))], [3, 2, 0.6], 5), "flesh", smooth=True)
+def body(p, joints, rng, cloth=RAGS[0], sack=False, lost=(), head=True, kind=None, **pose):
+    """One of the dead from the joints: head, neck, hip, and hand, elbow, knee, foot for L and R. See deadkit.lay()."""
+    kind = rng.choice((0, 0, 1, 1, 2, 3)) if kind is None else kind
+    return deadkit.lay(p, joints, kind, tint=cloth, sack=sack and head, lost=(*lost, *(() if head else ("head",))), yaw=rng.uniform(-25, 25), lean=rng.uniform(-12, 8), grip=rng.uniform(-15, 35), mirrored=rng.random() < 0.5, **pose)
 
 
 def guts(p, at, length, rng):
-    points = [tuple(a + b for a, b in zip(at, (-6 - 5 * math.sin(k * 1.1), 9 * math.sin(k * 1.7), -length * k / 9))) for k in range(10)]
-    p.add(shapes.tube(points, [3] + [5.4, 4.4] * 4 + [2], 7), "guts", smooth=True)
-    p.add(shapes.rock(13, 13, 10, 7, 0.3, 8, 5), "flesh", tuple(a + b for a, b in zip(at, (-5, 0, 2))), smooth=True)
+    """What hangs out of somebody, down from `at`."""
+    deadkit.piece(p, "hanging", at, deadkit.spin(rng.uniform(-25, 25)), (1.0, 1.0, length / 76))
 
 
-def hanged(seed, rope=110):
+def hanged(seed, rope=110, kind=None, lod=deadkit.NEAR):
     """Origin at the branch. The body is about 170 long and starts where the rope ends."""
     p, rng = Part(f"Hanged{seed}"), random.Random(seed + 800)
     sway = rng.uniform(-5, 5)
-    p.add(shapes.tube([(0, 0, 4), (0, sway * 0.4, -rope * 0.5), (0, sway, -rope)], [2.4, 2.2, 2.2], 5), "tent_cloth", tint=(0.85, 0.72, 0.55))
-    p.add(shapes.lathe([(10, -3), (14, -3), (14, 3), (10, 3)], 8), "tent_cloth", (0, sway, -rope - 20), (0, 20, 0), tint=(0.85, 0.72, 0.55))
+    lean = rng.choice((-1, 1))
+    far = lod == deadkit.FAR
+    p.add(shapes.tube([(0, 0, 4), (0, sway * 0.4, -rope * 0.5), (2, sway - lean * 3, -rope - 14)], [2.4, 2.2, 2.2], 3 if far else 5), "tent_cloth", tint=(0.85, 0.72, 0.55))
     z = -rope - 24
+    if not far:
+        p.add(shapes.lathe([(6.2, -2.2), (9.4, -2.2), (9.4, 2.2), (6.2, 2.2)], 8), "tent_cloth", (0.5, sway + lean, z + 4), (lean * 14, 16, 0), tint=(0.85, 0.72, 0.55))
     at = lambda x, y, d: (x + rng.uniform(-3, 3), sway + y + rng.uniform(-3, 3), z - d)
-    joints = {"head": (-7, sway + rng.choice((-8, 8)), z + 9), "neck": (2, sway, z), "hip": at(0, 0, 66), "elbowL": at(3, -24, 34), "elbowR": at(3, 24, 34), "handL": at(-3, -23, 67), "handR": at(-3, 23, 67),
-              "kneeL": at(-4, -10, 104), "kneeR": at(-2, 10, 106), "footL": at(4, -9, 143), "footR": at(5, 9, 146)}
+    joints = {"head": (-5, sway + lean * 8, z + 12), "neck": (2, sway, z), "hip": at(0, 0, 60), "elbowL": at(5, -25, 37), "elbowR": at(5, 25, 37), "handL": at(-3, -24, 66), "handR": at(-3, 24, 66),
+              "kneeL": at(-4, -10, 102), "kneeR": at(-2, 10, 102), "footL": at(4, -9, 141), "footR": at(5, 9, 141)}
     lost = ((), ("footR",), ("handL", "footL"), ("footL", "footR"))[seed % 4]
-    body(p, joints, rng, ((0.7, 0.56, 0.5), (0.5, 0.5, 0.6), (0.78, 0.68, 0.56), (0.56, 0.4, 0.38))[seed % 4], sack=seed % 3 == 0, wounds=2, lost=lost)
-    if seed % 2:
-        guts(p, (-12, sway, z - 58), 74, rng)
+    if kind is None:
+        # Bones would not hang together for long, so there are few of them
+        kind = (0, 1, 0, 3, 1, 0, 2, 1, 3)[seed % 9]
+    if far:
+        kind, lost = (0, 1, 3)[seed % 3], lost if seed % 2 else ()
+    belly, _ = body(p, joints, rng, RAGS[seed % 4], sack=seed % 3 == 0 and not far, lost=lost, kind=kind, lod=lod, droop=55)
+    if seed % 2 and not far:
+        guts(p, (belly[0] + 3, belly[1], belly[2] - 2), 74, rng)
     return p
 
 
@@ -640,51 +604,63 @@ def impaled(seed, height=250):
     limb(p, [(0, 0, -10), (0, 0, height * 0.6), (2, 0, height), (0, 0, height + 34)], [9, 7.5, 6, 0.8], 7, tint=OLD_WOOD, rng=rng)
     z, side = height * 0.56, rng.choice((-1, 1))
     at = lambda x, y, d: (x + rng.uniform(-4, 4), y + rng.uniform(-4, 4), z + d)
-    joints = {"head": (-22, side * 8, z + 74), "neck": (-6, 0, z + 62), "hip": (0, 0, z), "elbowL": at(-8, -30, 34), "elbowR": at(-8, 30, 36), "handL": at(-20, -34, 0), "handR": at(-16, 36, 4),
-              "kneeL": at(-22, -20, -34), "kneeR": at(-20, 20, -36), "footL": at(-8, -22, -76), "footR": at(-6, 22, -78)}
-    body(p, joints, rng, ((0.62, 0.5, 0.48), (0.5, 0.5, 0.6), (0.75, 0.62, 0.5))[seed % 3], wounds=2, lost=((), ("handR",), ("footL",))[seed % 3], head=seed % 4 != 3)
-    p.add(shapes.rock(15, 13, 12, 6, 0.3, 8, 5), "flesh", (-8, 0, z + 44), smooth=True)
-    guts(p, (-10, 0, z + 14), 88, rng)
-    p.add(shapes.cylinder(8.6, height * 0.42, 8.8, 7), "cloth", (0, 0, height * 0.12), tint=(0.42, 0.3, 0.3))
+    # It went in below and came out between the shoulders, and he sank forward over it
+    joints = {"head": (-25, side * 9, z + 66), "neck": (-14, side * 2, z + 56), "hip": (4, 0, z), "elbowL": at(-18, -30, 24), "elbowR": at(-18, 30, 26), "handL": at(-26, -34, -4), "handR": at(-22, 36, -2),
+              "kneeL": at(-16, -19, -36), "kneeR": at(-12, 19, -38), "footL": at(-2, -20, -76), "footR": at(0, 20, -78)}
+    belly, _ = body(p, joints, rng, RAGS[seed % 3], lost=((), ("handR",), ("footL",))[seed % 3], head=seed % 4 != 3, kind=(1, 0, 3, 0, 1)[seed % 5], droop=45)
+    guts(p, (belly[0] + 2, belly[1], belly[2] + 2), 84, rng)
+    deadkit.stump(p, (1, 0, z + 62), (0.1, 0, 1), 7)
+    # What ran down
+    p.add(shapes.cylinder(8.6, height * 0.42, 8.8, 7), "cloth", (0, 0, height * 0.12), tint=(0.34, 0.2, 0.2))
     for i in range(5):
         p.add(shapes.rock(16, 13, 10, i + 11, 0.25, 7, 5), "cliff_rock", (math.cos(i * 1.26) * 19, math.sin(i * 1.26) * 19, 3))
     return p
 
 
-def corpse_into(p, at, rng, yaw=0.0, seat=False, drape=False, lost=(), head=True, cloth=None):
-    """Somebody lying on their back, sitting against something, or hanging over it."""
+def corpse_into(p, at, rng, yaw=0.0, seat=False, drape=False, lost=(), head=True, cloth=None, prone=False, narrow=False, kind=None, lod=deadkit.NEAR):
+    """Somebody lying on their back or face, sitting against something, or hanging over it. narrow ones lie between boards. Returns where the belly is."""
     r = lambda k=5: rng.uniform(-k, k)
+    bow = 0.0
     if seat:
-        joints = {"head": (-10, 6, 74), "neck": (0, 0, 58), "hip": (-8, 0, 8), "elbowL": (-14, -27, 34), "elbowR": (-8, 28, 32), "handL": (-32, -30, 8), "handR": (-26, 34, 6), "kneeL": (-48, -15, 22), "kneeR": (-44, 17, 10), "footL": (-80, -17, 5), "footR": (-80, 24, 5)}
+        joints = {"head": (-12, 6, 76), "neck": (-2, 0, 62), "hip": (-8, 0, 10), "elbowL": (-14, -27, 34), "elbowR": (-8, 28, 32), "handL": (-32, -30, 8), "handR": (-26, 34, 6), "kneeL": (-46, -15, 24), "kneeR": (-44, 17, 12), "footL": (-80, -17, 7), "footR": (-80, 24, 7)}
+        bow = -5.0
     elif drape:
-        joints = {"head": (-34, 6, -30), "neck": (-22, 0, -16), "hip": (22, 0, 14), "elbowL": (-32, -28, -28), "elbowR": (-32, 28, -28), "handL": (-38, -30, -58), "handR": (-40, 32, -56), "kneeL": (52, -12, 0), "kneeR": (54, 12, -2), "footL": (62, -12, -36), "footR": (62, 14, -38)}
+        joints = {"head": (-34, 6, -32), "neck": (-25, 0, -20), "hip": (22, 0, 14), "elbowL": (-32, -28, -32), "elbowR": (-32, 28, -32), "handL": (-38, -30, -60), "handR": (-40, 32, -58), "kneeL": (52, -12, -4), "kneeR": (54, 12, -6), "footL": (64, -12, -42), "footR": (64, 14, -44)}
+        bow = -8.0
     else:
-        joints = {"head": (74, r(10), 13), "neck": (56, 0, 13), "hip": (-6, 0, 13), "elbowL": (38, -36 + r(), 8), "elbowR": (52, 38 + r(), 8), "handL": (12 + r(14), -50 + r(), 6), "handR": (78 + r(14), 56 + r(), 6), "kneeL": (-44, -18 + r(), 16), "kneeR": (-40, 22 + r(), 10), "footL": (-80, -20 + r(10), 7), "footR": (-74, 34 + r(10), 7)}
+        joints = {"head": (74, r(10), 13), "neck": (57, 0, 12), "hip": (-2, 0, 12), "elbowL": (38, -36 + r(), 7), "elbowR": (58, 42 + r(), 7), "handL": (12 + r(14), -50 + r(), 6), "handR": (80 + r(14), 56 + r(), 6), "kneeL": (-42, -18 + r(), 15), "kneeR": (-40, 22 + r(), 9), "footL": (-80, -20 + r(10), 8), "footR": (-76, 34 + r(10), 8)}
+        if narrow:
+            joints |= {"elbowL": (32, -27, 10), "elbowR": (34, 27, 10), "handL": (6, -20, 20), "handR": (10, 26, 9), "kneeR": (-42, 15, 10), "footL": (-80, -14, 8), "footR": (-80, 17, 8)}
+        if prone:
+            joints = {k: (x, -y, z) for k, (x, y, z) in joints.items()}
     joints = {k: tuple(a + b for a, b in zip(shapes.rotate(v, (0, 0, yaw)), at)) for k, v in joints.items()}
-    body(p, joints, rng, cloth or rng.choice(((0.7, 0.56, 0.5), (0.5, 0.5, 0.6), (0.78, 0.68, 0.56))), wounds=0, lost=lost, head=head)
-    belly = tuple(a + (b - a) * 0.6 for a, b in zip(joints["neck"], joints["hip"]))
-    p.add(shapes.rock(15, 15, 9, rng.randrange(999), 0.3, 9, 5), "flesh", (belly[0], belly[1], belly[2] + 13), smooth=True)
+    return body(p, joints, rng, cloth or rng.choice(RAGS[:3]), lost=lost, head=head, kind=kind, lod=lod, bow=bow, droop=60 if prone or drape else 20)[0]
 
 
 def corpse(seed):
+    """0 and 3 lie on their back, 1 on the face, and 2 was torn in two."""
     p, rng = Part(f"Corpse{seed}"), random.Random(seed + 860)
-    corpse_into(p, (0, 0, 0), rng, 0, lost=((), ("footL",), ("handR", "footR"), ("handL",))[seed % 4], head=seed % 4 != 2)
-    # It was opened, and something pulled
-    points = [(4 - k * 7, 24 + k * 6 + 8 * math.sin(k * 1.4), 6 + 5 * (k == 0)) for k in range(9)]
-    p.add(shapes.tube(points, [3] + [5.2, 4.2] * 3 + [4, 1.5], 7), "guts", smooth=True)
-    for i in range(3):
-        p.add(shapes.tube([(20 + i * 9, -13, 17), (20 + i * 9, -4, 30), (22 + i * 9, 6, 31)], [2, 2, 1.2], 5), "bone", smooth=True)
+    look = dict(kind=(1, 0, 3, 2)[seed % 4], cloth=RAGS[(0, 2, 3, 1)[seed % 4]])
+    if seed % 4 == 2:
+        corpse_into(p, (27, -9, 0), rng, 10, lost=("legs", "handR"), **look)
+        corpse_into(p, (-28, 11, 0), rng, -16, lost=("top",), **look)
+        deadkit.piece(p, "lying", (10, -4, 0), deadkit.spin(200), 1.0)
+        return p
+    corpse_into(p, (0, 0, 0), rng, 0, lost=((), ("footL",), (), ("handL",))[seed % 4], prone=seed % 4 == 1, **look)
+    if seed % 4 != 3:
+        # It was opened, and something pulled
+        deadkit.piece(p, "lying", (8, 21, 0), deadkit.spin(-50 - 20 * (seed % 4)), (1.0, 1.0, 1.1))
     return p
 
 
 def body_heap(seed):
     """What the camp was swept together into."""
     p, rng = Part(f"BodyHeap{seed}"), random.Random(seed + 880)
-    for i, (x, y, z, yaw) in enumerate(((0, -40, 0, 20), (10, 45, 0, 160), (-20, 5, 24, 80), (15, -10, 40, 250), (-8, 28, 56, 335))):
-        corpse_into(p, (x, y, z), rng, yaw + rng.uniform(-20, 20), lost=("handL",) if i % 2 else ("footR",), head=i != 3)
-    for i in range(5):
+    for i, (x, y, z, yaw) in enumerate(((0, -40, 0, 20), (10, 45, 0, 160), (-20, 5, 20, 80), (15, -10, 36, 250), (-8, 28, 50, 335))):
+        corpse_into(p, (x, y, z), rng, yaw + rng.uniform(-20, 20), lost=(("handL",), (), ("footR",), (), ("handR",))[i], head=i != 3, prone=i in (1, 4), kind=(1, 3, 0, 1, 2)[(i + seed) % 5], lod=deadkit.HEAP)
+    for i in range(4):
         a = i * 1.3
-        severed_head(p, (-62 + 12 * math.sin(a * 2), -80 + i * 38, 0), rng, 0.95, rng.uniform(-60, 60), rng.uniform(-25, 40))
+        severed_head(p, (-64 + 12 * math.sin(a * 2), -74 + i * 46, 0), rng, 0.95, rng.uniform(-60, 60), rng.uniform(-25, 40), deadkit.HEAP)
     return p
 
 

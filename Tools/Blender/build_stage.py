@@ -21,14 +21,27 @@ sys.dont_write_bytecode = True
 import bpy
 
 import build_layout
+import deadkit
 import kit
+import kit_ground
 import rpg_blender
 import rpg_mesh as shapes
+import sleepers
+from sculpted import BAKED
 
 TEXTURES = HERE.parent / "Textures" / "out"
-CUTOUTS = {"decal_rune_circle", "decal_ivy", "window_stained", "door_wood", "leaf_spray", "decal_blood"}
+CUTOUTS = {"decal_rune_circle", "decal_ivy", "window_stained", "door_wood", "leaf_spray", "decal_blood", "plants", "plants_glow"}
 GLOW = {"crystal": ((1.0, 0.03, 0.05), 2.5), "lamp": ((1.0, 0.6, 0.25), 9.0), "ember": ((1.0, 0.2, 0.75), 4.0), "decal_rune_circle": (None, 7.0), "window_stained": (None, 2.2)}
 PLAIN = {"flesh": (0.3, 0.012, 0.018), "fat": (0.62, 0.4, 0.22), "guts": (0.5, 0.13, 0.13), "skin": (0.3, 0.27, 0.24), "bone": (0.62, 0.55, 0.42), "cloth": (0.5, 0.03, 0.05), "wax": (0.75, 0.66, 0.5), "iron": (0.35, 0.35, 0.38), "crystal": (0.5, 0.02, 0.04), "lamp": (1.0, 0.7, 0.4), "ember": (0.4, 0.1, 0.25)}
+
+
+def painting(name, kind):
+    """A picture of a surface, or of a character that sleeps in the stage."""
+    if name == deadkit.MATERIAL:
+        return BAKED / f"T_{deadkit.NAME}_{kind}.png"
+    if name.startswith(sleepers.PREFIX):
+        return BAKED / f"T_{name.removeprefix(sleepers.PREFIX)}_{kind}.png"
+    return TEXTURES / f"T_{name}_{kind}.png"
 
 
 def preview_material(name):
@@ -37,12 +50,15 @@ def preview_material(name):
     nodes, links = material.node_tree.nodes, material.node_tree.links
     shader = next(n for n in nodes if n.type == "BSDF_PRINCIPLED")
     shader.inputs["Roughness"].default_value = 0.75
-    paint = TEXTURES / f"T_{name}_D.png"
+    paint = painting(name, "D")
 
     def picture(path, data=False):
         node = nodes.new("ShaderNodeTexImage")
         node.image = bpy.data.images.load(str(path), check_existing=True)
         node.image.colorspace_settings.name = "Non-Color" if data else "sRGB"
+        if name.startswith((sleepers.PREFIX, deadkit.MATERIAL)):
+            # Their alpha says how much they glow, not where they end
+            node.image.alpha_mode = "CHANNEL_PACKED"
         return node
 
     colors = nodes.new("ShaderNodeVertexColor")
@@ -56,7 +72,7 @@ def preview_material(name):
         links.new(base.outputs["Color"], multiply.inputs[7])
         if name in CUTOUTS:
             links.new(base.outputs["Alpha"], shader.inputs["Alpha"])
-        bumps = TEXTURES / f"T_{name}_N.png"
+        bumps = painting(name, "N")
         if bumps.is_file():
             # Blender's green channel points the other way
             split, join = nodes.new("ShaderNodeSeparateColor"), nodes.new("ShaderNodeCombineColor")
@@ -71,7 +87,7 @@ def preview_material(name):
             links.new(join.outputs["Color"], normal.inputs["Color"])
             links.new(normal.outputs["Normal"], shader.inputs["Normal"])
             split2 = nodes.new("ShaderNodeSeparateColor")
-            links.new(picture(TEXTURES / f"T_{name}_M.png", True).outputs["Color"], split2.inputs["Color"])
+            links.new(picture(painting(name, "M"), True).outputs["Color"], split2.inputs["Color"])
             links.new(split2.outputs["Green"], shader.inputs["Roughness"])
     else:
         multiply.inputs[7].default_value = (*PLAIN.get(name, (0.25, 0.25, 0.3)), 1)
@@ -101,7 +117,8 @@ def make_mesh(part, name, material_for, scale=1.0):
         polygon.material_index = slots.index(part.materials[i])
         polygon.use_smooth = part.smooth[i]
         for k, loop in enumerate(polygon.loop_indices):
-            colors.data[loop].color = (*part.colors[i][-1 - k], 1.0)
+            # How firmly the corner is held, for the wind
+            colors.data[loop].color = (*part.colors[i][-1 - k], kit_ground.held(part, i, -1 - k))
             uvs.data[loop].uv = part.uvs[i][-1 - k]
     mesh.color_attributes.active_color = colors
     mesh.update()

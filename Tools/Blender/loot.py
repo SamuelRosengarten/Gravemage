@@ -408,6 +408,42 @@ def wand_femur():
     return p.finish(LEAN)
 
 
+def wand_cradle():
+    """The Broodmother's: one of her legs for a distaff, wound full of silk, and the claws that still hold it."""
+    p = Loot("WandCradle")
+    chitin, silk = (0.07, 0.05, 0.08), (0.82, 0.8, 0.86)
+    p.put(shapes.tube([(0, 0, -2), (2, 0, 12), (-2.4, 0, 25), (0, 0, 38)], [1.2, 2.8, 2.6, 2.2], 7), "loot_matte", tint=chitin, flat=True)
+    for at in ((2, 0, 12), (-2.4, 0, 25)):
+        p.put(shapes.ball(3.6, 3.6, 3.2, 9, 6), "loot_matte", at, tint=(0.12, 0.08, 0.13), flat=True)
+    p.put(shapes.lathe([(0, 33), (4.6, 35), (7.6, 42), (7.2, 49), (4, 55), (0, 57)], 12), "loot_matte", tint=silk)
+    for z, r, turn in ((38, 6.4, 16), (43, 7.4, -20), (48, 7.0, 24), (52, 5.4, -14)):
+        p.put(torus(r, 0.75, 14, 5), "loot_matte", (0, 0, z), (turn, turn * 0.5, 0), (1.0, 1.0, 1.0))
+    for i in range(4):
+        a = math.tau * i / 4 + 0.5
+        c, s = math.cos(a), math.sin(a)
+        p.put(shapes.tube([(c * 2, s * 2, 32), (c * 11, s * 11, 39), (c * 10, s * 10, 50), (c * 5, s * 5, 59)], [1.6, 1.3, 0.9, 0.15], 6), "loot_matte", tint=chitin, flat=True)
+    p.put(shapes.ball(3.2, 3.2, 3.2, 10, 7), "loot_glow_red", (-6.4, 0, 45))
+    p.put(shapes.tube([(7, 2, 46), (9.5, 4, 32), (7, 7, 20), (9, 8, 8)], [0.45, 0.45, 0.45, 0.3], 4), "loot_matte", tint=silk)
+    p.put(shapes.ball(2.2, 2.2, 3.0, 8, 6), "loot_matte", (9, 8, 7), tint=silk)
+    return p.finish(LEAN)
+
+
+def wand_noose():
+    """The Gatekeeper's spare: a stub of gallows timber and a noose that stays up, as they all do near him."""
+    p = Loot("WandNoose")
+    timber, hemp = (0.24, 0.14, 0.08), (0.62, 0.45, 0.24)
+    p.put(shapes.lathe([(0, 0), (3.6, 1), (3.0, 6), (2.8, 20), (3.6, 24), (0, 25)], 7), "loot_matte", tint=timber, flat=True)
+    p.put(torus(3.6, 1.1, 12, 5), "loot_metal", (0, 0, 21), tint=DARK_STEEL)
+    for i in range(6):
+        p.put(torus(2.5 - 0.12 * (i % 2), 1.25, 12, 6), "loot_matte", (0, 0, 27 + i * 2.1), (7 if i % 2 else -7, 0, 0), tint=hemp)
+    loop = [(0, math.sin(math.tau * k / 16) * 7.4, 49 - math.cos(math.tau * k / 16) * 10) for k in range(17)]
+    p.put(shapes.tube(loop, [1.6] * len(loop), 7), "loot_matte", tint=hemp)
+    p.put(shapes.tube([(0, 2, 26), (1, 7, 19), (0, 7.5, 10), (0, 10, 4)], [1.0, 1.0, 0.9, 0.5], 5), "loot_matte", tint=hemp)
+    p.put(shapes.ball(2.6, 2.6, 2.6, 10, 7), "loot_glow_amber", (0, 0, 49))
+    p.put(shapes.cone(1.7, 8, 7), "loot_metal", (0, -2.6, 13), (-90, 0, 0), STEEL)
+    return p.finish(LEAN)
+
+
 def flame(p, at, size, material="loot_glow_amber"):
     p.put(shapes.lathe([(0, 0), (size * 0.34, size * 0.14), (size * 0.4, size * 0.34), (size * 0.2, size * 0.68), (0, size)], 9), material, at)
 
@@ -1098,7 +1134,7 @@ def models():
         gold_coin(), gold_small(), gold_large(),
         flask_small("HealthSmall", "loot_glow_red", RED_GLASS), flask_medium("HealthMedium", "loot_glow_red", RED_GLASS), flask_large("HealthLarge", "loot_glow_red", RED_GLASS),
         flask_small("ManaSmall", "loot_glow_blue", BLUE_GLASS), flask_medium("ManaMedium", "loot_glow_blue", BLUE_GLASS), flask_large("ManaLarge", "loot_glow_blue", BLUE_GLASS),
-        wand_twig(), wand_broom(), wand_butcher(), wand_icicle(), wand_spine(), wand_lantern(), wand_meat_hook(), wand_rotroot(), wand_femur(),
+        wand_twig(), wand_broom(), wand_butcher(), wand_icicle(), wand_spine(), wand_lantern(), wand_meat_hook(), wand_rotroot(), wand_femur(), wand_cradle(), wand_noose(),
         wand_candle(), wand_nail(), wand_spade(), wand_thurible(), wand_red_vow(),
         hat_felt(), hat_bucket(), hat_mushroom(), hat_skull(), hat_eyes(), hat_maw(), hat_halo(),
         robe_apprentice(), robe_quilt(), robe_bandage(), robe_hide(), robe_executioner(), robe_winter(),

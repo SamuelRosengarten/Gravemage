@@ -1012,6 +1012,7 @@ def mat_bottle(a):
 ITEMS = {
     "Gold": item_coin,
     "HealthPotion": lambda a: item_potion(a, "blood"), "ManaPotion": lambda a: item_potion(a, "mana"),
+    "FuryPotion": lambda a: item_potion(a, "ember"), "ResolvePotion": lambda a: item_potion(a, "gold"), "EnergyPotion": lambda a: item_potion(a, "poison"),
     "MatSlimeGland": mat_gland, "MatKnuckleBones": mat_knuckles, "MatBloodThimble": mat_cube, "MatStringySinew": mat_sinew,
     "MatStaringEye": mat_eye, "MatPickledTongue": mat_tongue, "MatWarmLiver": mat_liver, "MatScreamingTooth": mat_tooth,
     "MatBeatingHeart": mat_heart, "MatBottledLastWords": mat_bottle,

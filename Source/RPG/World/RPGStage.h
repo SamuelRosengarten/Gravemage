@@ -6,6 +6,7 @@
 
 class UBoxComponent;
 class UMaterialInstanceDynamic;
+class UMaterialParameterCollection;
 class UMaterialInterface;
 class UPointLightComponent;
 class UStaticMeshComponent;
@@ -24,6 +25,8 @@ struct FRPGStageInstance
 	UPROPERTY() TArray<double> At;
 	UPROPERTY() double Yaw = 0.0;
 	UPROPERTY() double Scale = 1.0;
+	/** Thousands of the same model, such as grass. Six numbers for each: X, Y, Z, yaw, scale, and tone from 0 to 2. Replaces the values above. */
+	UPROPERTY() TArray<float> Many;
 };
 
 USTRUCT()
@@ -75,6 +78,25 @@ struct FRPGStageCamera
 	UPROPERTY() float Ahead = 0.f;
 };
 
+/** Something small that drifts, flies or falls around the player. One entry of Life in LOOK. */
+USTRUCT()
+struct FRPGStageLife
+{
+	GENERATED_BODY()
+
+	/** Leaves, Ash, Fireflies, Drips or Mist. */
+	UPROPERTY() FString Kind;
+	/** How many there are around the player at the same time. Drips: how many fall in a second. */
+	UPROPERTY() int32 Count = 20;
+	UPROPERTY() float Scale = 1.f;
+	UPROPERTY() float Opacity = 1.f;
+	UPROPERTY() TArray<double> Color;
+	/** Drops of blood instead of water. */
+	UPROPERTY() bool Blood = false;
+	/** Only in this part of the stage: lowest X and Y, highest X and Y. Everywhere without it. */
+	UPROPERTY() TArray<double> Area;
+};
+
 /** The light and the air of a stage. LOOK in its Blender file overrides single values. */
 USTRUCT()
 struct FRPGStageLook
@@ -112,6 +134,14 @@ struct FRPGStageLook
 	/** Tiny things that drift through the mist. */
 	UPROPERTY() float Motes = 1.f;
 	UPROPERTY() TArray<double> MoteColor = { 1.0, 0.8, 0.5 };
+	UPROPERTY() TArray<FRPGStageLife> Life;
+	/** Direction and speed of the air in cm per second, for everything in Life. */
+	UPROPERTY() TArray<double> Wind = { 7.0, 20.0, 0.0 };
+	/** How many moths circle a lamp, and how often it spits sparks. 0 for none. */
+	UPROPERTY() float Moths = 1.f;
+	UPROPERTY() float Sparks = 1.f;
+	/** How many of the dead have crows on them. They fly up when a fight begins. 0 for none. */
+	UPROPERTY() float Crows = 1.f;
 };
 
 USTRUCT()
@@ -144,6 +174,7 @@ class FRPGStageBuilder
 public:
 	/** Adds every component it creates to OutComponents, which owns them. */
 	void Build(AActor& Owner, const FRPGStageData& Data, FName ZoneId, TArray<TObjectPtr<USceneComponent>>& OutComponents);
+	/** Lets the flames dance and tells the plants where the player is. */
 	void Tick(double Time);
 	/** An empty or unknown name does nothing. */
 	void HidePart(const FString& Part);
@@ -154,6 +185,8 @@ public:
 	UPointLightComponent* GetCircleLight() const { return CircleLight.Get(); }
 
 private:
+	void AddLife(class ARPGFXField& Field, const FRPGStageData& Data);
+
 	struct FFlame
 	{
 		TWeakObjectPtr<UPointLightComponent> Light;
@@ -162,6 +195,17 @@ private:
 		float Phase = 0.f;
 	};
 	TArray<FFlame> Flames;
+	/** For the world, whose materials have to know about the player. */
+	TWeakObjectPtr<AActor> Zone;
+	/** MPC_Stage. Null as long as the materials of the stages have not been made. */
+	TWeakObjectPtr<UMaterialParameterCollection> Values;
+	/** Fights that have not begun yet: where the player starts them, and where crows take fright. */
+	struct FAlarm
+	{
+		FBox2D Trigger;
+		FBox2D Court;
+	};
+	TArray<FAlarm> Alarms;
 	/** The large meshes of the stage, by name. */
 	TMap<FString, TWeakObjectPtr<UStaticMeshComponent>> Parts;
 	TWeakObjectPtr<UMaterialInstanceDynamic> Circle;

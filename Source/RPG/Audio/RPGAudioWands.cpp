@@ -283,7 +283,7 @@ void URPGAudioSubsystem::WatchBelt(const APawn& Pawn, double Now)
 		{
 			if (!View.WandId.IsNone())
 			{
-				++Arrived;
+				Arrived += Index == RPGWandBelt::Skill ? 1 : 0;
 				const FRPGItemRow* Before = Memory.WandId.IsNone() ? nullptr : Data->FindItem(Memory.WandId);
 				bApart |= Before && Before->Wand.Parents.Contains(View.WandId);
 			}

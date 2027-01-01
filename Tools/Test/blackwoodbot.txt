@@ -10,6 +10,5 @@
 240 shot showui filename="@OUT@/06.png"
 300 shot showui filename="@OUT@/07.png"
 360 shot showui filename="@OUT@/08.png"
-420 shot showui filename="@OUT@/09.png"
-500 shot showui filename="@OUT@/10.png"
-600 quit
+410 shot showui filename="@OUT@/09.png"
+420 quit

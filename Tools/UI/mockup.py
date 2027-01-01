@@ -1,4 +1,6 @@
-"""Shows the HUD without the engine, from the packed atlas and with the layout of SRPGHudOverlay.cpp.
+"""Shows the screens of the interface without the engine, from the packed atlas and with the layout of the C++.
+
+The bars and the toolbar in these pictures are the ones of before the forged HUD: hud_mockup.py shows those of today.
 
     python Tools/UI/mockup.py
 

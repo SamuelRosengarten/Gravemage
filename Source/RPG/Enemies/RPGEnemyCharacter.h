@@ -7,6 +7,7 @@
 #include "GameFramework/Character.h"
 #include "RPGEnemyCharacter.generated.h"
 
+class URPGEnemyRopeComponent;
 class URPGEnemySpawnSubsystem;
 class URPGEnemyTelegraphComponent;
 class URPGHealthComponent;
@@ -43,16 +44,27 @@ public:
 
 	/** Half the body height for a row. The spawner raises the actor by this much above the ground. */
 	static float GetHalfHeightFor(const FRPGEnemyRow& InRow);
+	static float GetRadiusFor(const FRPGEnemyRow& InRow);
 
 	/** Call between SpawnActorDeferred and FinishSpawning. */
 	void Configure(const FRPGEnemyRow& InRow);
 
+	/** Of an egg: something in it wants to get out. */
+	void Stir(float Seconds);
+
 	/** Starts the fight now, wherever the player is. */
 	void Alert();
 
+	/** Down on its knees for so long, unless it is a boss or has none. Only a much heavier blow ends it sooner. */
+	void Kneel(float Seconds);
+
 	bool IsEnemyAlive() const;
+	/** Has seen the player and fights. */
+	bool IsAwake() const { return State != ERPGEnemyState::Idle && State != ERPGEnemyState::Returning && State != ERPGEnemyState::Dead; }
 	/** True while it telegraphs or attacks. */
 	bool IsAttacking() const { return State == ERPGEnemyState::Windup || State == ERPGEnemyState::Attack; }
+	/** Eggs: they neither walk nor fight, and nothing moves them. */
+	bool IsRooted() const { return Row.MoveSpeed <= 0.f; }
 	bool IsBoss() const { return Row.Behavior == ERPGEnemyBehavior::Boss; }
 	/** For logs. */
 	const TCHAR* GetStateText() const;
@@ -79,7 +91,7 @@ protected:
 	virtual void OnKilled() {}
 	/** While nobody is near. Returns true when it does something else than wander around. */
 	virtual bool TickRest(float DeltaSeconds) { return false; }
-	virtual float GetDeathSeconds() const { return 0.45f; }
+	virtual float GetDeathSeconds() const;
 	virtual void TickFight(float DeltaSeconds);
 	virtual void TickCorpse(float DeltaSeconds);
 	virtual bool ShouldKeepFighting() const;
@@ -110,6 +122,11 @@ protected:
 	void Steer(const FVector& Direction, float Distance, float SpeedFraction);
 	/** Blinks faster and faster as Alpha goes from 0 to 1. */
 	void BlinkTelegraph(float Alpha);
+
+	/** Its rope or chain, made when it is needed for the first time. */
+	URPGEnemyRopeComponent& GetRope(bool bChain);
+	/** Where a rope around the player ends. */
+	FVector GetCaughtPlace() const;
 
 	void BeginCharge(const FVector& Direction, float Speed, float Length, const FRPGEnemyAttack& InAttack);
 	EChargeResult TickCharge(float DeltaSeconds);
@@ -150,6 +167,26 @@ private:
 	void ExecuteAttack();
 	void ExecuteMelee();
 	void ExecuteRanged();
+	/** A gush of blood along a short lane. */
+	void ExecuteVomit();
+	/** Keeps the player in its arms until time is up, until the player dashes, or until something hurts. */
+	void TickHold();
+	/** What this enemy can do besides its ordinary attack. */
+	bool IsGrabber() const;
+	/** Throws a noose along a lane and hauls in whoever it catches. */
+	bool IsRoper() const;
+	/** Many small ones that fly as one: bodies do not stop it, and it is never still. */
+	bool IsFlock() const;
+	float GetNooseLength() const;
+	void ExecuteNoose();
+	/** Hauls the player in until they arrive, dash, or the hangman is stopped. Then the noose is pulled tight. */
+	void TickNoose();
+	/** Draws the empty rope back after a miss. */
+	void TickRope();
+	/** Lets go of whoever hangs in it. */
+	void DropRope();
+	/** Feathers and blood, and a few that got away. */
+	void BurstFlock();
 	void FinishAttack(float RecoverSeconds);
 	bool TryStartAttack(float Gap);
 	FVector ComputeSteering(const FVector& Direction, float Distance);
@@ -157,11 +194,7 @@ private:
 	void WatchProgress(const FVector& Direction);
 	URPGEnemySpawnSubsystem* GetSpawner() const;
 
-	void ShowHealthBar();
-	void UpdateHealthBar();
-
-	UPROPERTY(Transient) TObjectPtr<USceneComponent> HealthBar;
-	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> HealthBarFill;
+	UPROPERTY(Transient) TObjectPtr<URPGEnemyRopeComponent> Rope;
 
 	FRPGEnemyAttack ChargeAttack;
 	FVector SteerDirection = FVector::ZeroVector;
@@ -178,7 +211,6 @@ private:
 	float NextSightTime = 0.f;
 	float StaggerDuration = 0.25f;
 	float RecoverDuration = 0.3f;
-	float HealthBarUntil = 0.f;
 	float ChargeSpeed = 0.f;
 	float ChargeRemaining = 0.f;
 	/** 1 or -1: the side it circles and goes around obstacles on. */
@@ -186,6 +218,17 @@ private:
 	/** The player was in range but behind something: walk closer instead of keeping the distance. */
 	float BlockedSightUntil = 0.f;
 	bool bChargeContactUsed = false;
+	bool bVomits = false;
+	bool bHolds = false;
+	bool bHoldBitten = false;
+	bool bRoped = false;
+	/** When the noose is pulled tight, in seconds of the attack. */
+	float HaulSeconds = 1.f;
+	/** On the clock. The empty rope is seen until then, and RopeEnd is where it lay. */
+	float RopeUntil = 0.f;
+	FVector RopeEnd = FVector::ZeroVector;
+	float NextVomitTime = 0.f;
 	bool bDeathHandled = false;
 	bool bCorpseMoving = false;
+	bool bKneels = false;
 };
