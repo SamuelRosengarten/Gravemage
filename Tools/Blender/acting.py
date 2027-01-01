@@ -194,14 +194,15 @@ class Stage:
             end = "weapon" if "weapon" in rest else "palm_r"
             hand = in_chest(pose["hand_r"])
             aim, edge = chest @ np.array(pose["aim"], float), chest @ np.array(pose["edge"], float)
-            pole = chest @ np.array([-0.55, -0.75, -0.45])
+            back, out, down = getattr(self.model, "elbows", (-0.55, 0.75, -0.45))
+            pole = chest @ np.array([back, -out, down])
             reach = self.limb(world, "arm_r", "fore_r", end, hand, pole)
             world[end] = (frame(aim, edge) if end == "weapon" else world["fore_r"][0], reach)
             left = in_chest(pose["hand_l"])
             if pose["grip"][0] > 0 and end == "weapon":
                 shaft = reach + unit(aim) * pose["hold"][0] * size
                 left = left * (1 - pose["grip"][0]) + shaft * pose["grip"][0]
-            pole = chest @ np.array([-0.55, 0.75, -0.45])
+            pole = chest @ np.array([back, out, down])
             reach = self.limb(world, "arm_l", "fore_l", "palm_l", left, pole)
             world["palm_l"] = (chest @ matrix(pose["shield"]) if pose["grip"][0] < 0.5 else world["fore_l"][0], reach)
 
@@ -316,6 +317,8 @@ class Actor:
     seconds = {"Idle": 2.0, "Walk": 0.67, "Attack": 1.15, "Cast": 1.1, "Hit": 0.35, "Death": 0.6}
     speed = 290.0
     breath = 1.0
+    # Clips besides Death in which the whole body is kept above the floor
+    grounded = ()
 
     def pose(self, action, t):
         stance = {**DEFAULTS, **self.stance}
@@ -665,8 +668,8 @@ def clip(model, rig, action, frames, loops):
         actor, stage = ACTORS[rig](), Stage(model)
         stage.ends_open = action == "Death"
         worlds = [stage.solve(actor.pose(action, i / frames)) for i in range(frames + 1)]
-        if action == "Death":
-            _rest_on_ground(stage, worlds)
+        if action == "Death" or action in actor.grounded:
+            _rest_on_ground(stage, worlds, action != "Death")
         seconds = actor.seconds[action]
         wind = [-actor.speed * 0.62 if action == "Walk" else 14 * swing(i / frames, 1) if action == "Idle" else 0.0 for i in range(frames + 1)]
         swing_chains(stage, worlds, loops, seconds, wind)
@@ -676,18 +679,23 @@ def clip(model, rig, action, frames, loops):
     return _clips[key][1]
 
 
-def _rest_on_ground(stage, worlds):
-    """Lifts a falling body out of the floor. Hands, weapons and cloth may sink in a little."""
+def _rest_on_ground(stage, worlds, limbs=False):
+    """Lifts a falling body out of the floor. Hands, weapons and cloth may sink in a little. limbs: arms and legs may not, as in a roll."""
     points, weights = stage.model.coarse[0], stage.model.coarse[3]
     solid = {"hips", "body", "head"}
     groups = {}
     for p, w in zip(points, weights):
         bone = w if isinstance(w, str) else max(w, key=lambda pair: pair[1])[0]
-        if bone in solid:
+        if bone in solid or limbs and bone not in stage.swinging and bone not in ("weapon", "palm_l"):
             groups.setdefault(bone, []).append(p)
+    lifts = []
     for world in worlds:
         low = min((((np.array(ps) - stage.rest[bone]) @ world[bone][0].T)[:, 2] + world[bone][1][2]).min() for bone, ps in groups.items()) if groups else 0.0
-        lift = max(0.0, -4 * stage.model.unit - low)
+        lifts.append(max(0.0, -4 * stage.model.unit - low))
+    if limbs:
+        # Without the jerk of every elbow that touches down
+        lifts = [max(lifts[i], (lifts[max(0, i - 1)] + lifts[i] + lifts[min(len(lifts) - 1, i + 1)]) / 3 if 0 < i < len(lifts) - 1 else 0) for i in range(len(lifts))]
+    for world, lift in zip(worlds, lifts):
         if lift:
             for bone, (turn, at) in list(world.items()):
                 if bone != "root":

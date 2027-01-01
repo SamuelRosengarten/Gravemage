@@ -104,7 +104,7 @@ namespace RPGPanelSkin
 	FLinearColor GetToneColor(ETone Tone);
 	/** For text. */
 	FLinearColor GetRarityColor(ERPGRarity Rarity);
-	/** Where a window of this size stands: in the middle of what the player block at the bottom leaves free. */
+	/** Where a window of this size stands: on the right, beside the figure of URPGWardrobeComponent. In a fight the left shows the game. */
 	FVector2f GetWindowOrigin(const FVector2f& ScreenSize, float Width, float Height);
 
 	void Window(FCanvas& Painter, float X, float Y, float Width, float Height, const FString& Title);

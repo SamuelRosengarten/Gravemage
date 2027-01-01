@@ -269,4 +269,11 @@ def sprites():
         out["ghost_" + name] = silhouette(loot_icons.icon(source))
     out["ghost_Ring"] = silhouette(loot_icons.empty_ring())
     out["white"] = plate(4, 4, (255, 255, 255))
+    import hud  # here, because it is slow to load
+    import forge_pictures
+    import trophies
+    for index, name in enumerate(trophies.ORDER):
+        picture = np.asarray(hud.sculpted(1, "Trophies", False, index * trophies.CELL, (index + 1) * trophies.CELL))
+        out["trophy_" + name] = picture if picture.dtype == np.uint8 else np.uint8(np.clip(picture, 0, 1) * 255 + 0.5)
+    out.update(forge_pictures.sprites())
     return out

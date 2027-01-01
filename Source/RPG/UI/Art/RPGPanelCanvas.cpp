@@ -201,6 +201,24 @@ void FRPGPanelCanvas::Sprite(FName Name, int32 X, int32 Y, const FLinearColor& T
 	}
 }
 
+bool FRPGPanelCanvas::Picture(FName Name, int32 X, int32 Y, int32 Width, int32 Height, const FLinearColor& Tint)
+{
+	const FRPGUIArt::FSprite* Found = Art.Find(Name);
+	if (Found)
+	{
+		Quad(FIntRect(Found->X, Found->Y, Found->X + Found->W, Found->Y + Found->H), X, Y, Width, Height, Tint);
+	}
+	return Found != nullptr;
+}
+
+void FRPGPanelCanvas::Line(const FVector2f& From, const FVector2f& To, const FLinearColor& Color, float Thickness)
+{
+	TArray<FVector2f> Points;
+	Points.Add(From);
+	Points.Add(To);
+	FSlateDrawElement::MakeLines(Elements, Layer, Geometry.ToPaintGeometry(), MoveTemp(Points), ESlateDrawEffect::None, Color, true, Thickness);
+}
+
 void FRPGPanelCanvas::NineSlice(FName Name, int32 X, int32 Y, int32 Width, int32 Height, int32 Border)
 {
 	const FRPGUIArt::FSprite* Found = Art.Find(Name);

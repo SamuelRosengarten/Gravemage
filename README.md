@@ -1,10 +1,12 @@
 # Gravemage
 
-A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons that keep oaths and have heirs, and very bloody combat. **For adults: the game is very gory.**
+A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons built from monsters in a forge, and very bloody combat. **For adults: the game is very gory.**
 
-It has four areas with a boss each, the Blackwood, the Red Ford, the Gallows Gate and the Red Courtyard, and four classes: Mage, Warrior, Guardian and Assassin. You fight with one weapon. At the anvil two weapons are forged into an heir that fights with the attacks of both. The Warrior's weapons also swear an oath: kept, it makes the blade stronger. The C++ module and the project file are still called `RPG`.
+The blood forest and the castle are one open land with five bosses, six wandering mini bosses and four classes: Mage, Warrior, Guardian and Assassin. You fight with one weapon. In the forge each of its three blows takes a piece of a monster you killed, and two weapons can be merged into one. How that works is in [docs/FORGE.md](docs/FORGE.md). The C++ module and the project file are still called `RPG`.
 
 ![The title screen](docs/pictures/title.jpg)
+
+![The forge, with a monster piece in each of the three blows](docs/pictures/forge.jpg)
 
 ![The Red Courtyard](docs/pictures/courtyard.jpg)
 
@@ -27,7 +29,7 @@ Demo builds are published on the [Releases page](https://github.com/SamuelRoseng
 | Dash | Space |
 | Zoom | Mouse wheel |
 | Bag | I |
-| Anvil | K |
+| Forge | K |
 | Upgrades | U |
 | Map | M |
 | Health potion, potion of your class | H, G |

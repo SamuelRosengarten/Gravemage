@@ -1,0 +1,25 @@
+# The last boss falls. The log must say "The biome has come to its end". Run worldnext afterwards: it goes on with this save.
+0 fresh
+1 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 5300 8900
+8.5 rpg.SkipToBoss
+13 rpg.Kill Enemies
+15 rpg.Teleport 9180 31660
+16.5 rpg.SkipToBoss
+21 rpg.Kill Enemies
+23 rpg.Teleport 12420 52420
+24.5 rpg.SkipToBoss
+29 rpg.Kill Enemies
+31 rpg.Teleport 16360 59400
+32.5 rpg.SkipToBoss
+37 rpg.Kill Enemies
+40 rpg.Teleport 22880 62120
+43 rpg.Teleport 24500 62120
+44 rpg.SkipToBoss
+49 shot showui filename="@OUT@/1-seraphine.png"
+50 rpg.Kill Enemies
+54 shot showui filename="@OUT@/2-dead.png"
+56 rpg.Key M
+57 shot showui filename="@OUT@/3-map.png"
+59 quit

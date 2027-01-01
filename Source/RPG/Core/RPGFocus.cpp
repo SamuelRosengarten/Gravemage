@@ -6,12 +6,23 @@
 
 const FName RPGFocus::LootTag(TEXT("Loot"));
 
-void RPGFocus::Mark(UPrimitiveComponent& Component)
+namespace RPGFocusKinds
 {
 	// The numbers are known to the material.
 	constexpr int32 Player = 1;
 	constexpr int32 Enemy = 2;
 	constexpr int32 Loot = 3;
+}
+
+void RPGFocus::MarkThing(UPrimitiveComponent& Component)
+{
+	Component.SetCustomDepthStencilValue(RPGFocusKinds::Loot);
+	Component.SetRenderCustomDepth(true);
+}
+
+void RPGFocus::Mark(UPrimitiveComponent& Component)
+{
+	using namespace RPGFocusKinds;
 
 	const AActor* Owner = Component.GetOwner();
 	const URPGHealthComponent* Health = URPGHealthComponent::Find(Owner);

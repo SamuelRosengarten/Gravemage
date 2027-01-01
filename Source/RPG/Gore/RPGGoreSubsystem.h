@@ -25,6 +25,8 @@ private:
 	void HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 	void HandleKill(const FRPGEnemyKilledEvent& Event);
 	void HandleZoneEntered(FName ZoneId);
+	/** The visible end that the blow asks for. False when this one has to burst like everyone else. */
+	bool Finish(const FRPGEnemyKilledEvent& Event, AActor& Enemy, const FVector& Direction);
 
 	UPROPERTY(Transient) TObjectPtr<ARPGGoreField> Field;
 };

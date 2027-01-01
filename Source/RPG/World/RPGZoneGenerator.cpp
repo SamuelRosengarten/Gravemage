@@ -31,6 +31,11 @@
 #include "RPG.h"
 #include "TimerManager.h"
 #include "World/RPGBarrierComponent.h"
+#include "World/RPGCampEncounterComponent.h"
+#include "World/RPGLandmarkComponent.h"
+#include "World/RPGNightDirector.h"
+#include "World/RPGSceneryComponent.h"
+#include "World/RPGOpenWorldComponent.h"
 #include "World/RPGPathEncounterComponent.h"
 #include "World/RPGWorldProgressComponent.h"
 
@@ -55,6 +60,10 @@ namespace RPGZoneBuild
 	constexpr double StageGround = 6000.0;
 	constexpr double StageGroundMargin = 800.0;
 	constexpr double GreyWallHeight = 90.0;
+	/** Ground around an open world. */
+	constexpr double WorldGroundMargin = 6000.0;
+	/** The moon only turns in steps, because every shadow has to be drawn anew for it. */
+	constexpr float MoonStep = 0.1f;
 	constexpr float SmallPropCullDistance = 6500.f;
 	/** Below this height a prop is dressing: it casts no shadow and is culled early. */
 	constexpr float SmallPropHeight = 45.f;
@@ -137,6 +146,8 @@ namespace RPGZoneBuild
 		UE_LOG(LogRPG, Display, TEXT("Usage: rpg.Zone <Id>. Zones: %s"), *Known);
 	}
 
+	TAutoConsoleVariable<FString> CVarLook(TEXT("rpg.Look"), TEXT(""), TEXT("Other values for the look of the land, for trying them out: Bloom=2;HazeColor=0.1,0.1,0.2. See FRPGStageLook."));
+
 	FAutoConsoleCommandWithWorldAndArgs ZoneCommand(
 		TEXT("rpg.Zone"),
 		TEXT("Jumps to a zone, for testing: rpg.Zone <Id>"),
@@ -151,6 +162,7 @@ ARPGZoneGenerator::ARPGZoneGenerator()
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
 	SceneRoot->SetMobility(EComponentMobility::Movable);
 	RootComponent = SceneRoot;
+	Answering = CreateDefaultSubobject<URPGSceneryComponent>(TEXT("Answering"));
 
 	// The player pawn is spawned at Z = 0 before BeginPlay and is not spawned at all if it cannot be fitted there,
 	// so nothing may collide until BeginPlay.
@@ -268,7 +280,8 @@ void ARPGZoneGenerator::LoadZone(FName ZoneId)
 	Layout.Build(Zone.Seed, Zone.HalfExtent);
 
 	ApplyAtmosphere();
-	bStage = BuildStage();
+	const TArray<FRPGPlaceRow>* Places = Data ? Data->FindWorld(ZoneId) : nullptr;
+	bStage = Places ? BuildWorld(*Places) : BuildStage();
 	if (!bStage)
 	{
 		SetCamera(nullptr);
@@ -289,7 +302,10 @@ void ARPGZoneGenerator::ClearZone()
 	GetWorldTimerManager().ClearTimer(EnterTimer);
 	GetWorldTimerManager().ClearTimer(PortalTimer);
 	GetWorldTimerManager().ClearTimer(TravelTimer);
+	GetWorldTimerManager().ClearTimer(CameraTimer);
 	bTravelling = false;
+	TravelPoint.Reset();
+	PlaceId = NAME_None;
 	SetActorTickEnabled(false);
 	bPortalOpen = false;
 	bBossDefeated = false;
@@ -304,6 +320,24 @@ void ARPGZoneGenerator::ClearZone()
 		EncounterComponent = nullptr;
 	}
 	Encounter = FRPGEncounterData();
+	if (Director)
+	{
+		Director->DestroyComponent();
+		Director = nullptr;
+	}
+	RedMoon = 0.f;
+	if (Landmarks)
+	{
+		Landmarks->DestroyComponent();
+		Landmarks = nullptr;
+	}
+	if (OpenWorld)
+	{
+		OpenWorld->Clear();
+		OpenWorld->DestroyComponent();
+		OpenWorld = nullptr;
+	}
+	FillLight = nullptr;
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		Events->Floors.Reset();
@@ -428,14 +462,19 @@ void ARPGZoneGenerator::PlacePlayer()
 		return;
 	}
 
-	// Without this the camera would glide across the whole zone. Lag comes back in EnterZone.
-	USpringArmComponent* Boom = Pawn->FindComponentByClass<USpringArmComponent>();
+	CutCamera(*Pawn);
+}
+
+void ARPGZoneGenerator::CutCamera(const APawn& Pawn)
+{
+	// Without this the camera would glide across the whole zone. Lag comes back in RestoreCameraLag.
+	USpringArmComponent* Boom = Pawn.FindComponentByClass<USpringArmComponent>();
 	if (Boom && Boom->bEnableCameraLag)
 	{
 		Boom->bEnableCameraLag = false;
 		LaggedBoom = Boom;
 	}
-	const APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
+	const APlayerController* PC = Cast<APlayerController>(Pawn.GetController());
 	if (PC && PC->PlayerCameraManager)
 	{
 		PC->PlayerCameraManager->SetGameCameraCutThisFrame();
@@ -484,6 +523,14 @@ void ARPGZoneGenerator::WatchPlayer()
 void ARPGZoneGenerator::HandlePlayerDeath(const FRPGDamageInfo& Info)
 {
 	bPlayerDead = true;
+	const APawn* Pawn = FindPlayer();
+	URPGWorldProgressComponent* Progress = FindProgress();
+	if (OpenWorld && Pawn && Progress)
+	{
+		const FVector2D Point(Pawn->GetActorLocation());
+		const FRPGPlace* Place = OpenWorld->FindPlaceAt(Point, PlaceId);
+		Progress->DigGrave(Place ? Place->FindOpen(Point, 400.0) : Point);
+	}
 }
 
 void ARPGZoneGenerator::HandlePlayerHealth(float Health, float MaxHealth)
@@ -501,7 +548,11 @@ void ARPGZoneGenerator::HandlePlayerHealth(float Health, float MaxHealth)
 		EncounterComponent->GetCheckpoint(Point);
 	}
 	APawn* Pawn = FindPlayer();
-	if (Pawn && FVector2D::Distance(FVector2D(Pawn->GetActorLocation()), Point) > 150.0)
+	if (Pawn && OpenWorld)
+	{
+		JumpTo(Point);
+	}
+	else if (Pawn && FVector2D::Distance(FVector2D(Pawn->GetActorLocation()), Point) > 150.0)
 	{
 		MovePlayer(*Pawn, Point);
 	}
@@ -547,9 +598,178 @@ void ARPGZoneGenerator::Travel(FName ZoneId)
 	GetWorldTimerManager().SetTimer(TravelTimer, this, &ARPGZoneGenerator::FinishTravel, RPGZoneBuild::FadeOutTime + 0.05f, false);
 }
 
+void ARPGZoneGenerator::TravelWithin(const FVector2D& Point)
+{
+	if (OpenWorld && !bTravelling)
+	{
+		TravelPoint = Point;
+		Travel(Zone.Id);
+	}
+}
+
 void ARPGZoneGenerator::FinishTravel()
 {
+	if (OpenWorld && TravelPoint.IsSet())
+	{
+		const FVector2D Point = TravelPoint.GetValue();
+		TravelPoint.Reset();
+		bTravelling = false;
+		if (URPGCampEncounterComponent* Camps = Cast<URPGCampEncounterComponent>(EncounterComponent))
+		{
+			Camps->SetCheckpoint(Point);
+		}
+		JumpTo(Point);
+		return;
+	}
 	LoadZone(FName(TravelZone));
+}
+
+void ARPGZoneGenerator::JumpTo(const FVector2D& Point)
+{
+	APawn* Pawn = FindPlayer();
+	if (!Pawn || !OpenWorld)
+	{
+		return;
+	}
+	OpenWorld->LoadAround(Point);
+	MovePlayer(*Pawn, Point);
+	UpdateLook(Point, true);
+	UpdatePlace(Point);
+	CutCamera(*Pawn);
+	GetWorldTimerManager().SetTimer(CameraTimer, this, &ARPGZoneGenerator::RestoreCameraLag, RPGZoneBuild::EnterDelay, false);
+}
+
+// Open world
+
+bool ARPGZoneGenerator::BuildWorld(const TArray<FRPGPlaceRow>& Rows)
+{
+	OpenWorld = NewObject<URPGOpenWorldComponent>(this);
+	OpenWorld->RegisterComponent();
+	if (!OpenWorld->Build(Rows, ZoneComponents))
+	{
+		OpenWorld->DestroyComponent();
+		OpenWorld = nullptr;
+		return false;
+	}
+
+	// One slab under all of it. Nobody can run ahead of the ground.
+	const FBox2D Extent = OpenWorld->GetBounds().ExpandBy(RPGZoneBuild::WorldGroundMargin);
+	Ground->SetStaticMesh(GetShape(RPGZone::EShape::Cube));
+	Ground->SetWorldLocation(FVector(Extent.GetCenter(), -50.0));
+	Ground->SetWorldScale3D(FVector(Extent.GetSize().X / 100.0, Extent.GetSize().Y / 100.0, 1.0));
+	Ground->SetCollisionObjectType(ECC_WorldStatic);
+	Ground->SetCollisionResponseToAllChannels(ECR_Block);
+	Ground->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Ground->SetVisibility(false);
+	for (UBoxComponent* Wall : Walls)
+	{
+		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
+
+	// A new character wakes up in the first place, everyone else at the last watchfire.
+	StartPoint = OpenWorld->GetStart();
+	if (URPGWorldProgressComponent* Progress = FindProgress())
+	{
+		const FRPGPlaceRow* Last = Rows.FindByPredicate([this](const FRPGPlaceRow& Row) { return Row.Boss == Zone.BossId; });
+		if (Last && Progress->IsZoneCleared(Last->Id))
+		{
+			Progress->BeginNextNight(Rows, Zone.BossId);
+		}
+		URPGLandmarkComponent::FindStand(*OpenWorld, Progress->GetLastFire(), StartPoint);
+	}
+	OpenWorld->LoadAround(StartPoint);
+	UpdateLook(StartPoint, true);
+	return true;
+}
+
+void ARPGZoneGenerator::UpdateLook(const FVector2D& Eye, bool bAtOnce)
+{
+	const URPGOpenWorldComponent::FMix Mix = OpenWorld->GetMix(Eye);
+	if (!Mix.Main)
+	{
+		return;
+	}
+	const FName Main = Mix.Main->Row.Id;
+	const FName Other = Mix.Share > 0.f ? Mix.Other->Row.Id : NAME_None;
+	bool bSame = Main == LookMain && Other == LookOther;
+#if !UE_BUILD_SHIPPING
+	static FString Tried;
+	const FString Trying = RPGZoneBuild::CVarLook.GetValueOnGameThread();
+	bSame &= Trying == Tried;
+	Tried = Trying;
+#endif
+	if (!bAtOnce && bSame && FMath::IsNearlyEqual(Mix.Share, LookShare, 0.005f))
+	{
+		return;
+	}
+	if (bAtOnce)
+	{
+		ApplyStageLook(*Mix.Main->Stage);
+	}
+	if (bAtOnce || Main != LookMain)
+	{
+		SetCamera(&Mix.Main->Stage->Camera);
+	}
+	// On the border both sides give the same light, so changing them over there is not seen.
+	const bool bTurnMoon = bAtOnce || FMath::Abs(Mix.Share - MoonShare) >= RPGZoneBuild::MoonStep || (!bSame && Other.IsNone());
+	MoonShare = bTurnMoon ? Mix.Share : MoonShare;
+	LookMain = Main;
+	LookOther = Other;
+	LookShare = Mix.Share;
+	FRPGStageLook Look = FRPGStageLook::Mix(Mix.Main->Stage->Look, Mix.Other ? Mix.Other->Stage->Look : Mix.Main->Stage->Look, Mix.Share);
+	if (RedMoon > 0.f)
+	{
+		FRPGStageLook Red = Look;
+		Red.MoonColor = { 1.0, 0.1, 0.06 };
+		Red.Moon = Look.Moon * 1.5f;
+		Red.HazeColor = { 0.085, 0.008, 0.008 };
+		Red.ShadowTint = { 1.12, 0.92, 0.95 };
+		Look = FRPGStageLook::Mix(Look, Red, RedMoon);
+	}
+	ApplyLook(Look, bTurnMoon);
+}
+
+void ARPGZoneGenerator::SetRedMoon(float Share)
+{
+	RedMoon = Share;
+	// The next look at the light is a new one.
+	LookShare = -1.f;
+}
+
+void ARPGZoneGenerator::UpdatePlace(const FVector2D& Eye)
+{
+	const FRPGPlace* Place = OpenWorld->FindPlaceAt(Eye, PlaceId);
+	if (Place && Place->Row.Id != PlaceId)
+	{
+		PlaceId = Place->Row.Id;
+		UE_LOG(LogRPG, Log, TEXT("World: the player enters %s"), *PlaceId.ToString());
+		if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+		{
+			Events->OnPlaceEntered.Broadcast(PlaceId);
+		}
+	}
+}
+
+void ARPGZoneGenerator::TickWorld()
+{
+	const APawn* Player = FindPlayer();
+	if (!Player)
+	{
+		return;
+	}
+	const FVector2D Eye(Player->GetActorLocation());
+	FVector2D Checkpoint = StartPoint;
+	if (EncounterComponent)
+	{
+		EncounterComponent->GetCheckpoint(Checkpoint);
+	}
+	OpenWorld->Stream(Eye, bPlayerDead ? &Checkpoint : nullptr);
+	UpdateLook(Eye, false);
+	// Nobody has heard of the zone itself before EnterZone.
+	if (!PlaceId.IsNone())
+	{
+		UpdatePlace(Eye);
+	}
 }
 
 // Construction
@@ -661,11 +881,12 @@ UPointLightComponent* ARPGZoneGenerator::AddLight(const FVector& Location, const
 
 bool ARPGZoneGenerator::BuildStage()
 {
-	FRPGStageData Stage;
-	if (!FRPGStageData::Load(Zone.Id, Stage))
+	const TSharedRef<FRPGStageData> Loaded = MakeShared<FRPGStageData>();
+	if (!FRPGStageData::Load(Zone.Id, *Loaded))
 	{
 		return false;
 	}
+	const FRPGStageData& Stage = *Loaded;
 
 	// An invisible slab carries everyone. The painted floor lies on it, and blockers keep everyone on the painted floor.
 	const double Size = 12000.0;
@@ -681,7 +902,7 @@ bool ARPGZoneGenerator::BuildStage()
 		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
-	StageBuilder.Build(*this, Stage, Zone.Id, ZoneComponents);
+	StageBuilder.Build(*this, Loaded, Zone.Id, ZoneComponents);
 	ApplyStageLook(Stage);
 	SetCamera(&Stage.Camera);
 
@@ -795,31 +1016,25 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 {
 	// Moonlight from behind the castle on the left. It draws edges and long shadows, the fires do the rest.
 	const FRPGStageLook& Look = Stage.Look;
-	const auto ToColor = [](const TArray<double>& Values) { return Values.Num() == 3 ? FLinearColor(Values[0], Values[1], Values[2]) : FLinearColor::White; };
-	Sun->SetWorldRotation(FRotator(Look.MoonPitch, Look.MoonYaw, 0.f));
-	Sun->SetLightColor(ToColor(Look.MoonColor));
-	Sun->SetIntensity(Look.Moon);
 	Sun->SetForwardShadingPriority(1);
-	Sun->SetVolumetricScatteringIntensity(Look.MoonShafts);
-	SkyLight->SetIntensity(Look.Sky);
 	SkyLight->SetLightColor(FLinearColor(0.7f, 0.8f, 1.f));
 
 	// Skylight that reaches every corner, without shadows: what is dark stays blue and readable instead of black.
-	UDirectionalLightComponent* Fill = NewObject<UDirectionalLightComponent>(this);
-	Fill->SetMobility(EComponentMobility::Movable);
-	Fill->SetupAttachment(SceneRoot);
-	Fill->SetWorldRotation(FRotator(-58.f, 25.f, 0.f));
-	Fill->SetLightColor(FLinearColor(0.6f, 0.7f, 1.f));
-	Fill->SetIntensity(Look.Fill);
-	Fill->SetCastShadows(false);
-	Fill->bAtmosphereSunLight = false;
-	Fill->SetSpecularScale(0.25f);
-	Fill->RegisterComponent();
-	ZoneComponents.Add(Fill);
+	if (!FillLight)
+	{
+		FillLight = NewObject<UDirectionalLightComponent>(this);
+		FillLight->SetMobility(EComponentMobility::Movable);
+		FillLight->SetupAttachment(SceneRoot);
+		FillLight->SetWorldRotation(FRotator(-58.f, 25.f, 0.f));
+		FillLight->SetLightColor(FLinearColor(0.6f, 0.7f, 1.f));
+		FillLight->SetCastShadows(false);
+		FillLight->bAtmosphereSunLight = false;
+		FillLight->SetSpecularScale(0.25f);
+		FillLight->RegisterComponent();
+		ZoneComponents.Add(FillLight);
+	}
 
-	Fog->SetFogDensity(Look.Haze);
 	Fog->SetFogHeightFalloff(0.35f);
-	Fog->SetFogInscatteringColor(ToColor(Look.HazeColor));
 	Fog->SetVolumetricFogDistance(5500.f);
 	Fog->SetVolumetricFogExtinctionScale(1.3f);
 	Fog->SetVolumetricFogAlbedo(FColor(150, 170, 215));
@@ -831,34 +1046,83 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 	// The night stays night: no adaptation.
 	Settings.AutoExposureMinBrightness = 0.f;
 	Settings.AutoExposureMaxBrightness = 0.f;
-	Settings.AutoExposureBias = Look.Exposure;
-	Settings.BloomIntensity = Look.Bloom;
 	if (Look.Glare)
 	{
 		// Bloom in the shape of real glare, with rays, instead of a soft disc.
 		Settings.bOverride_BloomMethod = true;
 		Settings.BloomMethod = BM_FFT;
 	}
-	Settings.VignetteIntensity = Look.Vignette;
-	Settings.LensFlareIntensity = Look.LensFlare;
 	if (Look.Blur > 0.f)
 	{
 		Settings.bOverride_DepthOfFieldFocalDistance = true;
 		Settings.DepthOfFieldFocalDistance = Stage.Camera.Arm;
 		Settings.bOverride_DepthOfFieldFstop = true;
-		Settings.DepthOfFieldFstop = 1.4f / Look.Blur;
 		Settings.bOverride_DepthOfFieldSensorWidth = true;
 		Settings.DepthOfFieldSensorWidth = 60.f;
 	}
+	Settings.bOverride_ColorGainShadows = true;
+	Settings.bOverride_ColorGainHighlights = true;
+	Settings.ColorGain = FVector4(1.0, 1.0, 1.0, 1.0);
+	ApplyLook(Look, true);
+}
+
+void ARPGZoneGenerator::ApplyLook(const FRPGStageLook& Wanted, bool bTurnMoon)
+{
+	FRPGStageLook Look = Wanted;
+#if !UE_BUILD_SHIPPING
+	// Bloom=2;Haze=0.02;HazeColor=0.1,0.1,0.2
+	TArray<FString> Changes;
+	RPGZoneBuild::CVarLook.GetValueOnGameThread().ParseIntoArray(Changes, TEXT(";"));
+	for (const FString& Change : Changes)
+	{
+		FString Name;
+		FString Value;
+		const FProperty* Property = Change.Split(TEXT("="), &Name, &Value) ? FRPGStageLook::StaticStruct()->FindPropertyByName(FName(*Name)) : nullptr;
+		if (const FFloatProperty* Number = CastField<FFloatProperty>(Property))
+		{
+			Number->SetPropertyValue_InContainer(&Look, FCString::Atof(*Value));
+		}
+		else if (CastField<FArrayProperty>(Property))
+		{
+			TArray<FString> Parts;
+			Value.ParseIntoArray(Parts, TEXT(","));
+			TArray<double>* Numbers = Property->ContainerPtrToValuePtr<TArray<double>>(&Look);
+			Numbers->Reset();
+			Algo::Transform(Parts, *Numbers, [](const FString& Part) { return FCString::Atod(*Part); });
+		}
+	}
+#endif
+	const auto ToColor = [](const TArray<double>& Values) { return Values.Num() == 3 ? FLinearColor(Values[0], Values[1], Values[2]) : FLinearColor::White; };
+	if (bTurnMoon)
+	{
+		Sun->SetWorldRotation(FRotator(Look.MoonPitch, Look.MoonYaw, 0.f));
+	}
+	Sun->SetLightColor(ToColor(Look.MoonColor));
+	Sun->SetIntensity(Look.Moon);
+	Sun->SetVolumetricScatteringIntensity(Look.MoonShafts);
+	SkyLight->SetIntensity(Look.Sky);
+	if (FillLight)
+	{
+		FillLight->SetIntensity(Look.Fill);
+	}
+	Fog->SetFogDensity(Look.Haze);
+	Fog->SetFogInscatteringColor(ToColor(Look.HazeColor));
+
+	FPostProcessSettings& Settings = PostProcess->Settings;
+	Settings.AutoExposureBias = Look.Exposure;
+	Settings.BloomIntensity = Look.Bloom;
+	Settings.VignetteIntensity = Look.Vignette;
+	Settings.LensFlareIntensity = Look.LensFlare;
+	if (Look.Blur > 0.f)
+	{
+		Settings.DepthOfFieldFstop = 1.4f / Look.Blur;
+	}
 	const FLinearColor Dark = ToColor(Look.ShadowTint);
 	const FLinearColor Bright = ToColor(Look.LightTint);
-	Settings.bOverride_ColorGainShadows = true;
+	Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, Look.Saturation);
+	Settings.ColorContrast = FVector4(1.0, 1.0, 1.0, Look.Contrast);
 	Settings.ColorGainShadows = FVector4(Dark.R, Dark.G, Dark.B, 1.0);
-	Settings.bOverride_ColorGainHighlights = true;
 	Settings.ColorGainHighlights = FVector4(Bright.R, Bright.G, Bright.B, 1.0);
-	Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, 1.02);
-	Settings.ColorContrast = FVector4(1.0, 1.0, 1.0, 1.1);
-	Settings.ColorGain = FVector4(1.0, 1.0, 1.0, 1.0);
 }
 
 void ARPGZoneGenerator::SetCamera(const FRPGStageCamera* Look)
@@ -1249,18 +1513,27 @@ TArray<FTransform> ARPGZoneGenerator::PlaceProp(const RPGZone::FProp& Prop, FRan
 
 // Flow
 
-void ARPGZoneGenerator::EnterZone()
+void ARPGZoneGenerator::RestoreCameraLag()
 {
 	if (USpringArmComponent* Boom = LaggedBoom.Get())
 	{
 		Boom->bEnableCameraLag = true;
 	}
 	LaggedBoom.Reset();
+}
+
+void ARPGZoneGenerator::EnterZone()
+{
+	RestoreCameraLag();
 	WatchPlayer();
 
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		Events->OnZoneEntered.Broadcast(Zone.Id);
+	}
+	if (const APawn* Player = OpenWorld ? FindPlayer() : nullptr)
+	{
+		UpdatePlace(FVector2D(Player->GetActorLocation()));
 	}
 	SpawnEnemies();
 }
@@ -1288,6 +1561,31 @@ AActor* ARPGZoneGenerator::SpawnEnemyAt(FName EnemyId, const FVector2D& Point)
 
 void ARPGZoneGenerator::SpawnEnemies()
 {
+	if (OpenWorld)
+	{
+		URPGCampEncounterComponent* Camps = NewObject<URPGCampEncounterComponent>(this);
+		EncounterComponent = Camps;
+		Camps->RegisterComponent();
+		TSet<FName> Freed;
+		for (const FRPGPlace& Place : OpenWorld->GetPlaces())
+		{
+			const URPGWorldProgressComponent* Progress = FindProgress();
+			if (Progress && Progress->IsZoneCleared(Place.Row.Id))
+			{
+				Freed.Add(Place.Row.Id);
+			}
+		}
+		Camps->StartWorld(*OpenWorld, URPGNightDirector::GetSessionSeed(), Freed, Zone.BossId, ZoneComponents, FRPGEncounterSpawn::CreateUObject(this, &ARPGZoneGenerator::SpawnEnemyAt));
+		Camps->SetCheckpoint(StartPoint);
+		Camps->OnPlaceFreed.BindUObject(this, &ARPGZoneGenerator::HandlePlaceFreed);
+		Landmarks = NewObject<URPGLandmarkComponent>(this);
+		Landmarks->RegisterComponent();
+		Landmarks->StartWorld(*OpenWorld, *Camps);
+		Director = NewObject<URPGNightDirector>(this);
+		Director->RegisterComponent();
+		Director->StartWorld(*OpenWorld, *Camps, FRPGSetRedMoon::CreateUObject(this, &ARPGZoneGenerator::SetRedMoon));
+		return;
+	}
 	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
 	if (!Events || !Events->SpawnEnemy.IsBound())
 	{
@@ -1343,6 +1641,14 @@ void ARPGZoneGenerator::SpawnEnemies()
 	}
 }
 
+void ARPGZoneGenerator::HandlePlaceFreed(FName FreedPlace)
+{
+	if (URPGWorldProgressComponent* Progress = FindProgress())
+	{
+		Progress->MarkCleared(FreedPlace);
+	}
+}
+
 void ARPGZoneGenerator::HandleBossMissing()
 {
 	FinishArea();
@@ -1366,7 +1672,8 @@ void ARPGZoneGenerator::FinishArea()
 
 void ARPGZoneGenerator::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 {
-	if (!Event.bBoss || bBossDefeated || Event.EnemyId != BossId)
+	// An open world keeps its own account of the dead.
+	if (OpenWorld || !Event.bBoss || bBossDefeated || Event.EnemyId != BossId)
 	{
 		return;
 	}
@@ -1466,6 +1773,10 @@ void ARPGZoneGenerator::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	StageBuilder.Tick(GetWorld()->GetTimeSeconds());
+	if (OpenWorld)
+	{
+		TickWorld();
+	}
 	if (!bPortalOpen)
 	{
 		return;

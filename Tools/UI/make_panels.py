@@ -19,7 +19,7 @@ import pixel as px  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "Content" / "UI"
-WIDTH = 512
+WIDTH = 1024
 
 
 def pack(sprites):

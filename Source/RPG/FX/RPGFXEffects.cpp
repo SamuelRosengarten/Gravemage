@@ -1,7 +1,9 @@
 #include "FX/RPGFXEffects.h"
 
 #include "Components/SceneComponent.h"
+#include "FX/RPGFXBlades.h"
 #include "FX/RPGFXField.h"
+#include "HAL/IConsoleManager.h"
 
 namespace RPGFXParts
 {
@@ -218,6 +220,12 @@ void RPGFX::Glitter(ARPGFXField& Field, const FVector& Location, const FVector& 
 
 void RPGFX::Aftermath(ARPGFXField& Field, const FVector& Location, float Diameter, const FRPGFXLook& Look, float Seconds)
 {
+	if (Look.Element != ERPGElement::Fire && Field.HasSheet(ERPGFXSheet::Scar))
+	{
+		RPGFX::Scar(Field, RPGFXParts::OnGround(Location), Diameter, Look.Element, Look.Element == ERPGElement::Physical ? ERPGFXRamp::Gold : Look.First(),
+			FMath::Min(1.1f, Seconds * 0.5f), Seconds);
+		return;
+	}
 	FRPGFXSprite Mark = RPGFXParts::Make(ERPGFXSheet::Aftermath, Look, RPGFXParts::OnGround(Location), Diameter, Diameter, Seconds);
 	switch (Look.Element)
 	{
@@ -239,6 +247,337 @@ void RPGFX::Aftermath(ARPGFXField& Field, const FVector& Location, float Diamete
 	Field.Spawn(Mark);
 }
 
+void RPGFX::Scar(ARPGFXField& Field, const FVector& Location, float Diameter, ERPGElement Element, ERPGFXRamp Hot, float HotSeconds, float Seconds, float Delay)
+{
+	FRPGFXSprite Mark;
+	Mark.Sheet = ERPGFXSheet::Scar;
+	// Rows and columns of scar() in Tools/FX/make_textures.py
+	ERPGFXRamp Body = ERPGFXRamp::Rock;
+	switch (Element)
+	{
+	case ERPGElement::Lightning: Mark.SetFrames(FMath::RandRange(4, 7), 1); break;
+	case ERPGElement::Arcane: Mark.SetFrames(FMath::RandRange(8, 9), 1); break;
+	case ERPGElement::Void: Mark.SetFrames(FMath::RandRange(10, 11), 1); break;
+	case ERPGElement::Nature: Mark.SetFrames(FMath::RandRange(12, 13), 1); Body = ERPGFXRamp::Bark; break;
+	case ERPGElement::Frost: Mark.SetFrames(FMath::RandRange(14, 15), 1); Body = ERPGFXRamp::Frost; break;
+	default: Mark.SetFrames(FMath::RandHelper(4), 1); break;
+	}
+	Mark.Location = Location;
+	Mark.SetSize(Diameter);
+	Mark.bFlat = true;
+	Mark.Roll = FMath::FRandRange(0.f, 360.f);
+	Mark.Delay = Delay;
+	Mark.Importance = ERPGFXImportance::Normal;
+
+	// Cold: dark joints that stay. Frost and roots keep a little of their colour.
+	const bool bKeeps = Element == ERPGElement::Frost || Element == ERPGElement::Nature;
+	FRPGFXSprite Cold = Mark;
+	Cold.SetRamps(Body, bKeeps ? Hot : ERPGFXRamp::Smoke);
+	Cold.Glow = bKeeps ? 0.5f : 0.4f;
+	Cold.Opacity = Element == ERPGElement::Frost ? 0.5f : 0.8f;
+	Cold.Cover = 0.85f;
+	Cold.Lifetime = FMath::Max(Seconds, HotSeconds);
+	Cold.FadeOut = Cold.Lifetime * 0.5f;
+	Field.Spawn(Cold);
+
+	Mark.SetRamps(Body, Hot);
+	Mark.Lifetime = HotSeconds;
+	Mark.FadeOut = HotSeconds * 0.85f;
+	Mark.Glow = 1.35f;
+	Mark.Cover = 0.7f;
+	Mark.Opacity = Diameter > 600.f ? 0.7f : 1.f;
+	Field.Spawn(Mark);
+
+	// Its light lies on the stones around it.
+	FRPGFXSprite Light = Mark;
+	Light.Sheet = ERPGFXSheet::Glow;
+	Light.SetRamps(Hot, Hot);
+	Light.SetFrames(0, 1);
+	Light.SetSize(Diameter * 1.35f);
+	Light.Glow = 0.7f;
+	Light.Cover = 0.f;
+	Light.Opacity = 0.4f;
+	Field.Spawn(Light);
+}
+
+void RPGFX::Crown(ARPGFXField& Field, const FVector& Ground, float Width, float Height, ERPGFXRamp First, ERPGFXRamp Second, float Seconds, float Delay)
+{
+	FRPGFXSprite Earth;
+	Earth.Sheet = ERPGFXSheet::Lance;
+	Earth.SetRamps(First, Second);
+	Earth.SetFrames(12, 4);
+	Earth.Location = Ground;
+	Earth.Pivot = FVector2f(0.f, 0.47f);
+	Earth.SizeStart = FVector2f(Width * 0.8f, Height * 0.8f);
+	Earth.SizeEnd = FVector2f(Width * 1.25f, Height * 1.1f);
+	Earth.Ease = 2.4f;
+	Earth.bFlipped = false;
+	Earth.Lifetime = Seconds;
+	Earth.FadeOut = Seconds * 0.45f;
+	Earth.Delay = Delay;
+	Earth.Glow = 0.95f;
+	Earth.Cover = 0.85f;
+	Earth.Opacity = 0.8f;
+	Earth.Importance = ERPGFXImportance::Key;
+	Field.Spawn(Earth);
+}
+
+void RPGFX::Facets(ARPGFXField& Field, const FVector& Location, float Radius, int32 Number, float Size, const FRPGFXLook& Look)
+{
+	const float Offset = FMath::FRandRange(0.f, 360.f);
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		const FVector Out = (RPGFXParts::Around(Offset + 360.f * Index / Number) + FVector(0.f, 0.f, FMath::FRandRange(-0.15f, 0.75f))).GetSafeNormal();
+		const float Width = Size * FMath::FRandRange(0.7f, 1.25f);
+		FRPGFXSprite Card = RPGFXParts::Make(ERPGFXSheet::Facet, Look, Location + Out * Radius * 0.3f, Width, Width * 0.55f, FMath::FRandRange(0.4f, 0.75f));
+		// Three stages of a turn. It cracks only at its end.
+		Card.SetFrames(4 * (Index % 4), 3, FMath::FRandRange(9.f, 16.f));
+		Card.FramePhase = FMath::RandHelper(3);
+		Card.Travel = Out * Radius * FMath::FRandRange(0.7f, 1.25f);
+		Card.Ease = 3.f;
+		Card.Gravity = 160.f;
+		Card.RollSpeed = FMath::FRandRange(-160.f, 160.f);
+		Card.Glow = 1.25f;
+		Card.Cover = 0.85f;
+		Card.FadeOut = 0.18f;
+		Card.Pull = 20.f;
+		Field.Spawn(Card);
+	}
+}
+
+void RPGFX::Shatter(ARPGFXField& Field, const FVector& Location, float Size, int32 Number, ERPGFXRamp Ramp, float Delay)
+{
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		const FVector Heading = FMath::VRandCone(FVector::UpVector, FMath::DegreesToRadians(70.f));
+		FRPGFXSprite Splinter;
+		Splinter.Sheet = ERPGFXSheet::Shard;
+		Splinter.SetRamps(Ramp, Ramp);
+		Splinter.SetFrames(4 * FMath::RandHelper(4), 4, 14.f);
+		Splinter.Location = Location + FVector(FMath::FRandRange(-0.2f, 0.2f) * Size, FMath::FRandRange(-0.2f, 0.2f) * Size, FMath::FRandRange(0.1f, 0.5f) * Size);
+		Splinter.Velocity = Heading * FMath::FRandRange(160.f, 460.f);
+		Splinter.Gravity = 1500.f;
+		Splinter.Roll = FMath::FRandRange(0.f, 360.f);
+		Splinter.RollSpeed = FMath::FRandRange(-600.f, 600.f);
+		Splinter.SetSize(Size * FMath::FRandRange(0.14f, 0.34f));
+		Splinter.Delay = Delay;
+		Splinter.Lifetime = FMath::FRandRange(0.5f, 0.95f);
+		Splinter.FadeOut = 0.3f;
+		Splinter.Glow = 1.2f;
+		Splinter.Cover = 1.f;
+		Splinter.Importance = ERPGFXImportance::Dust;
+		Field.Spawn(Splinter);
+	}
+}
+
+void RPGFX::Spores(ARPGFXField& Field, const FVector& Location, float Radius, int32 Number, const FRPGFXLook& Look)
+{
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		const FVector Out = RPGFXParts::Around(FMath::FRandRange(0.f, 360.f)) * Radius * FMath::FRandRange(0.15f, 1.f);
+		const float Size = FMath::FRandRange(15.f, 34.f);
+		FRPGFXSprite Spore = RPGFXParts::Make(ERPGFXSheet::Sparkle, Look, Location + Out * 0.4f, Size, Size * 0.6f, FMath::FRandRange(0.8f, 1.7f));
+		Spore.SetFrames(12, 4);
+		Spore.Travel = Out * 0.6f + FVector(0.f, 0.f, FMath::FRandRange(40.f, 130.f));
+		Spore.Ease = 2.5f;
+		Spore.Sway = FVector(0.f, FMath::FRandRange(6.f, 16.f), 0.f);
+		Spore.SwayRate = FMath::FRandRange(2.f, 5.f);
+		Spore.SwayPhase = FMath::FRandRange(0.f, UE_TWO_PI);
+		Spore.FadeIn = 0.08f;
+		Spore.FadeOut = 0.5f;
+		Spore.Glow = 1.7f;
+		Spore.Cover = 0.1f;
+		Spore.Importance = ERPGFXImportance::Dust;
+		Field.Spawn(Spore);
+	}
+}
+
+void RPGFX::Blood(ARPGFXField& Field, const FVector& Location, const FVector& Way, int32 Amount, float SpreadDegrees)
+{
+	// The player's setting, registered by Gore. By name, because this folder does not include the feature folders.
+	static const IConsoleVariable* const Level = IConsoleManager::Get().FindConsoleVariable(TEXT("rpg.Gore"));
+	if (Level && Level->GetInt() <= 0)
+	{
+		return;
+	}
+	Amount = FMath::Clamp(Amount, 0, 4);
+	const FVector Ahead = (Way.GetSafeNormal2D() + FVector(0.f, 0.f, 0.12f)).GetSafeNormal();
+	const float Size = 62.f + 26.f * Amount;
+	FRPGFXSprite Spray;
+	Spray.Sheet = ERPGFXSheet::Splash;
+	Spray.SetRamps(ERPGFXRamp::Blood, ERPGFXRamp::Blood);
+	Spray.SetFrames(0, 4);
+	Spray.Location = Location;
+	Spray.Heading = Ahead;
+	Spray.Pivot = FVector2f(-0.46f, 0.f);
+	Spray.SizeStart = FVector2f(Size, Size * 0.8f);
+	Spray.SizeEnd = FVector2f(Size * 1.6f, Size * 1.1f);
+	Spray.bFlipped = FMath::RandBool();
+	Spray.Ease = 2.f;
+	Spray.Lifetime = 0.2f + 0.03f * Amount;
+	Spray.Glow = 0.8f;
+	Spray.Cover = 1.f;
+	Spray.Pull = 30.f;
+	Spray.Importance = ERPGFXImportance::Normal;
+	Field.Spawn(Spray);
+
+	const int32 Number = 2 + 2 * Amount;
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		constexpr float Gravity = 1500.f;
+		const FVector Velocity = FMath::VRandCone(Ahead + FVector(0.f, 0.f, 0.35f), FMath::DegreesToRadians(SpreadDegrees)) * FMath::FRandRange(220.f, 420.f + 90.f * Amount);
+		FRPGFXSprite Drop = Spray;
+		Drop.SetFrames(4 + FMath::RandHelper(4), 1);
+		Drop.Pivot = FVector2f::ZeroVector;
+		Drop.Heading = Velocity;
+		Drop.Velocity = Velocity;
+		Drop.Gravity = Gravity;
+		Drop.SetSize(FMath::FRandRange(14.f, 27.f));
+		// Exactly until it lands
+		const float Rise = static_cast<float>(Velocity.Z);
+		const float High = FMath::Max(1.f, static_cast<float>(Location.Z) - 5.f);
+		const float Falls = (Rise + FMath::Sqrt(FMath::Max(0.f, Rise * Rise + 2.f * Gravity * High))) / Gravity;
+		Drop.Lifetime = FMath::Max(0.05f, Falls);
+		Drop.Importance = ERPGFXImportance::Dust;
+		Field.Spawn(Drop);
+
+		FRPGFXSprite Stain = Drop;
+		Stain.SetFrames(8 + FMath::RandHelper(4), 1);
+		Stain.Location = FVector(Location.X + Velocity.X * Falls, Location.Y + Velocity.Y * Falls, 0.0);
+		Stain.Velocity = FVector::ZeroVector;
+		Stain.Gravity = 0.f;
+		Stain.Heading = FVector::ZeroVector;
+		Stain.bFlat = true;
+		Stain.Roll = FMath::FRandRange(-25.f, 25.f);
+		const float Wide = FMath::FRandRange(20.f, 44.f);
+		Stain.SetSize(Wide * 0.5f, Wide);
+		Stain.Ease = 8.f;
+		Stain.Delay = Drop.Lifetime;
+		Stain.Lifetime = FMath::FRandRange(1.6f, 2.8f);
+		Stain.FadeOut = 0.9f;
+		Stain.Glow = 0.7f;
+		Field.Spawn(Stain);
+	}
+	if (Amount >= 3)
+	{
+		// A heavy blow opens somebody: it stands up like a crown.
+		FRPGFXSprite Crest = Spray;
+		Crest.SetFrames(12, 4);
+		Crest.Heading = FVector::ZeroVector;
+		Crest.Pivot = FVector2f(0.f, 0.4f);
+		Crest.SetSize(Size * 0.9f, Size * 1.5f);
+		Crest.Lifetime = 0.36f;
+		Crest.FadeOut = 0.12f;
+		Field.Spawn(Crest);
+	}
+}
+
+void RPGFX::Signature(ARPGFXField& Field, const FVector& Location, float Radius, const FRPGFXLook& Look)
+{
+	using namespace RPGFXParts;
+
+	const FVector Ground = OnGround(Location);
+	const bool bLarge = Radius >= 90.f;
+	const float Turn = FMath::FRandRange(0.f, 360.f);
+	switch (Look.Element)
+	{
+	case ERPGElement::Arcane:
+	{
+		// A seal snaps open, holds for a blink and flies apart as cards of glass.
+		FRPGFXSprite Seal = Make(ERPGFXSheet::Runes, Look, Location, Radius * 0.7f, FMath::Min(Radius * 2.3f, 310.f), bLarge ? 0.3f : 0.2f);
+		Seal.SetFrames(2, 1);
+		Seal.Ease = 5.f;
+		Seal.Roll = Turn;
+		Seal.RollSpeed = 130.f;
+		Seal.Glow = 1.15f;
+		Seal.Cover = 0.3f;
+		Seal.Opacity = 0.75f;
+		Seal.FadeOut = Seal.Lifetime * 0.5f;
+		Seal.Pull = 50.f;
+		Seal.Importance = ERPGFXImportance::Key;
+		Field.Spawn(Seal);
+		RPGFX::Facets(Field, Location, FMath::Max(55.f, Radius * 1.1f), bLarge ? 14 : 7, bLarge ? 66.f : 42.f, Look);
+		break;
+	}
+
+	case ERPGElement::Fire:
+		Flames(Field, Look, Location, Radius * 0.8f, bLarge ? 7 : 4, bLarge ? 105.f : 62.f, 0.55f);
+		RPGFX::Smoke(Field, Location, Radius * 0.7f, 2, ERPGFXRamp::Smoke, 0.45f);
+		break;
+
+	case ERPGElement::Frost:
+	{
+		// Crystals grow out of the ground, stand in the light and break.
+		const int32 Number = bLarge ? 6 : 3;
+		for (int32 Index = 0; Index < Number; ++Index)
+		{
+			const FVector Spot = Ground + Around(Turn + 360.f * Index / Number) * Radius * FMath::FRandRange(0.35f, 0.9f);
+			const float Size = (bLarge ? 125.f : 78.f) * FMath::FRandRange(0.8f, 1.25f);
+			const float Hold = FMath::FRandRange(0.25f, 0.4f);
+			RPGFX::Sprout(Field, ERPGFXSheet::Ice, Spot, Size, ERPGFXRamp::Ice, Look.IsFused() ? Look.Other() : ERPGFXRamp::Ice, 0.02f * Index, Hold, 0.62f);
+			RPGFX::Shatter(Field, Spot, Size, bLarge ? 5 : 4, ERPGFXRamp::Ice, 0.15f + Hold);
+		}
+		RPGFX::Glitter(Field, Location, FVector(Radius * 0.9f, Radius * 0.9f, 50.f), bLarge ? 10 : 5, Look, 0.6f);
+		break;
+	}
+
+	case ERPGElement::Lightning:
+	{
+		const int32 Number = bLarge ? 5 : 3;
+		for (int32 Index = 0; Index < Number; ++Index)
+		{
+			RPGFX::Discharge(Field, Location, Ground + Around(Turn + 360.f * Index / Number + FMath::FRandRange(-30.f, 30.f)) * FMath::Max(70.f, Radius * 1.35f) + FVector(0.f, 0.f, 8.f), Look,
+				bLarge ? 62.f : 44.f, 0.05f * (Index % 2));
+		}
+		FRPGFXSprite Arcs = Make(ERPGFXSheet::Arcs, FRPGFXLook(ERPGElement::Lightning), Location, Radius * 2.2f, Radius * 2.6f, 0.34f);
+		Arcs.SetFrames(FMath::RandHelper(9), 7);
+		Arcs.Glow = 1.5f;
+		Arcs.Cover = 0.2f;
+		Arcs.Pull = 50.f;
+		Field.Spawn(Arcs);
+		break;
+	}
+
+	case ERPGElement::Nature:
+	{
+		const int32 Number = bLarge ? 5 : 2;
+		for (int32 Index = 0; Index < Number; ++Index)
+		{
+			const FVector Spot = Ground + Around(Turn + 360.f * Index / Number) * Radius * FMath::FRandRange(0.3f, 0.85f);
+			RPGFX::Sprout(Field, ERPGFXSheet::Roots, Spot, (bLarge ? 130.f : 85.f) * FMath::FRandRange(0.8f, 1.2f), ERPGFXRamp::Bark, Look.First(), 0.025f * Index, 0.25f, 0.62f);
+		}
+		RPGFX::Spores(Field, Location, FMath::Max(70.f, Radius * 1.2f), bLarge ? 18 : 8, Look);
+		RPGFX::Smoke(Field, Location, Radius * 0.8f, bLarge ? 4 : 2, Look.First(), 0.35f);
+		break;
+	}
+
+	case ERPGElement::Void:
+	{
+		// Light falls in from all sides. What is left is a dark heart with a burning rim, and then it lets go.
+		FRPGFXSprite Hole = Make(ERPGFXSheet::Void, Look, Location, FMath::Min(Radius * 2.5f, 330.f), Radius * 0.2f, bLarge ? 0.33f : 0.26f);
+		Hole.SetFrames(0, 16, 24.f);
+		Hole.bEaseIn = true;
+		Hole.Ease = 1.9f;
+		Hole.RollSpeed = 200.f;
+		Hole.Glow = 1.35f;
+		Hole.Cover = 0.85f;
+		Hole.Opacity = 0.9f;
+		Hole.Pull = 70.f;
+		Hole.Importance = ERPGFXImportance::Key;
+		Field.Spawn(Hole);
+		RPGFX::Gather(Field, Location, Look, FMath::Max(90.f, Radius * 2.1f), bLarge ? 16 : 8, Hole.Lifetime * 0.8f);
+		RPGFX::Shockwave(Field, Location, Radius * 1.5f, Look, 0.3f, Hole.Lifetime * 0.85f);
+		break;
+	}
+
+	default:
+		RPGFX::Crown(Field, Ground, Radius * 2.1f, Radius * 1.9f, ERPGFXRamp::Rock, ERPGFXRamp::Gold, 0.45f);
+		RPGFX::Debris(Field, Ground + FVector(0.f, 0.f, 10.f), bLarge ? 9 : 4, 900.f, bLarge ? 20.f : 12.f, ERPGFXRamp::Rock);
+		RPGFX::Smoke(Field, Ground + FVector(0.f, 0.f, 25.f), Radius * 0.8f, bLarge ? 5 : 2, ERPGFXRamp::Smoke, 0.6f);
+		break;
+	}
+}
+
 void RPGFX::Shockwave(ARPGFXField& Field, const FVector& Location, float Radius, const FRPGFXLook& Look, float Lifetime, float Delay)
 {
 	FRPGFXSprite Ring = RPGFXParts::Make(ERPGFXSheet::Ring, Look, RPGFXParts::OnGround(Location), Radius * 2.13f, Radius * 2.13f, Lifetime * 1.3f);
@@ -246,10 +585,10 @@ void RPGFX::Shockwave(ARPGFXField& Field, const FVector& Location, float Radius,
 	Ring.bFlat = true;
 	Ring.Roll = FMath::FRandRange(0.f, 360.f);
 	Ring.Delay = Delay;
-	Ring.Opacity = 0.7f;
-	Ring.FadeOut = Lifetime * 0.8f;
-	Ring.Glow = 1.f;
-	Ring.Cover = 0.3f;
+	Ring.Opacity = 0.85f;
+	Ring.FadeOut = Lifetime * 0.7f;
+	Ring.Glow = 1.1f;
+	Ring.Cover = 0.5f;
 	Field.Spawn(Ring);
 }
 
@@ -327,7 +666,7 @@ void RPGFX::SpellMark(ARPGFXField& Field, const FVector& Location, float Radius,
 	Rune.ProgressTime = Seconds * 0.7f;
 	Rune.Glow = 1.f;
 	Rune.Cover = 0.35f;
-	Rune.Opacity = 0.85f;
+	Rune.Opacity = 0.65f;
 	Rune.FadeOut = 0.08f;
 	Field.Spawn(Rune);
 }
@@ -373,6 +712,18 @@ void RPGFX::Release(ARPGFXField& Field, const FVector& Location, const FVector& 
 {
 	RPGFXParts::Star(Field, Look, Location, 95.f * Power, true, 0.18f);
 	RPGFXParts::Flash(Field, Look, Location, 190.f * Power, 0.16f, 0.7f, 1);
+	// The mouth of the staff: a cone that opens on the way of the shot.
+	FRPGFXSprite Cone = RPGFXParts::Make(ERPGFXSheet::Lance, Look, Location, 95.f * Power, 125.f * Power, 0.12f);
+	Cone.SetFrames(8, 3);
+	Cone.Heading = Direction;
+	Cone.Pivot = FVector2f(-0.42f, 0.f);
+	Cone.Ease = 2.f;
+	Cone.Glow = 1.3f;
+	Cone.Cover = 0.4f;
+	Cone.Opacity = 0.8f;
+	Cone.FadeOut = 0.07f;
+	Cone.Pull = 30.f;
+	Field.Spawn(Cone);
 	RPGFX::Sparks(Field, Location, Direction, 38.f, FMath::RoundToInt32(5.f * Power), 700.f * Power, Look);
 	Field.FlashLight(Location, Look.LightColor(), 90.f * Power, 700.f, 0.16f);
 }
@@ -399,8 +750,10 @@ void RPGFX::CastCircle(ARPGFXField& Field, FRPGFXHandle& Circle, const USceneCom
 	Rune.ProgressStart = 0.f;
 	Rune.ProgressTime = 0.18f;
 	Rune.FadeOut = 0.25f;
-	Rune.Glow = 1.05f;
-	Rune.Cover = 0.4f;
+	// It says whose spell this is, and no more. The warnings of the enemies have to stay the brightest lines on the ground.
+	Rune.Glow = 0.85f;
+	Rune.Cover = 0.3f;
+	Rune.Opacity = Diameter > 280.f ? 0.75f : 0.5f;
 	Rune.Importance = ERPGFXImportance::Key;
 	Circle = Field.Spawn(Rune);
 }
@@ -411,8 +764,9 @@ void RPGFX::CastCircle(ARPGFXField& Field, FRPGFXHandle& Circle, const USceneCom
 void RPGFX::Hit(ARPGFXField& Field, const FVector& Location, const FVector& Direction, const FRPGFXLook& Look, bool bCritical)
 {
 	const float Power = bCritical ? 1.7f : 1.f;
-	RPGFXParts::Star(Field, Look, Location, 105.f * Power, bCritical, 0.22f);
+	RPGFXParts::Star(Field, Look, Location, 115.f * Power, bCritical, 0.22f);
 	RPGFX::Sparks(Field, Location, Direction.GetSafeNormal() + FVector(0.f, 0.f, 0.35f), 32.f, bCritical ? 10 : 5, 1000.f * Power, Look);
+	RPGFX::Blood(Field, Location, Direction, bCritical ? 2 : 0, 26.f);
 	if (bCritical)
 	{
 		RPGFXParts::Flash(Field, Look, Location, 260.f, 0.2f, 0.7f, 1);
@@ -425,34 +779,26 @@ void RPGFX::Explosion(ARPGFXField& Field, const FVector& Location, float Radius,
 	const FLinearColor Light = Look.LightColor();
 	if (Radius < RPGFXParts::BigRadius)
 	{
+		// A quick shot is over within a third of a second. The last blow of a staff, from 90 cm on, gets everything but the cloud.
 		const float Size = FMath::Max(40.f, Radius) * 2.8f;
-		RPGFXParts::Star(Field, Look, Location, Size, Look.Element != ERPGElement::Fire, 0.24f);
-		RPGFXParts::Flash(Field, Look, Location, Size * 1.5f, 0.18f, 0.6f);
-		RPGFX::Sparks(Field, Location, FVector::UpVector, 85.f, 7, 900.f, Look);
-		if (Look.Has(ERPGElement::Frost))
+		const bool bLarge = Radius >= 90.f;
+		RPGFXParts::Star(Field, Look, Location, Size * (bLarge ? 0.95f : 1.15f), Look.Element != ERPGElement::Fire, 0.24f);
+		RPGFXParts::Flash(Field, Look, Location, Size * 1.5f, 0.18f, 0.7f, 1);
+		RPGFX::Sparks(Field, Location, FVector::UpVector, 85.f, bLarge ? 16 : 9, bLarge ? 1250.f : 900.f, Look);
+		RPGFX::Shockwave(Field, Location, FMath::Max(62.f, Radius * 1.35f), Look, 0.28f);
+		RPGFX::Aftermath(Field, Location, FMath::Max(130.f, Radius * 2.3f), Look, bLarge ? 2.4f : 1.5f);
+		RPGFX::Signature(Field, Location, FMath::Max(38.f, Radius), Look);
+		if (Look.IsFused())
 		{
-			RPGFX::Debris(Field, Location, 4, 700.f, 14.f, ERPGFXRamp::Ice);
+			RPGFX::Signature(Field, Location, FMath::Max(34.f, Radius * 0.75f), FRPGFXLook(Look.Second));
 		}
-		if (Look.Has(ERPGElement::Lightning))
-		{
-			FRPGFXSprite Arcs = RPGFXParts::Make(ERPGFXSheet::Arcs, FRPGFXLook(ERPGElement::Lightning), Location, Size * 1.2f, Size * 1.3f, 0.26f);
-			Arcs.SetFrames(FMath::RandHelper(10), 5);
-			Arcs.Glow = 1.6f;
-			Arcs.Cover = 0.2f;
-			Arcs.Pull = 50.f;
-			Field.Spawn(Arcs);
-		}
-		if (Look.Element == ERPGElement::Arcane)
-		{
-			RPGFX::Glitter(Field, Location, FVector(Radius * 0.7f), 4, Look, 0.12f);
-		}
-		Field.FlashLight(Location + FVector(0.f, 0.f, 90.f), Light, 130.f * Power, FMath::Clamp(Radius * 5.f, 500.f, 1800.f), 0.16f);
+		Field.FlashLight(FVector(Location.X, Location.Y, FMath::Max(Location.Z, 80.0)), Light, (bLarge ? 460.f : 190.f) * Power, FMath::Clamp(Radius * 6.f, 600.f, 1800.f), bLarge ? 0.4f : 0.24f);
 		return;
 	}
 
 	const FVector Middle = Location + FVector(0.f, 0.f, Radius * 0.16f);
 	Field.FlashLight(Location + FVector(0.f, 0.f, 90.f), Light, 900.f * Power, FMath::Clamp(Radius * 5.f, 500.f, 1800.f), 0.45f);
-	RPGFX::Aftermath(Field, Location, Radius * 2.f, Look, Look.Element == ERPGElement::Fire ? 3.5f : 2.2f);
+	RPGFX::Aftermath(Field, Location, Radius * 2.f, Look, Look.Element == ERPGElement::Fire ? 3.5f : 3.f);
 	RPGFX::Shockwave(Field, Location, Radius * 1.3f, Look, 0.4f);
 	RPGFX::Sparks(Field, Location, FVector::UpVector, 80.f, 16, 1500.f * Power, Look);
 	RPGFXParts::Flash(Field, Look, Middle, Radius * 2.8f, 0.2f, 0.4f);
@@ -498,10 +844,12 @@ void RPGFX::Explosion(ARPGFXField& Field, const FVector& Location, float Radius,
 		Burst.Glow = 1.25f;
 		Burst.Cover = 0.45f;
 		Field.Spawn(Burst);
+		RPGFX::Signature(Field, Location, Radius * 0.9f, Look);
 		for (int32 Index = 0; Index < 5; ++Index)
 		{
 			const FVector Spot = RPGFXParts::OnGround(Location) + RPGFXParts::Around(72.f * Index + FMath::FRandRange(-18.f, 18.f)) * Radius * FMath::FRandRange(0.35f, 0.75f);
-			RPGFX::Sprout(Field, ERPGFXSheet::Ice, Spot, FMath::FRandRange(120.f, 180.f), ERPGFXRamp::Ice, ERPGFXRamp::Ice, 0.02f * Index, 0.4f, 0.65f);
+			RPGFX::Sprout(Field, ERPGFXSheet::Ice, Spot, FMath::FRandRange(150.f, 210.f), ERPGFXRamp::Ice, ERPGFXRamp::Ice, 0.02f * Index, 0.4f, 0.65f);
+			RPGFX::Shatter(Field, Spot, 170.f, 4, ERPGFXRamp::Ice, 0.55f);
 		}
 		RPGFX::Glitter(Field, Middle, FVector(Radius * 0.8f, Radius * 0.8f, 80.f), 12, Look, 0.5f);
 		RPGFX::Debris(Field, Location, 9, 1100.f * Power, 22.f, ERPGFXRamp::Ice);
@@ -509,44 +857,35 @@ void RPGFX::Explosion(ARPGFXField& Field, const FVector& Location, float Radius,
 	}
 
 	case ERPGElement::Lightning:
-		RPGFXParts::Star(Field, Look, Middle, Radius * 1.9f, true, 0.3f);
-		for (int32 Index = 0; Index < 5; ++Index)
-		{
-			const FVector Tip = RPGFXParts::OnGround(Location) + RPGFXParts::Around(72.f * Index + FMath::FRandRange(-28.f, 28.f)) * Radius;
-			RPGFX::Lightning(Field, Middle, Tip + FVector(0.f, 0.f, 15.f), Look, 6.f);
-		}
+		// From the sky, and then away over the ground in all directions.
+		RPGFXParts::Star(Field, Look, Middle, Radius * 1.5f, true, 0.3f);
+		RPGFX::Lightning(Field, Middle + FVector(140.0, FMath::FRandRange(-130.f, 130.f), 620.0), RPGFXParts::OnGround(Location) + FVector(0.0, 0.0, 12.0), Look, 11.f);
+		RPGFX::Signature(Field, Middle, Radius * 0.85f, Look);
 		break;
 
 	case ERPGElement::Void:
-	{
+		RPGFX::Signature(Field, Middle, Radius * 0.8f, Look);
 		Fireball(0.52f);
-		FRPGFXSprite Hole = RPGFXParts::Make(ERPGFXSheet::Void, Look, Middle, Radius * 1.5f, Radius * 0.1f, 0.4f);
-		Hole.SetFrames(0, 16, 24.f);
-		Hole.Glow = 1.4f;
-		Hole.Cover = 0.95f;
-		Hole.Pull = 80.f;
-		Field.Spawn(Hole);
-		RPGFX::Shockwave(Field, Location, Radius * 1.9f, Look, 0.55f, 0.08f);
 		break;
-	}
 
 	case ERPGElement::Nature:
-		Fireball(0.55f);
+		Fireball(0.5f);
+		RPGFX::Signature(Field, Location, Radius * 0.9f, Look);
 		RPGFX::Debris(Field, Location, 10, 1000.f * Power, 24.f, ERPGFXRamp::Nature);
-		RPGFX::Smoke(Field, Middle, Radius * 0.8f, 5, ERPGFXRamp::Nature, 0.35f);
 		break;
 
 	case ERPGElement::Physical:
-		RPGFXParts::Star(Field, Look, Middle, Radius * 1.8f, true, 0.3f);
-		RPGFX::Smoke(Field, Middle, Radius * 0.9f, 8, ERPGFXRamp::Smoke, 0.7f);
-		RPGFX::Debris(Field, Location, 12, 1200.f * Power, 26.f, ERPGFXRamp::Rock);
+		RPGFXParts::Star(Field, Look, Middle, Radius * 1.3f, true, 0.3f);
+		RPGFX::Signature(Field, Location, Radius, Look);
+		RPGFX::Smoke(Field, Middle, Radius * 0.9f, 5, ERPGFXRamp::Smoke, 0.6f);
+		RPGFX::Debris(Field, Location, 8, 1200.f * Power, 26.f, ERPGFXRamp::Rock);
 		break;
 
 	default:
-		Fireball(0.45f);
-		RPGFXParts::Star(Field, Look, Middle, Radius * 1.7f, true, 0.3f);
+		Fireball(0.42f);
+		RPGFX::Signature(Field, Middle, Radius * 0.95f, Look);
+		RPGFX::Facets(Field, Middle, Radius * 0.7f, 10, 84.f, Look);
 		RPGFX::Glitter(Field, Middle, FVector(Radius * 0.9f, Radius * 0.9f, 90.f), 14, Look, 0.45f);
-		RPGFX::Shockwave(Field, Location, Radius * 1.7f, Look, 0.5f, 0.07f);
 		break;
 	}
 
@@ -570,6 +909,7 @@ void RPGFX::FrostNova(ARPGFXField& Field, const FVector& Location, float Radius,
 	Field.Spawn(Burst);
 
 	// Rings of crystals, each a little later than the one inside it. The middle stays free, because the mage stands there.
+	const auto Break = [&Field](const FVector& Spot, float Size, float When) { RPGFX::Shatter(Field, Spot, Size, 3, ERPGFXRamp::Ice, When); };
 	for (int32 Ring = 0; Ring < 3; ++Ring)
 	{
 		const int32 Number = 4 + Ring * 3;
@@ -577,17 +917,21 @@ void RPGFX::FrostNova(ARPGFXField& Field, const FVector& Location, float Radius,
 		for (int32 Index = 0; Index < Number; ++Index)
 		{
 			const float Degrees = 360.f * (Index + 0.5f * Ring) / Number + FMath::FRandRange(-9.f, 9.f);
-			RPGFX::Sprout(Field, ERPGFXSheet::Ice, Ground + RPGFXParts::Around(Degrees) * RingRadius, FMath::FRandRange(115.f, 160.f) + 14.f * Ring,
-				ERPGFXRamp::Ice, Look.IsFused() ? Look.Other() : ERPGFXRamp::Ice, 0.05f * Ring + FMath::FRandRange(0.f, 0.03f), FMath::FRandRange(0.35f, 0.5f), 0.62f);
+			const FVector Spot = Ground + RPGFXParts::Around(Degrees) * RingRadius;
+			const float Size = FMath::FRandRange(125.f, 175.f) + 18.f * Ring;
+			const float Begin = 0.05f * Ring + FMath::FRandRange(0.f, 0.03f);
+			const float Hold = FMath::FRandRange(0.35f, 0.5f);
+			RPGFX::Sprout(Field, ERPGFXSheet::Ice, Spot, Size, ERPGFXRamp::Ice, Look.IsFused() ? Look.Other() : ERPGFXRamp::Ice, Begin, Hold, 0.62f);
+			Break(Spot, Size, Begin + 0.13f + Hold);
 		}
 	}
 
-	RPGFX::Aftermath(Field, Location, Radius * 2.f, Look, 2.6f);
+	RPGFX::Aftermath(Field, Location, Radius * 2.f, Look, 3.2f);
 	RPGFX::Shockwave(Field, Location, Radius * 1.12f, Look, 0.42f);
 	RPGFX::Sparks(Field, Location, FVector::UpVector, 88.f, 14, 1500.f, Look);
 	RPGFX::Smoke(Field, Ground + FVector(0.f, 0.f, 30.f), Radius * 0.7f, 6, ERPGFXRamp::Frost, 0.3f);
 	RPGFX::Glitter(Field, Ground + FVector(0.f, 0.f, 90.f), FVector(Radius * 0.85f, Radius * 0.85f, 80.f), 22, Look, 0.9f);
-	RPGFX::Debris(Field, Location, 10, 1000.f, 18.f, ERPGFXRamp::Ice);
+	RPGFX::Debris(Field, Location, 8, 1000.f, 18.f, ERPGFXRamp::Ice);
 	if (Look.IsFused())
 	{
 		RPGFXParts::Accent(Field, Location, Radius * 0.8f, Look.Second);
@@ -611,63 +955,98 @@ void RPGFX::Lightning(ARPGFXField& Field, const FVector& Start, const FVector& E
 	const float Jitter = FMath::Min(38.f, Length * 0.1f);
 	const float Height = FMath::Clamp(Width * 12.5f, 46.f, 150.f);
 
-	// The same flash three times along different paths: the main stroke, a thin companion, then the stroke that lingers.
-	struct FPass
+	const bool bStrong = Width >= 7.f;
+	TArray<FVector, TInlineAllocator<16>> Main;
+	TArray<FVector, TInlineAllocator<16>> Again;
+	for (int32 Index = 0; Index <= Segments; ++Index)
 	{
-		float Delay;
-		float Lifetime;
-		float Height;
-		float Glow;
-		float Jitter;
+		const FVector Straight = Start + Line * (static_cast<float>(Index) / Segments);
+		const float Reach = Index == 0 || Index == Segments ? 0.f : Jitter;
+		Main.Add(Straight + Side * FMath::FRandRange(-Reach, Reach) + Up * FMath::FRandRange(-Reach, Reach));
+		Again.Add(Straight + Side * FMath::FRandRange(-Reach, Reach) * 1.3f + Up * FMath::FRandRange(-Reach, Reach) * 1.3f);
+	}
+	const auto Stroke = [&Field, &Look](const FVector& A, const FVector& B, float Tall, float Delay, float Seconds, float Glow, float Opacity, bool bForks)
+	{
+		FRPGFXSprite Bolt = RPGFXParts::Make(ERPGFXSheet::Bolt, Look, (A + B) * 0.5, 0.f, 0.f, Seconds);
+		Bolt.Heading = B - A;
+		Bolt.bStretched = true;
+		Bolt.SizeStart = FVector2f(static_cast<float>(FVector::Dist(A, B)) + 1.f, Tall);
+		Bolt.SizeEnd = Bolt.SizeStart;
+		// Half of the pictures have side branches.
+		Bolt.SetFrames(bForks ? FMath::RandRange(4, 15) : FMath::RandHelper(6), 1);
+		Bolt.bFlipped = FMath::RandBool();
+		Bolt.Delay = Delay;
+		Bolt.FadeOut = Seconds * 0.6f;
+		Bolt.Glow = Glow;
+		Bolt.Opacity = Opacity;
+		Bolt.Cover = 0.45f;
+		Bolt.Pull = 60.f;
+		Bolt.Importance = Opacity < 1.f ? ERPGFXImportance::Normal : ERPGFXImportance::Key;
+		Field.Spawn(Bolt);
 	};
-	const FPass Passes[] = { { 0.f, 0.11f, 1.f, 1.7f, 1.f }, { 0.02f, 0.16f, 0.6f, 1.2f, 2.1f }, { 0.09f, 0.2f, 0.9f, 1.4f, 1.2f } };
-	for (int32 PassIndex = 0; PassIndex < UE_ARRAY_COUNT(Passes); ++PassIndex)
+	for (int32 Index = 1; Index <= Segments; ++Index)
 	{
-		const FPass& Pass = Passes[PassIndex];
-		if (PassIndex == 1 && Width < 7.f)
+		// The stroke, a second one on another way, and then the first again, as the eye keeps it.
+		Stroke(Main[Index - 1], Main[Index], Height, 0.f, 0.12f, 1.7f, 1.f, true);
+		Stroke(Again[Index - 1], Again[Index], Height * 0.8f, 0.07f, 0.13f, 1.4f, 1.f, true);
+		Stroke(Main[Index - 1], Main[Index], Height * 0.7f, 0.13f, bStrong ? 0.42f : 0.22f, 0.8f, 0.6f, false);
+		RPGFXParts::Flash(Field, Look, (Main[Index - 1] + Main[Index]) * 0.5, 210.f * Height / 110.f, 0.26f, 0.32f);
+		if (bStrong && Index < Segments && (Index % 2 == 1 || FMath::RandBool()))
 		{
-			continue;
-		}
-		FVector Previous = Start;
-		for (int32 Index = 1; Index <= Segments; ++Index)
-		{
-			FVector Next = Start + Line * (static_cast<float>(Index) / Segments);
-			if (Index < Segments)
-			{
-				const float Reach = Jitter * Pass.Jitter;
-				Next += Side * FMath::FRandRange(-Reach, Reach) + Up * FMath::FRandRange(-Reach, Reach);
-			}
-
-			FRPGFXSprite Bolt = RPGFXParts::Make(ERPGFXSheet::Bolt, Look, (Previous + Next) * 0.5, 0.f, 0.f, Pass.Lifetime);
-			Bolt.Heading = Next - Previous;
-			Bolt.bStretched = true;
-			Bolt.SizeStart = Bolt.SizeEnd = FVector2f(static_cast<float>(FVector::Dist(Previous, Next)) + 1.f, Height * Pass.Height);
-			// Half of the pictures have side branches.
-			Bolt.SetFrames(PassIndex == 1 ? FMath::RandHelper(6) : FMath::RandRange(4, 15), 1);
-			Bolt.bFlipped = FMath::RandBool();
-			Bolt.Delay = Pass.Delay;
-			Bolt.FadeOut = Pass.Lifetime * 0.5f;
-			Bolt.Glow = Pass.Glow;
-			Bolt.Cover = 0.45f;
-			Bolt.Pull = 60.f;
-			Bolt.Importance = ERPGFXImportance::Key;
-			Field.Spawn(Bolt);
-			if (PassIndex == 0)
-			{
-				RPGFXParts::Flash(Field, Look, Bolt.Location, 210.f * Height / 110.f, 0.26f, 0.32f);
-			}
-			Previous = Next;
+			// A branch that finds the ground, or nothing.
+			const double Half = FMath::RandBool() ? 1.0 : -1.0;
+			const FVector Tip = Main[Index] + Along * FMath::FRandRange(50.f, 120.f) + Side * (Half * FMath::FRandRange(50.f, 125.f)) - FVector(0.0, 0.0, FMath::FRandRange(10.f, 70.f));
+			RPGFX::Discharge(Field, Main[Index], FVector(Tip.X, Tip.Y, FMath::Max(8.0, Tip.Z)), Look, Height * 0.5f, 0.02f);
 		}
 	}
 
-	RPGFXParts::Star(Field, Look, End, Height * 1.5f, true, 0.24f);
-	FRPGFXSprite Arcs = RPGFXParts::Make(ERPGFXSheet::Arcs, Look, End, Height * 1.4f, Height * 1.6f, 0.34f);
+	RPGFXParts::Star(Field, Look, End, Height * 1.6f, true, 0.24f);
+	FRPGFXSprite Arcs = RPGFXParts::Make(ERPGFXSheet::Arcs, Look, End, Height * 1.4f, Height * 1.8f, 0.38f);
 	Arcs.SetFrames(FMath::RandHelper(9), 7);
 	Arcs.Glow = 1.5f;
 	Arcs.Cover = 0.2f;
 	Arcs.Pull = 70.f;
 	Field.Spawn(Arcs);
-	RPGFX::Sparks(Field, End, -Line, 75.f, Width < 7.f ? 3 : 7, 800.f, Look);
+	RPGFX::Sparks(Field, End, -Line, 75.f, bStrong ? 9 : 3, 800.f, Look);
+	if (bStrong)
+	{
+		RPGFX::Aftermath(Field, End, 165.f + Width * 5.f, Look, 2.2f);
+		Field.FlashLight(FVector(End.X, End.Y, FMath::Max(End.Z, 85.0)), Look.LightColor(), 380.f, 1000.f, 0.3f);
+	}
+}
+
+void RPGFX::Discharge(ARPGFXField& Field, const FVector& Start, const FVector& End, const FRPGFXLook& Look, float Height, float Delay)
+{
+	const FVector Line = End - Start;
+	const double Length = Line.Size();
+	if (Length < 5.0)
+	{
+		return;
+	}
+	const FVector Side = (Line ^ FVector::UpVector).GetSafeNormal(UE_SMALL_NUMBER, FVector::RightVector);
+	const FVector Knee = Start + Line * FMath::FRandRange(0.35f, 0.65f) + Side * (Length * FMath::FRandRange(-0.2f, 0.2f)) + FVector(0.0, 0.0, Length * 0.12);
+	const FVector Places[] = { Start, Knee, End };
+	for (int32 Index = 1; Index < UE_ARRAY_COUNT(Places); ++Index)
+	{
+		FRPGFXSprite Bolt = RPGFXParts::Make(ERPGFXSheet::Bolt, Look, (Places[Index - 1] + Places[Index]) * 0.5, 0.f, 0.f, 0.14f);
+		Bolt.Heading = Places[Index] - Places[Index - 1];
+		Bolt.bStretched = true;
+		Bolt.SizeStart = Bolt.SizeEnd = FVector2f(static_cast<float>(FVector::Dist(Places[Index - 1], Places[Index])) + 1.f, Index == 1 ? Height : Height * 0.7f);
+		Bolt.SetFrames(FMath::RandRange(0, 11), 1);
+		Bolt.bFlipped = FMath::RandBool();
+		Bolt.Delay = Delay;
+		Bolt.Glow = 1.5f;
+		Bolt.Cover = 0.4f;
+		Bolt.Pull = 50.f;
+		Field.Spawn(Bolt);
+		Bolt.Delay = Delay + 0.14f;
+		Bolt.Lifetime = 0.24f;
+		Bolt.FadeOut = 0.2f;
+		Bolt.Glow = 0.8f;
+		Bolt.Opacity = 0.55f;
+		Bolt.Importance = ERPGFXImportance::Dust;
+		Field.Spawn(Bolt);
+	}
 }
 
 void RPGFX::Beam(ARPGFXField& Field, const FVector& Start, const FVector& End, const FRPGFXLook& Look, float Width, float Lifetime)
@@ -705,7 +1084,53 @@ void RPGFX::Beam(ARPGFXField& Field, const FVector& Start, const FVector& End, c
 	RPGFXParts::Flash(Field, Look, End, Height * 2.6f, Lifetime * 1.4f, 0.6f);
 	RPGFXParts::Star(Field, Look, End, Height * 1.4f, true, 0.24f);
 	RPGFX::Sparks(Field, End, -Line, 70.f, 7, 900.f, Look);
-	Field.FlashLight(End, Look.LightColor(), 260.f, 900.f, Lifetime * 1.5f);
+	Field.FlashLight(FVector(End.X, End.Y, FMath::Max(End.Z, 80.0)), Look.LightColor(), 260.f, 900.f, Lifetime * 1.5f);
+	// Streams are drawn anew many times a second and have to stay light.
+	if (Lifetime < 0.25f)
+	{
+		return;
+	}
+
+	const FVector Way = Line / Length;
+	const FVector Across = (FVector::UpVector ^ Way).GetSafeNormal(UE_SMALL_NUMBER, FVector::RightVector);
+	const int32 Number = FMath::Clamp(FMath::RoundToInt32(Length / 75.f), 3, 16);
+	for (int32 Index = 0; Index < Number; ++Index)
+	{
+		const float Share = (Index + 0.5f) / Number;
+		const FVector Spot = Start + Line * Share;
+		// Its light on the ground below
+		FRPGFXSprite Pool = RPGFXParts::Make(ERPGFXSheet::Glow, Look, RPGFXParts::OnGround(Spot), Height * 2.6f, Height * 1.6f, Lifetime * 1.4f);
+		Pool.SetFrames(0, 1);
+		Pool.bFlat = true;
+		Pool.FadeOut = Lifetime;
+		Pool.Opacity = 0.4f;
+		Pool.Cover = 0.f;
+		Pool.Importance = ERPGFXImportance::Dust;
+		Field.Spawn(Pool);
+
+		// Torn strands run along both sides, and stay when the ray itself is gone.
+		const float Half = Index % 2 == 0 ? 1.f : -1.f;
+		FRPGFXSprite Strand = RPGFXParts::Make(ERPGFXSheet::Wisp, Look, Spot + Across * (Half * Height * 0.26f), 0.f, 0.f, Lifetime * FMath::FRandRange(1.5f, 2.1f));
+		Strand.SizeStart = FVector2f(Height * 2.3f, Height * 0.8f);
+		Strand.SizeEnd = FVector2f(Height * 2.9f, Height * 0.3f);
+		Strand.Heading = Line;
+		Strand.bStretched = true;
+		Strand.SetFrames(0, 16, 22.f);
+		Strand.FramePhase = FMath::RandHelper(16);
+		Strand.Travel = Way * FMath::FRandRange(40.f, 130.f) + Across * (Half * Height * 0.25f);
+		Strand.FadeOut = Strand.Lifetime * 0.6f;
+		Strand.Opacity = 0.75f;
+		Strand.Glow = 1.2f;
+		Strand.Cover = 0.4f;
+		Strand.Pull = 50.f;
+		Field.Spawn(Strand);
+		if (Index % 2 == 0)
+		{
+			RPGFX::Sparks(Field, Spot, Across * Half + FVector(0.f, 0.f, 0.6f), 35.f, 2, 420.f, Look);
+		}
+	}
+	RPGFX::Aftermath(Field, End, FMath::Clamp(Height * 1.7f, 130.f, 260.f), Look, 2.f);
+	RPGFX::Signature(Field, End, FMath::Clamp(Height * 0.55f, 40.f, 88.f), Look);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -730,9 +1155,14 @@ namespace RPGFXParts
 		return Element == ERPGElement::Physical ? FLinearColor(5.f, 0.5f, 0.45f) : FRPGFXLook::ElementColor(Element);
 	}
 
-	/** Cracks that glow in the attack's colour. */
+	/** Cracks that glow in the attack's colour and cool down. */
 	void Cracks(ARPGFXField& Field, const FVector& Ground, float Diameter, ERPGElement Element, float Seconds)
 	{
+		if (Field.HasSheet(ERPGFXSheet::Scar))
+		{
+			RPGFX::Scar(Field, Ground, Diameter, Element, RPGFX::GetHostileRamp(Element), Seconds * 0.55f, Seconds);
+			return;
+		}
 		FRPGFXSprite Mark = Make(ERPGFXSheet::Aftermath, FRPGFXLook(Element), Ground, Diameter, Diameter, Seconds);
 		Paint(Mark, Element);
 		Mark.SetFrames(Element == ERPGElement::Frost ? 1 : (Element == ERPGElement::Fire ? 0 : 3), 1);
@@ -821,6 +1251,7 @@ void RPGFX::Crash(ARPGFXField& Field, const FVector& Ground, float Radius, ERPGE
 	Ring.bFlat = true;
 	Ring.Cover = 0.3f;
 	Field.Spawn(Ring);
+	RPGFX::Crown(Field, Ground, Radius * 2.2f, Radius * 1.9f, ERPGFXRamp::Rock, RPGFX::GetHostileRamp(Element), 0.45f);
 
 	if (Element == ERPGElement::Frost)
 	{
@@ -862,8 +1293,20 @@ void RPGFX::Slam(ARPGFXField& Field, const FVector& Ground, float Radius, ERPGEl
 	Star.Cover = 0.4f;
 	Field.Spawn(Star);
 
-	// A crown of spikes or flames stands at the rim for a moment.
-	constexpr int32 Number = 9;
+	const ERPGFXRamp Hot = RPGFX::GetHostileRamp(Element);
+	RPGFX::Crown(Field, Ground, Radius * 2.2f, Radius * 1.7f, ERPGFXRamp::Rock, Hot, 0.55f);
+	for (int32 Index = 0; Index < 7; ++Index)
+	{
+		// Slabs of the ground stand up around the blow.
+		const FVector Spot = Ground + RPGFXParts::Around(51.f * Index + FMath::FRandRange(-14.f, 14.f)) * Radius * FMath::FRandRange(0.4f, 0.72f);
+		const bool bRoots = Element == ERPGElement::Nature;
+		RPGFX::Sprout(Field, bRoots ? ERPGFXSheet::Roots : ERPGFXSheet::Ice, Spot, Radius * FMath::FRandRange(0.55f, 0.85f),
+			bRoots ? ERPGFXRamp::Bark : Element == ERPGElement::Frost ? ERPGFXRamp::Ice : ERPGFXRamp::Rock,
+			bRoots ? Hot : Element == ERPGElement::Frost ? ERPGFXRamp::Ice : ERPGFXRamp::Smoke, 0.02f * Index, 0.3f, 0.8f);
+	}
+
+	// A crown of flames stands at the rim for a moment.
+	constexpr int32 Number = 7;
 	for (int32 Index = 0; Index < Number; ++Index)
 	{
 		const FVector Spot = Ground + RPGFXParts::Around(360.f * Index / Number + FMath::FRandRange(-10.f, 10.f)) * Radius * FMath::FRandRange(0.62f, 0.86f);
@@ -880,7 +1323,7 @@ void RPGFX::Slam(ARPGFXField& Field, const FVector& Ground, float Radius, ERPGEl
 	}
 }
 
-void RPGFX::Cut(ARPGFXField& Field, const FVector& Origin, const FVector& Center, float Radius, ERPGElement Element)
+void RPGFX::Cut(ARPGFXField& Field, const FVector& Origin, const FVector& Center, float Radius, ERPGElement Element, bool bTrailed)
 {
 	const FVector Direction = (Center - Origin).GetSafeNormal2D();
 	if (Direction.IsNearlyZero())
@@ -888,23 +1331,16 @@ void RPGFX::Cut(ARPGFXField& Field, const FVector& Origin, const FVector& Center
 		return;
 	}
 
-	// A crescent that hangs over the ground at the height of a waist. Its middle lies 43 degrees before the picture's right side.
-	const bool bBackhand = FMath::RandBool();
-	const FVector Pivot = Center - Direction * Radius * 0.55f;
-	FRPGFXSprite Blade = RPGFXParts::Make(ERPGFXSheet::Slash, FRPGFXLook(ERPGElement::Physical), FVector(Pivot.X, Pivot.Y, Center.Z + 55.0),
-		Radius * 2.9f, Radius * 3.1f, 0.3f);
-	Blade.SetRamps(ERPGFXRamp::Physical, RPGFX::GetHostileRamp(Element));
-	Blade.SetFrames(0, 8);
-	Blade.bFlat = true;
-	Blade.Heading = Direction;
-	Blade.Roll = bBackhand ? 28.f : 58.f;
-	Blade.Glow = 1.5f;
-	Blade.Cover = 0.5f;
-	Blade.Importance = ERPGFXImportance::Key;
-	Field.Spawn(Blade);
+	if (!bTrailed)
+	{
+		// From high on one side down to the ground on the other: a chop, and not the flat cut of the player.
+		const FVector Pivot = Center - Direction * Radius * 0.75f;
+		RPGFX::Arc(Field, Pivot, Direction, Radius * 1.55f, 105.f, FMath::RandBool(), 0.75f, RPGFX::MakeHostileStyle(Element), 0.07f);
+	}
 
-	RPGFXParts::HostileSparks(Field, Center + FVector(0.f, 0.f, 30.f), Direction + FVector(0.f, 0.f, 0.5f), 50.f, 7, 800.f, Element);
-	RPGFX::Smoke(Field, Center + FVector(0.f, 0.f, 12.f), Radius * 0.6f, 3, ERPGFXRamp::Smoke, 0.45f);
+	// Where it ends, the ground is scratched.
+	RPGFXParts::HostileSparks(Field, Center + FVector(0.f, 0.f, 18.f), Direction + FVector(0.f, 0.f, 0.35f), 32.f, 6, 750.f, Element);
+	RPGFX::Smoke(Field, Center + FVector(0.f, 0.f, 12.f), Radius * 0.5f, 3, ERPGFXRamp::Smoke, 0.45f);
 	RPGFX::Debris(Field, Center, 3, 600.f, 13.f, ERPGFXRamp::Rock);
 }
 

@@ -1,0 +1,17 @@
+# The bot plays the first nine minutes of the open forest as Assassin: does it get around the trees, do camps come, how fast does it rise?
+0 fresh
+0.5 rpg.Class Assassin
+2 rpg.Seed 7
+5 rpg.Autoplay 1 average quit journey
+45 shot showui filename="@OUT@/0045.png"
+90 shot showui filename="@OUT@/0090.png"
+135 shot showui filename="@OUT@/0135.png"
+180 shot showui filename="@OUT@/0180.png"
+225 shot showui filename="@OUT@/0225.png"
+270 shot showui filename="@OUT@/0270.png"
+315 shot showui filename="@OUT@/0315.png"
+360 shot showui filename="@OUT@/0360.png"
+405 shot showui filename="@OUT@/0405.png"
+450 shot showui filename="@OUT@/0450.png"
+495 shot showui filename="@OUT@/0495.png"
+545 quit

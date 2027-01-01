@@ -2,7 +2,8 @@
 
 One walk up and to the right: from the stone circle onto the hill of gallows, along the lane of crows, through the camp of the
 army that came, past the outer wall with its ditch and its breach, over the drawbridge and into the barbican, where the
-Gatekeeper hangs in the chains of his own portcullis. Behind him lies the Red Courtyard. As in blackwood.py and redford.py
+Gatekeeper hangs in the chains of his own portcullis. Behind him lies the Red Courtyard. Below the wall, on the camera's side,
+lies the open field of the siege, see openwood.py: its trenches, its dead, and a tower that never got to the wall. As in blackwood.py and redford.py
 the walkable ground is a union of simple shapes at Z = 0. The hill falls away up the screen as well, so that the camera sees
 all who hang there from head to foot. The ground dives into the DITCH, and the drawbridge is a WAY over it.
 """
@@ -13,10 +14,12 @@ import random
 
 import blackwood as wood
 import kit
+import openwood
 import kit_forest as forest
 import kit_ground
 import kit_river as river
 import kit_siege as siege
+import kit_wonders as wonders
 import redford as ford
 import rpg_mesh as shapes
 import sleepers
@@ -52,8 +55,14 @@ TRACK = [(0, -900), (40, 350), (230, 1150), (330, 1800), (430, 2500), (640, 3030
 DITCH_HALF, DITCH_Z, WATER_Z = 130, -165, -122
 DITCH = [(2830, 5750), (2830, 9250), (2800, 9700), (2560, 9990), (1700, 10060), (400, 9900)]
 WALL_X, WALL_HIGH, BREACH = 3050, 520, (7560, 8180)
+# What was dug into the field: two trenches and the long grave, as (depth, shape)
+TRENCHES = [[(-650, 3950), (-420, 4350), (-560, 4800), (-330, 5150)], [(-300, 6150), (-80, 6500), (-260, 6950), (-40, 7300)]]
+GRAVE = (-1120, 5900, -560, 6650)
+PITS = [(-85, ("path", 72, line)) for line in TRENCHES] + [(-105, ("room", *GRAVE, 130))]
 GATE_X, GATE_Y = 3560, 11300
 BOSS_AT = (3230, GATE_Y)
+AT = openwood.AT["gallowsgate"]
+LANDMARKS = [(wonders.lost_tower, -650, 8250, 520), (wonders.long_grave, -840, 6275, 0), (wonders.sunlit_banners, -900, 2700, 520)]
 
 EARTH, OVER = ford._boxed(ROOMS.values()), ford._boxed(WAYS.values())
 
@@ -70,8 +79,9 @@ def edge(x, y):
     return min(dry(x, y), ford._nearest(x, y, OVER) + 6 * wobble(x, y))
 
 
-def outward(x, y):
-    dx, dy = dry(x + 20, y) - dry(x - 20, y), dry(x, y + 20) - dry(x, y - 20)
+def outward(x, y, field=None):
+    field = field or dry
+    dx, dy = field(x + 20, y) - field(x - 20, y), field(x, y + 20) - field(x, y - 20)
     size = math.hypot(dx, dy) or 1.0
     return dx / size, dy / size
 
@@ -82,12 +92,33 @@ def ditch(x, y):
     return wood._line(x, y, DITCH) - DITCH_HALF + full + 16 * wobble(x * 1.3, y * 1.3)
 
 
+def pit(x, y):
+    """Distance to the nearest pit, negative in it."""
+    return min(wood._room(x, y, shape) for _, shape in PITS) + 12 * wobble(x * 1.4, y * 1.4 + 70)
+
+
+def walk(x, y):
+    return openwood.walk(x + AT[0], y + AT[1])
+
+
+@functools.lru_cache(maxsize=None)
+def firm(x, y):
+    """Distance to all walkable earth, with the open field and the land of the neighbours."""
+    X, Y = x + AT[0], y + AT[1]
+    return min(dry(x, y), openwood.wild(X, Y), *(openwood.near(name, X, Y) for name in openwood.AT if name != "gallowsgate"))
+
+
 @functools.lru_cache(maxsize=None)
 def ground(x, y):
-    d = dry(x, y)
-    if d <= 0:
+    if dry(x, y) <= 0:
         return 0.0
-    gx, gy = outward(x, y)
+    d = firm(x, y)
+    if d <= 0:
+        return openwood.under("gallowsgate", x, y)
+    hole = pit(x, y)
+    if hole < 130:
+        return min(z * smooth(45, -45, wood._room(x, y, shape) + 12 * wobble(x * 1.4, y * 1.4 + 70)) for z, shape in PITS)
+    gx, gy = outward(x, y, firm)
     hill = 0.9 * gx - 0.43 * gy
     camp, yard = smooth(3300, 4300, y), smooth(10120, 10300, y) * smooth(12800, 12450, y)
     if hill > 0:
@@ -137,7 +168,8 @@ LOOK = {"Exposure": 0.72, "Fill": 1.4, "Moon": 5.4, "MoonPitch": -47, "MoonYaw":
         # A storm that never breaks: ash and sparks fly across the screen, and the hill drips
         "Wind": [20.0, 62.0, 0.0], "Crows": 2.0, "Sparks": 1.5, "Moths": 0.4,
         "Life": [{"Kind": "Ash", "Count": 44, "Opacity": 0.8}, {"Kind": "Mist", "Count": 16}, {"Kind": "Leaves", "Count": 14, "Color": [0.8, 0.6, 0.45]},
-                 {"Kind": "Drips", "Count": 6, "Blood": True, "Area": [-1500, -900, 4000, 3900]}, {"Kind": "Drips", "Count": 3, "Blood": True, "Area": [1500, 6200, 4500, 13000]}]}
+                 {"Kind": "Drips", "Count": 6, "Blood": True, "Area": [-1500, -900, 4000, 3900]}, {"Kind": "Drips", "Count": 3, "Blood": True, "Area": [1500, 6200, 4500, 13000]}],
+        **openwood.CALM}
 
 ENCOUNTER = {
     "start": [10, -120],
@@ -178,11 +210,19 @@ def _floors():
     return result
 
 
-FLOORS = _floors()
+CLEARINGS = [_floors()[i:i + 4] for i in range(0, len(_floors()), 4)]
+
+
+def __getattr__(name):
+    """FLOORS are the clearings and the open field around them, made when asked for."""
+    if name == "FLOORS":
+        return CLEARINGS + openwood.floors("gallowsgate")
+    raise AttributeError(name)
 
 
 # The ground
 
+CHESTS = [(-1900, 8300), (-2350, 3700)]  # Those of the open field, see the file of the world
 MUD = [(1650, 4650, 210), (2060, 4300, 190), (1560, 5600, 200), (2260, 5350, 230), (2300, 7850, 260), (1700, 7300, 180), (1800, 8350, 200), (260, 1700, 150), (620, 2250, 170)]
 
 
@@ -221,7 +261,7 @@ def land(s):
         d = dry(x, y)
         v = 0.72 + 0.28 * min(1.0, max(0.0, -d) / 200) if d < 0 else 0.66 - 0.24 * min(1.0, d / 500)
         w = wobble(x * 0.6, y * 0.6)
-        v *= 0.92 + 0.08 * w
+        v = openwood.shade("gallowsgate", x, y, v) * (0.92 + 0.08 * w)
         return (v, v * (0.96 + 0.03 * w), v)
 
     @functools.lru_cache(maxsize=None)
@@ -235,11 +275,11 @@ def land(s):
         return x, y, ground(x, y)
 
     uv = lambda p, size: (p[1] / size, -p[0] / size)
-    for i in range(-20, 66):
+    for i in range(-48, 66):
         for j in range(-28, 182):
             x, y = i * step, j * step
             middle, behind = dry(x + 40, y + 40), x > 3720 and y > 6000
-            if middle > (700 if x < spine(y) else 2900) or (behind and not (abs(y - 7870) < 800 and x < 4700) and not (abs(y - GATE_Y) < 420) and y < 12500):
+            if firm(x + 40, y + 40) > (700 if x < spine(y) else 2900) or (middle > 0 and not openwood.mine("gallowsgate", x, y, 260)) or (behind and not (abs(y - 7870) < 800 and x < 4700) and not (abs(y - GATE_Y) < 420) and y < 12500):
                 continue
             quad = [corner(*c) for c in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
             steep = max(q[2] for q in quad) - min(q[2] for q in quad) > step * 0.85
@@ -280,31 +320,6 @@ def spine(y):
     return p + (q - p) * (y - a) / (b - a)
 
 
-def borders(s):
-    """Invisible walls: cells along the edge, joined into long boxes."""
-    size, runs = 80, {}
-    for i in range(-10, 60):
-        row, j = [], -10
-        while j < 162:
-            k = j
-            while k < 162 and 22 < edge((i + 0.5) * size, (k + 0.5) * size) < 190:
-                k += 1
-            if k > j:
-                row.append((j, k))
-            j = max(k, j + 1)
-        runs[i] = row
-    done = set()
-    for i, row in runs.items():
-        for span in row:
-            if (i, span) in done:
-                continue
-            k = i
-            while span in runs.get(k, ()):
-                done.add((k, span))
-                k += 1
-            s.block(i * size, k * size, span[0] * size, span[1] * size)
-
-
 # Filling in
 
 class Planter(wood.Planter):
@@ -313,6 +328,8 @@ class Planter(wood.Planter):
     def put(self, prop, x, y, radius, yaw=0.0, scale=1.0, sink=0.0, tall=None, half=30, low=0.0):
         z = ground(x, y) - sink
         if not self.free(x, y, radius) or (tall and hides(x, y, z + tall * scale, half * scale, z + low * scale)):
+            return False
+        if tall and tall >= 450 and self.crowded(x, y):
             return False
         self.taken.append((x, y, radius))
         self.s.put(prop, (x, y, z), yaw, scale)
@@ -351,13 +368,13 @@ def growth(s, planter):
     """Rocks, brambles and bushes along the edge, pines and dead trees where the army has left any, and gallows down the whole hill."""
     rng = planter.rng
     rocks, timber = [forest.boulder(1, 78), forest.boulder(2, 55)], [forest.stump(1), forest.stump(3)]
-    bushes, shrubs, briar = [forest.bush(1), forest.bush(2, 120)], [forest.shrub(1), forest.shrub(2, 75)], [forest.brambles(1), forest.brambles(2, 260, 135)]
+    bushes, shrubs, briar = openwood.soft()[:2], openwood.soft()[2:], [forest.brambles(1), forest.brambles(2, 260, 135)]
     points, volley = [siege.stakes(2), siege.stakes(4, 190)], [siege.arrows(1), siege.arrows(2, 6, 60)]
     for _ in range(15000):
         y = rng.uniform(-1500, 13000)
         x = spine(y) + rng.uniform(-1000, 2600)
         d = edge(x, y)
-        if not 24 < d < 1500 or rng.random() < d / 1900 or (x > WALL_X - 190 and 6000 < y < 12440) or ditch(x, y) < 45 or (x > 1900 and 10150 < y < 12440):
+        if not 24 < d < 1500 or (d > 260 and walk(x, y) < 20) or not openwood.mine("gallowsgate", x, y) or rng.random() < d / 1900 or (x > WALL_X - 190 and 6000 < y < 12440) or ditch(x, y) < 45 or (x > 1900 and 10150 < y < 12440):
             continue
         dice, open_hill = rng.random(), y < 3600
         if dice < 0.25:
@@ -379,7 +396,7 @@ def growth(s, planter):
         y = rng.uniform(-1900, 13600)
         x = spine(y) + rng.uniform(-900, 3000)
         d = edge(x, y)
-        if not 150 < d < 2700 or (x > 1900 and 5900 < y < 12600) or ditch(x, y) < 90 or rng.random() > (0.2 if y < 3500 else 0.34):
+        if not 150 < d < 2700 or walk(x, y) < 120 or not openwood.mine("gallowsgate", x, y) or (x > 1900 and 5900 < y < 12600) or ditch(x, y) < 90 or rng.random() > (0.2 if y < 3500 else 0.34):
             continue
         if d > 900 and rng.random() < 0.6:
             planter.put(rng.choice(pines), x, y, 130, rng.uniform(0, 360), rng.uniform(0.8, 1.15), tall=780, half=130)
@@ -761,6 +778,37 @@ def barbican(s, planter):
     blood(s, [(3080, GATE_Y, 440), (2960, 11180, 300), (2980, 11450, 300), (2560, 11010, 230), (2860, 11860, 230), (2300, 11460, 220), (2880, 10860, 220), (3230, 11980, 320), (3190, 10930, 300), (3200, 11640, 280), (2700, 11300, 200), (2480, 11600, 160)])
 
 
+def trenches(s, planter):
+    """Two trenches, from which an army looked at a wall for a year. Boards on their floors, baskets towards the enemy."""
+    rng, baskets, rows = random.Random(25), [siege.gabion(1, 3), siege.gabion(2)], [siege.stakes(1, 230), siege.stakes(3, 230)]
+    for n, line in enumerate(TRENCHES):
+        for i, (x, y, yaw) in enumerate(ford._along(line, 190, 60)):
+            s.put(river.duckboard(1 + i % 3, 190, 90), (x, y, -84), yaw - 90)
+            s.put(river.wattle(i % 3, 190, 60), (x + 84, y, -58), yaw - 90)
+            s.put(baskets[i % 2], (x + 165, y, 0), rng.uniform(-8, 8), 0.85)
+            s.block(x + 125, x + 205, y - 80, y + 80)
+            if i % 2:
+                s.put(rows[i // 2 % 2], (x + 330, y + 40, 0), 180 + rng.uniform(-8, 8), 0.9)
+                s.block(x + 295, x + 365, y - 60, y + 140)
+            if i % 3 == 1:
+                s.put(forest.corpse(i % 4), (x, y, -78), yaw + rng.uniform(-20, 20))
+            planter.taken += [(x + 120, y, 250)]
+        x, y = line[1]
+        s.put(siege.ladder(3, 190), (x - 84, y, -80), 180, 1.0)
+        torch(s, planter, x - 150, y + 90, 16, n == 0)
+        s.light((x + 10, y + 260, -10), LAMP, 7, 420, 0.2)
+        s.put(kit.candles(2), (x + 20, y + 260, -80), 0, 1.2)
+
+
+def field_of_the_siege(s, planter):
+    """The open field below the wall: dead trees, and what two thousand men left behind."""
+    rng = planter.rng
+    burnt, dead = [forest.bare_tree(1, 520, True), forest.bare_tree(2, 600, True)], [forest.bare_tree(3, 560), forest.bare_tree(4, 660)]
+    planter.MOST_TREES = 5
+    kind = lambda x, y, dice: (rng.choice(burnt), 130, 560, 120, 200) if dice < 0.7 else (rng.choice(dead), 130, 620, 140, 200)
+    openwood.plant(s, "gallowsgate", planter, 76, kind, scenes=wonders.SIEGE, landmarks=LANDMARKS, apart=1350)
+
+
 def mist(s):
     # It lies in the valley behind the hill, and smoke drifts out of the camp
     for x, y in ((1500, 300), (2000, 1500), (2100, 2700), (2900, 900), (3000, 2200), (1700, 3300)):
@@ -774,15 +822,19 @@ def mist(s):
 
 
 def plants(s):
-    """Dry grass and thistles on the hill, nettles in the camp, and ivy over every wall."""
+    """Pale grass over the hill and the field, and ivy over every wall."""
     def height(x, y):
+        if edge(x, y) > 60 and not openwood.mine("gallowsgate", x, y) or pit(x, y) < 50:
+            return None
         if x > WALL_X - 20 and y > 6000 and edge(x, y) > 0 or ditch(x, y) < -30 and dry(x, y) > 0:
             return None
         return ground(x, y)
 
     south, north = BREACH
     fronts = [(WALL_X, 6420, south - 30, -90, 430), (WALL_X, north + 40, 9560, -90, 430), (GATE_X - 26, 10290, 10660, 0, 420), (GATE_X - 26, 11960, 12340, 0, 420), (1956, 10220, 12340, -270, 40)]
-    kit_ground.siege(s, edge, height, tracks, fronts)
+    lush = lambda x, y: edge(x, y) if edge(x, y) < 200 else min(edge(x, y), 200 + max(0.0, walk(x, y)))
+    patches = lambda x, y: openwood.patches(x + AT[0], y + AT[1])
+    kit_ground.siege(s, lush, height, tracks, fronts, (-3900, -1500, 3900, 13100), openwood.camps("gallowsgate"), s.finds, patches)
 
 
 def build():
@@ -790,11 +842,18 @@ def build():
     s = Stage()
     planter = Planter(s, 13)
     land(s)
-    borders(s)
-    for place in (arrival, hill, lane, camp, road, outer_wall, moat, drawbridge, barbican):
+    openwood.walls(s, "gallowsgate")
+    for place in (arrival, hill, lane, camp, road, outer_wall, moat, drawbridge, barbican, trenches):
         place(s, planter)
+    # Watchfires, chests and the shrine are placed by the game: nothing grows through them
+    planter.taken += [(x, y, 140) for x, y in ((0, 300), (2500, 9700), (900, 1600), (1500, 8300), (2250, 4900), *CHESTS)]
+    openwood.solid(s, "gallowsgate")
+    field_of_the_siege(s, planter)
     growth(s, planter)
     mist(s)
+    import kit_wilds  # here, because it reads this file too
+    kit_wilds.thin_lights(s, CLEARINGS + openwood.floors("gallowsgate"), (9, 10))
     kit_ground.hang(s)
     plants(s)
+    kit_wilds.give_way(s, "gallowsgate")
     return s

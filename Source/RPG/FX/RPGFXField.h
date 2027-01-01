@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "FX/RPGFXBlow.h"
 #include "FX/RPGFXTypes.h"
 #include "GameFramework/Actor.h"
 #include "RPGFXField.generated.h"
@@ -10,6 +11,8 @@ class UMaterialInterface;
 class UPointLightComponent;
 class UStaticMesh;
 class UTexture2D;
+
+DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnSlowMotion, float /*RealSeconds*/, float /*Speed*/);
 
 /**
  * Draws every effect sprite in a world, for spells and enemies alike. Quads are instances of one plane per sheet, so any
@@ -32,6 +35,13 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	bool HasArt() const { return bHasArt; }
+	/** Whether the picture of a sheet that may be missing is there. */
+	bool HasSheet(ERPGFXSheet Sheet) const { return SheetTextures.IsValidIndex(static_cast<int32>(Sheet)) && SheetTextures[static_cast<int32>(Sheet)] != nullptr; }
+
+	/** Set by Magic while a blow deals its damage, read by whoever shows the wound. Empty at any other time. */
+	FRPGBlowLook Blow;
+	/** Somebody asks for a moment in slow motion. Heard by Gore, which owns the time. */
+	FRPGOnSlowMotion OnSlowMotion;
 
 	// Sprites
 	FRPGFXHandle Spawn(const FRPGFXSprite& Sprite);
@@ -118,6 +128,7 @@ private:
 		float Age = 0.f;
 		/** Travelled distance or time until the next puff of the trail. */
 		float NextPuff = 0.f;
+		FVector PuffLocation = FVector::ZeroVector;
 		int32 Puffs = 0;
 	};
 

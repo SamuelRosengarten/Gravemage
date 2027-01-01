@@ -1,0 +1,31 @@
+# How long a frame takes at the heaviest places, alone on the machine, and where the time goes: "Frames:" and the GPU profile in the log.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+2.5 r.ProfileGPU.ShowUI 0
+6 rpg.Teleport 2700 6900
+12 rpg.Frames 1
+12.2 rpg.Walk 3600 7400
+16 rpg.Frames 0
+16.5 ProfileGPU
+17.5 shot showui filename="@OUT@/thicket.png"
+19 rpg.Teleport 8300 14500
+25 rpg.Frames 1
+25.2 rpg.Walk 9200 15000
+29 rpg.Frames 0
+29.5 ProfileGPU
+30.5 shot showui filename="@OUT@/fields.png"
+32 rpg.Teleport 13000 24200
+38 rpg.Frames 1
+38.2 rpg.Walk 13900 24700
+42 rpg.Frames 0
+42.5 ProfileGPU
+43.5 shot showui filename="@OUT@/road.png"
+45 rpg.Teleport 9400 36400
+51 rpg.Frames 1
+51.2 rpg.Walk 10300 36900
+55 rpg.Frames 0
+55.5 ProfileGPU
+56.5 shot showui filename="@OUT@/hill.png"
+58 quit

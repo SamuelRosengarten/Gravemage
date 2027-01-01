@@ -1,0 +1,47 @@
+# The shock of a big attack throws its own caster back. Written by combat.py. The log must say:
+#   Combat: Fireball pushes its caster back, a step of 95 cm
+#   Combat: TyrantStride throws its caster back, a roll of 260 cm, ... of them free   twice, and the second time a dash ends it
+#   Combat: the world is struck by ...   for each place where an attack lands, which is what OnWorldStruck says
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Mage
+4.00 rpg.God
+4.20 rpg.CombatTrace 1
+4.80 Input.+key Gamepad_RightY 1
+5.50 rpg.Kill Enemies
+5.55 rpg.Teleport 30 1300
+5.60 rpg.ResetWands
+5.65 rpg.GiveWand WandCandle 1
+5.75 rpg.Spawn Oathbroken 5 420
+6.40 Input.+key RightMouseButton 1
+6.55 Input.-key RightMouseButton
+6.82 shot showui filename="@OUT@/1-step-a.png"
+7.00 shot showui filename="@OUT@/1-step-b.png"
+7.20 shot showui filename="@OUT@/1-step-c.png"
+7.60 shot showui filename="@OUT@/1-step-d.png"
+8.70 rpg.Kill Enemies
+8.75 rpg.Teleport 30 1300
+8.80 rpg.ResetWands
+8.85 rpg.GiveWand StaffTyrantFemur 1
+8.95 rpg.Spawn Oathbroken 5 420
+9.60 Input.+key RightMouseButton 1
+9.75 Input.-key RightMouseButton
+10.02 shot showui filename="@OUT@/2-roll-a.png"
+10.20 shot showui filename="@OUT@/2-roll-b.png"
+10.40 shot showui filename="@OUT@/2-roll-c.png"
+10.80 shot showui filename="@OUT@/2-roll-d.png"
+11.90 rpg.Kill Enemies
+11.95 rpg.Teleport 30 1300
+12.00 rpg.ResetWands
+12.05 rpg.GiveWand StaffTyrantFemur 1
+12.15 rpg.Spawn Oathbroken 5 420
+12.80 Input.+key RightMouseButton 1
+12.95 Input.-key RightMouseButton
+13.22 shot showui filename="@OUT@/3-dash-a.png"
+13.25 Input.+key SpaceBar 1
+13.35 Input.-key SpaceBar
+13.40 shot showui filename="@OUT@/3-dash-b.png"
+13.60 shot showui filename="@OUT@/3-dash-c.png"
+14.00 shot showui filename="@OUT@/3-dash-d.png"
+15.10 rpg.Kill Enemies
+16.00 quit

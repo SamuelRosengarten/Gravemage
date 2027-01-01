@@ -51,14 +51,19 @@ class Hangman(acting.Actor):
         (0.55, dict(hips=(-5, 0, -2), hips_r=(2, 4, 4), body=(4, 10, 6), head=(-14, 10, 12), hand_r=(14, -34, 68), hand_l=(14, 30, 64), foot_r=(-14, -2, 2, 20))),
         (1.0, {}),
     ]
-    # Jerked upwards once, as on the day itself. Then somebody cuts the rope.
+    # Pulled up once more, as on the day itself. He reaches for the rope, kicks, and hangs still. Then he falls on his back, and the gallows
+    # stands over him again.
     death = [
         (0.0, {}),
-        (0.18, dict(hips=(-3, 0, 26), hips_r=(0, -6, 10), body=(0, -14, 6), head=(0, -34, 10), hand_r=(4, -28, 72), hand_l=(4, 28, 72), limp=(1,)), "out"),
-        (0.30, dict(hips=(-3, 0, 27), hips_r=(6, -2, -12), body=(0, -6, -8), head=(0, -38, -8), hand_r=(6, -26, 58), hand_l=(6, 26, 56), limp=(1,))),
-        (0.52, dict(hips=(-4, 2, -46), hips_r=(0, 22, 4), body=(0, 30, 0), head=(10, 20, 10), hand_r=(14, -34, 60), hand_l=(16, 34, 60), foot_l=(16, 10, 0, 0), foot_r=(-16, -12, 0, 50)), "fast"),
-        (0.72, dict(hips=(-2, 12, -58), hips_r=(62, 40, 12), body=(10, 12, 0), head=(-10, 10, 20), hand_r=(34, -30, 84), hand_l=(30, 40, 90), foot_l=(10, 12, 2, 0), foot_r=(-8, 2, 4, 0), limp=(1,))),
-        (1.0, dict(hips=(-2, 14, -61), hips_r=(82, 40, 14), body=(8, 10, 0), head=(-18, 12, 24), hand_r=(36, -26, 82), hand_l=(30, 42, 86), foot_l=(8, 10, 0, 0), foot_r=(-10, 2, 0, 0), limp=(1,))),
+        (0.11, dict(hips=(-3, 0, 25), hips_r=(0, -6, 10), body=(0, -14, 6), head=(0, -30, 10), hand_r=(9, -9, 122), hand_l=(9, 10, 124), limp=(1,)), "out"),
+        (0.20, dict(hips=(-3, 2, 26), hips_r=(8, -2, -12), body=(0, -10, -8), head=(6, -34, -8), hand_r=(8, -8, 124), hand_l=(8, 11, 122), foot_l=(24, 0, 12, 0), foot_r=(-16, 0, 6, 0), limp=(1,))),
+        (0.28, dict(hips=(-3, -2, 25), hips_r=(-8, -4, 12), body=(0, -12, 8), head=(-6, -34, 8), hand_r=(9, -9, 121), hand_l=(8, 9, 125), foot_l=(-16, 0, 6, 0), foot_r=(22, 0, 12, 0), limp=(1,))),
+        (0.36, dict(hips=(-3, 0, 26), hips_r=(2, -2, -6), body=(0, -6, -4), head=(0, -30, 0), hand_r=(6, -18, 92), hand_l=(7, 20, 90), foot_l=(8, 0, 3, 0), foot_r=(-6, 0, 2, 0), limp=(1,))),
+        (0.47, dict(hips=(-3, 0, 25), hips_r=(0, 0, 6), body=(0, 2, 2), head=(8, 6, 6), hand_r=(4, -22, 55), hand_l=(4, 22, 54), limp=(1,))),
+        (0.60, dict(hips=(-4, 0, -40), hips_r=(0, -14, 8), body=(0, 20, 4), head=(10, 26, 10), hand_r=(10, -36, 66), hand_l=(12, 36, 64), foot_l=(18, 8, 0, 0), foot_r=(-8, -8, 0, 40)), "fast"),
+        (0.78, dict(hips=(-12, 0, -55), hips_r=(3, -84, 10), body=(0, -2, 0), head=(-8, -20, 26), hand_r=(4, -50, 100), hand_l=(6, 50, 116), foot_l=(12, 9, 8, 0), foot_r=(4, -6, 0, 0), limp=(1,)), "fast"),
+        (0.86, dict(hips=(-12, 0, -52), hips_r=(3, -79, 10), body=(0, 4, 0), head=(6, 6, 30), hand_r=(10, -49, 100), hand_l=(12, 49, 114), foot_l=(10, 9, 6, 0), foot_r=(4, -6, 3, 0), limp=(1,)), "out"),
+        (1.0, dict(hips=(-12, 0, -56), hips_r=(3, -85, 10), body=(0, 2, 0), head=(-4, -8, 34), hand_r=(0, -52, 98), hand_l=(0, 51, 116), foot_l=(8, 9, 0, 0), foot_r=(2, -6, 0, 0), limp=(1,))),
     ]
 
     def idle(self, stance, t):
@@ -97,6 +102,7 @@ class Flock(acting.Actor):
     """Nine birds that think one thought. They never hold still, so no clip of them does."""
 
     speed = 300.0
+    seconds = {**acting.Actor.seconds, "Attack2": 1.15}
     count = 9
 
     def orbit(self, i, t, turns=1.0, wide=1.0, lift=0.0, flaps=7):
@@ -120,6 +126,12 @@ class Flock(acting.Actor):
         shake = swing(t, 5, i * 0.31)
         return (120 - i * 27, 28 * lane + 4 * shake, 52 + 16 * math.sin(i * 1.9) + 5 * shake, -6 * lane, 7, 30 * shake, 26 + 18 * shake, 52)
 
+    def ring(self, i, t, wide):
+        """All around him, beaks inwards."""
+        a = math.tau * i / self.count + 0.9 * t
+        shake = swing(t, 6, i * 0.31)
+        return (18 + wide * math.cos(a), wide * math.sin(a), 62 + 20 * math.sin(i * 2.4) + 0.16 * wide + 4 * shake, math.degrees(a) + 180, 10, 0, 22 + 40 * shake, 10)
+
     @staticmethod
     def mix(a, b, s):
         turn = (b[3] - a[3] + 180) % 360 - 180
@@ -138,6 +150,12 @@ class Flock(acting.Actor):
                 return self.mix(self.orbit(i, t, 2.2 * min(1.0, t * 3)), wheel, ease(min(1.0, t / 0.34)))
             dive = self.mix(wheel, self.spear(i, t), min(1.0, max(0.0, (t - 0.5 - 0.008 * i) / 0.10)) ** 2)
             return dive if t < 0.84 else self.mix(dive, home, ease((t - 0.84) / 0.16))
+        if action == "Attack2":
+            # Outwards into a wide ring, still for a moment, and then all of them at once into the middle
+            if t < 0.5:
+                return self.mix(home, self.ring(i, t, 176), ease(min(1.0, t / 0.36)))
+            dive = self.mix(self.ring(i, t, 176), (*self.ring(i, t, 26)[:6], 34, 46), min(1.0, max(0.0, (t - 0.5 - 0.004 * (i % 3)) / 0.10)) ** 2)
+            return dive if t < 0.68 else self.mix(dive, home, ease((t - 0.68) / 0.32))
         if action == "Hit":
             s = math.sin(math.pi * min(1.0, t)) ** 0.7 if 0 < t < 1 else 0.0
             x, y, z, yaw, *_ = home
@@ -154,82 +172,5 @@ class Flock(acting.Actor):
         return {**acting.DEFAULTS, **{f"fly_{i}": self.bird(action, i, t) for i in range(self.count)}}
 
 
-class Gatekeeper(acting.Actor):
-    """Every move begins in the legs and arrives late. He has all the time in the world: nobody ever left through his gate."""
-
-    speed = 190.0
-    seconds = {**acting.Actor.seconds, "Attack": 1.9, "Cast": 1.6, "Walk": 1.15, "Death": 1.6, "Wake": 2.4, "Sleep": 3.0}
-    stance = dict(hips=(0, 0, -14), hips_r=(0, 5, -12), body=(0, 9, -6), head=(0, -8, 16), hand_r=(84, -172, 214), aim=(0.34, -0.30, 0.89), edge=(0.9, -0.2, -0.3), hand_l=(62, 176, 196), foot_l=(28, 10, 0, 0), foot_r=(-24, -10, 0, 0))
-    # Hangs in the chains of his own gate, the axe still in the fist that no longer opens.
-    asleep = dict(hips=(-6, 0, -30), hips_r=(0, 7, 0), body=(0, 12, 0), head=(0, 30, 8), hand_r=(-36, -192, 500), aim=(0.16, 0.10, -0.98), edge=(0.96, -0.2, 0.15), hand_l=(-36, 196, 506), foot_l=(-10, 4, 0, 0), foot_r=(14, -4, 0, 0))
-    # Both hands over the head, and down with the weight of a drawbridge.
-    attack = [
-        (0.0, {}),
-        (0.20, dict(hips=(-4, 0, -26), hips_r=(0, 8, -24), body=(0, 14, -14), head=(0, -14, 30), hand_r=(92, -96, 226), aim=(0.1, -0.42, 0.9), edge=(0.95, 0.1, 0), grip=(1,), hold=(-72,), foot_l=(34, 12, 0, 0), foot_r=(-36, -12, 0, 0))),
-        (0.42, dict(hips=(-30, 0, -6), hips_r=(0, -8, -16), body=(0, -12, -8), head=(0, 4, 22), hand_r=(26, -52, 484), aim=(-0.62, 0.02, 0.78), edge=(0.78, 0, 0.62), grip=(1,), hold=(-72,), foot_l=(34, 12, 0, 0), foot_r=(-40, -12, 0, 0))),
-        (0.54, dict(hips=(-38, 0, 0), hips_r=(0, -13, -18), body=(0, -17, -10), head=(0, 6, 26), hand_r=(8, -48, 494), aim=(-0.90, 0.04, 0.42), edge=(0.42, 0, 0.9), grip=(1,), hold=(-72,), foot_l=(40, 12, 24, -16), foot_r=(-40, -12, 0, 0))),
-        (0.60, dict(hips=(46, 0, -56), hips_r=(0, 20, 6), body=(0, 30, 6), head=(0, -30, -8), hand_r=(146, -44, 240), aim=(0.80, 0.02, 0.60), edge=(0.60, 0, -0.80), grip=(1,), hold=(-66,), foot_l=(72, 14, 0, 0), foot_r=(-40, -12, 6, 24)), "fast"),
-        (0.70, dict(hips=(50, 0, -66), hips_r=(0, 23, 8), body=(0, 34, 8), head=(0, -34, -10), hand_r=(140, -42, 232), aim=(0.82, 0.02, 0.58), edge=(0.58, 0, -0.82), grip=(1,), hold=(-66,), foot_l=(72, 14, 0, 0), foot_r=(-40, -12, 8, 28)), "out"),
-        # It has to be pulled out again
-        (0.84, dict(hips=(20, 0, -50), hips_r=(0, 12, 0), body=(0, 26, 2), head=(0, -24, 4), hand_r=(120, -60, 232), aim=(0.84, -0.04, 0.54), edge=(0.54, 0, -0.84), grip=(1,), hold=(-66,), foot_l=(66, 14, 0, 0), foot_r=(-36, -12, 2, 12))),
-        (0.93, dict(hips=(8, 0, -26), hips_r=(0, 8, -8), body=(0, 14, -4), head=(0, -14, 12), hand_r=(100, -130, 226), aim=(0.6, -0.2, 0.76), edge=(0.8, 0, -0.6), hand_l=(84, 110, 200), grip=(0.3,), hold=(-60,), foot_l=(44, 12, 8, 0), foot_r=(-28, -10, 0, 0))),
-        (1.0, {}),
-    ]
-    # The left arm with its chain: back, around, and out.
-    cast = [
-        (0.0, {}),
-        (0.24, dict(hips=(-10, 0, -24), hips_r=(0, 4, 22), body=(0, 4, 20), head=(0, -6, -30), hand_l=(-66, 190, 250), hand_r=(104, -120, 222), aim=(0.3, -0.1, 0.95))),
-        (0.44, dict(hips=(-26, 0, -6), hips_r=(0, -8, 26), body=(0, -12, 26), head=(0, 2, -40), hand_l=(-58, 176, 440), hand_r=(112, -104, 226), aim=(0.4, 0.1, 0.9), foot_r=(-36, -10, 0, 0))),
-        (0.54, dict(hips=(-30, 0, -4), hips_r=(0, -11, 30), body=(0, -15, 30), head=(0, 2, -46), hand_l=(-74, 168, 446), hand_r=(114, -100, 228), aim=(0.45, 0.12, 0.88), foot_r=(-36, -10, 0, 0))),
-        (0.60, dict(hips=(34, 0, -34), hips_r=(0, 14, -24), body=(0, 20, -24), head=(0, -24, 30), hand_l=(184, 92, 316), hand_r=(0, -196, 226), aim=(-0.3, -0.5, 0.8), foot_l=(64, 12, 0, 0), foot_r=(-36, -10, 4, 20)), "fast"),
-        (0.72, dict(hips=(38, 0, -38), hips_r=(0, 15, -28), body=(0, 22, -28), head=(0, -26, 36), hand_l=(186, 84, 306), hand_r=(-8, -198, 222), aim=(-0.35, -0.5, 0.78), foot_l=(64, 12, 0, 0), foot_r=(-36, -10, 4, 22)), "out"),
-        (0.86, dict(hips=(18, 0, -26), hips_r=(0, 9, -6), body=(0, 13, -6), head=(0, -14, 12), hand_l=(112, 150, 236), hand_r=(50, -184, 218), aim=(0.1, -0.4, 0.9), foot_l=(52, 12, 0, 0), foot_r=(-30, -10, 0, 6))),
-        (1.0, {}),
-    ]
-    hit = [
-        (0.0, {}),
-        (0.25, dict(hips=(-14, 0, -18), hips_r=(0, -4, -4), body=(4, -4, 4), head=(-8, -14, 24), hand_r=(70, -184, 222), hand_l=(44, 190, 214)), "out"),
-        (1.0, {}),
-    ]
-    # Onto his knees, and then the gallows on his back decides in which direction.
-    death = [
-        (0.0, {}),
-        (0.16, dict(hips=(-20, 0, 0), hips_r=(0, -14, 6), body=(0, -18, 8), head=(0, -28, 4), hand_r=(30, -206, 260), aim=(0.4, -0.7, 0.5), hand_l=(20, 208, 270)), "out"),
-        (0.40, dict(hips=(0, 0, -88), hips_r=(0, 2, 0), body=(0, 14, 0), head=(0, 10, 6), hand_r=(70, -190, 200), aim=(0.6, -0.5, -0.3), hand_l=(70, 186, 190), foot_l=(-62, 12, 10, 68), foot_r=(-76, -12, 10, 68)), "fast"),
-        (0.54, dict(hips=(2, 0, -82), hips_r=(0, 0, 4), body=(0, 2, 4), head=(0, -18, 0), hand_r=(64, -192, 204), aim=(0.6, -0.5, -0.3), hand_l=(60, 190, 200), foot_l=(-62, 12, 10, 68), foot_r=(-76, -12, 10, 68))),
-        (0.78, dict(hips=(70, 0, -112), hips_r=(6, 80, 6), body=(0, 8, 0), head=(0, -18, 14), hand_r=(60, -200, 330), aim=(0.2, -0.8, 0.5), hand_l=(50, 200, 330), foot_l=(-96, 14, 12, 84), foot_r=(-108, -14, 12, 84), limp=(0.4,)), "fast"),
-        (0.86, dict(hips=(72, 0, -104), hips_r=(6, 75, 6), body=(0, 4, 0), head=(0, -8, 16), hand_r=(60, -200, 326), aim=(0.2, -0.8, 0.45), hand_l=(50, 200, 326), foot_l=(-10, 14, 6, 84), foot_r=(-10, -14, 6, 84), limp=(1,)), "out"),
-        (1.0, dict(hips=(72, 0, -114), hips_r=(6, 82, 6), body=(0, 6, 0), head=(0, -6, 20), hand_r=(58, -200, 324), aim=(0.2, -0.8, 0.42), hand_l=(48, 200, 324), foot_l=(-10, 14, 0, 84), foot_r=(-10, -14, 0, 84), limp=(1,))),
-    ]
-    # One arm tears itself out of the gate, then the other. Then he sees who has come.
-    wake = [
-        (0.0, asleep),
-        (0.12, {**asleep, "head": (0, 10, -6), "body": (0, 10, 2)}),
-        (0.22, {**asleep, "hips": (4, 0, -40), "body": (0, 20, 14), "head": (0, -6, -10), "hand_l": (-20, 190, 470)}),
-        (0.30, {**asleep, "hips": (14, 0, -36), "hips_r": (0, 10, -14), "body": (0, 22, -18), "head": (0, -12, 10), "hand_l": (120, 150, 260)}, "fast"),
-        (0.40, {**asleep, "hips": (10, 0, -42), "hips_r": (0, 9, -10), "body": (0, 22, -16), "head": (0, -10, 20), "hand_l": (96, 170, 210), "hand_r": (-26, -188, 480)}),
-        (0.48, dict(hips=(18, 0, -40), hips_r=(0, 12, 12), body=(0, 24, 14), head=(0, -14, -10), hand_r=(130, -150, 240), aim=(0.8, -0.1, -0.2), edge=(0.2, 0, -0.95), hand_l=(70, 184, 200), foot_r=(6, -6, 0, 0)), "fast"),
-        (0.66, dict(hips=(-16, 0, 2), hips_r=(0, -10, -6), body=(0, -16, 0), head=(0, -22, 4), hand_r=(28, -206, 262), aim=(0.1, -0.55, 0.83), edge=(0.9, 0, 0), hand_l=(20, 212, 280), foot_l=(24, 14, 0, 0), foot_r=(-22, -14, 0, 0))),
-        (0.84, dict(hips=(-16, 0, 0), hips_r=(0, -10, 2), body=(0, -16, 4), head=(0, -26, -6), hand_r=(26, -208, 268), aim=(0.06, -0.58, 0.81), edge=(0.9, 0, 0), hand_l=(18, 214, 288), foot_l=(26, 12, 0, 0), foot_r=(-23, -12, 0, 0))),
-        (1.0, {}),
-    ]
-
-    def pose(self, action, t):
-        if action == "Sleep":
-            breath = 0.5 - 0.5 * math.cos(math.tau * t)
-            return plus({**acting.DEFAULTS, **self.stance, **self.asleep}, hips=(0, 0, 3 * breath), body=(0, -2.5 * breath, 0), head=(0, -3 * breath, 0))
-        return super().pose(action, t)
-
-    def idle(self, stance, t):
-        b, look = 0.5 - 0.5 * math.cos(math.tau * t), bump(t, 0.40, 0.55, 0.85)
-        return plus(stance, hips=(0, 5 * swing(t), -7 * b), hips_r=(1.5 * swing(t), 0, 0), body=(0, 4.5 * b, 2.5 * swing(t)), head=(4 * look, -3 * b + 5 * look, -24 * look), hand_r=(0, 0, 7 * b), hand_l=(4 * swing(t), 0, 9 * b))
-
-    def walk(self, stance, t):
-        """The ground gives way a little under every step."""
-        step, thump = swing(t, 1, 0.25), max(0.0, 1 - ((t * 2) % 1.0) * 3.5)
-        feet = acting.walk_feet(t, 58, 34, (4, 10), (0, -10), 24)
-        return {**plus(stance, hips=(4, 13 * swing(t), 14 * abs(swing(t)) - 12 * thump - 8), hips_r=(5.5 * swing(t), 5, 10 * step), body=(-4 * swing(t), 5 + 4 * thump, -13 * step), head=(-2 * swing(t), -6 + 5 * thump, 4 * step),
-                       hand_r=(18 * step, 0, 10 - 8 * thump), hand_l=(-34 * step, 0, 8 - 6 * thump)), **feet}
-
-
-ACTORS = dict(hangman=Hangman, flock=Flock, gatekeeper=Gatekeeper)
+MORE = {"flock": {"Attack2": (18, False)}}
+ACTORS = dict(hangman=Hangman, flock=Flock)

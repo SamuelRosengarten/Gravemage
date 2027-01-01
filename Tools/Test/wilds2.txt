@@ -1,0 +1,40 @@
+# The hill of execution, the ground under the wall and the forecourt, which replaced the last three stand-ins: pictures of their
+# landmarks, and walks over three borders with the times of all frames. Look for "Frames:" and "Walk: arrived" in the log.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+9 rpg.Teleport 9170 33500
+13 rpg.Frames 1
+13.1 rpg.Walk 9150 35600
+18 shot showui filename="@OUT@/1-hill-from-the-red-ford.png"
+18.5 rpg.Frames 0
+19 rpg.Teleport 9300 37760
+24 shot showui filename="@OUT@/2-grave-pit.png"
+25 rpg.Teleport 12300 36560
+30 shot showui filename="@OUT@/3-mound-of-the-wheels.png"
+31 rpg.Teleport 10500 38760
+36 shot showui filename="@OUT@/4-siege-camp.png"
+37 rpg.Teleport 15800 39600
+41 rpg.Frames 1
+41.1 rpg.Walk 15850 42200
+46 shot showui filename="@OUT@/5-drain-under-the-wall.png"
+46.5 rpg.Frames 0
+47 rpg.Teleport 14500 43520
+52 shot showui filename="@OUT@/6-sortie-bridge.png"
+53 rpg.Teleport 15900 45500
+58 shot showui filename="@OUT@/7-breach.png"
+59 rpg.Teleport 12900 52410
+63 rpg.Frames 1
+63.1 rpg.Walk 14900 52410
+68 shot showui filename="@OUT@/8-in-from-the-gate.png"
+68.5 rpg.Frames 0
+69 rpg.Teleport 15560 52300
+74 shot showui filename="@OUT@/9-fountain-of-hands.png"
+75 rpg.Teleport 18180 51500
+80 shot showui filename="@OUT@/10-sealed-door.png"
+81 rpg.Teleport 17880 53420
+86 shot showui filename="@OUT@/11-barricade.png"
+87 rpg.Teleport 16330 55400
+92 shot showui filename="@OUT@/12-way-to-the-courtyard.png"
+93 quit

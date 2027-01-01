@@ -44,6 +44,8 @@ private:
 	/** Follows Place and shows how far the wind-up is. */
 	void UpdateMark(ARPGFXField& Field);
 	void PlayStrike(ARPGFXField& Field) const;
+	/** Shortly before the blow lands, the weapon begins to leave a trail. */
+	void WatchSwing();
 	bool IsBossOwner() const;
 
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Border;
@@ -58,4 +60,7 @@ private:
 	float Elapsed = 0.f;
 	float FillDuration = 1.f;
 	bool bLane = false;
+	/** Looked for a weapon to follow in this wind-up, and found one. */
+	bool bSwingSeen = false;
+	bool bTrailed = false;
 };

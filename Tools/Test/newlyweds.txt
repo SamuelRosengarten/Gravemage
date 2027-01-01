@@ -1,0 +1,29 @@
+# The Newlyweds. First their dance is left alone: the rope cuts, one is thrown, and they waltz. Then rpg.Trick strikes the next one in the
+# air, and both are tied up. Then the bot has to kill both within six seconds of each other, or fight a stronger one.
+# The log must say "winds around the other", and "lies down" followed by "die together" or "takes over the strength".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 900
+5 rpg.GotoWanderer Newlyweds
+7.5 shot showui filename="@OUT@/01-meets.png"
+9 rpg.Health 100
+10 shot showui filename="@OUT@/02-rope.png"
+12 shot showui filename="@OUT@/03-dance.png"
+13.2 shot showui filename="@OUT@/04-dance.png"
+14.4 shot showui filename="@OUT@/05-dance.png"
+15 rpg.Health 100
+16 shot showui filename="@OUT@/06-dance.png"
+18 shot showui filename="@OUT@/07-dance.png"
+20 rpg.Health 100
+21 shot showui filename="@OUT@/08-dance.png"
+22 rpg.Trick
+25 rpg.Health 100
+26 shot showui filename="@OUT@/09-trick.png"
+28 shot showui filename="@OUT@/10-trick.png"
+30 rpg.Health 100
+31 rpg.Autoplay 1 strong
+40 shot showui filename="@OUT@/11-bot.png"
+48 shot showui filename="@OUT@/12-bot.png"
+56 shot showui filename="@OUT@/13-bot.png"
+65 shot showui filename="@OUT@/14-bot.png"
+74 quit

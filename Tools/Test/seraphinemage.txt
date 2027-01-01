@@ -1,0 +1,11 @@
+# Seraphine at the level where this class usually meets her. The log says whether she falls, and after how long.
+0 fresh
+0.5 rpg.Class Mage
+2 rpg.Seed 7
+3 rpg.XP 3000
+3.5 rpg.GiveItem HealthPotionMedium 5
+4 rpg.Teleport 22880 62120
+7 rpg.Teleport 24400 62120
+8 rpg.SkipToBoss
+9 rpg.Autoplay 1 average
+330 quit

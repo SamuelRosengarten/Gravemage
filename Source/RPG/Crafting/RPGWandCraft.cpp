@@ -152,6 +152,14 @@ namespace RPGWandCraftTuning
 		// The front of one and the back of the other.
 		Wand.NameFront = A.NameFront.IsEmpty() ? FString(TEXT("Stitched")) : A.NameFront;
 		Wand.NameBack = B.NameBack.IsEmpty() ? FString(TEXT("Thing")) : B.NameBack;
+		// The parts of the first one, and where it has none those of the second
+		Row.Wand.Grip = !First.Wand.Grip.IsNone() ? First.Wand.Grip : Second.Wand.Grip;
+		Row.Wand.Heart = !First.Wand.Heart.IsNone() ? First.Wand.Heart : Second.Wand.Heart;
+		Row.Wand.Pieces.Reset();
+		for (int32 Blow = 1; Blow <= 3; ++Blow)
+		{
+			Row.Wand.Pieces.Add(!First.Wand.GetPiece(Blow).IsNone() ? First.Wand.GetPiece(Blow) : Second.Wand.GetPiece(Blow));
+		}
 	}
 
 	/** More than this is forgotten. */
@@ -403,7 +411,7 @@ bool RPGWandCraft::MakeHeir(const URPGDataSubsystem& Data, const FRPGItemRow& Fi
 	OutHeir = FHeir();
 	if (A.Family != B.Family)
 	{
-		return Fail(TEXT("These two have nothing in common. Only weapons of one kind have an heir."));
+		return Fail(TEXT("These two have nothing in common. Only weapons of one kind can be merged."));
 	}
 	const TArray<FName> AttacksA = RPGSpellFusion::RankIngredients(Data, A.SpellId);
 	const TArray<FName> AttacksB = RPGSpellFusion::RankIngredients(Data, B.SpellId);
@@ -512,6 +520,25 @@ bool RPGWandCraft::MakeHeir(const URPGDataSubsystem& Data, const FRPGItemRow& Fi
 	AddAll(Wand.SleepingAttacks, OutHeir.Spare);
 	AddAll(Wand.SleepingAttacks, SleepingAttacks);
 	Wand.Generation = FMath::Min(FMath::Max(A.Generation, B.Generation) + 1, MaxGeneration);
+	Wand.Quench = !A.Quench.IsNone() ? A.Quench : B.Quench;
+	if (Plan.bQuenchChosen && (Plan.Quench == A.Quench || Plan.Quench == B.Quench))
+	{
+		Wand.Quench = Plan.Quench;
+	}
+	Wand.Temper = bForge ? Plan.Temper & ((1 << TemperCount) - 1) : 0;
+	const auto Sits = [&Wand](ETemper Temper) { return (Wand.Temper & (1 << static_cast<int32>(Temper))) != 0; };
+	if (Sits(ETemper::Edge))
+	{
+		Row.Stats.FindOrAdd(ERPGStat::SpellPower) += TemperDamage;
+	}
+	if (Sits(ETemper::Balance))
+	{
+		Wand.Recharge *= 1.f - TemperRecharge;
+	}
+	if (Sits(ETemper::Point))
+	{
+		Row.Stats.FindOrAdd(ERPGStat::CritChance) += TemperCritical;
+	}
 
 	if (A.NameFront == B.NameFront && A.NameBack == B.NameBack)
 	{
@@ -575,11 +602,28 @@ RPGWandCraft::EDeed RPGWandCraft::CountFight(const URPGDataSubsystem& Data, FRPG
 	return EDeed::Honour;
 }
 
+const TCHAR* RPGWandCraft::GetTemperText(ETemper Temper)
+{
+	switch (Temper)
+	{
+	case ETemper::Edge: return TEXT("Edge: 5% more damage");
+	case ETemper::Balance: return TEXT("Balance: ready 5% sooner");
+	default: return TEXT("Point: 3% more critical hits");
+	}
+}
+
+int32 RPGWandCraft::FindOldTemper(const FRPGItemRow& First, const FRPGItemRow& Second)
+{
+	return First.Wand.TemperWith == Second.Id && !Second.Id.IsNone() ? First.Wand.TemperThen
+		: Second.Wand.TemperWith == First.Id && !First.Id.IsNone() ? Second.Wand.TemperThen : INDEX_NONE;
+}
+
 void RPGWandCraft::SanitizeOaths(const URPGDataSubsystem& Data, FRPGItemRow& Row)
 {
 	using namespace RPGWandCraftTuning;
 
 	FRPGWandProps& Wand = Row.Wand;
+	Wand.Quench = Data.FindTrophy(Wand.Quench) ? Wand.Quench : FName();
 	const auto IsOath = [&Data, &Wand](FName Id)
 	{
 		const FRPGOathRow* Oath = Data.FindOath(Id);

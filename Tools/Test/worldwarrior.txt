@@ -1,0 +1,12 @@
+# The bot plays the whole world: fires, chests, camps and every boss. Long, for the night before a package:
+#   .\Tools\Test\run.ps1 worldjourney -TimeoutSeconds 9500
+# For another order put for example "4 rpg.JourneyOrder GallowsGate,Courtyard,RedFord,Blackwood" before the last line.
+0 fresh
+0.5 rpg.Class Warrior
+2 rpg.Seed 7
+5 rpg.Autoplay 1 average quit journey
+600 shot showui filename="@OUT@/0600.png"
+1200 shot showui filename="@OUT@/1200.png"
+2400 shot showui filename="@OUT@/2400.png"
+3600 shot showui filename="@OUT@/3600.png"
+9300 quit

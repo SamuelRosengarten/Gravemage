@@ -1,0 +1,28 @@
+# Tries other light in two views.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 1550 4350
+11 rpg.Look A;Bloom=1.7
+12.3 shot showui filename="@OUT@/road0.png"
+12.6 rpg.Look Bloom=3.2;LensFlare=0.9
+13.9 shot showui filename="@OUT@/road1.png"
+14.2 rpg.Look Bloom=3.2;LensFlare=0.9;Haze=0.02;HazeColor=0.03,0.06,0.12;MoonShafts=7
+15.5 shot showui filename="@OUT@/road2.png"
+15.799999999999999 rpg.Look Bloom=2.6;LensFlare=0.8;Haze=0.03;HazeColor=0.05,0.07,0.13;MoonShafts=9;Moon=6.5;Exposure=0.9;Vignette=0.35
+17.099999999999998 shot showui filename="@OUT@/road3.png"
+17.4 rpg.Look Bloom=2.6;Haze=0.02;HazeColor=0.06,0.05,0.12;MoonShafts=8;MoonColor=0.62,0.72,1.0;Moon=7;Fill=2.2;Exposure=0.95;ShadowTint=0.92,0.98,1.18;LightTint=1.1,1.0,0.86;Vignette=0.3
+18.7 shot showui filename="@OUT@/road4.png"
+19.0 rpg.Teleport 5150 13300
+23.0 rpg.Look A;Bloom=1.7
+24.3 shot showui filename="@OUT@/meadow0.png"
+24.6 rpg.Look Bloom=3.2;LensFlare=0.9
+25.900000000000002 shot showui filename="@OUT@/meadow1.png"
+26.200000000000003 rpg.Look Bloom=3.2;LensFlare=0.9;Haze=0.02;HazeColor=0.03,0.06,0.12;MoonShafts=7
+27.500000000000004 shot showui filename="@OUT@/meadow2.png"
+27.800000000000004 rpg.Look Bloom=2.6;LensFlare=0.8;Haze=0.03;HazeColor=0.05,0.07,0.13;MoonShafts=9;Moon=6.5;Exposure=0.9;Vignette=0.35
+29.100000000000005 shot showui filename="@OUT@/meadow3.png"
+29.400000000000006 rpg.Look Bloom=2.6;Haze=0.02;HazeColor=0.06,0.05,0.12;MoonShafts=8;MoonColor=0.62,0.72,1.0;Moon=7;Fill=2.2;Exposure=0.95;ShadowTint=0.92,0.98,1.18;LightTint=1.1,1.0,0.86;Vignette=0.3
+30.700000000000006 shot showui filename="@OUT@/meadow4.png"
+32.00000000000001 quit

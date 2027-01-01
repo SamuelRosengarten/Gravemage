@@ -18,12 +18,6 @@ namespace RPGWandArtPrivate
 	constexpr FPose First = { TEXT("wandA"), TEXT("coreA") };
 	constexpr FPose Second = { TEXT("wandB"), TEXT("coreB") };
 
-	constexpr float LongCooldown = 0.95f;
-	constexpr float CastFlash = 0.16f;
-	constexpr float FlareTime = 0.42f;
-	/** A weapon whose attack cannot be paid for. */
-	const FLinearColor WeakTint(FColor(150, 140, 146));
-
 	constexpr int32 CardPadding = 13;
 	constexpr int32 CardTextWidth = RPGWandArt::CardWidth - CardPadding * 2;
 	constexpr int32 CardNameLeft = 50;
@@ -259,85 +253,6 @@ void RPGWandArt::DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, int
 	Painter.SpriteScaled(FName(*FString::Printf(TEXT("wire_%d"), Picture)), X, Y, Scale, Tint);
 }
 
-void RPGWandArt::DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 X, int32 Y, float Time, float SinceReady)
-{
-	using namespace RPGWandArtPrivate;
-	constexpr int32 Inset = 5;
-	constexpr int32 PictureSize = 40;
-
-	Painter.Sprite(TEXT("wandslot_back"), X + Inset, Y + Inset);
-	if (View.bLocked)
-	{
-		Painter.Sprite(TEXT("wandslot_lock"), X + Inset, Y + Inset);
-		Painter.Forged(TEXT("slot_Locked"), X, Y);
-		if (View.UnlockLevel > 0)
-		{
-			Painter.Text(FString::Printf(TEXT("Lv %d"), View.UnlockLevel), X + SlotSize / 2, Y + 33, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
-		}
-		return;
-	}
-	if (!View.bHasWand)
-	{
-		Painter.Sprite(TEXT("wand_ghost"), X + Inset, Y + Inset);
-		Painter.Forged(TEXT("slot_Empty"), X, Y);
-		return;
-	}
-
-	const bool bCooling = View.CooldownRemaining > 0.f;
-	const float Remaining = bCooling ? FMath::Clamp(View.CooldownRemaining / FMath::Max(0.01f, View.CooldownTotal), 0.f, 1.f) : 0.f;
-	const bool bFlare = !bCooling && SinceReady >= 0.f && SinceReady < FlareTime;
-	// The head goes dark after the cast and comes back toward the end. Quick wands only dim.
-	const float Breath = 0.78f + 0.16f * FMath::Sin(Time * 2.2f + X * 0.05f);
-	const float Glow = !View.bEnoughMana ? 0.f : bCooling ? (View.CooldownTotal > LongCooldown ? 0.3f * FMath::Square(1.f - Remaining) : 0.5f) : bFlare ? 1.f : Breath;
-	const FLinearColor Tint = View.bEnoughMana ? FLinearColor::White : WeakTint;
-	DrawWand(Painter, View.Look, X + Inset, Y + Inset, PictureSize, Glow, Tint);
-	if (bCooling)
-	{
-		Painter.CooldownSweep(X + Inset, Y + Inset, Remaining, PictureSize);
-	}
-
-	Painter.Forged(FName(*(TEXT("slot_") + NameOf(View.Look.Rarity))), X, Y);
-	const FLinearColor ElementColor = GetElementColor(View.Look.Element);
-	if (bCooling && View.CooldownTotal - View.CooldownRemaining < CastFlash)
-	{
-		Painter.Sprite(TEXT("wandslot_glow"), X - 3, Y - 3, RPGArtColor::Cream);
-	}
-	if (bFlare)
-	{
-		const float Progress = SinceReady / FlareTime;
-		const int32 Step = FMath::Clamp(FMath::FloorToInt32(Progress * 3.f), 0, 2);
-		const FIntPoint Head = GetHead(View.Look.IsMerged() ? GetCore(First, View.Look.Design, View.Look.Element, PictureSize)
-			: GetCore(Alone, View.Look.Design, View.Look.Element, PictureSize));
-		Painter.Sprite(TEXT("wandslot_glow"), X - 3, Y - 3, ElementColor.CopyWithNewOpacity(1.f - Progress));
-		Painter.SpriteCentered(FName(*FString::Printf(TEXT("flare_%d"), Step)), X + Inset + Head.X, Y + Inset + Head.Y,
-			FMath::Lerp(FLinearColor::White, ElementColor, Progress));
-	}
-
-	if (View.Spell)
-	{
-		// The emblem of the attack, away from the head.
-		Painter.SpellIcon(*View.Spell, X + 1, Y + 1, 16, View.bEnoughMana ? FLinearColor::White : Tint);
-	}
-	if (View.CooldownRemaining > LongCooldown)
-	{
-		Painter.Text(FString::FromInt(FMath::CeilToInt32(View.CooldownRemaining)), X + SlotSize / 2 + 1, Y + 17, ERPGPixelFont::Title,
-			RPGArtColor::Cream, ERPGTextAlign::Center);
-	}
-	DrawPrice(Painter, View, X + 44, Y + 32);
-}
-
-void RPGWandArt::DrawPrice(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 Right, int32 Y)
-{
-	if (!View.bEnoughMana && View.bPlainBlows)
-	{
-		Painter.Text(TEXT("plain"), Right, Y, ERPGPixelFont::Text, FLinearColor(FColor(214, 190, 172)), ERPGTextAlign::Right);
-	}
-	else if (View.Cost > 0)
-	{
-		Painter.Text(FString::FromInt(View.Cost), Right, Y, ERPGPixelFont::Bold, View.bEnoughMana ? View.CostColor : RPGArtColor::Red, ERPGTextAlign::Right);
-	}
-}
-
 // --- Tooltip ---------------------------------------------------------------------------------------------------------
 
 int32 RPGWandArt::MeasureCard(const FRPGWandCard& Card)
@@ -364,7 +279,7 @@ void RPGWandArt::DrawCard(FRPGArtPainter& Painter, const FRPGWandCard& Card, con
 	{
 		Painter.Text(Layout.NameLines[Index], Left + CardNameLeft, Y + 3 + Index * LineHeight, ERPGPixelFont::Bold, RarityColor);
 	}
-	Painter.Text(NameOf(Card.Look.Rarity) + (Card.Look.IsMerged() ? TEXT(" merged wand") : TEXT(" wand")), Left + CardNameLeft,
+	Painter.Text(NameOf(Card.Look.Rarity) + (Card.Look.IsMerged() ? TEXT(" forged weapon") : TEXT(" weapon")), Left + CardNameLeft,
 		Y + 4 + Layout.NameLines.Num() * LineHeight, ERPGPixelFont::Text, RPGArtColor::Muted);
 	Y += Layout.HeaderHeight;
 	Painter.Divider(Area.CenterX(), Y + 2);

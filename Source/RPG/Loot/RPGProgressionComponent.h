@@ -17,6 +17,14 @@ struct FRPGWorldRecord
 	TArray<FName> Cleared;
 	/** The area to go on in. None for a new character. */
 	FName LastZone;
+
+	// Of an open world
+	TArray<FName> Watchfires;
+	FName LastWatchfire;
+	/** Opened chests and used shrines. */
+	TArray<FName> Found;
+	TArray<uint8> SeenMap;
+	FRPGGrave Grave;
 };
 
 /** Experience, levels and the save file of the player. Gold and wands belong to the inventory, the class and its upgrades to URPGClassComponent. */
@@ -51,8 +59,8 @@ public:
 
 	/** Known before any BeginPlay, like the level. */
 	const FRPGWorldRecord& GetWorldRecord() const { return WorldRecord; }
-	/** Also asks for a save. */
-	void SetWorldRecord(const FRPGWorldRecord& InRecord);
+	/** Also asks for a save, unless it can wait for the next one. */
+	void SetWorldRecord(const FRPGWorldRecord& InRecord, bool bSave = true);
 
 private:
 	void HandleEnemyKilled(const FRPGEnemyKilledEvent& Event);
@@ -60,6 +68,8 @@ private:
 	/** The level, the way through the world and the class. The items wait in PendingLoad. */
 	void ReadSave(FName ClassId);
 	void HandOverItems();
+	/** Every shrine gives a point for the tree. */
+	int32 CountShrines() const;
 	void FillUp();
 	URPGClassComponent* FindClassComponent() const;
 	URPGInventoryComponent* FindInventory() const;

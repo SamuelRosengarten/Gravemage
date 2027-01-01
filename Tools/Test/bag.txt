@@ -1,0 +1,114 @@
+# The bag and the figure, with real keys and mouse events: every hero, every kind of clothes, a narrow place and a fight.
+#   .\Tools\Test\run.ps1 bag -TimeoutSeconds 180
+0.5 rpg.Zone Courtyard
+1 rpg.ResetWands
+1.2 rpg.GiveItem HatFelt
+1.3 rpg.GiveItem RobeApprentice
+1.4 rpg.GiveItem RingCopper
+1.5 rpg.GiveItem HatBucket
+1.6 rpg.GiveItem HatMushroom
+1.7 rpg.GiveItem HatSkull
+1.8 rpg.GiveItem HatEyes
+1.9 rpg.GiveItem RobeQuilt
+2 rpg.GiveItem RobeBandage
+2.1 rpg.GiveItem RobeHide
+2.2 rpg.GiveItem RobeExecutioner
+2.3 rpg.GiveItem RingFinger
+3 shot showui filename="@OUT@/01-game.png"
+# In, and half way
+3.5 rpg.Key I
+3.75 shot showui filename="@OUT@/02-flying.png"
+5 shot showui filename="@OUT@/03-open.png"
+# A hat is dragged onto the head
+5.5 rpg.BagMouse press HatEyes
+5.7 rpg.BagMouse move Body
+6.2 rpg.BagMouse move Head
+6.6 shot showui filename="@OUT@/04-dragging.png"
+6.8 rpg.BagMouse release Head
+7.15 shot showui filename="@OUT@/05-hat-in-the-air.png"
+8.2 shot showui filename="@OUT@/06-hat-on.png"
+# A robe by right click, a ring by the keys
+8.5 rpg.BagMouse right RobeHide
+8.95 shot showui filename="@OUT@/07-robe-on-the-way.png"
+10 shot showui filename="@OUT@/08-robe-on.png"
+10.2 rpg.BagMouse move RingFinger
+10.4 rpg.Key Enter
+10.9 shot showui filename="@OUT@/09-ring.png"
+# Off again: the hat is dragged from the head into the bag
+12 rpg.BagMouse press Head
+12.2 rpg.BagMouse move Body
+12.5 rpg.BagMouse move 39
+12.7 rpg.BagMouse release 39
+13 shot showui filename="@OUT@/10-hat-off.png"
+14 rpg.BagMouse right RobeExecutioner
+15.5 rpg.BagMouse right HatBucket
+16.6 rpg.BagMouse wheel Body
+17.3 shot showui filename="@OUT@/11-executioner-and-bucket.png"
+# Out, interrupted, in again
+17.6 rpg.Key I
+17.8 rpg.Key I
+19 shot showui filename="@OUT@/12-interrupted.png"
+19.3 rpg.Key K
+20.5 shot showui filename="@OUT@/13-anvil.png"
+20.8 rpg.Key K
+22 shot showui filename="@OUT@/14-back.png"
+# Furthest and nearest zoom
+22.2 rpg.Zoom 1.8
+23 rpg.Key I
+24 shot showui filename="@OUT@/15-from-far.png"
+24.2 rpg.Key W 0.6
+24.9 shot showui filename="@OUT@/16-stands-still.png"
+25 rpg.Key I
+25.5 rpg.Key W 0.5
+25.9 shot showui filename="@OUT@/16-walks-again.png"
+25.95 rpg.Zoom 1.35
+# The other three
+26 rpg.Class Warrior
+28 rpg.GiveItem HatSkull
+28.1 rpg.GiveItem RobeQuilt
+28.2 rpg.GiveItem HatFelt
+28.3 rpg.GiveItem RobeApprentice
+29 rpg.Key I
+30.5 shot showui filename="@OUT@/17-warrior.png"
+30.7 rpg.BagMouse right HatFelt
+32 rpg.BagMouse right RobeApprentice
+33.5 shot showui filename="@OUT@/18-warrior-apron.png"
+33.8 rpg.Key I
+34.5 rpg.Class Guardian
+36.5 rpg.GiveItem HatMushroom
+36.6 rpg.GiveItem RobeBandage
+36.7 rpg.GiveItem RobeHide
+37.2 rpg.Key I
+38.7 shot showui filename="@OUT@/19-guardian.png"
+39 rpg.BagMouse right RobeHide
+40.5 shot showui filename="@OUT@/20-guardian-hide.png"
+40.8 rpg.Key I
+41.5 rpg.Class Assassin
+43.5 rpg.GiveItem HatEyes
+43.6 rpg.GiveItem RobeExecutioner
+44.2 rpg.Key I
+45.7 shot showui filename="@OUT@/21-assassin.png"
+46 rpg.Key I
+# A narrow place: trees and walls all around
+47 rpg.Zone Blackwood
+50 rpg.Key I
+51.5 shot showui filename="@OUT@/22-between-trees.png"
+52 rpg.Key I
+52.5 rpg.Zone GallowsGate
+55 rpg.Key I
+56.5 shot showui filename="@OUT@/23-at-the-gate.png"
+57 rpg.Key I
+# In a fight the game stays where it is
+58 rpg.God
+58.2 rpg.Spawn Slime 3 350
+60 rpg.Key I
+61.2 shot showui filename="@OUT@/24-fight.png"
+61.5 rpg.Key I
+62 rpg.Kill Enemies
+63.5 rpg.Key I
+65 shot showui filename="@OUT@/25-after-the-fight.png"
+65.5 rpg.Spawn Slime 2 300
+67 shot showui filename="@OUT@/26-somebody-came.png"
+67.5 rpg.Key I
+68.5 shot showui filename="@OUT@/27-closed.png"
+69.5 quit

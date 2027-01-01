@@ -2,7 +2,9 @@
 
 One walk up and to the right: the ledge over the river, the swamp on its bank, stepping stones and sunken boats, the drowned
 village, the long timber bridge, the shore where everything is wrapped in silk, and the circle of standing stones with its
-nest. The way out looks down on the gallows hill. As in blackwood.py the walkable ground is a union of simple shapes at Z = 0.
+nest. Around them lies the open wet land of openwood.py, and more ways over the water: a boardwalk to the western wood, sunken
+barges to the far bank, stones to an island, a drowned causeway past a chapel, and a bridge in the silk. As in blackwood.py the
+composed ground is a union of simple shapes at Z = 0.
 Some of them are WAYS over the water, and carry stones or boards instead of earth. WATER is a union of shapes as well: the
 ground dives under WATER_Z there, and the edge of what can be walked on is marked with wattle, stones and reeds.
 """
@@ -13,9 +15,11 @@ import random
 
 import blackwood as wood
 import kit
+import openwood
 import kit_forest as forest
 import kit_ground
 import kit_river as river
+import kit_wonders as wonders
 import rpg_mesh as shapes
 import sleepers
 from blackwood import CRIMSON, FIRE, FLAME, LAMP, MOON, VIEW_SLOPE, blood, moon, smooth, wobble
@@ -48,6 +52,12 @@ WAYS = {
     "stones": ("path", 168, [(900, 2820), (990, 3230), (1290, 3620), (1450, 3900)]),
     "boats": ("path", 168, [(1450, 4260), (1240, 4600), (1290, 5050)]),
     "bridge": ("path", 150, [(2590, 7700), (2590, 9700)]),
+    # Out into the open land
+    "boardwalk": ("path", 150, [(300, 1950), (-700, 1900), (-1560, 1900)]),
+    "barges": ("path", 160, [(1850, 5080), (2250, 4860), (3680, 4700)]),
+    "island": ("path", 150, [(900, 5900), (100, 5840), (-860, 5880)]),
+    "drowned road": ("path", 170, [(5350, 7250), (5250, 8450), (5400, 9800)]),
+    "silk bridge": ("path", 155, [(6200, 10800), (7200, 10700), (8480, 10750)]),
 }
 # Half width and middle line of every arm of the river
 WATER = [
@@ -55,11 +65,13 @@ WATER = [
     (330, [(-800, -1500), (-700, 1500), (-560, 3000), (-900, 4150)]),
     (520, [(1750, 3500), (2700, 4600), (2790, 6000), (3080, 7100), (3300, 8600)]),
     (400, [(-200, 4100), (130, 5400), (60, 6600), (500, 7700), (600, 8650)]),
-    (760, [(9500, 8900), (6500, 8300), (4500, 8700), (2600, 8700), (600, 8650), (-1500, 8300), (-4000, 8000)]),
-    (640, [(6500, 8200), (7200, 10500), (7300, 12200), (8300, 13200), (11000, 13400)]),
+    (760, [(6500, 8300), (4500, 8700), (2600, 8700), (600, 8650), (-1500, 8300), (-4000, 8000)]),
+    (640, [(6500, 8300), (7200, 10500), (7250, 12000), (7100, 12800)]),  # It rises here
     (300, [(1000, 8700), (900, 10300), (1300, 11900), (900, 14000)]),
 ]
-HILL = (7130, 15480)  # The gallows hill of the next area, seen from above
+AT = openwood.AT["redford"]
+CHESTS = [(-1500, 6350), (6050, 3300)]  # Those of the open land, see the file of the world
+LANDMARKS = [(wonders.drowned_chapel, 6150, 8560, 0), (wonders.lantern_willow, 5300, 3600, 620), (wonders.great_mother, 2300, 13400, 620)]
 CENTRE, BOSS_AT = (5050, 13100), (5440, 13100)
 
 
@@ -111,30 +123,32 @@ def water(x, y):
     return _nearest(x, y, ARMS) + 46 * wobble(x * 0.7, y * 0.7)
 
 
-def valley(x, y):
-    """Where the land falls away under the way out, from 0 to 1."""
-    return smooth(14150, 14750, y) * smooth(5650, 6150, x)
+@functools.lru_cache(maxsize=None)
+def firm(x, y):
+    """Distance to all walkable earth, with the open land and that of the neighbours, but without what leads over the water."""
+    X, Y = x + AT[0], y + AT[1]
+    return min(dry(x, y), openwood.wild(X, Y), *(openwood.near(name, X, Y) for name in openwood.AT if name != "redford"))
 
 
 @functools.lru_cache(maxsize=None)
 def ground(x, y):
-    d = dry(x, y)
-    if d <= 0:
+    if dry(x, y) <= 0:
         return 0.0
-    gx, gy = outward(x, y, dry)
+    d = firm(x, y)
+    if d <= 0:
+        return openwood.under("redford", x, y)
+    gx, gy = outward(x, y, firm)
     hill = 0.9 * gx - 0.43 * gy
     h = 620 * math.tanh(d * 0.46 * hill / 620) if hill > 0 else 52 * math.tanh(d * 0.5 * hill / 52)
     w = water(x, y)
     h = min(h, 20 + 0.42 * max(0.0, w)) + min(1, d / 260) * 22 * wobble(x * 1.7 + 90, y * 1.7)
-    deep = valley(x, y)
-    if deep:
-        far = math.hypot((x - HILL[0]) * 1.15, y - HILL[1])
-        low = -690 + 400 * math.exp(-(far / 560) ** 2) + 30 * wobble(x * 1.3, y * 1.3) + 0.5 * max(0, far - 1500)
-        h += (max(low, -1.15 * d) - h) * deep
-    else:
-        h += (-200 - h) * smooth(270, -70, w)
+    h += (-200 - h) * smooth(270, -70, w)
     h = max(h, -1.6 * d) if h < 0 else h
     return min(h, 0.0) if edge(x, y) < 30 else h
+
+
+def walk(x, y):
+    return openwood.walk(x + AT[0], y + AT[1])
 
 
 def hides(x, y, top, half=30, low=0.0):
@@ -170,7 +184,8 @@ LOOK = {"Exposure": 0.72, "Fill": 1.45, "Moon": 4.6, "MoonPitch": -50, "MoonYaw"
         "Bloom": 1.7, "LensFlare": 0.12, "Vignette": 0.55, "Halos": 1.5, "Motes": 1.8, "MoteColor": [0.4, 1.0, 0.5],
         # Thick mist on the water, fireflies in the reeds, ash over the village, blood from the stones of the circle
         "Life": [{"Kind": "Mist", "Count": 30}, {"Kind": "Fireflies", "Count": 26, "Color": [0.5, 1.0, 0.6]}, {"Kind": "Ash", "Count": 24, "Opacity": 0.7},
-                 {"Kind": "Leaves", "Count": 8}, {"Kind": "Drips", "Count": 5, "Blood": True}]}
+                 {"Kind": "Leaves", "Count": 8}, {"Kind": "Drips", "Count": 5, "Blood": True}],
+        **openwood.CALM}
 
 ENCOUNTER = {
     "start": [1710, -130],
@@ -213,7 +228,14 @@ def _floors():
     return result
 
 
-FLOORS = _floors()
+CLEARINGS = [_floors()[i:i + 4] for i in range(0, len(_floors()), 4)]
+
+
+def __getattr__(name):
+    """FLOORS are the clearings and the open land around them, made when asked for."""
+    if name == "FLOORS":
+        return CLEARINGS + openwood.floors("redford")
+    raise AttributeError(name)
 
 
 # The ground and the river
@@ -235,7 +257,7 @@ def land(s):
     def tone(x, y):
         d, w = dry(x, y), wobble(x * 0.6, y * 0.6)
         v = 0.7 + 0.3 * min(1.0, max(0.0, -d) / 200) if d < 0 else 0.6 - 0.26 * min(1.0, d / 420)
-        v *= 0.92 + 0.08 * w
+        v = openwood.shade("redford", x, y, v) * (0.92 + 0.08 * w)
         return (v, v * (0.96 + 0.03 * w), v)
 
     @functools.lru_cache(maxsize=None)
@@ -249,18 +271,21 @@ def land(s):
         return x, y, ground(x, y)
 
     uv = lambda p, size: (p[1] / size, -p[0] / size)
-    for i in range(-24, 126):
-        for j in range(-26, 234):
+    for i in range(-62, 118):
+        for j in range(-40, 222):
             x, y = i * step, j * step
-            middle = dry(x + step / 2, y + step / 2)
-            if middle > (4400 if y > 13600 else 2500) or (middle > 1300 and x < 1500 + max(0, y - 9000) * 0.6):
+            if firm(x + step / 2, y + step / 2) > 1700 or (dry(x + step / 2, y + step / 2) > 0 and not openwood.mine("redford", x, y, 260)):
                 continue
             quad = [corner(*c) for c in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
-            if max(q[2] for q in quad) < WATER_Z - 30 and not valley(x, y):
+            if max(q[2] for q in quad) < WATER_Z - 30:
                 continue
             steep = max(q[2] for q in quad) - min(q[2] for q in quad) > step * 0.8
             grove = y < 620 - 0.2 * x + 90 * wobble(x, y) or y > 11900 + 160 * wobble(x, y)
-            material = "cliff_rock" if steep else "forest_floor" if grove else "swamp_mud"
+            if steep and dry(x, y) > 120:
+                openwood.crag(part(x, y, "Ground"), quad, lambda q: ((q[0] + q[1]) / kit.TILE["cliff_rock"], q[2] / kit.TILE["cliff_rock"]), tone)
+                continue
+            far = dry(x, y) > 300 and water(x, y) > 430 + 120 * wobble(x * 0.8, y * 0.8)
+            material = "cliff_rock" if steep else "forest_floor" if grove or far else "swamp_mud"
             # On a steep face the painting hangs down it instead of being stretched
             lie = (lambda q, size: uv(q, size)) if not steep else (lambda q, size: (q[1] / size, q[2] / size)) if abs(quad[1][2] - quad[0][2]) + abs(quad[2][2] - quad[3][2]) > abs(quad[3][2] - quad[0][2]) + abs(quad[2][2] - quad[1][2]) else (lambda q, size: (q[0] / size, q[2] / size))
             part(x, y, "Ground").face(quad, [lie(q, kit.TILE[material]) for q in quad], material, [tone(q[0], q[1]) for q in quad], True)
@@ -280,38 +305,13 @@ def land(s):
                     part(x, y, "Road").face(shape, [uv(q, kit.TILE["forest_road"]) for q in shape], "forest_road", [tone(q[0], q[1]) for q in shape])
 
     step = 240
-    for i in range(-14, 42):
+    for i in range(-22, 38):
         for j in range(-12, 64):
             x, y = i * step, j * step
-            if dry(x + 120, y + 120) > 3100 or min(ground(x + a, y + b) for a in (0, 80, 160, 240) for b in (0, 80, 160, 240)) > WATER_Z or valley(x + 120, y + 120) > 0:
+            if water(x + 120, y + 120) > 420 or min(ground(x + a, y + b) for a in (0, 80, 160, 240) for b in (0, 80, 160, 240)) > WATER_Z:
                 continue
             quad = [(x, y, WATER_Z), (x + step, y, WATER_Z), (x + step, y + step, WATER_Z), (x, y + step, WATER_Z)]
             part(x, y, "River").face(quad, [(q[1] / 560, -q[0] / 560) for q in quad], "blood_water")
-
-
-def borders(s):
-    """Invisible walls: cells along the edge, joined into long boxes."""
-    size, runs = 80, {}
-    for i in range(-3, 84):
-        row, j = [], -11
-        while j < 200:
-            k = j
-            while k < 200 and 22 < edge((i + 0.5) * size, (k + 0.5) * size) < 190:
-                k += 1
-            if k > j:
-                row.append((j, k))
-            j = max(k, j + 1)
-        runs[i] = row
-    done = set()
-    for i, row in runs.items():
-        for span in row:
-            if (i, span) in done:
-                continue
-            k = i
-            while span in runs.get(k, ()):
-                done.add((k, span))
-                k += 1
-            s.block(i * size, k * size, span[0] * size, span[1] * size)
 
 
 def spine(y):
@@ -330,6 +330,8 @@ class Planter(wood.Planter):
     def put(self, prop, x, y, radius, yaw=0.0, scale=1.0, sink=0.0, tall=None, half=30, low=0.0, z=None):
         z = ground(x, y) - sink if z is None else z
         if not self.free(x, y, radius) or (tall and hides(x, y, z + tall * scale, half * scale, z + low * scale)):
+            return False
+        if tall and tall >= 450 and self.crowded(x, y):
             return False
         self.taken.append((x, y, radius))
         self.s.put(prop, (x, y, z), yaw, scale)
@@ -403,13 +405,12 @@ def growth(s, planter):
     low = [river.reeds(4, 150, 66), river.reeds(5, 110, 54)]
     posts, hands = [river.mooring(1), river.mooring(2, 90)], [river.reaching(1), river.reaching(2)]
     rocks, wreck = [forest.boulder(1, 78), forest.boulder(2, 55)], [river.wreckage(1), river.wreckage(2)]
-    bushes, shrubs = [forest.bush(1), forest.bush(2, 120)], [forest.shrub(1), forest.shrub(2, 75)]
+    bushes, shrubs = openwood.soft()[:2], openwood.soft()[2:]
     timber, briar = [forest.stump(1), forest.fallen_log(1)], [forest.brambles(1), forest.brambles(2, 260, 135)]
-    for _ in range(15000):
-        y = rng.uniform(-900, 16200)
-        x = spine(y) + rng.uniform(-1150, 1500)
+    for _ in range(46000):
+        x, y = rng.uniform(-4300, 8200), rng.uniform(-1200, 16200)
         d = edge(x, y)
-        if not 30 < d < 900 or rng.random() < d / 1400:
+        if d < 30 or not 0 < walk(x, y) < 900 or not openwood.mine("redford", x, y) or rng.random() < min(d, walk(x, y)) / 1400:
             continue
         z, dice = ground(x, y), rng.random()
         if WATER_Z - 34 < z < -22 and y < 13600:
@@ -417,7 +418,7 @@ def growth(s, planter):
                 planter.put(rng.choice(tufts), x, y, 74, rng.uniform(-14, 14), rng.uniform(0.75, 1.25), 0, 150, 70) or planter.put(rng.choice(low), x, y, 60, rng.uniform(-14, 14), rng.uniform(0.8, 1.2), 0, 62, 60)
             elif dice < 0.8:
                 planter.put(rng.choice(rocks), x, y, 70, rng.uniform(0, 360), rng.uniform(0.6, 1.1), 10, 80, 60)
-        elif z <= WATER_Z - 34 and y < 13600 and dry(x, y) < 210 and wobble(x * 0.8, y * 0.8) > -0.25 and dice < 0.8:
+        elif z <= WATER_Z - 34 and y < 13600 and firm(x, y) < 210 and wobble(x * 0.8, y * 0.8) > -0.25 and dice < 0.8:
             # Beds of reeds along the banks, with gaps through which the water shows
             planter.put(rng.choice(tufts), x, y, 62, rng.uniform(-14, 14), rng.uniform(0.8, 1.3), 0, 60, 60, z=WATER_Z) or planter.put(rng.choice(low), x, y, 52, rng.uniform(-14, 14), rng.uniform(0.8, 1.2), 0, 20, 50, z=WATER_Z)
         elif z <= WATER_Z - 34 and y < 13600:
@@ -429,8 +430,8 @@ def growth(s, planter):
                 planter.put(rng.choice(wreck), x, y, 230, rng.uniform(0, 360), z=0)
             elif dice < 0.125:
                 planter.put(forest.corpse(rng.randrange(4)), x, y, 200, rng.uniform(0, 360), 1.05, z=WATER_Z - 8)
-        elif d < 420:
-            grove = y < 700 or y > 9000
+        elif d < 420 or walk(x, y) < 260:
+            grove = y < 700 or y > 9000 or water(x, y) > 500
             if dice < 0.24:
                 planter.put(rng.choice(rocks), x, y, 62, rng.uniform(0, 360), rng.uniform(0.7, 1.3), 6, 80, 60)
             elif dice < 0.3 and d > 45:
@@ -443,25 +444,37 @@ def growth(s, planter):
                 planter.put(rng.choice(tufts if not grove else shrubs), x, y, 60, rng.uniform(-14, 14), rng.uniform(0.7, 1.1), 0, 130 if not grove else 45, 60)
             else:
                 planter.put(rng.choice(shrubs), x, y, 40, rng.uniform(-22, 22), rng.uniform(0.7, 1.25), 0, 45, 30)
+
+
+def trees(s, planter):
+    """Willows by the water, red and bare trees behind them, and the silk ones where the brood has been."""
+    rng = planter.rng
     bare = [forest.bare_tree(3, 560), forest.bare_tree(4, 660), forest.bare_tree(1, 520, True)]
     red = [forest.red_tree(1, 560), forest.red_tree(2, 680), forest.red_tree(3, 480)]
     silk = [river.silk_tree(1), river.silk_tree(2, 520)]
     pines = [kit.pine(11, 640), kit.pine(12, 780)]
-    for _ in range(9000):
-        y = rng.uniform(-1700, 16800)
-        x = spine(y) + rng.uniform(-1400, 2700)
-        d, z = edge(x, y), ground(x, y)
-        if not 105 < d < 1700 or rng.random() < d / 2400 or z < WATER_Z + 12 or (y > 13500 and x > 5700):
+    willows = [wonders.willow(1, 620), wonders.willow(2, 520)]
+
+    def kind(x, y, dice):
+        near_water, spread = water(x, y) < 950, region(x, y) * (1 - smooth(5200, 6600, x))
+        if spread > 0.5 and dice < 0.3:
+            return rng.choice(silk), 150, 600, 200, 160
+        if dice < (0.5 if near_water else 0.12):
+            return rng.choice(willows), 190, 620, 230, 60
+        if dice < 0.66:
+            return rng.choice(bare), 120, 560, 120, 200
+        if dice < 0.86 or near_water:
+            return rng.choice(red), 145, 680, 230, 180
+        return rng.choice(pines), 130, 780, 130, 0
+
+    openwood.plant(s, "redford", planter, 75, kind, scenes=wonders.WET, landmarks=LANDMARKS)
+    for _ in range(14000):
+        x, y = rng.uniform(-5000, 9000), rng.uniform(-1700, 16200)
+        d, z = walk(x, y), ground(x, y)
+        if not 105 < d < 1500 or edge(x, y) < 105 or not openwood.mine("redford", x, y) or rng.random() < d / 2400 or z < WATER_Z + 12 or water(x, y) < 150:
             continue
-        spread, dice, scale = region(x, y), rng.random(), rng.uniform(0.82, 1.18)
-        if spread > 0.5 and d < 700 and dice < 0.34 and y < 13900:
-            planter.put(rng.choice(silk), x, y, 150, rng.uniform(-14, 14), scale, tall=600, half=200, low=160)
-        elif dice < 0.4 - 0.1 * spread:
-            planter.put(rng.choice(bare), x, y, 120, rng.uniform(0, 360), scale, tall=560, half=120, low=200)
-        elif dice < 0.82 and (y < 900 or y > 8800):
-            planter.put(rng.choice(red), x, y, 140, rng.uniform(-22, 22), scale, tall=680, half=230, low=180)
-        elif d > 380:
-            planter.put(rng.choice(pines), x, y, 120, rng.uniform(0, 360), scale, tall=780, half=130)
+        tree, radius, tall, half, low = kind(x, y, rng.random())
+        planter.put(tree, x, y, radius, rng.uniform(-22, 22), rng.uniform(0.82, 1.18), tall=tall, half=half, low=low)
 
 
 # The places, one after another
@@ -605,8 +618,6 @@ def village(s, planter):
     for x, y in ((960, 5130), (1960, 5240), (900, 6850), (1990, 6320)):
         put(kit.barrel(), x, y, (x + y) % 90, radius=45, block=36)
     s.put(river.boat(3), (2230, 7010, WATER_Z - 4), 60)
-    s.put(river.boat(2, "wreck"), (560, 5930, WATER_Z - 20), -14)
-    planter.taken += [(560, 5930, 200)]
     for x, y, yaw, kind in ((1080, 5500, 40, 1), (1650, 5600, 200, 0), (1100, 6300, 300, 2), (1380, 6700, 120, 3)):
         put(forest.corpse(kind), x, y, yaw)
     clutch(s, planter, 4, 830, 5620, 21)
@@ -780,7 +791,7 @@ def circle(s, planter):
 
 
 def rise(s, planter):
-    """The way out, and the hill on which the next area begins."""
+    """The way out, towards the gallows."""
     put = functools.partial(stand, s, planter)
     lamp_post(s, planter, 5760, 14420, 0)
     lamp_post(s, planter, 5700, 15240, 0, 2)
@@ -792,23 +803,44 @@ def rise(s, planter):
     clutch(s, planter, 1, 5180, 14270, 22)
     moon(s, 5400, 14400, 24, 1000)
     moon(s, 5400, 15150, 24, 1000)
-    at = lambda x, y: (x, y, ground(x, y))
-    hx, hy = HILL
-    for i, (dx, dy, yaw, scale) in enumerate(((60, 0, 0, 1.0), (-40, -620, 14, 0.8), (190, 600, -12, 0.85))):
-        s.put(river.gallows(1 + i % 2), at(hx + dx, hy + dy), yaw, scale)
-    for i, (dx, dy) in enumerate(((-260, -330), (-330, 30), (-300, 380), (-560, -160), (-620, 240))):
-        s.put(forest.impaled(1 + i % 4), at(hx + dx, hy + dy), i * 17 - 30, 0.95)
-    s.put(kit.wheel(), at(hx - 60, hy + 330), -10)
-    s.put(kit.wheel(), at(hx + 60, hy - 330), 12)
-    s.put(forest.cart(), at(hx - 480, hy + 520), 30)
-    s.put(forest.body_heap(1), at(hx - 200, hy - 40), 20, 1.2)
-    for dx, dy, size, candelas in ((-190, -190, 170, 60), (-200, 200, 170, 60), (-430, -560, 130, 36), (-420, 700, 130, 36)):
-        x, y, z = at(hx + dx, hy + dy)
-        s.put(kit.brazier(), (x, y, z), 0, 1.3)
-        s.effect("flame", (x - 4, y, z + 100), size, FLAME)
-        s.light((x - 30, y, z + 190), FIRE, candelas, 1200, 0.25, candelas > 50)
-    s.light((hx - 500, hy, 260), MOON, 130, 2000)
     blood(s, [(5380, 14510, 230), (5450, 14950, 190)])
+
+
+def crossings(s, planter):
+    """The ways out into the open land. Each is what somebody had at hand."""
+    rng = random.Random(61)
+    deck, stones = [river.deck(i, broken=b, width=320) for i, b in ((5, 0.2), (6, 0.45), (7, 0.1))], [river.step_stone(i) for i in range(4)]
+    # The boardwalk to the western wood
+    for i, (x, y, yaw) in enumerate(_along(WAYS["boardwalk"][2], 236, 60)):
+        s.put(deck[i % 3], (x, y, 1), yaw + 90 + rng.uniform(-2, 2))
+        if i % 3 == 1:
+            s.put(river.rail(1 + i % 2), (x, y + 158, 0), yaw + 90, 0.85)
+    lamp_post(s, planter, -1560, 2130, 0, 2)
+    # Barges that somebody sank side by side, and the lamp of the ferry on the far side
+    for i, (x, y, yaw) in enumerate(_along(WAYS["barges"][2], 330, 330)):
+        if water(x, y) < 240:
+            s.put(river.boat(20 + i, "deck", 430, 330), (x, y, 1), yaw + rng.uniform(-7, 7))
+    # Stones to the island
+    for i, (x, y, yaw) in enumerate(_along(WAYS["island"][2], 205, 160)):
+        if firm(x, y) > -40:
+            side = 34 * (-1) ** i
+            s.put(stones[i % 4], (x, y + side, 0), i * 77, 1.0)
+            s.put(stones[(i + 2) % 4], (x + 70, y - side * 3.4, -1), i * 50, 0.5)
+    # The drowned road: what stands of its arches
+    for i, (x, y, yaw) in enumerate(_along(WAYS["drowned road"][2], 395, 260)):
+        if firm(x, y) > -150:
+            s.put(wonders.causeway(1 + i % 3), (x, y, 0), yaw + rng.uniform(-3, 3))
+    # The bridge in the silk
+    for i, (x, y, yaw) in enumerate(_along(WAYS["silk bridge"][2], 238, 120)):
+        s.put(deck[(i + 1) % 3], (x, y, 1), yaw + 90 + rng.uniform(-2, 2))
+        if i % 3 == 1 and water(x, y) < 0:
+            s.put(river.web_wall(2, 300, 230), (x + 30, y + 176, -40), 78 + rng.uniform(-8, 8), 0.9)
+    clutch(s, planter, 3, 6420, 10990, 24, 5)
+    wisp(s, 7220, 10440, 30)
+    glow(s, 7300, 11200, 60)
+    glow(s, 4500, 8600, 60, 60, 1700)
+    glow(s, 2950, 4300, 46)
+    glow(s, -700, 2200, 40)
 
 
 def mist(s):
@@ -819,21 +851,45 @@ def mist(s):
         s.effect("mist", (x, y, 60), 620, (0.24, 0.5, 0.34))
     for x, y in ((3750, 10200), (3800, 11200), (6000, 13100)):
         s.effect("mist", (x, y, 90), 600, (0.5, 0.36, 0.42))
-    for x, y in ((6700, 14900), (6800, 16000)):
-        s.effect("mist", (x, y, -480), 760, (0.4, 0.34, 0.44))
+
+
+def plants(s):
+    """Dark grass with bluebells, and pale grass where the brood has been. None in the river, on boards or under still water."""
+
+    def mood(x, y):
+        pale = region(x, y) * (1 - smooth(5900, 6700, x)) > 0.5
+        return kit_ground.Mood(ash=1.0 if pale else 0.0, wine=0.0, murk=0.0 if pale else 1.0, accents=("nightshade",) if pale else ("ghost",), tone=0.5 if pale else 0.68, lush=openwood.patches(x + AT[0], y + AT[1]))
+
+    def lush(x, y):
+        d = dry(x, y)
+        return d if d < 200 else min(d, 200 + max(0.0, walk(x, y)))
+
+    def height(x, y):
+        if dry(x, y) > 60 and not openwood.mine("redford", x, y) or water(x, y) < 25 and dry(x, y) > 0 or edge(x, y) < 20 and dry(x, y) > 20 or any((x - a) ** 2 + (y - b) ** 2 < r * r for a, b, r in s.puddles):
+            return None
+        return ground(x, y)
+
+    kit_ground.strew(s, 53, (-4200, -1200, 8300, 16200), lush, height, mood, step=27.0, reach=700.0, camps=openwood.camps("redford"), finds=s.finds)
 
 
 def build():
+    import kit_wilds  # here, because it reads this file too
     random.seed(78)
     s = Stage()
     planter = Planter(s, 11)
     land(s)
-    borders(s)
+    openwood.walls(s, "redford")
     bank(s, planter)
-    for place in (ledge, swamp, ford, village, bridge, shore, passage, circle, rise):
+    for place in (ledge, swamp, ford, village, bridge, shore, passage, circle, rise, crossings):
         place(s, planter)
+    # Watchfires, chests and the shrine are placed by the game: nothing grows through them
+    planter.taken += [(x, y, 140) for x, y in ((1700, 300), (2600, 8900), (5400, 14700), (300, 2600), (3200, 10500), (900, 6700), *CHESTS)]
+    openwood.solid(s, "redford")
+    trees(s, planter)
     growth(s, planter)
     mist(s)
+    kit_wilds.thin_lights(s, CLEARINGS + openwood.floors("redford"), (9, 10))
     kit_ground.hang(s)
-    kit_ground.marsh(s, dry, water, ground, region)
+    plants(s)
+    kit_wilds.give_way(s, "redford")
     return s

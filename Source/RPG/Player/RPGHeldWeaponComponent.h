@@ -40,4 +40,6 @@ private:
 
 	FName Used;
 	FName Shown;
+	/** Of the weapon with all its parts. */
+	FString Look;
 };

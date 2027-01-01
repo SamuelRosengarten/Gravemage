@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "CollisionShape.h"
 #include "Core/RPGDataRows.h"
+#include "FX/RPGFXBlow.h"
 #include "FX/RPGFXTypes.h"
 
 class AActor;
@@ -34,6 +35,22 @@ struct FRPGSpellCast
 	float CritMana = 0.f;
 	/** From the player: makes burning, bleeding and poison stronger, as a share. */
 	float AfflictionPower = 0.f;
+
+	// How it strikes, see RPGCombo::Dress. None stands for blows that nobody has described, such as those of the oaths.
+	ERPGBlowKind Kind = ERPGBlowKind::None;
+	ERPGBlowWeight Weight = ERPGBlowWeight::Medium;
+	ERPGBlowDeath Death = ERPGBlowDeath::None;
+	/** Longest step into it, in cm. */
+	float Step = 120.f;
+	/** Lunges that end behind whoever is meant. */
+	bool bThrough = false;
+	/** Slams that split the ground ahead: how far, and with which part of the damage. */
+	float Split = 0.f;
+	float SplitDamage = 0.f;
+	/** Which blow of the chain, from 1. 0 for everything else, so that no piece of the weapon answers. */
+	int32 BlowIndex = 0;
+	/** The weapon in the hand draws its own way through the air, so that no picture is needed. Only known to URPGMeleeComponent. */
+	bool bByHand = false;
 
 	int32 GetPayloadCount() const { return Payloads.IsValid() ? Payloads->Num() : 0; }
 	bool HasInfusion(ERPGElement Element) const { return Row.Infusions.Contains(Element); }
@@ -71,6 +88,12 @@ namespace RPGSpellCombat
 	/** Hits every target around Center once. First is hit even when it only touches the edge. Returns the number of hits. */
 	int32 HitArea(const FRPGSpellCast& Spell, const UWorld* World, const FVector& Center, float Radius, const FVector& Fallback,
 		AActor* First = nullptr, float DamageScale = 1.f, float KnockbackScale = 1.f);
+
+	/** How hard the world feels this attack, see FRPGWorldStrike. Radius is that of a blast, or 0 for a blade. */
+	float GetForce(const FRPGSpellCast& Spell, float Radius);
+	/** Tells the world about it. HitArea does so itself. */
+	void StrikeWorld(const FRPGSpellCast& Spell, const UWorld* World, const FVector& Location, const FVector& Direction, float Radius, float Arc, float Force,
+		const FHitResult* Direct = nullptr);
 
 	/** The nearest target that is not in Ignored, or null. */
 	AActor* FindNearest(const UWorld* World, const FVector& Center, float Radius, const TArray<const AActor*>& Ignored);

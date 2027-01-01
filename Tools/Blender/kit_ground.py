@@ -13,6 +13,9 @@ loot and warnings stand out. All colour is at its edges.
 
 The others: thick at edges, walls, trees and beside the way, thin and low where people fight, and nothing tall in front of
 anything that has to be seen. Colours come in drifts, flowers in groups, and between the clumps the earth stays visible.
+
+Open land (strew with camps) is another matter, after the user could not tell the floor from the monsters: one even, low grass of one
+hue, and on it things with a clear shape and a reason, in groups with calm space between them. Never single leaves, pebbles or flowers.
 """
 
 import collections
@@ -22,6 +25,7 @@ import math
 import random
 from pathlib import Path
 
+import growth
 import kit
 import kit_forest as forest
 import rpg_mesh as shapes
@@ -140,6 +144,67 @@ def scraps(seed):
             p.add(shapes.ball(2.6, 2.6, 2.2, 5, 3), "bone", (x, y, 2), smooth=True)
         else:
             p.add(shapes.tube([(x, y, 1.5), ((x + b[0]) / 2 + rng.uniform(-3, 3), (y + b[1]) / 2, 3), b], [1.6, 1.3, 0.6], 4), "wood_planks", tint=(0.6, 0.5, 0.5))
+    return p
+
+
+# What lies on open land, each as one thing with an outline
+
+def _blob(p, rng, radius, high, material, bright, tint=(1, 1, 1), rough=0.2, sides=22):
+    """A soft low heap with a wavy rim, dark at its edge."""
+    wave = [1 + rough * (math.sin(3 * math.tau * i / sides + seed) + 0.6 * math.sin(5 * math.tau * i / sides + 2 * seed)) * 0.62 for seed in (rng.uniform(0, 6),) for i in range(sides)]
+    verts, light = [(0, 0, high)], [bright]
+    for share, z, l in ((0.45, high * 0.9, bright), (0.8, high * 0.55, bright * 0.84), (1.0, 0.3, bright * 0.5)):
+        for i in range(sides):
+            a, r = math.tau * i / sides, radius * share * wave[i]
+            verts.append((math.cos(a) * r, math.sin(a) * r * 1.12, z * rng.uniform(0.85, 1.12)))
+            light.append(l * rng.uniform(0.92, 1.05))
+    faces = [(0, 1 + i, 1 + (i + 1) % sides) for i in range(sides)]
+    faces += [(1 + k * sides + i, 1 + (k + 1) * sides + i, 1 + (k + 1) * sides + (i + 1) % sides, 1 + k * sides + (i + 1) % sides) for k in range(2) for i in range(sides)]
+    growth.put(p, verts, faces, material, None, light, None, tint, 230, rng=rng)
+    return wave
+
+
+@functools.lru_cache(maxsize=None)
+def leaf_drift(seed):
+    """What has fallen from a red tree: one carpet, thick in its middle, with loose leaves only around its rim. About 190 wide."""
+    p, rng = kit.Part(f"LeafDrift{seed}"), random.Random(seed + 410)
+    _blob(p, rng, 165, 7, "leaves_red", 0.62)
+    for i in range(8):
+        a = math.tau * (i + rng.uniform(-0.3, 0.3)) / 8
+        forest.merge(p, plant(rng.choice(("litter1", "litter2", "litter4"))), (math.cos(a) * 158, math.sin(a) * 176, 2.0 + 0.2 * i), rng.uniform(0, 360))
+    return p
+
+
+@functools.lru_cache(maxsize=None)
+def moss_cushions(seed):
+    """Five or six cushions that have grown together, the largest as wide as a shield."""
+    p, rng = kit.Part(f"MossCushions{seed}"), random.Random(seed + 430)
+    for i in range(6):
+        size, a = (52, 38, 34, 26, 22, 17)[i], i * 2.4 + rng.uniform(-0.3, 0.3)
+        far = 0 if i == 0 else 40 + 8 * i
+        lumps = growth.noise(rng, size * 0.7)
+        verts, faces = shapes.ball(size, size * 1.1, size * 0.34, 14, 8)
+        verts = [tuple(c * (1 + 0.12 * lumps(v)) for c in v) for v in verts]
+        light = [0.3 + 0.7 * growth.clamp(0.4 + v[2] / (size * 0.5)) for v in verts]
+        growth.put(p, [(v[0] + math.cos(a) * far, v[1] + math.sin(a) * far, v[2] + 1) for v in verts], faces, "bark_leaves", None, light, None, (1.9, 2.0, 1.5), 130, rng=rng)
+    return p
+
+
+@functools.lru_cache(maxsize=None)
+def flat_stone(seed):
+    """A stone of an old path, flush with the ground."""
+    p, rng = kit.Part(f"FlatStone{seed}"), random.Random(seed + 450)
+    _blob(p, rng, 46 + 4 * (seed % 3), 6, "cliff_rock", 0.95, (0.84, 0.86, 0.96), 0.12, 14)
+    return p
+
+
+@functools.lru_cache(maxsize=None)
+def fallen_branch(seed):
+    """A whole limb that the wind took, with its twigs. Lies along Y."""
+    p, rng = kit.Part(f"FallenBranch{seed}"), random.Random(seed + 470)
+    forest.claw(p, (0, -110, 11), (0.05, 1, 0.02), 230, 9, rng, (0.66, 0.58, 0.58), 1)
+    low = [min(v[2], 46) for v in p.verts]
+    p.verts = [(v[0], v[1], max(-3.0, z * 0.55)) for v, z in zip(p.verts, low)]
     return p
 
 
@@ -277,9 +342,10 @@ class Things:
 class Mood:
     """What grows at a place. Weights of the three grasses, the plants that stand between them, and how trodden the ground is."""
 
-    def __init__(self, ash=1.0, wine=0.0, murk=1.0, accents=(), tone=1.0, trodden=0.0, wet=0.0):
+    def __init__(self, ash=1.0, wine=0.0, murk=1.0, accents=(), tone=1.0, trodden=0.0, wet=0.0, lush=0.0):
         self.grass = (("ash", ash), ("wine", wine), ("murk", murk))
         self.accents, self.tone, self.trodden, self.wet = accents, tone, trodden, wet
+        self.lush = lush  # 1 where grass grows over the open ground as well, and only what is trodden stays bare
 
 
 def _choose(rng, pairs):
@@ -292,8 +358,8 @@ def _choose(rng, pairs):
 
 
 class Drifts:
-    """Cuts the area into patches of about four metres, large enough to read as one colour from far away. In each one grass and one flower are at home."""
-    SIZE = 430.0
+    """Cuts the area into patches of about seven metres, large enough to read as one colour from far away. In each one grass and one flower are at home."""
+    SIZE = 760.0
 
     def __init__(self, seed, mood):
         self.seed, self.mood, self.cells = seed, mood, {}
@@ -303,7 +369,7 @@ class Drifts:
             rng = random.Random(i * 15485863 ^ j * 32452843 ^ self.seed)
             x, y = (i + rng.random()) * self.SIZE, (j + rng.random()) * self.SIZE
             mood = self.mood(x, y)
-            self.cells[(i, j)] = (x, y, _choose(rng, mood.grass), rng.choice(mood.accents) if mood.accents and rng.random() < 0.62 else None, rng.uniform(90, 200))
+            self.cells[(i, j)] = (x, y, _choose(rng, [(name, weight ** 3) for name, weight in mood.grass]), rng.choice(mood.accents) if mood.accents and rng.random() < 0.62 else None, rng.uniform(170, 340))
         return self.cells[(i, j)]
 
     def __call__(self, x, y):
@@ -350,15 +416,102 @@ class Bed:
         return sum(cells.get((i + p, j + q), 0) for p in range(a) for q in range(b)), views[(i, j)]
 
 
-def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0):
-    """Covers the area (x0, y0, x1, y1). Prints what the busiest view costs. grid is the size of a cell of the ground's mesh."""
+def gather(s, seed, area, edge, ground, mood, bed, things, tops, camps, finds):
+    """The groups of open land. Every one is told to `things`, so that the grass stands around it and not in it."""
+    rng, done = random.Random(seed + 77), []
+    calm = lambda x, y: min((math.hypot(x - a, y - b) for a, b in camps), default=1e6)
+
+    def room(x, y, radius, apart=1.0):
+        z = ground(x, y)
+        if z is None or abs(z) > 30 or edge(x, y) > 560 or tops.at(x, y) is not None or mood(x, y).trodden > 0.35:
+            return None
+        if any(ground(x + a * radius, y + b * radius) is None or mood(x + a * radius, y + b * radius).trodden > 0.5 for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            return None
+        return None if any((x - a) ** 2 + (y - b) ** 2 < (radius + r) ** 2 * apart for a, b, r in done) else z
+
+    def lay(x, y, radius, hole):
+        done.append((x, y, radius))
+        things._add(x, y, radius * 0.9, hole)
+
+    # Under trees lies what has fallen from them, and at the feet of some stand mushrooms
+    for place in list(s.instances):
+        name, (x, y, z), k = place["mesh"], place["at"], place["scale"]
+        if place.get("many") or not name.startswith(("RedTree", "Pine", "BareTree", "Willow")) or not (area[0] < x < area[2] and area[1] < y < area[3]) or ground(x, y) is None or edge(x, y) > 560:
+            continue
+        dice = rng.random()
+        if name.startswith("RedTree"):
+            at = x - 50, y + rng.uniform(-40, 40)
+            if room(*at, 120, 0.7) is not None:
+                bed.put(leaf_drift(1 + int(dice * 3)), *at, z + 0.6, rng.uniform(0, 360), rng.uniform(1.0, 1.45) * k, 0.8)
+                lay(*at, 175 * k, 0.85)
+        elif dice < 0.24:
+            for i in range(rng.randint(3, 5)):
+                a = math.pi + rng.uniform(-1.1, 1.1)
+                bed.put(plant(rng.choice(("toad3", "toad3", "ghost3"))), x + math.cos(a) * 62 * k, y + math.sin(a) * 70 * k, z, rng.uniform(-20, 20), rng.uniform(0.8, 1.2), 1.0)
+        elif dice < 0.44:
+            at = x - rng.uniform(150, 230), y + rng.choice((-1, 1)) * rng.uniform(60, 200)
+            if room(*at, 110) is not None and calm(*at) > 380:
+                bed.put(fallen_branch(1 + int(dice * 50) % 3), *at, 0, rng.uniform(0, 360), rng.uniform(0.85, 1.25), 0.85)
+                lay(*at, 90, 0.35)
+    # Old stones lead to what there is to find
+    for x, y in finds:
+        ways = [(edge(x + math.cos(a) * 1100, y + math.sin(a) * 1100), a) for a in (k * math.tau / 16 for k in range(16))]
+        turn = min(ways)[1]
+        for i in range(8):
+            far = 520 + 118 * i
+            a = turn + 0.14 * math.sin(i * 0.9)
+            at = x + math.cos(a) * far, y + math.sin(a) * far
+            if edge(*at) < -60:
+                break
+            if room(*at, 50, 0.6) is not None and rng.random() < 0.9:
+                bed.put(flat_stone(1 + i % 4), *at, 0, rng.uniform(0, 360), rng.uniform(0.85, 1.15), 0.95)
+                lay(*at, 50, 0.95)
+    # And one group of one kind in every second square, where there is room
+    size = 700
+    for i in range(int(area[0] // size), int(area[2] // size) + 1):
+        for j in range(int(area[1] // size), int(area[3] // size) + 1):
+            x, y = (i + rng.uniform(0.2, 0.8)) * size, (j + rng.uniform(0.2, 0.8)) * size
+            dice, kind = rng.random(), rng.random()
+            z = room(x, y, 150)
+            if dice > 0.85 or z is None:
+                continue
+            m, inner = mood(x, y), -edge(x, y)
+            low = calm(x, y) < 480 or 160 < inner
+            if kind < 0.34 or low and kind < 0.6:
+                bed.put(moss_cushions(1 + int(dice * 30) % 3), x, y, z, rng.uniform(0, 360), rng.uniform(0.9, 1.4), 0.9)
+                lay(x, y, 95, 0.75)
+            elif low:
+                continue
+            elif kind < 0.72:
+                for k in range(rng.randint(7, 10)):
+                    r, a = 30 * math.sqrt(k) * 1.15, k * 2.4
+                    bed.put(plant("fern1" if k < 4 else "fern2"), x + math.cos(a) * r, y + math.sin(a) * r, z, rng.uniform(-24, 24), (1.3 - 0.06 * k) * rng.uniform(0.9, 1.1), m.tone * 0.95)
+                lay(x, y, 110, 0.8)
+            elif m.accents:
+                names = [n for n in PICTURES if (n in m.accents or n.rstrip("0123456789") in m.accents) and height_of(n) < 64]
+                for k in range(rng.randint(12, 18) if names else 0):
+                    r, a = 27 * math.sqrt(k), k * 2.4 + rng.uniform(-0.2, 0.2)
+                    bed.put(plant(rng.choice(names)), x + math.cos(a) * r, y + math.sin(a) * r, z, rng.uniform(-24, 24), rng.uniform(0.8, 1.05), min(1.0, m.tone * 1.25))
+                lay(x, y, 105, 0.7)
+    return len(done)
+
+
+def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0, camps=None, finds=()):
+    """Covers the area (x0, y0, x1, y1). Prints what the busiest view costs. grid is the size of a cell of the ground's mesh.
+
+    camps makes it open land: [(x, y)] where monsters may stand, so that all stays low and dark there. finds are [(x, y)] worth a path.
+    """
     edge, ground = Lattice(edge, 50.0), Lattice(ground, grid)
     rng, bed = random.Random(seed), Bed()
     patches, tones, drifts = Noise(seed), Noise(seed + 1), Drifts(seed, mood)
     in_reach = functools.lru_cache(maxsize=None)(lambda i, j: edge(i * 100.0, j * 100.0) < reach + 100)
     reachable = lambda x, y: in_reach(round(x / 100), round(y / 100))
     tops, things = Tops(s, ground, reachable), Things(s)
-    tone_at = lambda x, y, m: m.tone + 1.1 * (tones(x, y, 620) - 0.5) + rng.uniform(-0.12, 0.12)
+    if camps is not None:
+        print(f"Groups on the ground: {gather(s, seed, area, edge, ground, mood, bed, things, tops, camps, finds)}")
+        near_camp = Lattice(lambda x, y: 1 - smooth(260, 560, min((math.hypot(x - a, y - b) for a, b in camps), default=1e6)), 100.0)
+        worn = Lattice(lambda x, y: max((1 - smooth(r * 0.6, r * 1.3, math.hypot(x - a, y - b)) for a, b, r in getattr(s, "worn", ())), default=0.0), 100.0)
+    tone_at = lambda x, y, m: m.tone + 0.8 * (tones(x, y, 900) - 0.5) + rng.uniform(-0.05, 0.05)
 
     x0, y0, x1, y1 = area
     for i in range(int((x1 - x0) / step)):
@@ -374,8 +527,19 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0)
             if close is None:
                 continue
             m = mood(x, y)
+            if camps is not None:
+                # An even carpet of one grass. Only roads, puddles and the middle of camps are bare
+                camp = near_camp(x, y)
+                free = m.lush * (1 - 0.6 * smooth(380, reach, d)) * (1 - 0.85 * m.trodden) * (1 - 0.35 * camp) * (1 - 0.95 * worn(x, y))
+                clump = patches(x, y, 260)
+                if rng.random() > max(free, 0.8 * close * (1 - 0.6 * m.trodden)) * smooth(0.1, 0.34, clump + 0.35 * (free - 0.5)):
+                    continue
+                low = camp > 0.4 or -d > 120 or rng.random() < 0.55
+                size = "low" if low and close < 0.5 or camp > 0.4 else "tall" if close > 0.5 and d > -40 and rng.random() < 0.35 else "mid"
+                bed.put(plant(rng.choice(KINDS[f"{drifts(x, y)[0]}_{size}"])), x, y, z, rng.uniform(-24, 24), rng.uniform(0.9, 1.2), tone_at(x, y, m) * (1 - 0.2 * camp))
+                continue
             if d < 0:
-                free = 0.95 - 0.8 * smooth(35, 300, -d)
+                free = 0.95 - (0.8 - 0.5 * m.lush) * smooth(35, 300, -d)
             else:
                 free = 1.0 - 0.6 * smooth(380, reach, d)
                 if abs(ground(x + 20, y) or z) > abs(z) + 34:
@@ -383,7 +547,7 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0)
             free = max(free * (1 - 0.72 * m.trodden), 0.85 * close * (1 - 0.4 * m.trodden))
             # 0 at the edge of the ground, 1 where people fight
             quiet = smooth(20, 210, -d)
-            free *= 1 - 0.72 * quiet
+            free *= 1 - (0.72 - 0.55 * m.lush) * quiet
             clump = patches(x, y, 190)
             bare = rng.random()
             if bare > free * smooth(0.3, 0.52, clump + 0.2 * (free - 0.5)):
@@ -410,7 +574,7 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0)
             elif dice < 0.35:
                 name = rng.choice(KINDS["fern"][:2]) if most >= 50 else None
             if not name:
-                if quiet < 0.3 and rng.random() < 0.08:
+                if quiet < 0.3 and rng.random() < 0.02:
                     grass = _choose(rng, m.grass)
                 size = "low" if most < 40 else rng.choice(("mid", "mid", "low")) if most < 60 else _choose(rng, (("tall", 0.3 + 0.5 * clump), ("mid", 0.42), ("low", 0.2)))
                 name = rng.choice(KINDS[f"{grass}_{size}"])
@@ -422,19 +586,8 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0)
     print(f"Strewn: {sum(map(len, bed.many.values()))} plants of {len(bed.many)} kinds, at most {plants} with {triangles} triangles in a view")
 
 
-def marsh(s, dry, water, ground, region):
-    """The plants of the Red Ford: reeds and black grass along the water, wine-red grass where the brood begins. None in the river or on boards."""
-    near, far = ("reeds", "fern", "toad", "thistle", "reeds"), ("lily", "umbel", "ghost", "nightshade", "spire")
-
-    def mood(x, y):
-        r = region(x, y)
-        return Mood(ash=0.28 + 0.12 * r, wine=0.15 + 0.7 * r, murk=1.0 - 0.5 * r, accents=near if r < 0.5 else far, tone=0.76)
-
-    strew(s, 53, (-900, -900, 6300, 15700), dry, lambda x, y: ground(x, y) if water(x, y) > 25 or dry(x, y) < 0 else None, mood, grid=80.0)
-
-
-def siege(s, edge, ground, tracks, walls, area=(-900, -1500, 3900, 13100)):
-    """The plants of the Gallows Gate: dry grass, thistles and brambles on the hill, nettles where the army lay, moss and ferns along the wall.
+def siege(s, edge, ground, tracks, walls, area=(-900, -1500, 3900, 13100), camps=None, finds=(), patches=None):
+    """The plants of the Gallows Gate: pale grass over all of it with beds of red thistles, and ivy along the wall.
 
     tracks(x, y) is the distance to the mud of the wheels, negative in it. walls are fronts of masonry that look at the camera, as
     (x, y from, y to, z from, z to): ivy climbs over them. The tips stay dark, and where people fight there are calm, trodden patches.
@@ -447,10 +600,12 @@ def siege(s, edge, ground, tracks, walls, area=(-900, -1500, 3900, 13100)):
         yard = smooth(10150, 10400, y)
         quiet = 0.85 * smooth(0.46, 0.6, calm(x, y, 520)) * smooth(90, 230, -edge(x, y))
         mud = 1 - smooth(-10, 75, tracks(x, y))
+        if camps is not None:
+            return Mood(ash=1.0, wine=0.0, murk=0.0, accents=("thistle2",), tone=0.5, trodden=max(0.95 * mud, 0.7 * yard), lush=patches(x, y))
         return Mood(ash=0.48 - 0.16 * a - 0.14 * b, wine=0.34 - 0.14 * a + 0.1 * yard, murk=0.6 + 0.35 * a + 0.2 * b, accents=hill if a < 0.5 else camp if b < 0.5 else moat,
                     tone=0.56 - 0.04 * a + 0.05 * b, trodden=max(mud, quiet, 0.56 * yard))
 
-    strew(s, 61, area, edge, ground, mood, grid=80.0, reach=1000.0)
+    strew(s, 61, area, edge, ground, mood, step=27.0, grid=80.0, reach=1000.0, camps=camps, finds=finds)
     rng, cover, bed = random.Random(68), Noise(69), Bed()
     for x, y0, y1, z0, z1 in walls:
         for _ in range(int((y1 - y0) * (z1 - z0) / 2600)):

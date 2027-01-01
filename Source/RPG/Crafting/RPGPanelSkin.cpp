@@ -8,8 +8,8 @@ namespace RPGPanelSkinPrivate
 	const FLinearColor LineColor(FColor(52, 52, 68));
 	const FLinearColor BandColor(FColor(30, 29, 41));
 
-	/** Height of the bar and the toolbar at the bottom of the screen, see SRPGHudOverlay.cpp, and a little air. */
-	constexpr float PlayerBlock = 117.f;
+	/** Between a window and the right edge of the screen. */
+	constexpr float SideRoom = 14.f;
 
 	int32 Snap(float Value)
 	{
@@ -77,8 +77,8 @@ FLinearColor RPGPanelSkin::GetRarityColor(ERPGRarity Rarity)
 
 FVector2f RPGPanelSkin::GetWindowOrigin(const FVector2f& ScreenSize, float Width, float Height)
 {
-	return FVector2f(FMath::FloorToFloat((ScreenSize.X - Width) * 0.5f),
-		FMath::Max(2.f, FMath::FloorToFloat((ScreenSize.Y - RPGPanelSkinPrivate::PlayerBlock - Height) * 0.5f)));
+	return FVector2f(FMath::Max(2.f, FMath::FloorToFloat(ScreenSize.X - Width - RPGPanelSkinPrivate::SideRoom)),
+		FMath::Max(2.f, FMath::FloorToFloat((ScreenSize.Y - Height) * 0.5f)));
 }
 
 // --- Surfaces --------------------------------------------------------------------------------------------------------

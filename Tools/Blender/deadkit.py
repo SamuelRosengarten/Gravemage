@@ -8,6 +8,7 @@ wind like the rest of a stage: what kit_ground.hang() and kit_siege.swing() mark
 
 import functools
 import math
+import random
 
 import numpy as np
 
@@ -17,6 +18,11 @@ from sculpted import BAKED
 MATERIAL = "the_dead"
 NEAR, HEAP, FAR = 0, 1, 2
 DIM = 0.94
+# Triangles that a body gains where it is roundest: near, in a heap, and on the horizon
+ROUNDER = (600, 340, 0)
+# Where a blade or a beak went in, on somebody who stands with the arms held out: from, to, half width, depth. Mirrored at random.
+GASHES = (((9, 6, 76), (8, 13, 60), 2.6, 2.4), ((11, 4, 128), (8, 15, 116), 2.6, 2.6), ((-11, 10, 134), (-9, -3, 112), 2.8, 2.4), ((2, 27, 131), (-1, 33, 119), 2.2, 2.0),
+          ((3, 14, 41), (4, 13, 27), 2.0, 1.8), ((-7, 9, 78), (-6, 12, 62), 2.6, 2.2), ((3, 47, 103), (4, 51, 96), 1.6, 1.4))
 PARENTS = {"foot": ("shin", "foot"), "hand": ("fore", "hand")}
 
 
@@ -24,6 +30,146 @@ PARENTS = {"foot": ("shin", "foot"), "hand": ("fore", "hand")}
 def _file():
     with np.load(BAKED / f"{NAME}.npz") as data:
         return {key: data[key] for key in data.files}
+
+
+def _normals(verts, faces):
+    flat = np.cross(verts[faces[:, 1]] - verts[faces[:, 0]], verts[faces[:, 2]] - verts[faces[:, 0]])
+    total = np.zeros_like(verts)
+    for k in range(3):
+        np.add.at(total, faces[:, k], flat)
+    return total / np.maximum(np.linalg.norm(total, axis=1, keepdims=True), 1e-9)
+
+
+def _rounder(verts, faces, uvs, extra, gain, near=None):
+    """Splits the edges that cut a round form short, about `gain` triangles more, and lays the new corners on the curve between the old ones.
+
+    near(points): edges whose middle it marks are split first. Returns the corners, faces, texture coordinates and mixed extra columns.
+    """
+    normals = _normals(verts, faces)
+    ends = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+    edges, which = np.unique(ends, axis=0, return_inverse=True)
+    which = which.reshape(3, -1).T
+    a, b = verts[edges[:, 0]], verts[edges[:, 1]]
+    na, nb = normals[edges[:, 0]], normals[edges[:, 1]]
+    span = np.linalg.norm(b - a, axis=1)
+    bulge = -(((b - a) * na).sum(axis=1)[:, None] * na + ((a - b) * nb).sum(axis=1)[:, None] * nb) / 8
+    size = np.linalg.norm(bulge, axis=1)
+    bulge *= np.minimum(1, 0.16 * span / np.maximum(size, 1e-9))[:, None]
+    score = np.minimum(size, 0.16 * span) + 0.05 * span
+    if near is not None:
+        score = score + 100 * near((a + b) / 2) * (span > 2.4)
+    chosen = np.zeros(len(edges), bool)
+    chosen[np.argsort(-score, kind="stable")[:gain // 2]] = True
+    name = np.full(len(edges), -1)
+    name[chosen] = len(verts) + np.arange(chosen.sum())
+    new_faces, new_uvs = [], []
+    for f, uv, e in zip(faces.tolist(), uvs, which):
+        m = name[e].tolist()
+        t = [(uv[k] + uv[(k + 1) % 3]) / 2 for k in range(3)]
+        count = sum(x >= 0 for x in m)
+        if count == 0:
+            pieces = [[(f[k], uv[k]) for k in range(3)]]
+        elif count == 3:
+            pieces = [[(f[k], uv[k]), (m[k], t[k]), (m[k - 1], t[k - 1])] for k in range(3)] + [[(m[k], t[k]) for k in range(3)]]
+        else:
+            k = next(k for k in range(3) if (m[k] >= 0 and (count == 1 or m[(k + 1) % 3] >= 0)))
+            p, q, r = ((f[(k + i) % 3], uv[(k + i) % 3]) for i in range(3))
+            first, second = (m[k], t[k]), (m[(k + 1) % 3], t[(k + 1) % 3])
+            pieces = [[p, first, r], [first, q, r]] if count == 1 else [[first, q, second], [p, first, second], [p, second, r]]
+        for piece_ in pieces:
+            new_faces.append([c[0] for c in piece_])
+            new_uvs.append([c[1] for c in piece_])
+    middle = lambda v: (v[edges[chosen, 0]] + v[edges[chosen, 1]]) / 2
+    return np.concatenate([verts, middle(verts) + bulge[chosen]]), np.array(new_faces), np.array(new_uvs), np.concatenate([extra, middle(extra)])
+
+
+def _along(points, a, b):
+    """How far points are from a stretch, and how near to its middle: 1 there, 0 at its ends."""
+    a, b = np.array(a, float), np.array(b, float)
+    t = np.clip(((points - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+    return np.linalg.norm(points - a - t[:, None] * (b - a), axis=1), np.sin(np.pi * np.clip(t, 0.04, 0.96)) ** 0.5
+
+
+@functools.lru_cache(maxsize=None)
+def _torn(name, lod, mirrored, gashes):
+    """A body like _model(), with gashes that are open down to the red, and with strips of cloth that hang from its hems. Also gives every corner its colour."""
+    verts, faces, uvs, shares, worn = _model(name, lod, mirrored)
+    bones = list(shares)
+    extra = np.stack([shares[b] for b in bones] + [worn["s"], worn["b"]], axis=1)
+    cuts = []
+    for k in gashes:
+        a, b, wide, deep = GASHES[abs(k) - 1]
+        side = (1, -1 if k < 0 else 1, 1)
+        cuts.append((np.array(a, float) * side, np.array(b, float) * side, wide, deep))
+    if cuts:
+        # Twice, so that there is enough to carve
+        for _ in range(2):
+            close = lambda p: np.max([_along(p, a, b)[0] < wide * 1.5 for a, b, wide, _ in cuts], axis=0)
+            verts, faces, uvs, extra = _rounder(verts, faces, uvs, extra, 90 * len(cuts), close)
+    color, normals = np.ones((len(verts), 3)), _normals(verts, faces)
+    for a, b, wide, deep in cuts:
+        far, t = _along(verts, a, b)
+        r = far / (wide * t)
+        inside, lip = np.clip(1 - r, 0, 1), np.exp(-((r - 1.15) / 0.3) ** 2)
+        verts = verts - normals * (deep * np.sqrt(inside) * t - 0.7 * lip * t)[:, None]
+        red = np.clip(1.5 - r, 0, 1)[:, None]
+        color = color * (1 - red) + red * np.where(r[:, None] < 0.6, (0.34, 0.03, 0.035), (0.72, 0.16, 0.14))
+        color = color * (1 - 0.4 * lip[:, None] * np.array([0, 1, 1]))
+    if lod != FAR:
+        verts, faces, uvs, extra, color = _rags(verts, faces, uvs, extra, color, len(name) + sum(gashes), lod)
+    return verts, faces, uvs, {b: extra[:, i] for i, b in enumerate(bones)}, {"s": extra[:, -2], "b": extra[:, -1]}, color
+
+
+def _rags(verts, faces, uvs, extra, color, seed, lod):
+    """Strips that tore loose at the hem of the shirt and at the knees. Their painting is a patch of the cloth that they hang from."""
+    rng, normals = np.random.default_rng(seed + 50), _normals(verts, faces)
+    middle, cloth = verts[faces].mean(axis=1), extra[faces][:, :, -2:].min(axis=1)
+    out = _normals(verts, faces)[faces].mean(axis=1)
+    added_v, added_f, added_uv, added_e, start = [], [], [], [], len(verts)
+    for mark, low, high, count, drop in ((0, 88, 103, (7, 5)[lod], (13, 26)), (1, 40, 62, (4, 2)[lod], (9, 17))):
+        fit = np.nonzero((cloth[:, mark] > 0.8) & (middle[:, 2] > low) & (middle[:, 2] < high) & (np.abs(out[:, 2]) < 0.6))[0]
+        if len(fit) < 6:
+            continue
+        # One in every direction
+        turn = np.arctan2(middle[fit, 1] * (1 if mark == 0 else 3), middle[fit, 0])
+        for k in range(count):
+            want = -np.pi + 2 * np.pi * (k + rng.uniform(0.2, 0.8)) / count
+            f = fit[np.argmin(np.abs(np.angle(np.exp(1j * (turn - want)))) + rng.uniform(0, 0.25, len(fit)))]
+            at, way = middle[f], out[f] * (1, 1, 0)
+            way = way / max(np.linalg.norm(way), 1e-9)
+            side, long, wide = np.array([-way[1], way[0], 0]), rng.uniform(*drop), rng.uniform(3.2, 5.5)
+            rows = []
+            for t, w, bow in ((0, 1.0, 0.3), (0.3, 0.95, 1.2), (0.62, 0.72, 1.8), (1.0, 0.12, 1.1)):
+                for s in (-1, 0, 1):
+                    fold = 0.9 * (s == 0) * (1 if k % 2 else -1)
+                    rows.append(at + way * (bow + fold) + side * s * w * wide * (1 - 0.1 * rng.random()) + np.array([0, 0, 2.0 - long * t * (1 - 0.14 * abs(s) * rng.random())]) + side * t * rng.uniform(-1.5, 1.5))
+            rows = np.array(rows)
+            # It lies on the leg that it hangs over, not on the other one
+            near = (((verts[None] - rows[:, None]) ** 2).sum(axis=2) + 1e6 * (verts[:, 1] * at[1] < 0)).argmin(axis=1)
+            mine = extra[near].copy()
+            mine[:, -2:] = 0
+            mine[:, -2 + mark] = 1
+            # No part of it may follow the arm that happens to be close
+            mine[:3] = extra[faces[f]].mean(axis=0)
+            corner = uvs[f]
+            paint = [corner[0] * (1 - t) + t * (corner[1] * (1 - u) + corner[2] * u) for t in (0.15, 0.4, 0.65, 0.9) for u in (0, 0.5, 1)]
+            for back in (0, 1):
+                base = start + sum(len(v) for v in added_v)
+                added_v.append(rows - way * 0.25 * back)
+                added_e.append(mine)
+                for j in range(3):
+                    for i in range(2):
+                        q = [3 * j + i, 3 * j + 3 + i, 3 * j + 4 + i, 3 * j + 1 + i]
+                        q = q[::-1] if back else q
+                        for tri in ((q[0], q[1], q[2]), (q[0], q[2], q[3])):
+                            added_f.append([base + x for x in tri])
+                            added_uv.append([paint[x] for x in tri])
+    if not added_v:
+        return verts, faces, uvs, extra, color
+    new = sum(len(v) for v in added_v)
+    light = np.tile(np.repeat([0.95, 1.0, 0.9, 0.7], 3), new // 12)[:, None] * np.ones(3)
+    light[(np.arange(new) // 12) % 2 == 1] *= 0.55
+    return np.concatenate([verts, *added_v]), np.concatenate([faces, np.array(added_f)]), np.concatenate([uvs, np.array(added_uv)]), np.concatenate([extra, *added_e]), np.concatenate([color, light])
 
 
 @functools.lru_cache(maxsize=None)
@@ -48,6 +194,12 @@ def _model(name, lod=0, mirrored=False):
     worn = {mark: np.clip((share - 0.22) / 0.3, 0, 1) for mark, share in worn.items()}
     if mirrored:
         verts, faces, uvs = verts * (1, -1, 1), faces[:, ::-1], uvs[:, ::-1]
+    gain = ROUNDER[lod] if name in BODIES else round(len(faces) * 1.1)
+    if gain:
+        bones = list(shares)
+        extra = np.stack([shares[b] for b in bones] + [worn["s"], worn["b"]], axis=1)
+        verts, faces, uvs, extra = _rounder(verts, faces, uvs, extra, gain)
+        shares, worn = {b: extra[:, i] for i, b in enumerate(bones)}, {"s": extra[:, -2], "b": extra[:, -1]}
     return verts, faces, uvs, shares, worn
 
 
@@ -129,7 +281,10 @@ def lay(part, joints, kind=0, lod=NEAR, tint=(0.7, 0.56, 0.5), lost=(), sack=Fal
     it). bow bends the trunk forwards by so many cm. droop: how far the toes hang. yaw and lean turn the head, grip the hands.
     """
     name = BODIES[kind % len(BODIES)]
-    verts, faces, uvs, shares, worn = _model(name, lod, mirrored)
+    # Nobody died in the same way as the one next to them
+    chance = random.Random(round(sum(sum(v) for v in joints.values())) * 7 + kind)
+    gashes = tuple(k * chance.choice((-1, 1)) for k in sorted(chance.sample(range(1, len(GASHES) + 1), (2, 1, 0)[lod]))) if name != "bones" else ()
+    verts, faces, uvs, shares, worn, color = _torn(name, lod, mirrored, gashes)
     j = {k: np.array(v, float) for k, v in joints.items()}
     rest = {}
     for key, v in REST.items():
@@ -199,7 +354,7 @@ def lay(part, joints, kind=0, lod=NEAR, tint=(0.7, 0.56, 0.5), lost=(), sack=Fal
         cut = sum(shares[b] for b in gone if b in shares)
         keep = (cut[faces] > 0.5).sum(axis=1) < 2
     used, flat = np.unique(faces[keep], return_inverse=True)
-    _append(part, result[used], flat.reshape(-1, 3), uvs[keep], dye(tint, {k: v[used] for k, v in worn.items()}, len(used)))
+    _append(part, result[used], flat.reshape(-1, 3), uvs[keep], dye(tint, {k: v[used] for k, v in worn.items()}, len(used)) * color[used])
 
     for what in lost:
         if what[:4] == "hand":

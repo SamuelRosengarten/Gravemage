@@ -290,5 +290,96 @@
 			{"ItemId": "HatEyes", "Chance": 0.115, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeExecutioner", "Chance": 0.115, "MinCount": 1, "MaxCount": 1}
 		]
+	},
+	{
+		"Id": "Loot_BloodWeaver",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 260, "MaxCount": 480},
+			{"ItemId": "RingHourglass", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HealthPotionLarge", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "ManaPotionLarge", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
+			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 2},
+			{"ItemId": "MatBottledLastWords", "Chance": 0.5, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
+			{"ItemId": "RingFinger", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatEyes", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeExecutioner", "Chance": 0.2, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Bellringer",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 40, "MaxCount": 75},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingFinger", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatSkull", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeHide", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_TaxCollector",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 80, "MaxCount": 140},
+			{"ItemId": "HealthPotionLarge", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingFinger", "Chance": 0.6, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatEyes", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Newlyweds",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 50, "MaxCount": 90},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingFinger", "Chance": 0.8, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeHide", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Lamplighter",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 45, "MaxCount": 80},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingHourglass", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatPrismHalo", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeQuilt", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Choir",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 45, "MaxCount": 80},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingTooth", "Chance": 0.5, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatSkull", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeBandage", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Huntsman",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 50, "MaxCount": 85},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingFinger", "Chance": 0.4, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatFelt", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RobeHide", "Chance": 0.5, "MinCount": 1, "MaxCount": 1}
+		]
+	},
+	{
+		"Id": "Loot_Coffin",
+		"Entries": [
+			{"ItemId": "Gold", "Chance": 1, "MinCount": 30, "MaxCount": 60},
+			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "RingFinger", "Chance": 0.5, "MinCount": 1, "MaxCount": 1},
+			{"ItemId": "HatSkull", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
+		]
 	}
 ]

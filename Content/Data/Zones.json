@@ -1,5 +1,18 @@
 [
   {
+    "Id": "BloodForest",
+    "DisplayName": "The Blood Forest",
+    "Theme": "Forest",
+    "Seed": 40,
+    "BossId": "BloodWeaver",
+    "NextZoneId": "",
+    "Biome": "OpenWorld",
+    "LevelMin": 1,
+    "LevelMax": 12,
+    "MapArea": [-6500, -2700, 31750, 65300],
+    "MapText": "Everything here runs downhill to the river, and the river runs uphill to the castle."
+  },
+  {
     "Id": "Blackwood",
     "DisplayName": "The Blackwood",
     "Theme": "Forest",
@@ -77,7 +90,7 @@
     "Theme": "Medieval",
     "Seed": 44,
     "HalfExtent": 3000,
-    "EnemyIds": ["Oathbroken", "GraveArcher"],
+    "EnemyIds": ["Oathbroken", "GraveArcher", "CarrionHound", "OathVeteran", "OathCaptain", "Hangman", "CrowSwarm", "Drowned"],
     "EnemyCount": 5,
     "BossId": "BloodWeaver",
     "NextZoneId": "",
@@ -87,7 +100,7 @@
     "OpensAfter": ["Courtyard"],
     "LevelMin": 9,
     "LevelMax": 12,
-    "MapText": "At the top of the stairs all the blood of the land runs together."
+    "MapText": "Under the castle all the blood of the land runs together. Somebody down there weaves with it."
   },
   {
     "Id": "Forest",

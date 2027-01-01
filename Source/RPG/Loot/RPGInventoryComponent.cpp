@@ -14,7 +14,8 @@
 #include "GameFramework/Actor.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
-#include "Oaths/RPGOathComponent.h"
+#include "Forge/RPGForge.h"
+#include "Forge/RPGForgeScene.h"
 #include "RPG.h"
 
 namespace RPGInventoryPrivate
@@ -135,6 +136,11 @@ void URPGInventoryComponent::ToggleInventory()
 
 void URPGInventoryComponent::ToggleCrafting()
 {
+	// The weapon stays as it is until the fight is over.
+	if (!bCraftingOpen && !CanChangeWands(true))
+	{
+		return;
+	}
 	bCraftingOpen = !bCraftingOpen;
 	bInventoryOpen = false;
 	URPGEventSubsystem::PlayCue(this, bCraftingOpen ? TEXT("MenuOpen") : TEXT("MenuClose"));
@@ -331,7 +337,7 @@ int32 URPGInventoryComponent::AddWands(const FRPGItemRow& Row, int32 Count)
 	while (Data && Count > 0)
 	{
 		const int32 BeltSlot = CanUse(Row) ? FindFreeBeltSlot() : INDEX_NONE;
-		const int32 BagSlot = FindFreeBagSlot();
+		const int32 BagSlot = HasRoomFor(Row) ? FindFreeBagSlot() : INDEX_NONE;
 		if (BeltSlot == INDEX_NONE && BagSlot == INDEX_NONE)
 		{
 			break;
@@ -351,6 +357,9 @@ int32 URPGInventoryComponent::AddWands(const FRPGItemRow& Row, int32 Count)
 			PutInBag(BagSlot, Wand->Id);
 		}
 		--Count;
+		// Whoever has held a weapon knows its grip.
+		const FName Grip = Wand->Wand.Grip;
+		AddTrophy(Grip);
 
 		if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 		{
@@ -407,24 +416,21 @@ bool URPGInventoryComponent::TakeOffBelt(int32 SlotIndex)
 	return false;
 }
 
-URPGOathComponent* URPGInventoryComponent::FindOaths() const
-{
-	return GetOwner() ? GetOwner()->FindComponentByClass<URPGOathComponent>() : nullptr;
-}
-
 bool URPGInventoryComponent::CanChangeWands(bool bExplain) const
 {
-	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	const URPGOathComponent* Oaths = FindOaths();
-	if (!Data || !Oaths || !Oaths->IsInFight() || !RPGWandCraft::HasOaths(*Data, RPGClasses::GetFamily(GetOwner())))
+	for (const UActorComponent* Component : GetOwner() ? GetOwner()->GetComponents() : TSet<UActorComponent*>())
 	{
-		return true;
+		const IRPGFightSense* Source = Cast<IRPGFightSense>(Component);
+		if (Source && Source->IsInFight())
+		{
+			if (bExplain)
+			{
+				Notify(TEXT("Not in a fight."));
+			}
+			return false;
+		}
 	}
-	if (bExplain)
-	{
-		Notify(TEXT("Not in a fight."));
-	}
-	return false;
+	return true;
 }
 
 bool URPGInventoryComponent::EditWand(FName WandId, TFunctionRef<void(FRPGItemRow&)> Edit)
@@ -440,27 +446,99 @@ bool URPGInventoryComponent::EditWand(FName WandId, TFunctionRef<void(FRPGItemRo
 	Changed.Id = WandId;
 	RPGWandCraft::Sanitize(Changed);
 	RPGWandCraft::SanitizeOaths(*Data, Changed);
+	RPGForge::Sanitize(*Data, Changed.Wand);
 	// In place, so that everyone who holds the row sees the change.
 	Data->RegisterItem(Changed);
 	BroadcastWandsChanged();
 	return true;
 }
 
-bool URPGInventoryComponent::SwearOath(FName WandId, FName OathId)
+int32 URPGInventoryComponent::GetPartRank(FName PartId) const
+{
+	int32 Rank = 0;
+	for (const FName& Id : Trophies)
+	{
+		Rank += Id == PartId ? 1 : 0;
+	}
+	return Rank;
+}
+
+bool URPGInventoryComponent::HasLooseParts() const
 {
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	const FRPGItemRow* Row = FindRow(WandId);
-	const FRPGOathRow* Oath = Data ? Data->FindOath(OathId) : nullptr;
-	if (!Row || Row->Wand.OathId == OathId || !CanChangeWands(true) || (!OathId.IsNone() && (!Oath || !Oath->Families.Contains(Row->Wand.Family))))
+	const FRPGItemRow* Weapon = GetSwornWeapon();
+	if (!Data || !Weapon)
 	{
 		return false;
 	}
-	return EditWand(WandId, [OathId](FRPGItemRow& Wand)
+	const FRPGWandProps& Wand = Weapon->Wand;
+	const bool bBlowFree = Wand.GetPiece(1).IsNone() || Wand.GetPiece(2).IsNone() || Wand.GetPiece(3).IsNone();
+	return Trophies.ContainsByPredicate([&](const FName& Id)
 	{
-		Wand.Wand.OathId = OathId;
-		Wand.Wand.KeptFights = 0;
-		Wand.Wand.BrokenFights = 0;
+		const FRPGTrophyRow* Part = Data->FindTrophy(Id);
+		return Part && (Part->Slot == ERPGPartSlot::Blow ? bBlowFree && !Wand.Pieces.Contains(Id) : Part->Slot == ERPGPartSlot::Heart && Wand.Heart.IsNone());
 	});
+}
+
+bool URPGInventoryComponent::AddTrophy(FName TrophyId)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGTrophyRow* Part = Data ? Data->FindTrophy(TrophyId) : nullptr;
+	const int32 Rank = GetPartRank(TrophyId);
+	if (!Part || Rank >= (Part->Slot == ERPGPartSlot::Blow ? RPGForge::MostRank : 1))
+	{
+		return false;
+	}
+	Trophies.Add(TrophyId);
+	// The first weapons bring their grips along without a word.
+	constexpr int32 FirstWeapons = 2;
+	URPGForgeViewComponent* View = URPGForgeViewComponent::Find(GetOwner());
+	if (View && (Part->Slot != ERPGPartSlot::Grip || GetWands().Num() > FirstWeapons))
+	{
+		View->Found(TrophyId, Rank + 1);
+	}
+	BroadcastWandsChanged();
+	return true;
+}
+
+bool URPGInventoryComponent::SetPart(FName WandId, ERPGPartSlot Slot, int32 Blow, FName PartId)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGTrophyRow* Part = Data && !PartId.IsNone() ? Data->FindTrophy(PartId) : nullptr;
+	// A weapon always has a grip.
+	if ((!PartId.IsNone() && (!Part || Part->Slot != Slot || GetPartRank(PartId) == 0)) || (PartId.IsNone() && Slot == ERPGPartSlot::Grip) || !CanChangeWands(true))
+	{
+		return false;
+	}
+	const bool bDone = EditWand(WandId, [Slot, Blow, PartId](FRPGItemRow& Row)
+	{
+		switch (Slot)
+		{
+		case ERPGPartSlot::Grip: Row.Wand.Grip = PartId; break;
+		case ERPGPartSlot::Heart: Row.Wand.Heart = PartId; break;
+		default:
+			Row.Wand.Pieces.SetNum(RPGForge::Blows);
+			Row.Wand.Pieces[FMath::Clamp(Blow, 1, RPGForge::Blows) - 1] = PartId;
+			break;
+		}
+	});
+	if (bDone)
+	{
+		OnInventoryChanged.Broadcast();
+	}
+	return bDone;
+}
+
+bool URPGInventoryComponent::LearnReaction(FName Reaction)
+{
+	const RPGForge::FReaction* Row = RPGForge::FindReactionRow(Reaction);
+	if (!Row || Reactions.Contains(Reaction))
+	{
+		return false;
+	}
+	Reactions.Add(Reaction);
+	Notify(FString::Printf(TEXT("%s! %s"), Row->Name, Row->Text));
+	return true;
 }
 
 bool URPGInventoryComponent::RenameWand(FName WandId, const FString& Name)
@@ -555,6 +633,7 @@ bool URPGInventoryComponent::TakeApart(FName WandId)
 	}
 	const FName First = Row->Wand.Parents[0];
 	const FName Second = Row->Wand.Parents[1];
+	const int32 Temper = Row->Wand.Temper;
 	const int32 BeltSlot = CanUse(*Row) ? FindFreeBeltSlot() : INDEX_NONE;
 	const int32 BagSlot = FindFreeBagSlot();
 	if (BeltSlot == INDEX_NONE && BagSlot == INDEX_NONE)
@@ -580,6 +659,12 @@ bool URPGInventoryComponent::TakeApart(FName WandId)
 	{
 		PutInBag(BagSlot, Second);
 	}
+	// Forged again, the same two get the same temper. Nobody has to strike better than the last time.
+	EditWand(First, [Second, Temper](FRPGItemRow& Parent)
+	{
+		Parent.Wand.TemperWith = Second;
+		Parent.Wand.TemperThen = Temper;
+	});
 	BroadcastWandsChanged();
 	return true;
 }
@@ -626,6 +711,18 @@ void URPGInventoryComponent::ResetWands()
 // ---------------------------------------------------------------------------------------------------------------------
 // Bag
 
+bool URPGInventoryComponent::HasRoomFor(const FRPGItemRow& Row) const
+{
+	int32 Free = 0;
+	for (const FRPGItemStack& Stack : Slots)
+	{
+		Free += Stack.IsEmpty() ? 1 : 0;
+	}
+	// A bag full of old swords must not be the reason to die: each kind of potion that is not there keeps its place.
+	const int32 Kept = Row.Type == ERPGItemType::Potion ? 0 : (CountPotions(true) > 0 ? 0 : 1) + (CountPotions(false) > 0 ? 0 : 1);
+	return Free > Kept;
+}
+
 int32 URPGInventoryComponent::AddToBag(const FRPGItemRow& Row, int32 Count)
 {
 	const int32 MaxStack = RPGInventoryPrivate::GetMaxStack(Row);
@@ -640,7 +737,7 @@ int32 URPGInventoryComponent::AddToBag(const FRPGItemRow& Row, int32 Count)
 	}
 	for (FRPGItemStack& Stack : Slots)
 	{
-		if (Count > 0 && Stack.IsEmpty())
+		if (Count > 0 && Stack.IsEmpty() && HasRoomFor(Row))
 		{
 			Stack.ItemId = Row.Id;
 			Stack.Count = FMath::Min(Count, MaxStack);
@@ -846,14 +943,8 @@ bool URPGInventoryComponent::DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row)
 	{
 		return false;
 	}
-	// An oath may ask for a second press before it is broken, and a shame spoils the taste.
-	URPGOathComponent* Oaths = FindOaths();
-	if (Oaths && Row.HealAmount > 0.f && !Oaths->AllowPotion())
-	{
-		return false;
-	}
 
-	Health->Heal(Row.HealAmount * GetPotionPower() * (Oaths ? Oaths->GetHealingScale() : 1.f));
+	Health->Heal(Row.HealAmount * GetPotionPower());
 	Stats->RestoreMana(Row.ManaAmount * GetPotionPower());
 	PotionReadyTime = World->GetTimeSeconds() + PotionCooldown;
 	RemoveFromSlot(SlotIndex, 1);
@@ -890,6 +981,8 @@ void URPGInventoryComponent::ExportTo(URPGSaveGame& Save) const
 	Save.Items = Slots;
 	Save.Equipment = Equipped;
 	Save.Belt = Belt;
+	Save.Trophies = Trophies;
+	Save.Reactions = Reactions;
 	Save.Wands.Reset();
 	// Merged wands bring their originals, and those may be merged as well.
 	TArray<FName> Pending = GetWands();
@@ -932,7 +1025,18 @@ bool URPGInventoryComponent::RepairWand(FRPGItemRow& Wand) const
 		Wand.Wand.Family = Look->Wand.Family;
 		Wand.Wand.Parents.Reset();
 	}
+	// What was quenched before there were pieces has its trophy in the last blow now, and every weapon has a grip.
+	if (Wand.Wand.Pieces.IsEmpty() && !Wand.Wand.Quench.IsNone())
+	{
+		Wand.Wand.Pieces = { FName(), FName(), Wand.Wand.Quench };
+	}
+	Wand.Wand.Quench = FName();
+	if (const FRPGItemRow* Look = Wand.Wand.Grip.IsNone() ? Data->FindItem(Wand.Wand.LookId) : nullptr)
+	{
+		Wand.Wand.Grip = Look->Wand.Grip;
+	}
 	RPGWandCraft::SanitizeOaths(*Data, Wand);
+	RPGForge::Sanitize(*Data, Wand.Wand);
 	return true;
 }
 
@@ -957,6 +1061,16 @@ const FRPGItemRow* URPGInventoryComponent::ImportItem(FName ItemId, TSet<FName>&
 void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 {
 	Gold = FMath::Clamp(Save.Gold, 0, RPGInventoryPrivate::MaxGold);
+	Trophies.Reset();
+	Reactions = Save.Reactions;
+	for (const FName& Id : Save.Trophies)
+	{
+		const URPGDataSubsystem* Known = URPGDataSubsystem::Get(this);
+		if (Known && Known->FindTrophy(Id))
+		{
+			Trophies.Add(Id);
+		}
+	}
 
 	// First, because the bag, the toolbar and other wands name them.
 	URPGDataSubsystem* Data = URPGDataSubsystem::GetMutable(this);

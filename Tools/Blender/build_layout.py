@@ -60,7 +60,7 @@ def encounter(data):
 def layout(module, stage):
     return {"parts": [p.name for p in stage.parts], "instances": stage.instances, "lights": stage.lights, "effects": stage.fx,
             "blockers": stage.blockers, "camera": module.CAMERA, "look": getattr(module, "LOOK", {}), "encounter": encounter(module.ENCOUNTER), "ritual": list(getattr(module, "RITUAL", ())),
-            "floors": floors(module)}
+            "floors": floors(module), **({"open": True, "forestWalls": stage.forest_walls} if hasattr(module, "CLEARINGS") else {})}
 
 
 def write(name, data):

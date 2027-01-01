@@ -39,15 +39,25 @@ TILES = {
     "rutted_mud": (384, 40, 2.6, 0.34, 0.9),
     "rusted_iron": (256, 32, 2.6, 0.36, 0.9),
     "scorched_wood": (256, 32, 3.0, 0.55, 1.0),
+    "altar_marble": (512, 48, 1.3, 0.16, 0.5),
+    "quiet_marble": (512, 24, 0.6, 0.62, 0.78),
+    "quiet_slabs": (512, 24, 0.9, 0.7, 0.9),
+    "bone_wall": (384, 32, 3.4, 0.5, 0.95),
+    "soaked_carpet": (256, 40, 1.4, 0.7, 1.0),
+    "gilded_relief": (256, 40, 3.2, 0.24, 0.8),
+    "altar_blood": (256, 24, 1.2, 0.08, 0.25),
+    "woven_blood": (256, 32, 2.0, 0.3, 0.8),
 }
 # name: (share of the colour that stays, colour of the rest). Brings a painting into the family of colours around it.
 GRADE = {"ground_grass": (0.42, (0.92, 0.98, 1.08))}
 # Drawn so that they repeat exactly. Cutting them would only make a seam.
-SEAMLESS = {"bark_dead", "leaves_red", "forest_floor", "forest_road", "tent_cloth", "swamp_mud", "wet_planks", "thatch", "egg_skin", "rutted_mud", "rusted_iron", "scorched_wood"}
+SEAMLESS = {"bark_dead", "leaves_red", "forest_floor", "forest_road", "tent_cloth", "swamp_mud", "wet_planks", "thatch", "egg_skin", "rutted_mud", "rusted_iron", "scorched_wood",
+            "altar_marble", "quiet_marble", "quiet_slabs", "bone_wall", "soaked_carpet", "gilded_relief", "altar_blood", "woven_blood"}
 # name: (width in texels, colours)
 CUTOUTS = {"decal_rune_circle": (1024, 24), "decal_ivy": (384, 32), "window_stained": (192, 40), "door_wood": (256, 40), "leaf_spray": (192, 24), "decal_blood": (192, 16),
            "reeds": (192, 24), "fish_net": (192, 16), "web": (192, 16), "banner_cloth": (256, 32)}
 CUTOUTS["water_scum"] = (256, 24)
+CUTOUTS |= {"glass_lancets": (512, 48), "glass_cast": (256, 32), "glass_rose": (512, 48), "red_moon": (512, 24)}
 FLIPBOOKS = {"fx_flame": 1024, "fx_smoke": 1024}
 
 

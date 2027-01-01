@@ -1,0 +1,26 @@
+# The opened places inside the whole land: their edges, where neighbours have to meet them
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+6.0 rpg.Teleport 5450 18430
+10.0 shot showui filename="@OUT@/00-RedFord.png"
+10.3 rpg.Teleport 4540 20485
+14.3 shot showui filename="@OUT@/01-RedFord.png"
+14.6 rpg.Teleport 5140 24560
+18.6 shot showui filename="@OUT@/02-RedFord.png"
+18.9 rpg.Teleport 6465 29170
+22.9 shot showui filename="@OUT@/03-RedFord.png"
+23.2 rpg.Teleport 8790 31410
+27.2 shot showui filename="@OUT@/04-RedFord.png"
+27.5 rpg.Teleport 9190 33460
+31.5 shot showui filename="@OUT@/05-RedFord.png"
+31.8 rpg.Teleport 9200 41000
+35.8 shot showui filename="@OUT@/06-GallowsGate.png"
+36.1 rpg.Teleport 9540 43120
+40.1 shot showui filename="@OUT@/07-GallowsGate.png"
+40.4 rpg.Teleport 10840 46020
+44.4 shot showui filename="@OUT@/08-GallowsGate.png"
+44.7 rpg.Teleport 11140 48420
+48.7 shot showui filename="@OUT@/09-GallowsGate.png"
+49.5 quit

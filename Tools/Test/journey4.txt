@@ -1,4 +1,4 @@
-# The whole journey as a player gets it: title, New game, all four areas, the end screen. The bot plays and closes the game after the ending.
+# The whole journey as a player gets it: title, New game, all five areas, the end screen. The bot plays and closes the game after the ending.
 #   .\Tools\Test\run.ps1 journey4 -TimeoutSeconds 3600 -Extra:-RealStart
 0 fresh
 4 shot showui filename="@OUT@/0001-title.png"
@@ -40,4 +40,4 @@
 3060 shot showui filename="@OUT@/3060.png"
 3150 shot showui filename="@OUT@/3150.png"
 3240 shot showui filename="@OUT@/3240.png"
-3300 quit
+3900 quit

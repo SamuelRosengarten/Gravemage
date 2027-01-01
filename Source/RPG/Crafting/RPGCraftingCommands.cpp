@@ -9,13 +9,14 @@
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Engine/World.h"
+#include "Forge/RPGForgeComponent.h"
+#include "Forge/SRPGForgePanel.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Magic/RPGSpellCombat.h"
 #include "Magic/RPGWandBeltComponent.h"
-#include "Oaths/RPGOathComponent.h"
 #include "RPG.h"
 
 namespace RPGCraftingDev
@@ -32,54 +33,14 @@ namespace RPGCraftingDev
 		return Player ? Player->FindComponentByClass<URPGInventoryComponent>() : nullptr;
 	}
 
-	URPGOathComponent* GetOaths(const UWorld* World)
-	{
-		const APawn* Player = GetPlayerPawn(World);
-		return Player ? Player->FindComponentByClass<URPGOathComponent>() : nullptr;
-	}
-
 	/** In a fight the sworn weapon stays on its key. Scripts do not wait for the end of it. */
 	void StopFight(const UWorld* World)
 	{
-		if (URPGOathComponent* Oaths = GetOaths(World))
+		const APawn* Player = GetPlayerPawn(World);
+		if (URPGForgeComponent* Forge = Player ? Player->FindComponentByClass<URPGForgeComponent>() : nullptr)
 		{
-			Oaths->EndFight(false);
+			Forge->EndFight();
 		}
-	}
-
-	/** Changes the sworn weapon and logs what it has become. */
-	void EditSworn(const UWorld* World, TFunctionRef<void(const URPGDataSubsystem&, FRPGItemRow&)> Edit)
-	{
-		URPGInventoryComponent* Inventory = GetInventory(World);
-		const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
-		const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
-		if (Data && Sworn)
-		{
-			Inventory->EditWand(Sworn->Id, [Data, &Edit](FRPGItemRow& Row) { Edit(*Data, Row); });
-		}
-	}
-
-	FString JoinIds(const TArray<FName>& Ids)
-	{
-		return FString::JoinBy(Ids, TEXT(" "), [](const FName& Id) { return Id.ToString(); });
-	}
-
-	void LogOath(const UWorld* World)
-	{
-		const URPGInventoryComponent* Inventory = GetInventory(World);
-		const URPGOathComponent* Oaths = GetOaths(World);
-		const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
-		if (!Oaths || !Sworn)
-		{
-			return;
-		}
-		const FRPGOathView View = Oaths->GetOath();
-		const FRPGWandProps& Wand = Sworn->Wand;
-		UE_LOG(LogRPG, Display, TEXT("Oath: %s | %s, %s | fervour %d and %d%%, danger %d%% | kept %d, broken %d of %d | %s"), *Sworn->DisplayName, *View.OathId.ToString(),
-			*StaticEnum<ERPGOathState>()->GetNameStringByValue(static_cast<int64>(View.State)), View.Fervour, FMath::RoundToInt(View.FervourProgress * 100.f),
-			FMath::RoundToInt(View.Danger * 100.f), View.KeptFights, View.BrokenFights, View.FightsNeeded, Oaths->IsInFight() ? TEXT("in a fight") : TEXT("no fight"));
-		UE_LOG(LogRPG, Display, TEXT("Oath: generation %d%s | honours [%s] redeemed [%s] shames [%s] | asleep [%s] [%s]"), Wand.Generation, Wand.bProven ? TEXT(", proven") : TEXT(""),
-			*JoinIds(Wand.Honours), *JoinIds(Wand.Redeemed), *JoinIds(Wand.Shames), *JoinIds(Wand.SleepingHonours), *JoinIds(Wand.SleepingAttacks));
 	}
 
 	/** Full mana and no cooldowns, so that a script can fire at once. */
@@ -245,111 +206,10 @@ namespace RPGCraftingDev
 					Inventory->SetCraftSocket(Index, Inventory->GetBeltWandId(ParseSlot(Args, Index)));
 				}
 			}
+			StopFight(World);
 			if (Args.IsEmpty() || !Inventory->IsCraftingOpen())
 			{
 				Inventory->ToggleCrafting();
-			}
-		}));
-
-	// Oaths. All of them mean the sworn weapon, the one on the first key
-
-	FAutoConsoleCommandWithWorldAndArgs OathCommand(TEXT("rpg.Oath"), TEXT("Logs the oath, the fight and the family of the sworn weapon"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World) { LogOath(World); }));
-
-	FAutoConsoleCommandWithWorldAndArgs SwearCommand(TEXT("rpg.Swear"), TEXT("rpg.Swear <OathId|none>"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-		{
-			StopFight(World);
-			URPGInventoryComponent* Inventory = GetInventory(World);
-			const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
-			if (Sworn && Args.Num() == 1 && !Inventory->SwearOath(Sworn->Id, Args[0] == TEXT("none") ? FName() : FName(*Args[0])))
-			{
-				UE_LOG(LogRPG, Warning, TEXT("rpg.Swear: '%s' cannot swear '%s', or has done so"), *Sworn->DisplayName, *Args[0]);
-			}
-			LogOath(World);
-		}));
-
-	FAutoConsoleCommandWithWorldAndArgs OathFightsCommand(TEXT("rpg.OathFights"), TEXT("rpg.OathFights <Kept> <Broken>. Counts so many fights, and gives the honours and shames that come of them"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-		{
-			EditSworn(World, [&Args](const URPGDataSubsystem& Data, FRPGItemRow& Row)
-			{
-				for (int32 Kind = 0; Kind < 2; ++Kind)
-				{
-					const int32 Number = Args.IsValidIndex(Kind) ? FMath::Clamp(FCString::Atoi(*Args[Kind]), 0, 30) : 0;
-					for (int32 Index = 0; Index < Number; ++Index)
-					{
-						RPGWandCraft::CountFight(Data, Row, Kind == 0);
-					}
-				}
-			});
-			LogOath(World);
-		}));
-
-	FAutoConsoleCommandWithWorldAndArgs DeedCommand(TEXT("rpg.Deed"), TEXT("rpg.Deed <honour|shame|redeemed|clear> [OathId]. Gives it at once"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-		{
-			const FString Kind = Args.Num() > 0 ? Args[0] : FString();
-			const FName OathId = Args.Num() > 1 ? FName(*Args[1]) : FName();
-			EditSworn(World, [&Kind, OathId](const URPGDataSubsystem& Data, FRPGItemRow& Row)
-			{
-				FRPGWandProps& Wand = Row.Wand;
-				for (TArray<FName>* Ids : { &Wand.Honours, &Wand.Shames, &Wand.Redeemed })
-				{
-					if (Kind == TEXT("clear"))
-					{
-						Ids->Reset();
-					}
-					else
-					{
-						Ids->Remove(OathId);
-					}
-				}
-				if (Kind == TEXT("honour"))
-				{
-					Wand.Honours.Add(OathId);
-				}
-				else if (Kind == TEXT("shame"))
-				{
-					Wand.Shames.Add(OathId);
-				}
-				else if (Kind == TEXT("redeemed"))
-				{
-					Wand.Redeemed.Add(OathId);
-				}
-			});
-			LogOath(World);
-		}));
-
-	FAutoConsoleCommandWithWorldAndArgs FervourCommand(TEXT("rpg.Fervour"), TEXT("rpg.Fervour <0-3>. Begins a fight and goes to this step"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-		{
-			if (URPGOathComponent* Oaths = GetOaths(World))
-			{
-				Oaths->ForceFervour(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 3) : 3);
-			}
-			MakeReady(World);
-		}));
-
-	FAutoConsoleCommandWithWorldAndArgs BreakOathCommand(TEXT("rpg.BreakOath"), TEXT("Breaks the oath in this fight"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-		{
-			if (URPGOathComponent* Oaths = GetOaths(World))
-			{
-				Oaths->BreakOath();
-			}
-		}));
-
-	FAutoConsoleCommandWithWorldAndArgs ForgeHeirCommand(TEXT("rpg.ForgeHeir"), TEXT("rpg.ForgeHeir <Slot> <Slot>. The weapons of these two keys have an heir"),
-		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
-		{
-			StopFight(World);
-			URPGInventoryComponent* Inventory = GetInventory(World);
-			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
-			if (Inventory && Data)
-			{
-				LogWand(*Data, Inventory->MergeWands(Inventory->GetBeltWandId(ParseSlot(Args, 0)), Inventory->GetBeltWandId(ParseSlot(Args, 1))));
-				LogOath(World);
 			}
 		}));
 
@@ -382,7 +242,8 @@ namespace RPGCraftingDev
 			Health->Resistances = Resistances;
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs AnvilCommand(TEXT("rpg.Anvil"), TEXT("rpg.Anvil <oath|heir|family> [Slot] [Slot]. Opens this page of the anvil, with the weapons of these keys on it"),
+	FAutoConsoleCommandWithWorldAndArgs ForgeCommand(TEXT("rpg.Forge"),
+		TEXT("rpg.Forge <open|close|socket 0-5|hover Id|press Id|merge|pick 0-9|strike|apart|book|try>. Uses the window of the forge as the mouse would"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			URPGInventoryComponent* Inventory = GetInventory(World);
@@ -391,14 +252,49 @@ namespace RPGCraftingDev
 				return;
 			}
 			StopFight(World);
-			Inventory->SetAnvilPage(Args[0] == TEXT("heir") ? 1 : Args[0] == TEXT("family") ? 2 : 0);
-			for (int32 Index = 0; Index < 2 && Args.Num() > 1; ++Index)
+			if (Args[0] == TEXT("open") || Args[0] == TEXT("close"))
 			{
-				Inventory->SetCraftSocket(Index, Inventory->GetBeltWandId(ParseSlot(Args, Index + 1)));
+				if (Inventory->IsCraftingOpen() != (Args[0] == TEXT("open")))
+				{
+					Inventory->ToggleCrafting();
+				}
+				return;
 			}
-			if (!Inventory->IsCraftingOpen())
+			SRPGForgePanel::Script(Args);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs PartCommand(TEXT("rpg.Part"), TEXT("rpg.Part <Id|all|none> [blow 1-3]. Gives a part and puts it into the weapon in the hand. none empties it"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			const FRPGItemRow* Weapon = Inventory ? Inventory->GetSwornWeapon() : nullptr;
+			if (!Weapon || !Data || Args.IsEmpty())
 			{
-				Inventory->ToggleCrafting();
+				return;
+			}
+			const FName WeaponId = Weapon->Id;
+			StopFight(World);
+			if (Args[0] == TEXT("none"))
+			{
+				for (int32 Blow = 1; Blow <= 3; ++Blow)
+				{
+					Inventory->SetPart(WeaponId, ERPGPartSlot::Blow, Blow, FName());
+				}
+				Inventory->SetPart(WeaponId, ERPGPartSlot::Heart, 0, FName());
+				return;
+			}
+			for (const FName& Id : Data->GetTrophyIds())
+			{
+				if (Args[0] == TEXT("all") || Id == FName(*Args[0]))
+				{
+					Inventory->AddTrophy(Id);
+				}
+			}
+			if (const FRPGTrophyRow* Part = Data->FindTrophy(FName(*Args[0])))
+			{
+				const bool bDone = Inventory->SetPart(WeaponId, Part->Slot, Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1, Part->Id);
+				UE_LOG(LogRPG, Display, TEXT("rpg.Part: %s %s"), *Part->Id.ToString(), bDone ? TEXT("is in the weapon") : TEXT("was refused"));
 			}
 		}));
 

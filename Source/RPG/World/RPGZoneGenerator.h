@@ -23,6 +23,10 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class URPGBarrierComponent;
 class URPGHealthComponent;
+class URPGLandmarkComponent;
+class URPGNightDirector;
+class URPGSceneryComponent;
+class URPGOpenWorldComponent;
 class URPGWorldProgressComponent;
 struct FRPGDamageInfo;
 struct FRPGEnemyKilledEvent;
@@ -30,6 +34,7 @@ struct FRPGEnemyKilledEvent;
 /**
  * Builds the current zone from its Zones.json row and moves the player through the journey.
  * Ground, walls, lighting and post process live as long as the actor. Everything else is rebuilt for each zone.
+ * A zone with a file World_<Id>.json is an open world: its places come and go around the player, see URPGOpenWorldComponent.
  */
 UCLASS(Config = Game)
 class RPG_API ARPGZoneGenerator : public AActor
@@ -57,6 +62,16 @@ public:
 
 	FName GetZoneId() const { return Zone.Id; }
 	URPGEncounterComponent* GetEncounter() const { return EncounterComponent; }
+	/** Null in a zone that is a single area. */
+	URPGOpenWorldComponent* GetOpenWorld() const { return OpenWorld; }
+	/** Null before the world has begun. */
+	URPGLandmarkComponent* GetLandmarks() const { return Landmarks; }
+	URPGNightDirector* GetDirector() const { return Director; }
+	/** Where the player is in an open world. */
+	FName GetPlaceId() const { return PlaceId; }
+
+	/** Behind a fade to black, to another point of the same open world. */
+	void TravelWithin(const FVector2D& Point);
 
 private:
 	void ClearZone();
@@ -80,6 +95,23 @@ private:
 	void AddBarrier(const FBox2D& Area, int32 Fight);
 	void BuildGreyStage(const FRPGStageData& Stage);
 	void ApplyStageLook(const FRPGStageData& Stage);
+	/** Whatever may change while the player walks from one place into the next. */
+	void ApplyLook(const FRPGStageLook& Look, bool bTurnMoon);
+
+	// Open world
+	bool BuildWorld(const TArray<FRPGPlaceRow>& Rows);
+	void TickWorld();
+	/** The light where the player is. At once, or only when it has changed enough to be seen. */
+	void UpdateLook(const FVector2D& Eye, bool bAtOnce);
+	/** Tells everyone when the player has walked into another place. */
+	void UpdatePlace(const FVector2D& Eye);
+	/** For a black screen: the player is there, and so is everything around them. */
+	void JumpTo(const FVector2D& Point);
+	void CutCamera(const APawn& Pawn);
+	void RestoreCameraLag();
+	void SetRedMoon(float Share);
+	/** Its boss is dead. */
+	void HandlePlaceFreed(FName FreedPlace);
 	/** Gives the camera of the player back its usual settings, or those of a stage. */
 	void SetCamera(const FRPGStageCamera* Look);
 	void BuildGround();
@@ -136,6 +168,22 @@ private:
 	UPROPERTY(Transient) FRPGZoneRow Zone;
 	UPROPERTY(Transient) TArray<TObjectPtr<URPGBarrierComponent>> Barriers;
 
+	UPROPERTY(Transient) TObjectPtr<UDirectionalLightComponent> FillLight;
+	UPROPERTY(Transient) TObjectPtr<URPGOpenWorldComponent> OpenWorld;
+	UPROPERTY(Transient) TObjectPtr<URPGLandmarkComponent> Landmarks;
+	UPROPERTY(Transient) TObjectPtr<URPGNightDirector> Director;
+	/** Lets trees fall and burn. */
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGSceneryComponent> Answering;
+	/** 1 under a red moon. */
+	float RedMoon = 0.f;
+	FName PlaceId;
+	/** Where the moon and the colours were last set: the two places and the share of the second one. */
+	FName LookMain;
+	FName LookOther;
+	float LookShare = 0.f;
+	float MoonShare = 0.f;
+	TOptional<FVector2D> TravelPoint;
+
 	FRPGStageBuilder StageBuilder;
 	bool bStage = false;
 	FRPGEncounterData Encounter;
@@ -152,6 +200,7 @@ private:
 	FTimerHandle EnterTimer;
 	FTimerHandle PortalTimer;
 	FTimerHandle TravelTimer;
+	FTimerHandle CameraTimer;
 	FName TravelZone;
 	/** Where the exit leads. None when the journey ends here. */
 	FName NextZone;

@@ -8,7 +8,6 @@
 #include "RPGInventoryComponent.generated.h"
 
 class UInputAction;
-class URPGOathComponent;
 namespace RPGWandCraft
 {
 	struct FHeirPlan;
@@ -81,22 +80,32 @@ public:
 	/** Gives both originals of a merged wand back and removes it. Needs one free place. Heirs that have earned something stay. */
 	bool TakeApart(FName WandId);
 
-	// Oaths, for families that have them
+	// The weapon in the hand
 
 	/** The weapon on the first key, or null. */
 	const FRPGItemRow* GetSwornWeapon() const { return GetBeltWand(0); }
-	/** Gives an owned weapon another oath, or none, and begins to count anew. Fails in a fight. */
-	bool SwearOath(FName WandId, FName OathId);
 	/** Fails for an empty name and in a fight. */
 	bool RenameWand(FName WandId, const FString& Name);
 	/** Changes an owned wand where it is and tells everyone, which also saves it. */
 	bool EditWand(FName WandId, TFunctionRef<void(FRPGItemRow&)> Edit);
-	/** False in a fight of a class with oaths, when nothing about the sworn weapon may change. bExplain says so to the player. */
+	/** False in a fight, when nothing about the weapon may change. bExplain says so to the player. */
 	bool CanChangeWands(bool bExplain) const;
 
-	/** The page of the anvil that is open: oath, heir, family. Kept here like the sockets. */
-	int32 GetAnvilPage() const { return AnvilPage; }
-	void SetAnvilPage(int32 Page) { AnvilPage = FMath::Clamp(Page, 0, 2); }
+	// The forge, docs/FORGE.md
+
+	/** How many of this part the player has found, up to RPGForge::MostRank. */
+	int32 GetPartRank(FName PartId) const;
+	/** Puts a part into an owned weapon, or takes it out again with None. Blow counts from 1 and is only asked for pieces. Fails in a fight. */
+	bool SetPart(FName WandId, ERPGPartSlot Slot, int32 Blow, FName PartId);
+	/** Writes a reaction into the book. False if it was there. */
+	bool LearnReaction(FName Reaction);
+	const TArray<FName>& GetReactions() const { return Reactions; }
+	/** All parts that the player has, one entry for each that was found. */
+	const TArray<FName>& GetTrophies() const { return Trophies; }
+	/** A piece or a heart was found, and its place in the weapon in the hand is still empty. */
+	bool HasLooseParts() const;
+	/** True when it is a new one. */
+	bool AddTrophy(FName TrophyId);
 
 	/** Throws all wands away and gives the two of a new game. For test scripts. */
 	void ResetWands();
@@ -140,11 +149,12 @@ public:
 private:
 	int32 GetPlayerLevel() const;
 	/** Null before the player is complete. */
-	URPGOathComponent* FindOaths() const;
 
 	const FRPGItemRow* FindRow(FName ItemId) const;
 	/** What the player calls the weapons of the class. */
 	const TCHAR* GetNoun(bool bPlural = false) const;
+	/** Whether a free slot may be taken for it. */
+	bool HasRoomFor(const FRPGItemRow& Row) const;
 	int32 AddToBag(const FRPGItemRow& Row, int32 Count);
 	int32 AddWands(const FRPGItemRow& Row, int32 Count);
 	/** Registers a finished wand under its own id, or under a new one when it has none yet or is owned already. */
@@ -171,6 +181,8 @@ private:
 	UPROPERTY(Transient) TArray<FRPGItemStack> Slots;
 	UPROPERTY(Transient) TArray<FName> Equipped;
 	UPROPERTY(Transient) TArray<FName> Belt;
+	UPROPERTY(Transient) TArray<FName> Trophies;
+	UPROPERTY(Transient) TArray<FName> Reactions;
 	/** Maps the bag, the anvil and the potions to the chosen keys, now and after every change. */
 	void RemapKeys();
 
@@ -188,5 +200,4 @@ private:
 	bool bCraftingOpen = false;
 	FName FirstSocket;
 	FName SecondSocket;
-	int32 AnvilPage = 0;
 };

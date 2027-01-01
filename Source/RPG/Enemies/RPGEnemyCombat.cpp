@@ -4,10 +4,13 @@
 #include "CollisionShape.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGEventSubsystem.h"
+#include "Core/RPGFocus.h"
 #include "Core/RPGHealthComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "FX/RPGFXBlow.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -178,6 +181,37 @@ void RPGEnemyCombat::ShowBone(const USceneComponent* Body, FName Bone, bool bSho
 			Model->HideBoneByName(Bone, PBO_None);
 		}
 	}
+}
+
+bool RPGEnemyCombat::IsDashing(const FRPGEnemyTarget& Target)
+{
+	const ACharacter* Character = Cast<ACharacter>(Target.Pawn);
+	const UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr;
+	return Movement && Movement->Velocity.Size2D() > Movement->MaxWalkSpeed * 1.4;
+}
+
+void RPGEnemyCombat::MarkHostile(const USceneComponent* Body)
+{
+	// The number of enemies in RPGFocus::Mark, which goes by the health of the owner.
+	constexpr int32 Enemy = 2;
+	TArray<USceneComponent*> Parts;
+	Body->GetChildrenComponents(true, Parts);
+	for (USceneComponent* Part : Parts)
+	{
+		if (UPrimitiveComponent* Shape = Cast<UPrimitiveComponent>(Part))
+		{
+			RPGFocus::Mark(*Shape);
+			Shape->SetCustomDepthStencilValue(Enemy);
+		}
+	}
+}
+
+void RPGEnemyCombat::StrikeWorld(AActor& Source, const FVector& Place, float Radius, ERPGElement Element, float Force, const FVector& Direction, float Arc,
+	const FHitResult* Direct)
+{
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: the world is struck by %s, %s, radius %.0f, arc %.0f, force %.1f"), *Source.GetName(),
+		Direct ? TEXT("direct") : TEXT("around"), Radius, Arc, Force);
+	URPGEventSubsystem::StrikeWorld(&Source, Place, Direction, Radius, Arc, Element, TConstArrayView<ERPGElement>(), Force, &Source, Direct);
 }
 
 UMaterialInterface* RPGEnemyCombat::LoadStageMaterial(const TCHAR* Name)

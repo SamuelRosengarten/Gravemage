@@ -8,7 +8,10 @@
 #include "Crafting/RPGWeaponModel.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "Magic/RPGMeleeComponent.h"
+#include "Magic/RPGMeleeFX.h"
 #include "Magic/RPGSpellFXManager.h"
+#include "GameFramework/Actor.h"
 #include "RPG.h"
 #include "TimerManager.h"
 
@@ -22,6 +25,8 @@ namespace RPGSpellProjectileTuning
 	/** Merged wands throw bigger things. */
 	constexpr float FusedSize = 1.3f;
 	constexpr float PayloadDamage = 0.85f;
+	/** Within this many radii of a big blast of their own, the caster is thrown back by it. */
+	constexpr float ShockReach = 1.5f;
 
 	constexpr float HomingReach = 620.f;
 	constexpr float HomingDegreesPerSecond = 420.f;
@@ -262,6 +267,7 @@ void ARPGSpellProjectile::TickFlight(float DeltaSeconds)
 	if (bWall)
 	{
 		End = Wall.Location;
+		RPGSpellCombat::StrikeWorld(Spell, GetWorld(), End, Direction, 40.f, 90.f, RPGSpellCombat::GetForce(Spell, 0.f), &Wall);
 	}
 
 	for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargetsOnLine(GetWorld(), Start, End, RPGSpellProjectileTuning::EnemyRadius))
@@ -366,6 +372,14 @@ void ARPGSpellProjectile::Impact(const FVector& Location, AActor* DirectHit)
 			FX->Shake(0.18f);
 		}
 	}
+	const AActor* Thrower = Spell.Caster.Get();
+	if (!bSmall && Thrower && Spell.Row.Recoil > 0.f && FVector::Dist2D(Thrower->GetActorLocation(), Location) < Spell.Row.Radius * RPGSpellProjectileTuning::ShockReach)
+	{
+		if (URPGMeleeComponent* Body = Thrower->FindComponentByClass<URPGMeleeComponent>())
+		{
+			Body->ThrowBack(Spell, &Location);
+		}
+	}
 	// The hit may destroy the enemy.
 	const TWeakObjectPtr<AActor> WeakHit(DirectHit);
 	RPGSpellCombat::HitArea(Spell, GetWorld(), Location, Spell.Row.Radius, Direction, DirectHit);
@@ -465,6 +479,7 @@ void ARPGSpellProjectile::TickFurrow(float DeltaSeconds)
 	if (bWall)
 	{
 		End = Wall.Location;
+		RPGSpellCombat::StrikeWorld(Spell, GetWorld(), End, Direction, 40.f, 90.f, RPGSpellCombat::GetForce(Spell, 0.f), &Wall);
 	}
 	SetActorLocation(End);
 	Travelled += Step;
@@ -490,7 +505,16 @@ void ARPGSpellProjectile::TickFurrow(float DeltaSeconds)
 
 void ARPGSpellProjectile::Erupt(const FVector& Ground)
 {
-	RPGWandFX::Eruption(GetWorld(), Ground, Spell.Row.Radius, Spell.Look);
+	RPGSpellCombat::StrikeWorld(Spell, GetWorld(), Ground, FVector::ZeroVector, Spell.Row.Radius, 360.f, RPGSpellCombat::GetForce(Spell, Spell.Row.Radius));
+	if (Spell.Row.Element == ERPGElement::Physical && Spell.Look.Element == ERPGElement::Physical && Spell.Row.Body != ERPGSpellBody::Blood)
+	{
+		// Steel does not make crystals grow. It splits the road.
+		RPGMeleeFX::Split(GetWorld(), Ground - Direction * Spell.Row.Radius * 0.5f, Direction, Spell.Row.Radius * 1.1f, Spell.Row.Radius * 1.5f, Spell.Look);
+	}
+	else
+	{
+		RPGWandFX::Eruption(GetWorld(), Ground, Spell.Row.Radius, Spell.Look);
+	}
 	for (const TWeakObjectPtr<AActor>& Target : RPGSpellCombat::FindTargets(GetWorld(), Ground, Spell.Row.Radius))
 	{
 		AActor* Victim = Target.Get();

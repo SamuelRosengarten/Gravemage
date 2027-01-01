@@ -1,0 +1,36 @@
+# The Warrior hews at a pine with real blows until it falls; then the Mage sets another alight with real fireballs.
+# The log must say "Scenery: a Pine falls", "it hits the ground", "a Pine burns" and "a Pine has burnt down".
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+3 rpg.Class Warrior
+4 rpg.Teleport 240 -555
+6 Input.+key Gamepad_RightY 1
+7.5 shot showui filename="@OUT@/01-before.png"
+8 Input.+key LeftMouseButton 1
+8.3 shot showui filename="@OUT@/02-hew.png"
+9 shot showui filename="@OUT@/03-hew.png"
+9.8 shot showui filename="@OUT@/04-hew.png"
+10.6 shot showui filename="@OUT@/05-hew.png"
+11.4 shot showui filename="@OUT@/06-hew.png"
+12.2 shot showui filename="@OUT@/07-hew.png"
+13 shot showui filename="@OUT@/08-hew.png"
+14 Input.-key LeftMouseButton
+15 shot showui filename="@OUT@/09-lies.png"
+16 rpg.Class Mage
+16.5 rpg.ResetWands
+17 rpg.GiveWand WandCandle 1
+17.5 rpg.Teleport 380 720
+18.5 rpg.Teleport 330 703
+20 Input.+key RightMouseButton 1
+20.3 shot showui filename="@OUT@/10-fireball.png"
+21 shot showui filename="@OUT@/11-fire.png"
+24 shot showui filename="@OUT@/12-fire.png"
+25 Input.-key RightMouseButton
+28 shot showui filename="@OUT@/13-fire.png"
+32 shot showui filename="@OUT@/14-fire.png"
+36 shot showui filename="@OUT@/15-fire.png"
+40 shot showui filename="@OUT@/16-fire.png"
+46 shot showui filename="@OUT@/17-gone.png"
+47 quit

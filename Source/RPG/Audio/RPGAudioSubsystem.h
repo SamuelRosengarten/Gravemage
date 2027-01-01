@@ -13,6 +13,7 @@ class APlayerController;
 class UActorComponent;
 class UPointLightComponent;
 class UPrimitiveComponent;
+class UStaticMeshComponent;
 struct FRPGAudioArea;
 class URPGAudioMixer;
 class URPGHealthComponent;
@@ -78,6 +79,8 @@ private:
 		FName Look;
 		/** When it is heard next without doing anything. */
 		double NextVoice = 0.0;
+		/** It has seen the player and was heard saying so. */
+		bool bNoticed = false;
 	};
 
 	/** Something that closes a way, watched for the moment it closes and opens. */
@@ -170,6 +173,7 @@ private:
 	void HandleKill(const FRPGEnemyKilledEvent& Event);
 	void HandleBossState(AActor* Boss, FName EnemyId, bool bActive);
 	void HandleZoneEntered(FName NewZoneId);
+	void HandlePlaceEntered(FName PlaceId);
 	void HandlePickup(FName ItemId, int32 Count);
 	void HandleLevelUp(int32 NewLevel);
 	void HandleNotification(const FText& Message);
@@ -200,6 +204,10 @@ private:
 	void UpdateMusic(float RealDelta);
 	void UpdateAmbience(double Now);
 	void UpdateEmitters();
+	/** The loops of what the scenery has set alight, at the few nearest. */
+	void UpdateBurning(const FVector& Ears, float Level);
+	/** The loops of glades, ruins, mushrooms and stone circles. A fight drowns them. */
+	void UpdateQuiet(bool bFight);
 	void UpdateListener(APlayerController* Player) const;
 
 	// Wands, in RPGAudioWands.cpp.
@@ -304,6 +312,17 @@ private:
 	TArray<FBox> Waters;
 	/** Which fire each of the few fire loops burns at. */
 	TArray<int32> FireSlots;
+	/** What burns now, and which of it each of the few loops is at. */
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Alight;
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> BurnSlots;
+	double NextBurnLook = 0.0;
+	/** World time until which the hero counts as fighting, and the calm of the place stays away. */
+	double FightUntil = 0.0;
+	/** The nearest old place of each kind, if bQuietHere. */
+	FVector QuietPlaces[3] = { FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector };
+	bool bQuietHere[3] = { false, false, false };
+	bool bGlade = false;
+	double NextQuietLook = 0.0;
 	/** The lights the zone began with. The portal brings a new one, which tells where it is. */
 	TSet<TWeakObjectPtr<UPointLightComponent>> ZoneLights;
 	FVector PortalLocation = FVector::ZeroVector;
@@ -317,6 +336,8 @@ private:
 	FName BossId;
 	int32 BossPhase = 1;
 	bool bBossActive = false;
+	/** ZoneId is then the area whose sounds the place has. */
+	bool bOpenWorld = false;
 
 	double LastRealTime = 0.0;
 	float TimeWithoutZone = 0.f;

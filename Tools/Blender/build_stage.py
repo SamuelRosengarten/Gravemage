@@ -30,7 +30,7 @@ import sleepers
 from sculpted import BAKED
 
 TEXTURES = HERE.parent / "Textures" / "out"
-CUTOUTS = {"decal_rune_circle", "decal_ivy", "window_stained", "door_wood", "leaf_spray", "decal_blood", "plants", "plants_glow"}
+CUTOUTS = {"decal_rune_circle", "decal_ivy", "window_stained", "door_wood", "leaf_spray", "decal_blood", "plants", "plants_glow", "pine_bough"}
 GLOW = {"crystal": ((1.0, 0.03, 0.05), 2.5), "lamp": ((1.0, 0.6, 0.25), 9.0), "ember": ((1.0, 0.2, 0.75), 4.0), "decal_rune_circle": (None, 7.0), "window_stained": (None, 2.2)}
 PLAIN = {"flesh": (0.3, 0.012, 0.018), "fat": (0.62, 0.4, 0.22), "guts": (0.5, 0.13, 0.13), "skin": (0.3, 0.27, 0.24), "bone": (0.62, 0.55, 0.42), "cloth": (0.5, 0.03, 0.05), "wax": (0.75, 0.66, 0.5), "iron": (0.35, 0.35, 0.38), "crystal": (0.5, 0.02, 0.04), "lamp": (1.0, 0.7, 0.4), "ember": (0.4, 0.1, 0.25)}
 

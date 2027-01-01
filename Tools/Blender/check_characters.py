@@ -15,6 +15,7 @@ import acting
 import animations
 import characters
 import courtiers
+import hero_acting
 
 # Clips and lengths that URPGVisualComponent and the enemies' timing were made for, and the bones of the first skeletons:
 # importing merges into those, so they keep their names, order and parents.
@@ -22,11 +23,13 @@ CLIPS = {"Idle": (60, True), "Walk": (20, True), "Attack": (18, False), "Cast": 
 BIPED = [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body"), ("arm_l", "body"), ("arm_r", "body"), ("leg_l", "hips"), ("leg_r", "hips")]
 QUAD = [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body"), ("tail", "body"), ("leg_fl", "hips"), ("leg_fr", "hips"), ("leg_bl", "hips"), ("leg_br", "hips")]
 BASES = {"Slime": [("root", None), ("hips", "root"), ("head", "hips")], "HollowGrandfather": [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body")],
-         **dict.fromkeys(("Broodling", "BroodEgg", "Broodmother", "CrowSwarm"), [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body")])}
+         **dict.fromkeys(("Broodling", "BroodEgg", "Broodmother", "CrowSwarm", "BoneNeedle", "Strongbox", "Coffin", "OpenGrave", "LampPost", "JawTrap"), [("root", None), ("hips", "root"), ("body", "hips"), ("head", "body")])}
 # Of the courtiers together, and of each figure of the Blackwood.
 TRIANGLES, FIGURE, BOSS = 75000, 10500, 21000
 # Of the sculpted ones since the Red Ford, see sculpted.py.
 SCULPTED, SCULPTED_BOSS = 20000, 60000
+# The players fill the screen when the bag opens.
+HERO, HEROES = 26000, ("Mage", "Warrior", "Guardian", "Assassin")
 
 
 def difference(a, b, height):
@@ -51,7 +54,7 @@ def check(name):
         missing = [kind for kind in "DNM" if not (characters.BAKED / f"T_{name}_{kind}.png").is_file()]
         if missing:
             problems.append(f"{name}: not painted: {', '.join(missing)}")
-    if figure and count > most[tall > 250]:
+    if figure and count > (HERO if name in HEROES else most[tall > 250]):
         problems.append(f"{name}: {count} triangles are too many")
     bones = [(n, p) for n, _, p in model.bones]
     base = BASES.get(name) or (QUAD if ("tail", "body") in bones else BIPED)
@@ -62,10 +65,10 @@ def check(name):
     idle = poses["Idle"][0]
     rigid = {n for n, _ in bones} - {b for c in model.chains for b in c["bones"]}
     for action, clip in poses.items():
-        first = poses["Sleep"][0] if action in ("Sleep", "Wake") else idle
+        first = poses["Sleep"][0] if action in ("Sleep", "Wake") and "Sleep" in poses else idle
         last = idle if action == "Wake" else clip[0]
         for label, a, b in (("start", clip[0], first), ("end", clip[-1], last)):
-            if action == "Death" and label == "end" or action == "Walk" and label == "start":
+            if action == "Death" and label == "end" or action in ("Walk", "Guard") and label == "start":
                 continue
             turn, shift = difference({k: a[k] for k in a if k in rigid}, b, height)
             if turn > 1 or shift > 0.5:
@@ -73,7 +76,7 @@ def check(name):
     feet = [b for b, _ in bones if b.startswith("foot")] or [f"foot_{name}" for name in getattr(model, "tips", ())]
     if feet:
         stage, actor = acting.Stage(model), acting.ACTORS[rig]()
-        for action in ("Idle", "Walk", "Attack", "Cast"):
+        for action in ("Idle", "Walk", "Attack", "Cast", *(a for a in clips if a in hero_acting.CLIPS and a not in ("Dodge", "Roll"))):
             lows = []
             for frame in range(clips[action][0] + 1):
                 world = stage.solve(actor.pose(action, frame / clips[action][0]))

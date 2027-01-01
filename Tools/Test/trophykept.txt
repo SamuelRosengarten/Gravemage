@@ -1,0 +1,4 @@
+# After trophykills: both trophies are still on the wall.
+5 rpg.Forge open
+7 shot showui filename="@OUT@/1-wall.png"
+8 quit

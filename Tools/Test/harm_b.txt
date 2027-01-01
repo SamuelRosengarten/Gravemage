@@ -1,0 +1,191 @@
+# Harm a second of every part on straw men, for the balance of the forge. See Tools/Balance/harm.py
+0 fresh
+0.5 rpg.Class Warrior
+1 rpg.Zone Courtyard
+3.5 rpg.God
+3.6 rpg.Steady 1
+4 Input.+key Gamepad_RightY 1
+4.48 rpg.Kill Enemies
+4.50 rpg.Teleport 30 1300
+4.50 rpg.Part none
+4.52 rpg.Part GripHair
+4.75 rpg.Forge try
+4.90 Input.+key LeftMouseButton 1
+11.70 Input.-key LeftMouseButton
+11.98 rpg.Kill Enemies
+12.00 rpg.Teleport 30 1300
+12.00 rpg.Part none
+12.02 rpg.Part GripHair
+12.05 rpg.Part GripIron
+12.25 rpg.Forge try
+12.40 Input.+key LeftMouseButton 1
+19.20 Input.-key LeftMouseButton
+19.48 rpg.Kill Enemies
+19.50 rpg.Teleport 30 1300
+19.50 rpg.Part none
+19.52 rpg.Part GripHair
+19.55 rpg.Part GripThorn
+19.75 rpg.Forge try
+19.90 Input.+key LeftMouseButton 1
+26.70 Input.-key LeftMouseButton
+26.98 rpg.Kill Enemies
+27.00 rpg.Teleport 30 1300
+27.00 rpg.Part none
+27.02 rpg.Part GripHair
+27.05 rpg.Part GripRoot
+27.25 rpg.Forge try
+27.40 Input.+key LeftMouseButton 1
+34.20 Input.-key LeftMouseButton
+34.48 rpg.Kill Enemies
+34.50 rpg.Teleport 30 1300
+34.50 rpg.Part none
+34.52 rpg.Part GripHair
+34.55 rpg.Part GripHair
+34.75 rpg.Forge try
+34.90 Input.+key LeftMouseButton 1
+41.70 Input.-key LeftMouseButton
+41.98 rpg.Kill Enemies
+42.00 rpg.Teleport 30 1300
+42.00 rpg.Part none
+42.02 rpg.Part GripHair
+42.05 rpg.Part HeartRime
+42.25 rpg.Forge try
+42.40 Input.+key LeftMouseButton 1
+49.20 Input.-key LeftMouseButton
+49.48 rpg.Kill Enemies
+49.50 rpg.Teleport 30 1300
+49.50 rpg.Part none
+49.52 rpg.Part GripHair
+49.55 rpg.Part HeartHollow
+49.75 rpg.Forge try
+49.90 Input.+key LeftMouseButton 1
+56.70 Input.-key LeftMouseButton
+56.98 rpg.Kill Enemies
+57.00 rpg.Teleport 30 1300
+57.00 rpg.Part none
+57.02 rpg.Part GripHair
+57.05 rpg.Part HeartMoon
+57.25 rpg.Forge try
+57.40 Input.+key LeftMouseButton 1
+64.20 Input.-key LeftMouseButton
+64.48 rpg.Kill Enemies
+64.50 rpg.Teleport 30 1300
+64.50 rpg.Part none
+64.52 rpg.Part GripHair
+64.55 rpg.Part Fang 1
+64.58 rpg.Part Fang 2
+64.75 rpg.Forge try
+64.90 Input.+key LeftMouseButton 1
+71.70 Input.-key LeftMouseButton
+71.98 rpg.Kill Enemies
+72.00 rpg.Teleport 30 1300
+72.00 rpg.Part none
+72.02 rpg.Part GripHair
+72.05 rpg.Part Cap 1
+72.08 rpg.Part Cap 2
+72.25 rpg.Forge try
+72.40 Input.+key LeftMouseButton 1
+79.20 Input.-key LeftMouseButton
+79.48 rpg.Kill Enemies
+79.50 rpg.Teleport 30 1300
+79.50 rpg.Part none
+79.52 rpg.Part GripHair
+79.55 rpg.Part Rib 1
+79.58 rpg.Part Rib 2
+79.75 rpg.Forge try
+79.90 Input.+key LeftMouseButton 1
+86.70 Input.-key LeftMouseButton
+86.98 rpg.Kill Enemies
+87.00 rpg.Teleport 30 1300
+87.00 rpg.Part none
+87.02 rpg.Part GripHair
+87.05 rpg.Part Eel 1
+87.08 rpg.Part Eel 2
+87.25 rpg.Forge try
+87.40 Input.+key LeftMouseButton 1
+94.20 Input.-key LeftMouseButton
+94.48 rpg.Kill Enemies
+94.50 rpg.Teleport 30 1300
+94.50 rpg.Part none
+94.52 rpg.Part GripHair
+94.55 rpg.Part Tongue 1
+94.58 rpg.Part Tongue 2
+94.75 rpg.Forge try
+94.90 Input.+key LeftMouseButton 1
+101.70 Input.-key LeftMouseButton
+101.98 rpg.Kill Enemies
+102.00 rpg.Teleport 30 1300
+102.00 rpg.Part none
+102.02 rpg.Part GripHair
+102.05 rpg.Part Finger 1
+102.08 rpg.Part Finger 2
+102.25 rpg.Forge try
+102.40 Input.+key LeftMouseButton 1
+109.20 Input.-key LeftMouseButton
+109.48 rpg.Kill Enemies
+109.50 rpg.Teleport 30 1300
+109.50 rpg.Part none
+109.52 rpg.Part GripHair
+109.55 rpg.Part Feather 1
+109.58 rpg.Part Feather 2
+109.75 rpg.Forge try
+109.90 Input.+key LeftMouseButton 1
+116.70 Input.-key LeftMouseButton
+116.98 rpg.Kill Enemies
+117.00 rpg.Teleport 30 1300
+117.00 rpg.Part none
+117.02 rpg.Part GripHair
+117.05 rpg.Part Spinneret 1
+117.08 rpg.Part Spinneret 2
+117.25 rpg.Forge try
+117.40 Input.+key LeftMouseButton 1
+124.20 Input.-key LeftMouseButton
+124.48 rpg.Kill Enemies
+124.50 rpg.Teleport 30 1300
+124.50 rpg.Part none
+124.52 rpg.Part GripHair
+124.55 rpg.Part IronEmber 1
+124.58 rpg.Part IronEmber 2
+124.75 rpg.Forge try
+124.90 Input.+key LeftMouseButton 1
+131.70 Input.-key LeftMouseButton
+131.98 rpg.Kill Enemies
+132.00 rpg.Teleport 30 1300
+132.00 rpg.Part none
+132.02 rpg.Part GripHair
+132.05 rpg.Part Clapper 1
+132.08 rpg.Part Clapper 2
+132.25 rpg.Forge try
+132.40 Input.+key LeftMouseButton 1
+139.20 Input.-key LeftMouseButton
+139.48 rpg.Kill Enemies
+139.50 rpg.Teleport 30 1300
+139.50 rpg.Part none
+139.52 rpg.Part GripHair
+139.55 rpg.Part WeddingRope 1
+139.58 rpg.Part WeddingRope 2
+139.75 rpg.Forge try
+139.90 Input.+key LeftMouseButton 1
+146.70 Input.-key LeftMouseButton
+146.98 rpg.Kill Enemies
+147.00 rpg.Teleport 30 1300
+147.00 rpg.Part none
+147.02 rpg.Part GripHair
+147.05 rpg.Part ThirdVoice 1
+147.08 rpg.Part ThirdVoice 2
+147.25 rpg.Forge try
+147.40 Input.+key LeftMouseButton 1
+154.20 Input.-key LeftMouseButton
+154.48 rpg.Kill Enemies
+154.50 rpg.Teleport 30 1300
+154.50 rpg.Part none
+154.52 rpg.Part GripHair
+154.55 rpg.Part Maw 1
+154.58 rpg.Part Fang 2
+154.61 rpg.Part Cap 3
+154.64 rpg.Part HeartEmber
+154.75 rpg.Forge try
+154.90 Input.+key LeftMouseButton 1
+161.70 Input.-key LeftMouseButton
+162.00 rpg.Forge try
+162.50 quit

@@ -4,13 +4,13 @@
 #include "Components/ActorComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Engine/TimerHandle.h"
+#include "Magic/RPGCombo.h"
 #include "Magic/RPGSpellCombat.h"
 #include "RPGWandBeltComponent.generated.h"
 
 class ARPGMageCharacter;
 class UInputAction;
 class URPGMeleeComponent;
-class URPGOathComponent;
 struct FRPGDamageInfo;
 struct FRPGEnemyKilledEvent;
 
@@ -59,12 +59,16 @@ private:
 		FName WandId;
 		FName SpellId;
 		FRPGWandProps Wand;
+		/** In the chain, from 1. */
+		int32 BlowIndex = 0;
 		TMap<ERPGStat, float> WandStats;
 		float Power = 1.f;
 		int32 Slot = INDEX_NONE;
 		bool bRepeats = false;
 		/** Could not be paid for: a weak blow with nothing extra. Only for fury and resolve. */
 		bool bPlain = false;
+		/** The part of the chain, for strikes of a family that has one. */
+		TOptional<FRPGBlowRow> Blow;
 	};
 
 	void OnSlotPressed(int32 SlotIndex);
@@ -73,9 +77,12 @@ private:
 	void OnEnemyKilled(const FRPGEnemyKilledEvent& Event);
 	void OnDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 
-	/** bExplain tells the player why a cast was refused. Off for held buttons, which retry every frame. */
-	void TryCast(int32 SlotIndex, bool bExplain);
-	/** Remembers a key pressed a moment too early for the cast delay of the last wand. */
+	/** bExplain tells the player why a cast was refused. Off for held buttons, which retry every frame. bPressed is a press of its own, buffered or not. */
+	void TryCast(int32 SlotIndex, bool bExplain, bool bPressed);
+	/** The blow that the chain has come to, or the dash strike. Null for families without a chain. Changes nothing. */
+	const FRPGBlowRow* GetNextBlow(ERPGWeaponFamily Family, bool bPressed, bool& bOutDash) const;
+	void OnDash();
+	/** Remembers a key pressed a moment too early. */
 	void QueueCast(int32 SlotIndex, float Delay);
 	void CastQueued();
 	bool CanPay(float Mana, bool bBlood) const;
@@ -99,7 +106,6 @@ private:
 	int32 GetPlayerLevel() const;
 	const FRPGItemRow* GetBeltWand(int32 SlotIndex) const;
 	/** Null while there is none. */
-	URPGOathComponent* GetOaths() const;
 	/** The attack of a wand, or null. */
 	const FRPGSpellRow* FindAttack(const FRPGItemRow* Wand, int32 Attack) const;
 	/** What the cooldown of an attack is remembered by. */
@@ -124,6 +130,13 @@ private:
 	TMap<FName, FWandState> WandStates;
 	/** The strike twice over, for weapons that have nothing else. */
 	mutable FName GreatStrike;
+	/** Where the chain of strikes is, and until when it goes on from there. */
+	int32 ChainIndex = 0;
+	/** The place of the last blow, which a dash can still take back. */
+	int32 LastBlow = 0;
+	double ChainUntil = -1000.0;
+	/** The dash whose strike has been used up. */
+	double StruckDash = -1000.0;
 	FTimerHandle CastTimer;
 	FTimerHandle QueueTimer;
 	FCastOrder PendingCast;

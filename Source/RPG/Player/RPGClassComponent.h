@@ -12,7 +12,7 @@ struct FRPGEnemyKilledEvent;
  * The class of the player and its upgrade tree, see docs/CLASSES.md. Puts the numbers of both into URPGStatsComponent.
  * URPGProgressionComponent loads and saves it. Works without Content/Data/Upgrades.json: then there is nothing to buy.
  *
- * There is one point for each level gained and one for the first death of each boss. Points are never stored, only counted:
+ * There is one point for each level gained, one for the first death of each boss and one for each shrine. Points are never stored, only counted:
  * everything earned minus everything bought.
  */
 UCLASS(ClassGroup = (RPG))
@@ -41,6 +41,9 @@ public:
 	const TArray<FName>& GetOwnedUpgrades() const { return Owned; }
 	const TArray<FName>& GetKilledBosses() const { return Bosses; }
 
+	/** How many shrines the character has used. */
+	void SetShrines(int32 Count);
+
 	/** The whole tree at once, whatever it costs. For test scripts. */
 	void BuyEverything();
 
@@ -62,5 +65,6 @@ private:
 	FName ClassId;
 	TArray<FName> Owned;
 	TArray<FName> Bosses;
+	int32 Shrines = 0;
 	FSimpleMulticastDelegate UpgradesChanged;
 };
