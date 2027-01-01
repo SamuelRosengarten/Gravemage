@@ -1,0 +1,40 @@
+# The forge as the player uses it: sockets, a part held over the weapon, pressed in, merged, the book, and straw men.
+0 fresh
+0.5 rpg.Class Warrior
+1 rpg.Zone Courtyard
+4.5 rpg.Forge open
+6.0 shot showui filename="@OUT@/01-empty.png"
+6.2 rpg.Part all
+6.3 rpg.Forge socket 3
+6.5 rpg.Forge press Cap
+6.62 shot showui filename="@OUT@/02-hammer.png"
+7.3 rpg.Forge socket 4
+7.4 rpg.Forge hover Door
+8.0 shot showui filename="@OUT@/03-hover.png"
+8.1 rpg.Forge press Door
+8.6 rpg.Forge socket 5
+8.7 rpg.Forge press Clapper
+9.2 rpg.Forge socket 2
+9.3 rpg.Forge press HeartRime
+10.2 shot showui filename="@OUT@/04-full.png"
+10.3 rpg.Forge socket 1
+10.9 shot showui filename="@OUT@/05-grips.png"
+11.0 rpg.GiveWand
+11.1 rpg.Forge merge
+11.6 rpg.Forge pick 0
+12.3 shot showui filename="@OUT@/06-merge.png"
+12.4 rpg.Forge strike
+13.0 rpg.Forge strike
+13.7 rpg.Forge strike
+14.4 shot showui filename="@OUT@/07-merged.png"
+14.5 rpg.Forge book
+15.0 shot showui filename="@OUT@/08-book.png"
+15.1 rpg.Forge try
+16.6 shot showui filename="@OUT@/09-try.png"
+16.7 Input.+key LeftMouseButton 1
+18.2 shot showui filename="@OUT@/10-try.png"
+18.9 shot showui filename="@OUT@/11-try.png"
+19.6 Input.-key LeftMouseButton
+20.5 rpg.CraftTable
+21.8 shot showui filename="@OUT@/12-back.png"
+22.3 quit

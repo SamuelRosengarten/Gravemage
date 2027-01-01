@@ -33,7 +33,7 @@ PAINTED = {
     "floor_flagstone": (0.8, 1.2, 0.0), "wall_brick": (1.0, 1.3, 0.0), "wall_trim": (1.0, 1.1, 0.0), "roof_tiles": (0.9, 1.3, 0.0),
     "wood_planks": (1.0, 1.0, 0.0), "cliff_rock": (1.0, 1.4, 0.0), "ground_grass": (1.0, 1.0, 0.0), "bark_leaves": (1.0, 1.0, 0.0),
 }
-CUTOUTS = {"decal_ivy": 0.0, "window_stained": 1.8, "door_wood": 0.0, "plants": 0.0, "plants_glow": 0.55}
+CUTOUTS = {"decal_ivy": 0.0, "window_stained": 1.8, "door_wood": 0.0, "plants": 0.0, "plants_glow": 0.55, "pine_bough": 0.0}
 # Surfaces that use the painting of another one
 SAME_PAINTING = {"plants_glow": "plants"}
 # Flat colours: (colour, roughness, metal, glow colour, glow strength)
@@ -59,25 +59,29 @@ TREE = {"Bend": 9.0}
 PLANT = {"Flutter": 3.0, "Lay": 13.0, "Yield": 38.0, "ByHeight": 1.0, "Upward": 0.78, "Through": 0.9}
 WIND = {
     "bark_dead": TREE, "leaves_red": {**TREE, "Flutter": 2.6}, "bark_leaves": {**TREE, "Flutter": 2.6}, "tent_cloth": {**TREE, "Flutter": 2.6},
+    "pine_bough": {**TREE, "Flutter": 5.0, "Lay": 4.0, "Yield": 20.0},
     "leaf_spray": {**TREE, "Flutter": 7.0, "Lay": 5.0, "Yield": 26.0}, "decal_ivy": {"Flutter": 4.0, "Lay": 2.5, "Hang": 1.0},
     "flesh": TREE, "fat": TREE, "guts": TREE, "skin": TREE, "bone": TREE, "iron": TREE, "the_dead": TREE, "cloth": {**TREE, "HangBelow": 1.0},
     "plants": PLANT, "plants_glow": PLANT, "reeds": {**TREE, "Flutter": 7.0, "Lay": 12.0, "Yield": 40.0}, "fish_net": {"Flutter": 3.0, "Lay": 2.0, "Hang": 1.0}, "web": {"Flutter": 1.5, "Lay": 1.0, "Hang": 1.0},
     "banner_cloth": {"Flutter": 5.0, "Lay": 6.0, "Hang": 1.0},
+    "woven_blood": TREE, "blood_thread": TREE,
 }
 # How wet a surface is. Damp: darkness and sheen in changing patches. Puddles: the share of level ground that is under water.
 # Follow: how closely the water keeps to the joints of the painting. Pool: the colour of the water. Patch: how much the ground shifts between cold and warm. Shade: how much its hollows darken.
 WATER, RED_WATER = (0.02, 0.026, 0.038), (0.065, 0.006, 0.010)
 WET = {
-    "floor_flagstone": {"Calm": 0.35, "NormalStrength": 0.7, "Specular": 0.3, "Damp": 0.62, "Puddles": 0.05, "Follow": 0.3, "Patch": 0.5, "Shade": 0.5, "Pool": WATER}, "forest_road": {"Calm": 0.55, "NormalStrength": 0.55, "Specular": 0.22, "Damp": 0.7, "Puddles": 0.05, "Follow": 0.28, "Patch": 0.4, "Shade": 0.4, "Pool": RED_WATER},
-    "forest_floor": {"Calm": 0.45, "NormalStrength": 0.7, "Specular": 0.25, "Damp": 0.5, "Puddles": 0.07, "Patch": 1.0, "Shade": 0.7, "Pool": WATER}, "ground_grass": {"Calm": 0.45, "Specular": 0.25, "Damp": 0.4, "Puddles": 0.04, "Patch": 0.8, "Shade": 0.5, "Pool": WATER},
-    "swamp_mud": {"Calm": 0.4, "Specular": 0.3, "Damp": 0.9, "Puddles": 0.15, "Patch": 0.8, "Shade": 0.6, "Pool": RED_WATER}, "wet_planks": {"Calm": 0.25, "Specular": 0.3, "Damp": 0.8, "Puddles": 0.04, "Follow": 0.25, "Patch": 0.3, "Shade": 0.3, "Pool": RED_WATER},
+    "floor_flagstone": {"Calm": 0.35, "NormalStrength": 0.7, "Specular": 0.3, "Damp": 0.62, "Puddles": 0.05, "Follow": 0.3, "Patch": 0.5, "Shade": 0.5, "Pool": WATER}, "forest_road": {"Calm": 0.35, "NormalStrength": 0.5, "Specular": 0.2, "Damp": 0.4, "Puddles": 0.02, "Follow": 0.28, "Patch": 0.18, "Shade": 0.35, "Pool": RED_WATER},
+    "forest_floor": {"Calm": 0.3, "NormalStrength": 0.45, "Specular": 0.2, "Damp": 0.35, "Puddles": 0.025, "Patch": 0.22, "Shade": 0.4, "Pool": WATER}, "ground_grass": {"Calm": 0.45, "Specular": 0.25, "Damp": 0.4, "Puddles": 0.04, "Patch": 0.8, "Shade": 0.5, "Pool": WATER},
+    "swamp_mud": {"Calm": 0.66, "Specular": 0.3, "Damp": 0.7, "Puddles": 0.1, "Patch": 0.25, "Shade": 0.45, "Pool": RED_WATER}, "wet_planks": {"Calm": 0.25, "Specular": 0.3, "Damp": 0.8, "Puddles": 0.04, "Follow": 0.25, "Patch": 0.3, "Shade": 0.3, "Pool": RED_WATER},
     "wall_brick": {"Damp": 0.5, "Patch": 0.35, "Shade": 0.4}, "wall_trim": {"Damp": 0.5, "Patch": 0.35, "Shade": 0.3}, "cliff_rock": {"Damp": 0.7, "Patch": 0.6, "Shade": 0.4}, "roof_tiles": {"Damp": 0.75, "Patch": 0.3, "Shade": 0.3},
-    "rutted_mud": {"Calm": 0.4, "NormalStrength": 0.7, "Specular": 0.3, "Damp": 0.9, "Puddles": 0.08, "Patch": 0.8, "Shade": 0.6, "Pool": (0.03, 0.026, 0.028)}, "rusted_iron": {"Damp": 0.6, "Patch": 0.3, "Shade": 0.3},
+    "rutted_mud": {"Calm": 0.66, "NormalStrength": 0.5, "Specular": 0.25, "Damp": 0.6, "Puddles": 0.04, "Patch": 0.2, "Shade": 0.4, "Pool": (0.03, 0.026, 0.028)}, "rusted_iron": {"Damp": 0.6, "Patch": 0.3, "Shade": 0.3},
+    "altar_marble": {"Damp": 0.85, "Puddles": 0.11, "Follow": 0.2, "Patch": 0.25, "Shade": 0.3, "Pool": RED_WATER}, "soaked_carpet": {"Damp": 0.8, "Puddles": 0.06, "Patch": 0.2, "Shade": 0.3, "Pool": RED_WATER},
+    "bone_wall": {"Damp": 0.4, "Patch": 0.3, "Shade": 0.4}, "quiet_marble": {"Damp": 0.5, "Patch": 0.1, "Shade": 0.15}, "quiet_slabs": {"Damp": 0.45, "Patch": 0.12, "Shade": 0.2},
 }
 # The painting of all the dead lies in Tools/Blender/baked
 DEAD = "TheDead"
 # Differs from the defaults of the masters
-EXTRA = {"decal_blood": {"Roughness": 0.13}}
+EXTRA = {"decal_blood": {"Roughness": 0.13}, "glow_cap": {"Painted": 1.0}, "leaf_spray": {"Upward": 0.62, "Through": 1.1}, "pine_bough": {"Upward": 0.6, "Through": 1.0}}
 
 
 def import_textures(names=None):
@@ -221,6 +225,26 @@ def wind(g, tip):
     })
 
 
+SEE_THROUGH = """
+// A round window in whatever stands high between the camera and the player. Its edge is sharp, so that the drawn outlines stay clean.
+float3 Axis = Player.xyz - Eye;
+float Long = max(length(Axis), 1.0);
+Axis /= Long;
+float Near = dot(P - Eye, Axis);
+float Beside = length(P - Eye - Axis * Near) * Long / max(Near, 1.0);
+return Near > 0.0 && Near < Long - 70.0 && Beside < Window && P.z > Player.z - 52.0 ? 0.0 : 1.0;
+"""
+
+
+def see_through(g):
+    """1 where the surface is, 0 where it would hide the player. Shadows do not get a hole."""
+    open_ = code_node(g, "SeeThrough", SEE_THROUGH, {
+        "P": world(g), "Eye": g.node("CameraPositionWS"), "Window": g.scalar("Window", 285.0),
+        "Player": g.node("CollectionParameter", collection=stage_values(), parameter_name="Player"),
+    }, ONE)
+    return g.node("ShadowReplace", {"Default": open_, "Shadow": g.node("Constant", r=1.0)})
+
+
 def height_tip(g):
     """For models without cards: the higher, the looser."""
     return code_node(g, "Tip", "return saturate(L.z / 150.0);", {"L": local(g)}, ONE)
@@ -309,6 +333,8 @@ def soaked(t):
 
 def painted(t, name="M_Painted", moving=False):
     g = Graph(name, MATERIALS)
+    if moving:
+        g.material.set_editor_property("blend_mode", Blend.BLEND_MASKED)
     base = g.times(g.times((sampler(g, "D", t["T_wall_brick_D"]), "RGB"), grime(g)), g.color((1, 1, 1)))
     masks = sampler(g, "M", t["T_wall_brick_M"])
     normal = sampler(g, "N", t["T_wall_brick_N"])
@@ -322,7 +348,7 @@ def painted(t, name="M_Painted", moving=False):
         Output.MP_SPECULAR: g.scalar("Specular", 0.45),
         Output.MP_NORMAL: g.node("Normalize", {"VectorInput": g.node("AppendVector", {"A": flat, "B": up})}),
         Output.MP_EMISSIVE_COLOR: g.times(base, g.scalar("Glow", 0.0)),
-        **({Output.MP_WORLD_POSITION_OFFSET: wind(g, height_tip(g))} if moving else {}),
+        **({Output.MP_WORLD_POSITION_OFFSET: wind(g, height_tip(g)), Output.MP_OPACITY_MASK: see_through(g)} if moving else {}),
     })
     return g.material
 
@@ -360,7 +386,10 @@ def glowing_decal(t):
 
 def plain(name="M_Plain", moving=False):
     g = Graph(name, MATERIALS)
-    base = g.times(grime(g), g.color((0.5, 0.5, 0.5)))
+    if moving:
+        g.material.set_editor_property("blend_mode", Blend.BLEND_MASKED)
+    paint = grime(g)
+    base = g.times(paint, g.color((0.5, 0.5, 0.5)))
     glow = g.node("VectorParameter", parameter_name="GlowColor", default_value=unreal.LinearColor(0, 0, 0, 1))
     # Edges seen at a slant glow more, which makes crystals look filled with light.
     rim = g.plus(g.times(g.node("Fresnel", exponent=2.0), 1.4), 0.5)
@@ -368,8 +397,9 @@ def plain(name="M_Plain", moving=False):
         Output.MP_BASE_COLOR: base,
         Output.MP_ROUGHNESS: g.scalar("Roughness", 0.5),
         Output.MP_METALLIC: g.scalar("Metallic", 0.0),
-        Output.MP_EMISSIVE_COLOR: g.times(g.times(glow, g.scalar("Glow", 0.0)), rim),
-        **({Output.MP_WORLD_POSITION_OFFSET: wind(g, height_tip(g))} if moving else {}),
+        # Painted 1 glows in the colours of its vertices, 0 all over
+        Output.MP_EMISSIVE_COLOR: g.times(g.times(g.times(glow, g.scalar("Glow", 0.0)), rim), g.node("LinearInterpolate", {"B": paint, "Alpha": g.scalar("Painted", 0.0)}, const_a=1.0)),
+        **({Output.MP_WORLD_POSITION_OFFSET: wind(g, height_tip(g)), Output.MP_OPACITY_MASK: see_through(g)} if moving else {}),
     })
     return g.material
 
@@ -382,7 +412,11 @@ return normalize(lerp(Face * Sign, float3(-0.25, 0.0, 0.97), Upward));
 PLANT_COLOR = """
 // Tone runs from 0 over 1 (as painted) to 2, and every plant is a little lighter or darker than the next.
 float3 Tint = Tone < 1.0 ? lerp(ToneLow, float3(1.0, 1.0, 1.0), saturate(Tone)) : lerp(float3(1.0, 1.0, 1.0), ToneHigh, saturate(Tone - 1.0));
-return Paint * Grime * Color * Tint * (0.86 + 0.28 * Chance);
+// A blade differs little from the next one: a meadow is one quiet surface, and whoever stands in it is seen.
+float Bright = max(dot(Paint, float3(0.3, 0.59, 0.11)), 0.004);
+// Pale grass and single bright blades are taken down the most. Nothing that grows is ever as light as a figure.
+float3 Quiet = Paint * ((0.040 + 0.068 * Bright / (Bright + 0.12)) / Bright);
+return Quiet * Grime * Color * Tint * (0.93 + 0.14 * Chance);
 """
 
 PLANT_TIP = """
@@ -412,7 +446,7 @@ def plant(t):
         Output.MP_ROUGHNESS: g.scalar("Roughness", 0.62),
         Output.MP_SPECULAR: g.scalar("Specular", 0.3),
         Output.MP_NORMAL: normal,
-        Output.MP_OPACITY_MASK: (picture, "A"),
+        Output.MP_OPACITY_MASK: g.node("Multiply", {"A": (picture, "A"), "B": see_through(g)}),
         Output.MP_EMISSIVE_COLOR: g.times(base, g.scalar("Glow", 0.0)),
         Output.MP_WORLD_POSITION_OFFSET: wind(g, tip),
     })
@@ -588,7 +622,9 @@ def import_meshes(instances, kind, destination):
             if not mesh:
                 raise RuntimeError(f"{name} was not imported")
             for index, slot in enumerate(mesh.get_editor_property("static_materials")):
-                mesh.set_material(index, instances[str(slot.get_editor_property("material_slot_name"))])
+                surface = str(slot.get_editor_property("material_slot_name"))
+                # A model that was imported before keeps the slots of its old surfaces, although nothing uses them
+                mesh.set_material(index, instances.get(surface) or assets.load_asset(f"{MATERIALS}/MI_{surface}"))
             assets.save_loaded_asset(mesh, False)
             count += 1
     finally:

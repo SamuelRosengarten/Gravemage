@@ -54,6 +54,26 @@ namespace RPGEnemyHazardTuning
 	/** A chain is out at once and takes longer to come back. */
 	constexpr float HookReturns = 0.4f;
 	constexpr float HookHeight = 55.f;
+	/** A thread that has been pulled is seen for this long. */
+	constexpr float ThreadRings = 0.35f;
+	/** One colour for everything of hers that cuts. */
+	const FLinearColor ThreadGlow(1.f, 0.03f, 0.04f);
+	constexpr float NeedleSinks = 0.3f;
+	/** Of the middle of its body above the ground. Low enough for the point to be inside. */
+	constexpr float NeedleStands = BodyHeight * 0.5f - 26.f;
+	/** From the middle of one dry lane to that of the next, how far they sway and how long that takes. Never faster than half a walk. */
+	constexpr float DryEvery = 600.f;
+	constexpr float DrySway = 200.f;
+	constexpr float DryPeriod = 9.f;
+	constexpr float FloodRises = 0.45f;
+	constexpr float FloodDrains = 0.8f;
+	/** It bites this often, and for the first time a little sooner. */
+	constexpr float FloodBite = 0.6f;
+	constexpr float FloodFirstBite = 0.42f;
+	constexpr int32 FloodStrips = 48;
+	constexpr int32 FloodBands = 5;
+	constexpr float FloodDepth = 9.f;
+	const FLinearColor FloodGlow(0.2f, 0.004f, 0.008f);
 }
 
 ARPGEnemyHazard::ARPGEnemyHazard()
@@ -199,6 +219,42 @@ ARPGEnemyHazard* ARPGEnemyHazard::SpawnThorns(UWorld* World, const FRPGEnemyAtta
 	return Hazard;
 }
 
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnFlood(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Center, float InRadius,
+	const FVector& InDirection, const FVector& FirstDry, float DryHalfWidth, float InDelay, float Seconds)
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	ARPGEnemyHazard* Hazard = SpawnHazard(World, Center);
+	if (Hazard)
+	{
+		Hazard->Style = ERPGEnemyHazardStyle::Flood;
+		Hazard->Attack = InAttack;
+		Hazard->Radius = InRadius;
+		Hazard->LaneDirection = InDirection.GetSafeNormal2D();
+		Hazard->DryHalf = DryHalfWidth;
+		Hazard->Delay = FMath::Max(0.1f, InDelay);
+		Hazard->StayTime = Seconds;
+		const FVector Across(-Hazard->LaneDirection.Y, Hazard->LaneDirection.X, 0.0);
+		const float Shift = static_cast<float>(FVector::DotProduct(FirstDry - Center, Across));
+		// The same lanes, counted from the one that is closest to the middle
+		Hazard->FirstShift = Shift - Tuning::DryEvery * FMath::RoundToFloat(Shift / Tuning::DryEvery);
+		Hazard->TickFlood(0.f);
+	}
+	return Hazard;
+}
+
+void ARPGEnemyHazard::Stand(float Seconds)
+{
+	bStands = true;
+	StayTime = Seconds;
+}
+
+void ARPGEnemyHazard::MakeThread(float Height)
+{
+	bThread = true;
+	ThreadHeight = Height;
+}
+
 ARPGFXField* ARPGEnemyHazard::GetArt() const
 {
 	ARPGFXField* Field = ARPGFXField::Get(this);
@@ -222,6 +278,10 @@ void ARPGEnemyHazard::Tick(float DeltaSeconds)
 	{
 		TickWeb();
 	}
+	else if (Style == ERPGEnemyHazardStyle::Flood)
+	{
+		TickFlood(DeltaSeconds);
+	}
 	else if (IsLane())
 	{
 		TickLane();
@@ -235,6 +295,7 @@ void ARPGEnemyHazard::Tick(float DeltaSeconds)
 void ARPGEnemyHazard::BeginStrike()
 {
 	bStruck = true;
+	RPGEnemyCombat::StrikeWorld(*this, GetActorLocation(), Radius, Attack.Element, FMath::Clamp(Radius / 70.f, 1.5f, 5.f));
 
 	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
 	if (Target.IsValidTarget() && !(SharedContact && *SharedContact))
@@ -251,7 +312,7 @@ void ARPGEnemyHazard::BeginStrike()
 			RPGEnemyCombat::HitTarget(Target, Attack, Style == ERPGEnemyHazardStyle::Blow ? Target.Pawn->GetActorLocation() - Origin : Away);
 		}
 	}
-	if (Style == ERPGEnemyHazardStyle::Thrown && Faller)
+	if (Style == ERPGEnemyHazardStyle::Thrown && Faller && !bStands)
 	{
 		// The body is a tree of components, which goes with the actor a moment later.
 		Faller->SetVisibility(false, true);
@@ -268,6 +329,12 @@ void ARPGEnemyHazard::BeginStrike()
 		{
 			RPGFX::Cut(*Field, Origin, GetActorLocation(), Radius, Attack.Element);
 			Field->Shake(0.25f);
+		}
+		else if (bStands)
+		{
+			RPGFX::Smoke(*Field, GetActorLocation() + FVector(0.f, 0.f, 20.f), Radius * 0.8f, 3, ERPGFXRamp::Smoke, 0.6f);
+			RPGFX::Debris(*Field, GetActorLocation(), 7, 800.f, 15.f, ERPGFXRamp::Rock);
+			RPGFX::Debris(*Field, GetActorLocation(), 4, 650.f, 12.f, ERPGFXRamp::Blood);
 		}
 		else if (Style == ERPGEnemyHazardStyle::Thrown)
 		{
@@ -367,10 +434,21 @@ void ARPGEnemyHazard::TickThrown()
 		Body->SetRelativeLocation(FVector(0.f, 0.f, -Tuning::BodyHeight * 0.5f));
 		Body->RegisterComponent();
 		Body->InitVisual(VisualId, Tuning::BodyHeight, Attack.Color);
+		if (bStands)
+		{
+			// It stays, and the player has to see where.
+			RPGEnemyCombat::MarkHostile(Body);
+		}
 	}
 	const float Along = FMath::Min(Alpha, 1.f);
-	FVector Offset = FMath::Lerp(Origin - GetActorLocation(), FVector(0.f, 0.f, Tuning::BodyHeight * 0.4f), Along);
+	FVector Offset = FMath::Lerp(Origin - GetActorLocation(), FVector(0.f, 0.f, bStands ? Tuning::NeedleStands : Tuning::BodyHeight * 0.4f), Along);
 	Offset.Z += 4.f * Tuning::FlightHeight * Along * (1.f - Along);
+	if (bStands)
+	{
+		// Point first: flat in the air, upright when it arrives.
+		Faller->SetRelativeLocationAndRotation(Offset, FRotator(80.f * (1.f - Along * Along), static_cast<float>((GetActorLocation() - Origin).Rotation().Yaw), 0.f));
+		return;
+	}
 	Faller->SetRelativeLocationAndRotation(Offset, FRotator(-540.f * Along, static_cast<float>((GetActorLocation() - Origin).Rotation().Yaw), 0.f));
 }
 
@@ -380,6 +458,11 @@ void ARPGEnemyHazard::StrikeLane()
 
 	const FVector Start = GetActorLocation();
 	const FVector End = Start + LaneDirection * LaneLength;
+	const int32 Places = FMath::Clamp(FMath::CeilToInt32(LaneLength / FMath::Max(120.f, Radius * 2.f)), 1, 7);
+	for (int32 Index = 0; !bThread && Index < Places; ++Index)
+	{
+		RPGEnemyCombat::StrikeWorld(*this, Start + LaneDirection * LaneLength * ((Index + 0.5f) / Places), Radius * 1.2f, Attack.Element, 3.f, LaneDirection, 360.f);
+	}
 	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
 	if (Target.IsValidTarget() && !(SharedContact && *SharedContact)
 		&& RPGEnemyCombat::DistanceToSegment2D(Target.Pawn->GetActorLocation(), Start, End) <= Radius + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f)
@@ -399,6 +482,16 @@ void ARPGEnemyHazard::StrikeLane()
 	}
 
 	ARPGFXField* Field = GetArt();
+	if (Field && bThread)
+	{
+		const FVector Lift(0.f, 0.f, 45.f);
+		RPGFX::Beam(*Field, Start + Lift, End + Lift, FRPGFXLook(ERPGElement::Physical, FLinearColor(1.f, 0.22f, 0.16f)), 24.f, 0.2f);
+		const int32 Drops = FMath::Clamp(FMath::RoundToInt32(LaneLength / 220.f), 1, 6);
+		for (int32 Index = 0; Index < Drops; ++Index)
+		{
+			RPGFX::Debris(*Field, Start + LaneDirection * LaneLength * (Index + 0.5f) / Drops, 3, 650.f, 11.f, ERPGFXRamp::Blood);
+		}
+	}
 	if (!Field || Style == ERPGEnemyHazardStyle::Hook)
 	{
 		return;
@@ -432,6 +525,15 @@ void ARPGEnemyHazard::TickLane()
 		StrikeLane();
 	}
 	const float Since = Elapsed - Delay;
+	if (bThread)
+	{
+		TickThread();
+		if (Since >= Tuning::ThreadRings)
+		{
+			Destroy();
+		}
+		return;
+	}
 	if (Style == ERPGEnemyHazardStyle::Gallows)
 	{
 		TickGallows();
@@ -464,6 +566,189 @@ void ARPGEnemyHazard::TickLane()
 	if (Since >= 0.5f)
 	{
 		Destroy();
+	}
+}
+
+void ARPGEnemyHazard::TickThread()
+{
+	if (!Chain)
+	{
+		Chain = NewObject<URPGEnemyRopeComponent>(this);
+		Chain->SetupAttachment(Root);
+		Chain->RegisterComponent();
+		Chain->SetThread(RPGEnemyHazardTuning::ThreadGlow);
+	}
+	// It lies on the floor at first and rises the faster the closer it comes to cutting. Afterwards it trembles.
+	const float Slack = 1.f - FMath::Square(FMath::Clamp(Elapsed / Delay, 0.f, 1.f));
+	const float Ring = bStruck ? 7.f * FMath::Sin((Elapsed - Delay) * 95.f) * (1.f - (Elapsed - Delay) / RPGEnemyHazardTuning::ThreadRings) : 0.f;
+	const FVector High(0.f, 0.f, FMath::Lerp(ThreadHeight, 45.f, 1.f - Slack));
+	Chain->Draw(GetActorLocation() + High, GetActorLocation() + LaneDirection * LaneLength + High, static_cast<float>(High.Z - 4.0) * Slack + Ring);
+}
+
+void ARPGEnemyHazard::TickStanding()
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	const float Since = Elapsed - Delay;
+	if (Since >= StayTime + Tuning::NeedleSinks)
+	{
+		Destroy();
+		return;
+	}
+	if (Faller)
+	{
+		// Shakes for a moment, and in the end it is pulled under.
+		const float Shake = 7.f * FMath::Max(0.f, 1.f - Since / 0.4f) * FMath::Sin(Since * 46.f);
+		const float Sunk = FMath::Clamp((Since - StayTime) / Tuning::NeedleSinks, 0.f, 1.f);
+		Faller->SetRelativeLocationAndRotation(FVector(0.f, 0.f, Tuning::NeedleStands - 230.f * Sunk * Sunk),
+			FRotator(Shake, static_cast<float>((GetActorLocation() - Origin).Rotation().Yaw), 0.f));
+	}
+}
+
+float ARPGEnemyHazard::GetFloodShift(float AtSeconds) const
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+	// They only begin to move when the blood has come.
+	return FirstShift + Tuning::DrySway * FMath::Sin(UE_TWO_PI * FMath::Max(0.f, AtSeconds - Delay) / Tuning::DryPeriod);
+}
+
+FVector ARPGEnemyHazard::GetWayToDry(const FVector& Point, float SecondsAhead) const
+{
+	const FVector Across(-LaneDirection.Y, LaneDirection.X, 0.0);
+	const double Aside = FVector::DotProduct(Point - GetActorLocation(), Across) - GetFloodShift(Elapsed + SecondsAhead);
+	const double FromDry = Aside - RPGEnemyHazardTuning::DryEvery * FMath::RoundToDouble(Aside / RPGEnemyHazardTuning::DryEvery);
+	return Across * -FromDry;
+}
+
+void ARPGEnemyHazard::DrawFlood(float Level)
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	const FVector Across(-LaneDirection.Y, LaneDirection.X, 0.0);
+	const FQuat Turn = LaneDirection.Rotation().Quaternion();
+	const double Step = 2.0 * Radius / Tuning::FloodStrips;
+	const double Shift = GetFloodShift(Elapsed);
+	Strips.Reset();
+	for (int32 Index = 0; Index < Tuning::FloodStrips; ++Index)
+	{
+		const double Aside = -Radius + Step * (Index + 0.5);
+		const double FromDry = FMath::Abs(Aside - Shift - Tuning::DryEvery * FMath::RoundToDouble((Aside - Shift) / Tuning::DryEvery));
+		// Strips at the edge of a lane are as narrow as what is left of them.
+		const double Wet = FMath::Clamp((FromDry - DryHalf) / Step + 0.5, 0.0, 1.0);
+		const double Length = 2.0 * FMath::Sqrt(FMath::Max(0.0, FMath::Square(static_cast<double>(Radius)) - Aside * Aside));
+		const double Swell = 1.0 + 0.3 * FMath::Sin(Elapsed * 3.1 + Index * 0.7);
+		const double Top = Tuning::FloodDepth * Level * Swell;
+		// The engine's cube is 100 cm wide.
+		Strips.Emplace(Turn, GetActorLocation() + Across * Aside + FVector(0.0, 0.0, Top * 0.5), Wet * Level > 0.01 ? FVector(Length, Step * Wet, Top) / 100.0 : FVector::ZeroVector);
+	}
+	if (Blood)
+	{
+		Blood->BatchUpdateInstancesTransforms(0, Strips, true, true, true);
+		return;
+	}
+	Blood = NewObject<UInstancedStaticMeshComponent>(this);
+	Blood->SetupAttachment(Root);
+	Blood->SetStaticMesh(RPGEnemyCombat::LoadShape(ERPGEnemyShape::Cube));
+	Blood->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Blood->SetCastShadow(false);
+	Blood->SetAffectDistanceFieldLighting(false);
+	Blood->SetVisibleInRayTracing(false);
+	Blood->RegisterComponent();
+	// The river of the Red Ford
+	if (UMaterialInterface* River = RPGEnemyCombat::LoadStageMaterial(TEXT("MI_blood_water")))
+	{
+		Blood->SetMaterial(0, River);
+	}
+	else if (UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/MI_PropGlow.MI_PropGlow")))
+	{
+		UMaterialInstanceDynamic* Look = UMaterialInstanceDynamic::Create(Paint, this);
+		Look->SetVectorParameterValue(TEXT("Tint"), Tuning::FloodGlow);
+		Blood->SetMaterial(0, Look);
+	}
+	Blood->AddInstances(Strips, false, true, false);
+}
+
+void ARPGEnemyHazard::TickFlood(float DeltaSeconds)
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	const float Since = Elapsed - Delay;
+	if (Since >= StayTime + Tuning::FloodDrains)
+	{
+		Destroy();
+		return;
+	}
+	const bool bWet = Since >= 0.f && Since < StayTime;
+	if (Since >= 0.f)
+	{
+		bStruck = true;
+		DrawFlood(FMath::Min(FMath::Clamp(Since / Tuning::FloodRises, 0.f, 1.f), FMath::Clamp(1.f - (Since - StayTime) / Tuning::FloodDrains, 0.f, 1.f)));
+	}
+
+	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
+	if (bWet && Target.IsValidTarget())
+	{
+		const FVector Here = Target.Pawn->GetActorLocation();
+		const FVector ToDry = GetWayToDry(Here);
+		// Forgiving at the edges, like every other mark.
+		const bool bStandsInIt = FVector::Dist2D(Here, GetActorLocation()) < Radius + 40.f && ToDry.Size2D() > DryHalf + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f;
+		TimeOutside = bStandsInIt ? TimeOutside + DeltaSeconds : Tuning::FloodBite - Tuning::FloodFirstBite;
+		if (TimeOutside >= Tuning::FloodBite)
+		{
+			TimeOutside = 0.f;
+			RPGEnemyCombat::HitTarget(Target, Attack, ToDry);
+		}
+	}
+
+	ARPGFXField* Field = GetArt();
+	if (!Field)
+	{
+		return;
+	}
+	const FVector Across(-LaneDirection.Y, LaneDirection.X, 0.0);
+	const float Shift = GetFloodShift(Elapsed);
+	if (Bands.IsEmpty())
+	{
+		for (int32 Index = 0; Index < Tuning::FloodBands; ++Index)
+		{
+			FRPGFXSprite Band;
+			Band.Sheet = ERPGFXSheet::Telegraph;
+			Band.SetFrames(static_cast<int32>(ERPGFXMark::Lane), 1);
+			Band.SetRamps(ERPGFXRamp::Danger, ERPGFXRamp::Danger);
+			Band.bFlat = true;
+			Band.Heading = LaneDirection;
+			Band.Lifetime = 0.f;
+			Band.FadeIn = 0.1f;
+			Band.Glow = 1.2f;
+			Band.Cover = 0.75f;
+			Band.Importance = ERPGFXImportance::Key;
+			// Gone as soon as the flood is.
+			Band.Follow = Root.Get();
+			Bands.Add(Field->Spawn(Band));
+		}
+	}
+	for (int32 Index = 0; Index < Bands.Num(); ++Index)
+	{
+		if (FRPGFXSprite* Band = Field->Find(Bands[Index]))
+		{
+			const float Middle = Shift + Tuning::DryEvery * (Index - Tuning::FloodBands / 2 - 0.5f);
+			const float Inside = FMath::Square(Radius) - FMath::Square(Middle);
+			Band->SizeStart = Band->SizeEnd = FVector2f(2.f * FMath::Sqrt(FMath::Max(1.f, Inside)), Tuning::DryEvery - 2.f * DryHalf);
+			Band->Location = Across * Middle + FVector(0.0, 0.0, bStruck ? Tuning::FloodDepth * 1.4f : 0.f);
+			// Once the blood is there it speaks for itself, and the mark only keeps its edge readable.
+			Band->Opacity = Inside > FMath::Square(260.f) && Since < StayTime ? (bStruck ? 0.3f : 1.f) : 0.f;
+			Band->ProgressStart = Band->ProgressEnd = FMath::Clamp(Elapsed / Delay, 0.02f, 0.999f);
+		}
+	}
+	if (bWet && Elapsed >= NextFlames)
+	{
+		// Something comes up in it now and then, never in a lane.
+		NextFlames = Elapsed + 0.09f;
+		const FVector Spot = GetActorLocation() + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Radius * FMath::Sqrt(FMath::FRand());
+		if (GetWayToDry(Spot).Size2D() > DryHalf + 50.f)
+		{
+			RPGFX::Debris(*Field, Spot, 3, 420.f, 13.f, ERPGFXRamp::Blood);
+		}
 	}
 }
 
@@ -679,6 +964,12 @@ void ARPGEnemyHazard::TickCircle()
 		return;
 	}
 
+	if (bStands)
+	{
+		TickStanding();
+		return;
+	}
+
 	const float Since = Elapsed - Delay;
 	if (Since >= Tuning::RiseTime + Tuning::HoldTime + Tuning::SinkTime)
 	{
@@ -808,6 +1099,12 @@ void ARPGEnemyHazard::TickShockwave(float DeltaSeconds)
 {
 	const float PreviousRadius = Radius;
 	Radius += RingSpeed * DeltaSeconds;
+	constexpr float RingStretch = 260.f;
+	if (FMath::FloorToInt32(PreviousRadius / RingStretch) != FMath::FloorToInt32(Radius / RingStretch))
+	{
+		// The front has gone that much further.
+		RPGEnemyCombat::StrikeWorld(*this, GetActorLocation(), Radius, Attack.Element, 1.2f);
+	}
 
 	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
 	if (!bContactUsed && Target.IsValidTarget())

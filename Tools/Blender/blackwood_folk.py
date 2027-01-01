@@ -1,4 +1,4 @@
-"""What lives in the Blackwood, rebuilt to the standard of sculpted.py: the Hollow Grandfather and those he throws.
+"""What lives in the Blackwood, rebuilt to the standard of sculpted.py. The Hollow Grandfather himself is in grandfather.py.
 
 Bones keep the names and the order of characters.py, so that the clips, the gore and the code go on working. Everything is built in
 the size of its predecessor and brought to the height in the game by grown.scaled().
@@ -10,10 +10,11 @@ import random
 import numpy as np
 
 from acting import unit
-from brood import face, frame_at, hand, moved, on_body, put, strands, sunk
+from brood import both, face, frame_at, hand, moved, on_body, put, strands, sunk
 from figures import along, edge_blade, limb, loft, skirt
 from grown import arc, scaled
 from heroes import mirrored
+from monstrous import cane, clump, drip, drowned_face, near_to, prick, rose, skull, tooth
 from oathbound import rim
 from rpg_mesh import ball
 from sculpted import path_points, spread
@@ -121,196 +122,6 @@ def felling_axe(m, bone, at, way, up, size=1.0):
     m.blood(at, 13 * size, 1.0)
 
 
-def hollow_grandfather(m):
-    """They hanged their thieves on him for two hundred years, and buried them between his roots. He drank what ran down. Now he has
-    their hands, their faces and their hunger, and where his heart rotted away they have made room for more."""
-    flip = lambda p: (p[0], -p[1], p[2])
-    for name, at, parent in (("hips", (0, 0, 66), "root"), ("body", (0, 0, 100), "hips"), ("head", (-2, 0, 186), "body")):
-        if name == "hips":
-            m.bone("root", (0, 0, 0))
-        m.bone(name, at, parent)
-    shoulder, elbow, fist = (-2, -44, 196), (8, -104, 134), (40, -116, 40)
-    m.bone("arm_l", (-2, 40, 182), "body")
-    m.bone("arm_r", shoulder, "body")
-    legs = {"fl": ((22, 22, 62), (56, 46, 58), (72, 58, 6)), "bl": ((-24, 22, 62), (-52, 50, 56), (-70, 64, 6))}
-    legs = {"fl": legs["fl"], "fr": tuple(flip(p) for p in legs["fl"]), "bl": legs["bl"], "br": tuple(flip(p) for p in legs["bl"])}
-    for k in legs:
-        m.bone(f"leg_{k}", legs[k][0], "hips")
-    m.bone("fore_l", (4, 74, 172), "arm_l")
-    m.bone("fore_r", elbow, "arm_r")
-    m.bone("palm_l", (24, 92, 152), "fore_l")
-    m.bone("palm_r", fist, "fore_r")
-    for k in legs:
-        m.bone(f"shin_{k}", legs[k][1], f"leg_{k}")
-        m.bone(f"foot_{k}", legs[k][2], f"shin_{k}")
-    m.bone("jaw", (30, 0, 118), "body")
-    m.bone("crown", (-6, 0, 226), "head")
-    fruit = (((12, -100, 278), 46, 0.86), ((14, 98, 262), 38, 0.80), ((-74, 46, 292), 52, 0.80), ((-88, -38, 296), 44, 0.72))
-    for i, (knot, long, size) in enumerate(fruit, 1):
-        m.bone(f"rope{i}", knot, "crown")
-        m.bone(f"hanged{i}", (knot[0], knot[1], knot[2] - long), f"rope{i}")
-        m.chain([f"rope{i}", f"hanged{i}"], (knot[0], knot[1], knot[2] - long - 80 * size), 0.04, 0.35)
-    m.extra = on_roots
-
-    # The trunk, out of cords as thick as men
-    stem = along(["hips", "body", "head"], [66, 116, 200])
-    trunk = [(0, 0, 32, 24, 24), (0, 0, 44, 40, 42), (0, 0, 62, 42, 45), (1, 0, 86, 36, 39), (1, 0, 112, 35, 38), (0, 0, 142, 37, 42), (-3, 0, 172, 41, 45), (-4, 0, 200, 41, 45), (-7, 0, 226, 35, 38), (-10, 0, 244, 25, 27), (-12, 0, 250, 0, 0)]
-    m.add(loft(trunk, 20), "bark", bone=stem, sub=2, fuse="bark", path=[(0, 0, 30), (0, 0, 250)])
-    chance = random.Random(12)
-    for i in range(15):
-        a0 = 40 + i * 280 / 14
-        wind = (0.34, -0.26, 0.2)[i % 3]
-        line, radii = [], []
-        for j, z in enumerate((36, 60, 90, 122, 154, 184, 212, 238)):
-            a = a0 + wind * (z - 130) * 0.6 + 5 * math.sin(j * 2.3 + i)
-            # The mouth stays open
-            a = max(44 if 84 < z < 176 else 24, min(360 - (44 if 84 < z < 176 else 24), a))
-            line.append(on_body(trunk, a, z, 1.5 + 1.5 * math.sin(j + i * 2)))
-            radii.append(chance.uniform(7.5, 12.5) * (1.1 if z < 70 else 0.8 if z > 205 else 1.0))
-        put(m, line, radii, "bark", stem, count=22, sides=9, fuse="bark", sub=1)
-    for x, y, z, r in ((-34, 24, 128, 14), (-32, -30, 160, 15), (-8, 44, 158, 13), (8, -42, 112, 12), (30, 26, 74, 11)):
-        # Burls, each with a hole that closes around something
-        out = unit(np.array((x, y, 0.0)))
-        m.add(ball(r, r, r * 1.15, 12, 9), "bark", (x, y, z), bone=stem, sub=2, fuse="bark")
-        m.press(tuple(np.array((x, y, z)) + out * r), r * 0.7, r * 0.55, tuple(-out), "bark")
-    for i in range(16):
-        # What drips from under it is not water
-        a = math.tau * (i + 0.3) / 16
-        r = chance.uniform(30, 42)
-        c, v = math.cos(a), math.sin(a)
-        put(m, [(r * c, r * v, 52), (r * 1.2 * c, r * 1.2 * v, 36), (r * math.cos(a + 0.2), r * math.sin(a + 0.2), chance.uniform(8, 20))], [5.5, 3.8, 0.4], "bark" if i % 3 else "flesh", "hips", count=8, sides=7, sub=1)
-
-    # The hollow. It goes all the way down.
-    m.press((44, 0, 128), (34, 25, 48), 34, (-1, 0, 0), "bark")
-    m.add(ball(13, 20, 38, 16, 12), "egg", (13, 0, 128), bone=stem, sub=2, lit=0.55, middle=(28, 0, 124), wide=34, tint=(1.0, 0.44, 0.32), detail=1.4)
-    for side in (1, -1):
-        lip = [(38, 3 * side, 82), (42, 14 * side, 92), (42, 22 * side, 110), (41, 25 * side, 130), (42, 22 * side, 150), (43, 13 * side, 166), (43, 3 * side, 173)]
-        put(m, lip, [6, 8, 9, 9.5, 9, 8, 6], "bark", stem, count=22, sides=10, fuse="bark", sub=1)
-        put(m, [(x - 5, y * 0.80, 128 + (z - 128) * 0.86) for x, y, z in lip], [3.4, 4.2, 4.6, 4.8, 4.6, 4.2, 3.4], "flesh", stem, count=20, sides=8, sub=1)
-        for i, z in enumerate((104, 120, 136, 150)):
-            # Ribs of those who were the first
-            put(m, [(30, side * 24, z + 5), (43, side * (19 - i), z + 3), (47, side * (9 + 2 * (i % 2)), z - 2), (46, side * (4 + 4 * (i % 2)), z - 7)], [2.4, 2.8, 2.2, 0.5], "bone", "body", count=12, sides=8, sub=1)
-    for y, z, long in ((-15, 161, 25), (-9, 167, 33), (-2, 169, 24), (5, 168, 35), (12, 163, 27), (18, 156, 18)):
-        thorn(m, (45, y, z), (0.18, -y * 0.008, -1), long, 3.7, "body", (2, 0, 0), "wood", tint=(1.6, 1.4, 1.25), share=1.3)
-    put(m, [(36, 24, 106), (46, 14, 95), (50, 0, 91), (46, -14, 95), (36, -24, 106)], [5, 7.5, 8.5, 7.5, 5], "bark", "jaw", count=18, sides=10, fuse="chin", sub=1)
-    for y, z, long in ((-16, 100, 21), (-9, 95, 30), (-2, 94, 21), (5, 94, 32), (13, 98, 24)):
-        thorn(m, (47, y, z), (0.12, 0, 1), long, 3.5, "jaw", (1, 0, 0), "wood", tint=(1.6, 1.4, 1.25), share=1.3)
-    for i, y in enumerate((-21, -14, -7, 0, 7, 14, 21)):
-        put(m, [(46 - abs(y) * 0.35, y, 94), (52 - abs(y) * 0.35, y * 1.15, 76), (49, y * 1.25, 58), (51 + 3 * (i % 2), y * 1.3, 38 + 9 * (i % 3))], [4.4, 3.8, 2.6, 0.5], ("bark", "flesh", "gore")[i % 3], "jaw", count=12, sides=8, sub=1)
-
-    # Those who have not been swallowed yet, and those who grew out again
-    sunk(m, (34, 2, 100), (1, 0.06, 0.1), (0, 0, 1), 0.84, "body", 51, lean=1.2, colors="SWOLLEN")
-    sunk(m, (28, 40, 80), (0.76, 0.66, 0.05), (-0.1, 0.2, 1), 0.98, "hips", 52, lean=0.8, colors="SWOLLEN")
-    sunk(m, (18, -42, 124), (0.80, -0.60, -0.1), (0.2, -0.1, 1), 0.92, "body", 53, arms=(1,), lean=0.6, colors="DROWNED")
-    sunk(m, (-34, 30, 146), (-0.72, 0.66, 0.1), (0, 0, 1), 0.96, "body", 54, lean=0.7, colors="SWOLLEN")
-    sunk(m, (-40, -20, 100), (-0.9, -0.42, 0.0), (0, 0, 1), 0.96, stem, 55, lean=0.9, colors="DROWNED")
-    for at, out, size, bone, seed, shade in (((42, 27, 176), (0.9, 0.42, -0.1), 0.90, "head", 61, "SWOLLEN"), ((40, -31, 172), (0.85, -0.5, -0.1), 0.84, "head", 62, "DROWNED"), ((-6, 48, 204), (0.0, 1, 0.1), 0.92, "head", 63, "SWOLLEN"), ((30, -40, 62), (0.75, -0.65, 0.1), 0.95, "hips", 64, "SWOLLEN")):
-        face(m, frame_at(at, out, (0.1, 0.2, 1), size), bone, fuse=f"kept{seed}", gape=1.1, seed=seed, colors=shade)
-    for at, way, size, side, bone in (((34, 38, 122), (0.8, 0.5, 0.4), 1.25, 1, "body"), ((-20, 46, 104), (-0.2, 0.9, 0.4), 1.25, 1, "body"), ((-44, 4, 180), (-0.9, 0.1, 0.5), 1.3, -1, "head"), ((10, -46, 84), (0.4, -0.9, 0.2), 1.25, -1, "hips"), ((38, -26, 214), (0.7, -0.4, 0.7), 1.2, -1, "head"), ((30, 36, 222), (0.6, 0.6, 0.7), 1.2, 1, "head")):
-        at, way = np.array(at, float), unit(np.array(way, float))
-        put(m, [tuple(at - way * 10), tuple(at + way * 8), tuple(at + way * 24)], [4.4, 3.7, 2.6], "skin", bone, count=8, sides=8, fuse=f"arm{at[0]:.0f}", colors="SWOLLEN", sub=1)
-        hand(m, side, tuple(at + way * 24), tuple(way), size=size, bone=bone, fuse=f"arm{at[0]:.0f}", colors="SWOLLEN", claws=None, seed=int(at[2]), curl=0.5, spread_out=1.5, front=(0, 0, 1.0))
-
-    # It looks out of two holes that a woodpecker began
-    for side in (1, -1):
-        f = mirrored(side)
-        m.press((44, 17 * side, 199), (18, 13, 10), 15, (-1, -0.1 * side, 0), "bark")
-        m.add(ball(7, 9.5, 6, 12, 9), "gore", (27, 16 * side, 199), bone="head", sub=1, tint=(0.35, 0.3, 0.34))
-        m.add(ball(4.2, 6.8, 4.0, 12, 8), "eye", (34, 17 * side, 198.5), (side * 20, 0, side * 16), bone="head", sub=1, share=0.9, **EMBER)
-        put(m, [f(41, 2, 204), f(44, 15, 211), f(33, 34, 217), f(24, 47, 226), f(20, 56, 240)], [5.5, 8.0, 7.0, 4.6, 0.4], "bark", "head", count=16, sides=9, fuse="bark", sub=1)
-        put(m, [f(40, 6, 188), f(39, 20, 187), f(30, 33, 194)], [4, 5.5, 3], "bark", "head", count=9, sides=8, fuse="bark", sub=1)
-        for i, (y, long) in enumerate(((13, 24), (19, 40))):
-            put(m, [f(38, y, 194), f(43, y * 1.02, 186), f(43, y * 1.05, 192 - long)], [1.5, 1.8, 0.5], "gore", "head", count=9, sides=7)
-    gnarled(m, [(38, 0, 207), (50, 1, 196), (60, -1, 184), (66, 2, 176)], [7.5, 6.6, 4.2, 1.0], "head", 7, 3, 0.5, 10, 8)
-    for angle, low, high, wind in ((66, 96, 150, 0.3), (-72, 122, 176, -0.35), (118, 128, 196, -0.3), (172, 78, 142, 0.35), (214, 140, 206, 0.3), (-128, 70, 116, -0.3)):
-        line = [on_body(trunk, angle + math.degrees(wind * (t - 0.5) + 0.09 * (-1) ** k), low + (high - low) * t, 7.0) for k, t in enumerate((0, 0.25, 0.5, 0.75, 1))]
-        m.gash(line, 4.2, 5.0, only="bark")
-        put(m, [tuple(np.array(p) * (0.90, 0.90, 1)) for p in line], [0.4, 2.6, 3.0, 2.4, 0.4], "eye", stem, count=12, sides=7, sub=0, share=0.7, **EMBER)
-
-    # Legs of root
-    for n, (k, (hip, knee, ankle)) in enumerate(legs.items()):
-        hip, knee, ankle = (np.array(p, float) for p in (hip, knee, ankle))
-        weigh = along([f"leg_{k}", f"shin_{k}"], [0, 1], 0)
-        # Along its own way, because this leg runs sideways first
-        span = ankle - hip
-        weigh = (lambda a, span, k, mid: lambda p: (lambda t: ((f"leg_{k}", 1 - t), (f"shin_{k}", t)) if 0.01 < t < 0.99 else ((f"leg_{k}" if t < 0.5 else f"shin_{k}", 1.0),))(min(1.0, max(0.0, ((np.array(p) - a) @ span / (span @ span) - mid) / 0.16 + 0.5))))(hip, span, k, float((knee - hip) @ span / (span @ span)))
-        gnarled(m, [tuple(hip * (0.6, 0.6, 1)), tuple(hip), tuple((hip + knee) / 2 + (0, 0, 6)), tuple(knee + (0, 0, 3)), tuple((knee + ankle) / 2 + (knee - hip) * 0.10), tuple(ankle + (0, 0, 5))], [20, 18, 16, 15, 12, 12], weigh, 30 + n, 5, 0.7, 18, 11)
-        m.add(ball(14, 13, 13, 12, 9), "bark", tuple(knee + (0, 0, 2)), bone=f"shin_{k}", fuse="bark", sub=2)
-        out = unit(np.array((knee[0], knee[1], 0.0)))
-        thorn(m, knee + (0, 0, 10), (out[0] * 0.4, out[1] * 0.4, 1), 26, 5.5, f"shin_{k}", tuple(out * 8))
-        thorn(m, (knee + ankle) / 2 + out * 9, (out[0], out[1], 0.5), 17, 4.2, f"shin_{k}", (0, 0, 6))
-        middle = math.atan2(ankle[1], ankle[0])
-        for i, turn in enumerate((-1.5, -0.95, -0.4, 0.1, 0.6, 1.2)):
-            a, far = middle + turn, (26, 32, 40, 42, 34, 27)[i]
-            c, v = math.cos(a), math.sin(a)
-            bent = a + 0.35 * (-1) ** i
-            put(m, [tuple(ankle + (0, 0, 7)), tuple(ankle + (far * 0.35 * c, far * 0.35 * v, 5)), tuple(ankle + (far * 0.7 * c, far * 0.7 * v, -1.5)), tuple(ankle + (far * math.cos(bent), far * math.sin(bent), -5.4))], [8.5, 7.0, 4.6, 0.5], "bark", f"foot_{k}", count=11, sides=8, fuse="bark", sub=1)
-
-    # The arm that he reaped them with
-    s, e, h = (np.array(p, float) for p in (shoulder, elbow, fist))
-    arm = lambda p: (lambda t: ((("arm_r", 1 - t), ("fore_r", t)) if 0.01 < t < 0.99 else (("arm_r" if t < 0.5 else "fore_r", 1.0),)))(min(1.0, max(0.0, (148 - p[2]) / 24)))
-    m.add(ball(25, 23, 22, 14, 10), "bark", (-2, -48, 200), bone="arm_r", fuse="bark", sub=2)
-    gnarled(m, [(-4, -30, 192), tuple(s), tuple((s + e) / 2 + (-2, -8, 6)), tuple(e), tuple(e + (h - e) * 0.4 + (2, -6, 0)), tuple(e + (h - e) * 0.8), tuple(h)], [22, 24, 19, 17, 17, 21, 18], arm, 41, 7, 0.9, 22, 12)
-    for t, turn, long in ((0.02, 150, 36), (0.22, 205, 32), (0.4, 120, 28), (0.55, 235, 30), (0.7, 170, 22)):
-        x, y, z = e + (h - e) * t
-        c, v = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-        thorn(m, (x + 12 * c, y + 12 * v, z + 3), (c, v, 0.55), long, 6.0, "fore_r", (0, 0, 9))
-    for i, (dx, dy, out) in enumerate(((15, -13, 1.0), (20, -3, 1.15), (18, 8, 1.1), (6, 16, 0.9), (-12, -4, 0.75))):
-        line = [(h[0] + dx * 0.3, h[1] + dy * 0.4, h[2]), (h[0] + dx * 1.2 * out, h[1] + dy * 1.0, h[2] - 5), (h[0] + dx * 1.9 * out, h[1] + dy * 1.5, h[2] - 13), (h[0] + dx * 2.5 * out, h[1] + dy * 1.7, h[2] - 26), (h[0] + dx * 2.5 * out, h[1] + dy * 1.6, h[2] - 38)]
-        gnarled(m, line, [9.5, 9, 7.5, 5, 0.6], "palm_r", 70 + i, 2, 0.4, 13, 9)
-    # Somebody is still on the thorns, or half of him
-    place = frame_at((30, -126, 92), (0.5, -0.8, 0.1), (0.3, 0.3, 1), 0.72)
-    face(m, place, "fore_r", fuse="speared", gape=1.1, seed=71, colors="SWOLLEN")
-    strands(m, [(place((6 * math.cos(a) - 2, 7 * math.sin(a), 7.4)), tuple(place.axes @ np.array([math.cos(a), math.sin(a), 0.1]))) for a in (math.radians(d) for d in range(60, 301, 30))], 71, "fore_r", 24, width=2.2)
-    for i, (dx, dy, long) in enumerate(((0, 0, 30), (4, 3, 20), (-4, 2, 38), (1, -4, 24))):
-        put(m, [(26 + dx, -122 + dy, 84), (30 + dx, -126 + dy, 74), (28 + dx, -125 + dy, 80 - long)], [2.4, 2.8, 0.8], "gore" if i % 2 else "flesh", "fore_r", count=9, sides=7)
-    put(m, [(24, -58, 192), (30, -72, 176), (18, -96, 156), (-4, -92, 168), (0, -66, 188), (22, -66, 184)], [1.9] * 3, "rope", "arm_r", count=26, sides=7, thick=1.8)
-
-    # The other one came down in a storm, and bled for a year
-    gnarled(m, [(-2, 28, 184), (-1, 44, 184), (3, 62, 178), (4, 74, 172)], [20, 18, 14, 13], "arm_l", 42, 5, 0.5, 12, 11)
-    gnarled(m, [(3, 70, 174), (12, 82, 163), (22, 90, 154)], [13, 12, 12], "fore_l", 43, 5, 0.5, 10, 10)
-    m.add(ball(9.5, 8.5, 9, 12, 9), "flesh", (26, 94, 150), bone="palm_l", sub=2)
-    for i in range(11):
-        a, r = math.tau * i / 11, 8.5 if i % 2 else 5.0
-        way = unit(np.array((14.0, 10.0, -12.0)))
-        u = unit(np.cross(way, (0, 0, 1.0)))
-        v = np.cross(way, u)
-        thorn(m, np.array((24.0, 92.0, 152.0)) + (u * math.cos(a) + v * math.sin(a)) * r, way + (u * math.cos(a) + v * math.sin(a)) * 0.2, 14 + 13 * ((i * 5) % 3) / 2, 3.0, "palm_l", paint="wood", tint=(1.5, 0.95, 0.85))
-    for dy, long in ((0, 34), (4, 22), (-4, 15)):
-        put(m, [(28, 96 + dy, 148), (32, 99 + dy, 138), (31, 99 + dy, 146 - long)], [2.2, 2.0, 0.6], "gore", "palm_l", count=9, sides=7)
-
-    # The crown, and its fruit
-    boughs = [
-        ([(-6, -18, 226), (-10, -46, 250), (4, -78, 262), (14, -112, 286), (6, -132, 312)], 15, 5), ([(-6, 18, 226), (-12, 48, 254), (8, 82, 268), (20, 112, 262), (22, 136, 280)], 15, 5),
-        ([(-16, 4, 236), (-44, 14, 262), (-66, 44, 284), (-92, 58, 318)], 14, 5), ([(-16, -6, 236), (-46, -22, 268), (-78, -40, 282), (-96, -34, 316)], 13, 4),
-        ([(4, -4, 236), (18, -14, 266), (12, -34, 296), (26, -44, 330)], 13, 5), ([(0, 8, 238), (-4, 24, 276), (14, 34, 304), (6, 52, 338)], 13, 5), ([(6, -14, 234), (30, -34, 262), (46, -62, 282), (70, -70, 308)], 11, 4)]
-    for i, (path, radius, twigs) in enumerate(boughs):
-        bough(m, "crown", path, radius, 20 + i, twigs)
-    for i, (knot, long, size) in enumerate(fruit, 1):
-        neck = (knot[0], knot[1], knot[2] - long)
-        put(m, [(knot[0], knot[1], knot[2] + 6), (knot[0], knot[1], knot[2] - long * 0.5), (neck[0] - 2, neck[1], neck[2] + 3)], [1.9] * 3, "rope", f"rope{i}", count=10, sides=7, thick=1.9)
-        put(m, [(knot[0] + 8 * math.cos(a), knot[1] + 3 * math.sin(a), knot[2] + 2 + 10 * math.sin(a)) for a in arc(9)], [1.9] * 3, "rope", "crown", count=14, sides=6, thick=1.9)
-        corpse(m, neck, size, 4 + i, (f"hanged{i}",) * 6, f"hanged{i}", ("LIVID", "STRANGLED", "DROWNED", "SWOLLEN")[i - 1], ("BANDAGES", "CRIMSONS", "LINEN", "BANDAGES")[i - 1], hooded=i == 3)
-    for x, y, z in ((-6, -70, 256), (4, 78, 264), (44, -62, 278)):
-        put(m, [(x, y, z + 4), (x + 1, y, z - 34)], [1.5, 1.5], "rope", "crown", count=5, sides=6, thick=1.5)
-        put(m, [(x + 1 + 2 * math.sin(a), y + 8 * math.sin(a), z - 43 + 9 * math.cos(a)) for a in arc(11)], [1.5] * 3, "rope", "crown", count=18, sides=6, thick=1.5)
-
-    # Those who came to fell him left their axes
-    felling_axe(m, "body", (-34, -36, 140), (-0.55, -0.75, 0.35), (0, 0, 1), 1.25)
-    felling_axe(m, "body", (8, 50, 124), (0.25, 0.9, 0.45), (0, 0.2, 1), 1.15)
-    felling_axe(m, "hips", (-48, 14, 84), (-0.95, 0.2, 0.3), (0, 0, 1), 1.2)
-    m.blood((46, 0, 88), 34, 1.0)
-    m.blood((50, 0, 60), 26, 0.9)
-    m.blood(fist, 34, 1.0)
-    m.blood((66, -116, 8), 30, 1.0)
-    m.blood((36, 0, 178), 20, 0.7)
-    m.blood((24, 92, 150), 20, 1.0)
-    for k in ("fl", "fr"):
-        m.blood(legs[k][2], 30, 0.7)
-    m.palette, m.mud, m.melt = 84, 16, 5
-    scaled(m, 1.32, 2.0)
-
-
 def hanged_man(m):
     """What the Grandfather throws. The rope is still around the neck."""
     for name, at, parent in (("hips", (0, 0, 44), "root"), ("body", (0, 0, 48), "hips"), ("head", (0, 0, 86), "body"), ("arm_l", (0, 10, 79), "body"), ("arm_r", (0, -10, 79), "body"), ("leg_l", (1, 5, 42), "hips"), ("leg_r", (1, -5, 42), "hips")):
@@ -326,301 +137,420 @@ def hanged_man(m):
 
 
 def blood_slime(m):
-    """A battlefield drained into a hollow, and the hollow got up. It keeps what it has not finished yet."""
+    """A battlefield drained into a hollow. What lay deepest in it still crawls, and drags along everybody who ran into it."""
     m.bone("root", (0, 0, 0))
     m.bone("hips", (0, 0, 1), "root")
-    m.bone("head", (8, 0, 30), "hips")
-    m.bone("cage", (-14, 0, 34), "hips")
-    m.bone("arm", (14, -30, 26), "hips")
+    m.bone("head", (14, 0, 44), "hips")
+    m.bone("cage", (-22, 0, 24), "hips")
+    m.bone("arm", (8, -22, 42), "cage")
+    m.bone("jaw", (32, 0, 36), "head")
+    m.bone("fore", (30, -40, 45), "arm")
+    m.bone("arm_b", (8, 22, 42), "cage")
+    m.bone("fore_b", (26, 42, 38), "arm_b")
+    # What swells and bursts, without bending those who are in it
+    m.bone("pool", (0, 0, 1), "hips")
     chance = random.Random(4)
-    pool = dict(bone="hips", fuse="pool")
-    clot = dict(tint=(0.50, 0.26, 0.29), detail=2.2)
-    verts, faces = loft([(0, 0, 0, 0, 0), (0, 0, 0.4, 48, 45), (0, 0, 5, 50, 47), (-1, 0, 13, 44, 42), (-3, 0, 24, 38, 38), (-6, 0, 36, 31, 33), (-9, 0, 45, 22, 25), (-11, 0, 51, 11, 13), (-12, 0, 53, 0, 0)], 18)
-    lumps = [chance.uniform(0.84, 1.13) for _ in range(18)]
-    m.add(([(x * lumps[i % 18], y * lumps[i % 18], z) for i, (x, y, z) in enumerate(verts)], faces), "flesh", sub=2, **clot, **pool)
+    pool = dict(bone="pool", fuse="pool")
+
+    # Blood that climbs up at its back and runs out in front
+    lumps = [chance.uniform(0.88, 1.10) for _ in range(20)]
+    verts, faces = loft([(0, 0, 0, 0, 0), (0, 0, 0.4, 47, 43), (0, 0, 4, 48, 45), (-4, 0, 11, 40, 38), (-9, 0, 20, 33, 31), (-14, 0, 30, 25, 24), (-17, 0, 38, 17, 17), (-19, 0, 43, 9, 10), (-19, 0, 45, 0, 0)], 20)
+    m.add(([(x * lumps[i % 20], y * lumps[(i * 7) % 20], z) for i, (x, y, z) in enumerate(verts)], faces), "gore", sub=2, dark=0.50, **pool)
+    for i in range(15):
+        # Long tongues that feel their way, and the drops they have lost
+        a = math.tau * (i + chance.uniform(-0.3, 0.3)) / 15
+        far, wide, bent = chance.uniform(50, 64), chance.uniform(5, 9), a + chance.uniform(-0.2, 0.2)
+        put(m, [(30 * math.cos(a), 29 * math.sin(a), 3.5), (43 * math.cos(a), 41 * math.sin(a), 2.0), (far * 0.9 * math.cos(bent), far * 0.85 * math.sin(bent), 1.4), (far * math.cos(bent), far * 0.94 * math.sin(bent), 0.8)], [wide, wide * 0.85, wide * 0.62, wide * 0.22], "gore", "pool", count=12, sides=9, flat=0.34, fuse="pool", sub=1, dark=0.50)
+        if i % 2:
+            r = chance.uniform(1.8, 3.4)
+            m.add(ball(r, r * 0.85, r * 0.45, 8, 6), "gore", ((far + 7) * math.cos(bent), (far + 7) * 0.94 * math.sin(bent), 0.6), bone="pool", sub=1, dark=0.72)
     for i in range(13):
-        a = math.tau * (i + chance.uniform(-0.3, 0.3)) / 13
-        c, s, far, wide = math.cos(a), math.sin(a), chance.uniform(50, 67), chance.uniform(6, 11)
-        # Flat puddles that creep ahead of it
-        long = (far - 26) / 2
-        m.add(ball(long, wide * 1.25, 3.6, 14, 8), "flesh", ((far - long) * c, (far - long) * 0.95 * s, 1.6), (0, 0, math.degrees(a)), sub=1, **clot, **pool)
-        m.add(ball(wide * 0.5, wide * 0.42, 2.2, 10, 7), "gore", ((far + 4) * math.cos(a + 0.08), (far + 4) * 0.95 * math.sin(a + 0.08), 1.0), sub=1, dark=0.8, **pool)
-    for i in range(16):
-        # It is always running down, and always climbing up again
-        a = math.tau * (i + 0.4) / 16
-        c, s, top, r = math.cos(a), math.sin(a), chance.uniform(22, 44), chance.uniform(1.5, 2.9)
-        put(m, [(20 * c - 7, 21 * s, top + 4), (31 * c - 4, 32 * s, top * 0.78), (40 * c, 39 * s, top * 0.36), (46 * c, 44 * s, 5)], [r * 0.7, r, r * 1.2, r * 1.5], "gore", count=12, sides=8, sub=1, dark=0.85, **pool)
-    for i in range(26):
-        # Lumps that were somebody until recently
-        a, high = chance.uniform(0, math.tau), chance.uniform(0.05, 0.85)
-        r, size = 46 - 30 * high ** 1.5, chance.uniform(3.5, 7.5)
-        m.add(ball(size, size * 0.8, size * 0.6, 9, 7), "flesh", (r * math.cos(a) - 9 * high, r * math.sin(a), 4 + 46 * high), (chance.uniform(-40, 40), chance.uniform(-40, 40), chance.uniform(0, 180)), sub=1, tint=(0.85, 0.55, 0.55), **pool)
-    for angle, z, size, seed, shade in ((128, 24, 0.86, 81, "SWOLLEN"), (-150, 22, 0.80, 82, "LIVID"), (62, 15, 0.72, 83, "STRANGLED")):
-        # Faces that press against it from within
+        # Folds, as of a cloth that is pulled over something
+        a = math.tau * (i + 0.4) / 13
+        c, v, r, top = math.cos(a), math.sin(a), chance.uniform(2.0, 3.6), chance.uniform(32, 42)
+        put(m, [(10 * c - 18, 11 * v, top), (24 * c - 13, 24 * v, top * 0.66), (35 * c - 6, 34 * v, top * 0.28), (45 * c, 43 * v, 4)], [r * 0.5, r, r * 1.2, r * 1.4], "gore", "pool", count=13, sides=8, fuse="pool", sub=1, dark=0.62)
+    for i in range(34):
+        # Clots
+        a, high = chance.uniform(0, math.tau), chance.uniform(0.02, 0.75)
+        r, size = 45 - 31 * high ** 0.8, chance.uniform(2.6, 6.5)
+        m.add(ball(size * 1.3, size, size * 0.6, 9, 7), "gore" if i % 3 else "flesh", (r * math.cos(a) - 17 * high, r * 0.95 * math.sin(a), 3 + 42 * high), (0, 50 * high * math.cos(a), math.degrees(a)), sub=1, fuse="pool", bone="pool", **(dict(dark=0.66) if i % 3 else dict(tint=(0.62, 0.34, 0.38))))
+    # Those who are in it
+    for angle, r, z, size, lean in ((118, 31, 22, 1.06, 0.5), (-148, 32, 20, 1.0, 0.45), (-88, 33, 15, 0.86, 0.3), (165, 27, 33, 0.9, 0.8)):
         a = math.radians(angle)
-        face(m, frame_at((36 * math.cos(a) - 3, 36 * math.sin(a), z), (math.cos(a), math.sin(a), 0.35), (-0.3 * math.cos(a), -0.3 * math.sin(a), 1), size), "hips", fuse=f"face{seed}", gape=1.1, seed=seed, colors=shade)
-        m.blood((36 * math.cos(a) - 3, 36 * math.sin(a), z - 9), 13, 1.0)
+        c, v = math.cos(a), math.sin(a)
+        drowned_face(m, frame_at((r * c - 8, r * v, z), (c, v, lean), (-lean * c, -lean * v + 0.12 * (-1) ** int(z), 1), size), "pool", "pool", dark=0.95)
+    for angle, z, size, side, way in ((142, 26, 0.95, 1, 0.9), (-118, 28, 0.9, -1, 1.0), (-170, 34, 0.9, 1, 1.2)):
+        a = math.radians(angle)
+        c, v = math.cos(a), math.sin(a)
+        at, out = np.array((26 * c - 12, 25 * v, z)), unit(np.array((c, v, way)))
+        put(m, [tuple(at - out * 8), tuple(at + out * 4), tuple(at + out * 12)], [4.0, 2.9, 2.3], "gore", "pool", count=7, sides=9, fuse="pool", sub=1, dark=0.9)
+        hand(m, side, tuple(at + out * 12), tuple(out), paint="gore", size=size * 1.25, bone="pool", fuse="pool", claws=None, seed=int(angle) + 300, curl=0.45, spread_out=1.5, front=(-v, c, 0.2), dark=0.95)
 
-    # The skull it looks out of
-    skull = frame_at((32, 2, 41), (1, 0.06, -0.10), (0.12, 0.10, 1), 1.42)
-    face(m, skull, "head", fuse="skull", gape=0.85, eyes=(1.0, 0.60, 0.06), seed=5, colors="BONES", tint=(1.1, 1.06, 1.0))
-    for line, radii in (([(14, 22, 38), (22, 17, 52), (32, 4, 58), (31, -10, 54), (20, -20, 42)], [4.2, 3.2, 2.6, 3.2, 4.2]), ([(34, 12, 54), (42, 14, 45), (45, 14, 33), (43, 13, 20)], [1.9, 1.6, 1.5, 1.1]), ([(36, -8, 54), (44, -11, 44), (44, -11, 36)], [1.6, 1.4, 0.6])):
-        put(m, line, radii, "flesh", "head", count=14, sides=9, sub=1, tint=(0.62, 0.34, 0.36))
-
-    # A rib cage that is still closed over nothing
-    for i in range(6):
-        x, wide, high = 7 - i * 8.6, (14, 18, 20, 19, 16, 11)[i], (24, 30, 32, 30, 24, 17)[i]
-        low = 46 - i * 2.3
+    # The one who crawls. His spine rises out of the pool like a bridge
+    spine = along(["cage", "head"], [8, 20], 0)
+    back = [(-52, 0, 6), (-45, 0, 24), (-33, 0, 43), (-17, 0, 56), (0, 0, 60), (12, 0, 57), (22, 0, 53)]
+    path = path_points(back, 20)
+    for i, p in enumerate(path):
+        a, b = np.array(path[max(0, i - 1)]), np.array(path[min(19, i + 1)])
+        way, big = unit(b - a), 0.75 + 0.35 * math.sin(math.pi * min(1, i / 14))
+        up = unit(np.cross(way, (0, 1, 0)))
+        up = up if up[2] > 0 else -up
+        where = "cage" if p[0] < 13 else "head"
+        m.add(moved(frame_at(p, way, up, big), ball(2.3, 3.1, 2.9, 9, 7)), "bone", bone=where, sub=1, share=0.8)
+        put(m, [p, tuple(np.array(p) + up * 4.5 * big - way * 1.5), tuple(np.array(p) + up * 8.6 * big - way * 4.2)], [1.9 * big, 1.25 * big, 0.45], "bone", where, count=6, sides=6, flat=0.6, sub=0)
+    put(m, back, [1.5, 2.0, 2.2, 2.2, 2.0], "flesh", spine, count=24, sides=8, sub=0, share=0.7)
+    for i in range(7):
+        x = 9 - i * 7.2
+        top = float(np.interp(x, [p[0] for p in path], [p[2] for p in path])) - 1
+        wide, deep = (13, 17.5, 20, 20.5, 19, 15.5, 11)[i], (21, 29, 33, 32, 27, 20, 13)[i]
         for side in (1, -1):
-            keep = 3 if (i, side) in ((1, -1), (4, 1)) else 5
-            line = [(x, 2.5 * side, low), (x - 1.6, wide * 0.8 * side, low + high * 0.10), (x - 3, wide * 1.1 * side, low + high * 0.42), (x - 6, wide * 0.98 * side, low + high * 0.72), (x - 9, wide * 0.72 * side, low + high * 0.92)][:keep]
-            put(m, line, [2.1, 2.7, 2.6, 2.3, 0.5][:keep - 1] + [0.5], "bone", "cage", count=16, sides=8, sub=0)
-        m.add(ball(3.6, 3.8, 3.2, 9, 7), "bone", (x, 0, low - 0.5), bone="cage", sub=1)
-        for k, y in enumerate((-wide * 0.9, wide * 0.7)):
-            long = chance.uniform(8, 17)
-            put(m, [(x - 4, y, low + high * 0.5), (x - 4, y * 1.02, low + high * 0.5 - long * 0.5), (x - 4, y, low + high * 0.5 - long)], [1.6, 1.0, 1.5], "gore", "cage", count=7, sides=6, sub=0)
+            line = [(x, 2.0 * side, top), (x - 2, wide * 0.72 * side, top - deep * 0.06), (x - 2.5, wide * 1.04 * side, top - deep * 0.36), (x - 0.5, wide * 1.0 * side, top - deep * 0.72), (x + 4, wide * 0.66 * side, top - deep)]
+            broken = (i, side) in ((2, -1), (4, 1))
+            put(m, line[:3] if broken else line, [1.7, 2.2, 0.4] if broken else [1.7, 2.3, 2.2, 1.9, 1.2], "bone", "cage", count=10 if broken else 17, sides=8, sub=0, share=1.1)
+            if i % 2 == 0 and not broken:
+                # Skin of blood that has not torn yet
+                for t in (0.35, 0.62):
+                    y = wide * 1.03 * side
+                    put(m, [(x - 2, y, top - deep * t), (x - 5.5, y * 1.0, top - deep * t - 2.5), (x - 9.5, y * 1.0, top - deep * t + 0.5)], [1.0, 0.45, 1.0], "gore", "cage", count=7, sides=6, sub=0, share=0.6)
+        for side in (1, -1) if i in (1, 3, 5) else ():
+            drip(m, (x - 2.5, wide * 1.02 * side, top - deep * 0.45), chance.uniform(8, 15), 1.3, "cage", i + side)
+    m.add(ball(17, 11, 11, 12, 9), "gore", (-12, 0, 41), bone="cage", sub=2, dark=0.5, share=0.6)
 
-    # The arm is not quite dead
-    put(m, [(6, -26, 12), (12, -31, 24), (19, -39, 34), (24, -45, 40)], [9, 7, 4.4, 3.4], "flesh", "arm", count=12, sides=10, sub=1)
-    put(m, [(24, -45, 40), (35, -45, 39), (46, -44, 34)], [3.2, 3.0, 2.2], "flesh", "arm", count=9, sides=9, sub=1)
-    for dy in (-1.5, 1.5):
-        put(m, [(26, -45 + dy, 41.5), (36, -45 + dy, 40.5), (47, -44 + dy, 35)], [1.8, 1.3, 1.8], "bone", "arm", count=8, sides=7, sub=0)
-    hand(m, -1, (46, -44, 34.5), (0.92, 0.0, -0.30), paint="bone", size=1.55, fuse=None, claws="horn", bone="arm", seed=6, curl=0.55, spread_out=1.5, sub=0, front=(0, 1.0, 0))
-    for x, y, z, way in ((-24, 38, 14, (0.8, 0.3, 0.5)), (8, 44, 10, (-0.4, 0.6, 0.6)), (-42, -18, 12, (-0.7, -0.3, 0.6)), (-14, -42, 14, (0.3, -0.7, 0.7))):
+    # His skull hangs out in front, and blood that is not his runs over it
+    head = frame_at((35, 0, 46), (1, 0.10, -0.24), (0.24, -0.16, 1), 1.34)
+    skull(m, head, "head", "jaw", gape=1.25, eyes=(1.0, 0.56, 0.06), seed=6)
+    for points, radii in (([(13, 6, 56), (23, 9, 62), (34, 9.5, 58), (40, 9, 50), (40, 8.8, 36)], [3.4, 3.2, 2.5, 1.8, 0.9]), ([(12, -4, 57), (24, -6, 64), (36, -5, 60), (43, -5.5, 53)], [3.6, 3.4, 2.4, 1.0]), ([(10, 0, 55), (20, 1, 62), (28, 1.5, 63)], [3.6, 3.8, 2.2])):
+        put(m, points, radii, "gore", "head", count=14, sides=9, sub=1, fuse="veil", flat=0.8)
+    put(m, [(28, 0, 38), (38, 1, 30), (44, 2, 22), (45, 2, 13)], [3.4, 2.8, 2.0, 0.6], "flesh", "jaw", count=12, sides=9, flat=0.6, sub=0, tint=(1.0, 0.6, 0.72))
+    for p, long in (((46, 2, 27), 13), ((43, 6, 29), 9), ((43, -5, 28), 11)):
+        drip(m, p, long, 1.1, "jaw", long)
+
+    # Two arms, and enough sinew on them
+    for side, upper, lower, far, size in ((-1, "arm", "fore", (56, -36, 26), 1.35), (1, "arm_b", "fore_b", (48, 36, 7), 1.25)):
+        s, e, h = (np.array(p, float) for p in ((8, 20 * side, 45), next(at for n, at, _ in m.bones if n == lower), far))
+        m.add(ball(5.2, 5.2, 5.0, 12, 9), "flesh", tuple(s), bone=upper, sub=1, fuse=f"sinew{side}")
+        for a, b, r, bone in ((s, e, 2.2, upper), (e, h, 1.5, lower)):
+            put(m, [tuple(a + (b - a) * t) for t in (0, 0.08, 0.2, 0.5, 0.8, 0.92, 1)], [r * k for k in (1.3, 1.75, 1.0, 0.82, 1.0, 1.65, 1.2)], "bone", bone, count=15, sides=8, sub=0, share=1.1)
+        m.add(ball(3.2, 3.2, 3.2, 10, 7), "bone", tuple(e), bone=lower, sub=1)
+        put(m, [tuple(s), tuple((s + e) / 2 + (-2.5, 0, -2.2)), tuple(e + (-1, 0, -2))], [4.6, 3.8, 1.3], "flesh", upper, count=11, sides=9, fuse=f"sinew{side}", sub=1)
+        put(m, [tuple(e + (0, 0, -1.5)), tuple((e * 2 + h) / 3 + (0, 0, -2.0)), tuple((e + 3 * h) / 4 + (0, 0, -0.5))], [2.4, 2.9, 0.8], "flesh", lower, count=10, sides=8, sub=1)
+        way = unit(h - e) * (1, 1, 0.25) + np.array((0.25, 0, -0.1))
+        hand(m, side, tuple(h), tuple(way), paint="bone", size=size, fuse=None, claws="horn", bone=lower, seed=6 + side, curl=0.55, spread_out=1.45, sub=0, front=(0, -side * 1.0, 0.25))
+        for t, long in ((0.3, 11), (0.7, 15)):
+            p = s + (e - s) * t
+            drip(m, (p[0] - 2, p[1], p[2] - 4), long, 1.2, upper, long)
+        m.blood(tuple(h), 11, 0.9)
+
+    for x, y, z, way in ((-34, 32, 9, (0.3, 0.8, 0.5)), (20, 40, 6, (0.9, 0.4, 0.4)), (-44, -20, 11, (-0.7, -0.3, 0.6))):
         way = unit(np.array(way))
-        a, b = np.array((x, y, z), float) - way * 8, np.array((x, y, z), float) + way * 13
-        put(m, [tuple(a + (b - a) * t) for t in (0, 0.08, 0.2, 0.5, 0.8, 0.92, 1)], [2.0 * k for k in (1.3, 1.75, 1.0, 0.82, 1.0, 1.65, 1.2)], "bone", "hips", count=14, sides=8, sub=0)
+        a, b = np.array((x, y, z), float) - way * 8, np.array((x, y, z), float) + way * 12
+        put(m, [tuple(a + (b - a) * t) for t in (0, 0.08, 0.2, 0.5, 0.8, 0.92, 1)], [1.9 * k for k in (1.3, 1.75, 1.0, 0.82, 1.0, 1.65, 1.2)], "bone", "hips", count=14, sides=8, sub=0, share=0.8)
     # A sword that did not help
-    place = frame_at((-22, 20, 30), (-0.5, 0.45, 0.85), (0.8, 0.2, 0.3), 1.0)
-    m.add(moved(place, edge_blade([(0, -2.8, 2.8), (16, -2.7, 2.7), (30, -2.6, 2.6)], 1.8)), "metal", bone="hips", sub=0, rust=0.8)
-    put(m, [place((30, 0, -7)), place((30.6, 0, 0)), place((30, 0, 7))], [1.6, 1.8, 1.6], "metal", "hips", count=7, sides=7, sub=0, colors="BRASSES", rust=0.4)
-    put(m, [place((30, 0, 0)), place((36, 0, 0)), place((41, 0, 0))], [1.3, 1.4, 2.0], "leather", "hips", count=6, sides=8, colors="STRAPS")
-    m.blood(skull((6, 0, 9)), 17, 1.0)
-    m.blood((-20, 0, 52), 20, 0.8)
+    place = frame_at((-20, -9, 38), (-0.35, -0.35, 0.87), (0.5, -0.85, 0.0), 1.0)
+    m.add(moved(place, edge_blade([(0, -2.8, 2.8), (16, -2.7, 2.7), (25, -2.6, 2.6)], 1.8)), "plate", bone="cage", sub=0, rust=0.9)
+    put(m, [place((25, 0, -7.5)), place((25.6, 0, 0)), place((25, 0, 7.5))], [1.5, 1.8, 1.5], "plate", "cage", count=7, sides=7, sub=0, colors="BRASSES", rust=0.4)
+    put(m, [place((25, 0, 0)), place((31, 0, 0)), place((35, 0, 0))], [1.3, 1.4, 2.1], "cured", "cage", count=6, sides=8, colors="STRAPS")
+    m.blood(head((8, 0, 7)), 14, 1.0)
+    m.blood(head((8, 0, -14)), 9, 0.9)
+    m.blood((-14, 0, 58), 15, 0.7)
+    m.blood((-45, 0, 22), 20, 1.0)
+    for side in (1, -1):
+        m.blood((-12, 19 * side, 30), 15, 0.95)
+    m.melt = 3
+    near_to(m)
     scaled(m, 1.051, 1.0)
 
 
-def tuft(m, root, out, back, long, width, bone, **look):
-    """A lock of fur. out is away from the body, back where the wind of its running lays it."""
-    root, out, back = np.array(root, float), unit(np.array(out, float)), unit(np.array(back, float))
-    put(m, [tuple(root - out * width * 0.5), tuple(root + out * long * 0.28 + back * long * 0.2), tuple(root + out * long * 0.34 + back * long * 0.62), tuple(root + out * long * 0.26 + back * long)], [width * 0.9, width, width * 0.66, 0.2], "fur", bone, count=8, sides=7, sub=1, **look)
-
-
-def vine(m, points, radius, bone, seed, thorns=7, long=8.0):
-    chance, path = random.Random(seed), path_points(points, 24)
-    put(m, points, [radius * 0.8, radius, radius, radius * 0.7], "bark", bone, count=24, sides=8, sub=0)
-    for i in range(thorns):
-        k = min(22, int((i + 0.5) * 24 / thorns))
-        way = unit(np.array((chance.uniform(-0.8, 0.3), chance.choice((-1, 1)) * chance.uniform(0.3, 1), chance.uniform(0.2, 1))))
-        thorn(m, path[k], way, long * chance.uniform(0.7, 1.3), radius * 0.62, bone, paint="bone", share=0.7)
-
-
 def thorn_wolf(m):
-    """It ate something that had roots. Now the bramble does the running, and the wolf comes along."""
+    """It starved with its teeth in something that had roots. The bramble has sewn it up again, put a bridle on it, and does the running now."""
     from gravefolk import beast_bones
-
-    joints = beast_bones(m, (0, 0, 46), (0, 0, 48), (32, 0, 60), (-36, 0, 52), {"fl": ((22, 13, 48), (13, 17, 27), (23, 17, 6)), "bl": ((-27, 12, 46), (-18, 16, 28), (-32, 16, 6))}, (42, 0, 56), ((-54, 0, 50), (-70, 0, 52)))
-    m.chain(["tail2", "tail3"], (-90, 0, 60), 0.45, 0.6)
-    coat = dict(colors="SHROUDS", fuse="fur", tint=(1.14, 1.02, 1.02))
-    chance = random.Random(21)
-    rows = [(-45, 48, 0, 0), (-42, 49, 6, 7), (-32, 50, 12, 12.5), (-20, 51, 10, 11), (-6, 53, 12.5, 13.5), (12, 56, 16, 18), (28, 57, 13.5, 16), (38, 60, 8, 9), (40, 60, 0, 0)]
     from courtiers import loft_x
-    wide = lambda x: [float(np.interp(x, [r[0] for r in rows], [r[k] for r in rows])) for k in (1, 2, 3)]
-    m.add(loft_x(rows, 16), "fur", bone="body", sub=2, path=[(40, 0, 60), (-45, 0, 48)], **coat)
-    for x0, count, long, size in ((34, 13, 20, 4.6), (26, 14, 23, 5.0), (17, 15, 22, 5.0), (7, 13, 19, 4.6), (-4, 11, 15, 4.0), (-15, 9, 12, 3.6), (-25, 11, 13, 4.0), (-35, 10, 12, 3.6)):
-        for i in range(count):
-            a = math.radians(-140 + 280 * (i + 0.5) / count + chance.uniform(-7, 7))
-            x = x0 + chance.uniform(-2, 2)
-            z, ry, rz = wide(x)
-            c, v = math.cos(a), math.sin(a)
-            if (x0, i) in ((17, 11), (7, 9), (7, 10), (-4, 2)):
-                continue
-            tuft(m, (x, ry * 0.92 * v, z + rz * 0.92 * c), (0.1, v, c), (-1, v * 0.25, c * 0.15 - 0.25), long * chance.uniform(0.75, 1.15), size, "body", **coat)
-    # Where the bramble comes out
-    sail = ((28, 3, 32, -12, 5, 3.6), (19, -5, 46, -18, -10, 4.4), (8, 4, 50, -22, 9, 4.6), (-3, -5, 42, -22, -10, 4.2), (-14, 4, 33, -18, 7, 3.6), (-26, -2, 24, -15, -4, 3.2))
-    for n, (x, y, high, back, lean, r) in enumerate(sail):
-        z, ry, rz = wide(x)
-        base = z + rz
-        m.add(ball(r * 1.9, r * 1.7, r * 1.0, 11, 8), "flesh", (x, y, base - 0.4), bone="body", sub=1)
-        line = [(x, y, base - 5), (x + 2, y + lean * 0.4, base + high * 0.34), (x + back * 0.4, y + lean, base + high * 0.72), (x + back, y + lean * 1.3, base + high)]
-        put(m, line, [r * 1.1, r * 0.9, r * 0.55, 0.15], "bark", "body", count=14, sides=9, sub=1)
-        for k, (t, side) in enumerate(((0.3, 1), (0.45, -1), (0.6, 1), (0.75, -1))):
-            p = np.array(path_points(line, 21)[int(t * 20)])
-            thorn(m, p, (-0.55, 0.7 * side * (1 if n % 2 else -1), 0.55), 13 * (1.15 - t), r * 0.5, "body", (-2, 0, 2), paint="bone")
-        put(m, [(x + 2, y * 1.3, base), (x + 1, y * 1.3 + 5 * (1 if y > 0 else -1), base - 6), (x, y * 1.3 + 9 * (1 if y > 0 else -1), base - 15)], [1.8, 1.5, 0.5], "gore", "body", count=7, sides=7)
-    vine(m, [(32, 15, 48), (18, 21, 62), (2, 18, 60), (-12, 14, 46), (-26, 14, 56)], 2.4, "body", 3, 9)
-    vine(m, [(30, -14, 60), (14, -21, 52), (-2, -17, 62), (-16, -12, 52), (-32, -13, 50)], 2.4, "body", 5, 9)
-    # An open flank
-    for i in range(4):
-        x = 15 - i * 5.5
-        z, ry, rz = wide(x)
-        put(m, [(x + 1, (ry + 1.6) * v, z + (rz + 1.4) * c) for c, v in ((math.cos(a), math.sin(a)) for a in (math.radians(d) for d in (48, 72, 98, 124)))], [0.9, 1.7, 1.7, 0.8], "bone", "body", count=10, sides=7, sub=0)
-    m.add(ball(13, 3.6, 10, 12, 9), "flesh", (7, 13.5, 56), bone="body", sub=1)
 
-    for k, (hip, knee, ankle) in joints.items():
-        front, side = k[0] == "f", 1 if k[1] == "l" else -1
-        (kx, ky, kz), (ax, ay, az) = knee, ankle
-        leg = along([f"leg_{k}", f"shin_{k}"], [kz + 5, kz - 4])
-        hx, hy, hz = hip
-        put(m, [(hx, hy * 0.8, hz + 6), (hx, hy, hz - 2), ((hx + kx) / 2, (hy + ky) / 2, (hz + kz) / 2), knee, ((kx + ax) / 2, ky, (kz + az) / 2), (ax, ay, az + 1)], [8, 10.5, 8, 5.2, 4.0, 4.0], "fur", leg, count=18, sides=11, sub=1, **coat)
-        for i in range(5):
-            t = i / 5
-            p = np.array(hip) * (1 - t) + np.array(knee) * t
-            tuft(m, p + (-5 * (1 - t) - 2, side * 5 * (1 - t), 0), (-0.5, side * 0.6, 0), (-0.6, side * 0.1, -0.8), 11 * (1.1 - t * 0.5), 3.2, leg, **coat)
-        put(m, [(ax - 2, ay, 5), (ax + 4, ay, 5.2), (ax + 11, ay, 3.8)], [4.0, 5.2, 4.2], "fur", f"foot_{k}", count=7, sides=10, sub=1, **coat)
-        for i in range(4):
-            y = ay + (i - 1.5) * 3.1
-            put(m, [(ax + 8, y, 4.4), (ax + 13, y * 1.01, 4.6), (ax + 16, y * 1.02, 3.0)], [2.2, 2.3, 1.7], "fur", f"foot_{k}", count=6, sides=7, sub=0, **{**coat, "fuse": None})
-            put(m, [(ax + 15, y * 1.02, 4.0), (ax + 19.5, y * 1.03, 3.8), (ax + 23, y * 1.04, 0.5)], [1.5, 1.2, 0.1], "horn", f"foot_{k}", count=6, sides=6, sub=0, colors="IVORIES")
-        thorn(m, (kx - 2, ky + 2 * side, kz + 2), (-0.85, 0.3 * side, 0.45), 15, 2.2, f"shin_{k}", paint="bone")
-        thorn(m, ((kx + ax) / 2, ay + 2 * side, (kz + az) / 2 + 3), (-0.5, 0.8 * side, 0.4), 9, 1.6, f"shin_{k}", paint="bone")
-        m.blood((ax + 12, ay, 2), 11, 0.8 if front else 0.4)
-
-    # A head that has been pulled open by what grows through it
+    joints = beast_bones(m, (0, 0, 46), (0, 0, 50), (31, 0, 64), (-40, 0, 57), {"fl": ((21, 9.5, 54), (12, 12.5, 32), (21, 13.5, 6)), "bl": ((-28, 8.5, 54), (-17, 12.5, 33), (-32, 13, 6))}, (47, 0, 62), ((-56, 0, 54), (-72, 0, 55)))
+    m.chain(["tail2", "tail3"], (-93, 0, 62), 0.45, 0.6)
+    chance = random.Random(21)
+    coat = dict(fuse="fur", colors="TRESSES", tint=(1.20, 1.10, 1.14))
+    bald = dict(fuse="fur", colors="SALLOW", tint=(0.70, 0.61, 0.68))
     neck = along(["body", "head"], [26, 40], 0)
-    put(m, [(24, 0, 59), (34, 0, 62), (44, 0, 65)], [14, 12.5, 10.5], "fur", neck, count=9, sides=14, sub=2, **coat)
-    for i in range(13):
-        a = math.radians(-130 + 260 * i / 12)
-        tuft(m, (40, 10.5 * math.sin(a), 65 + 10 * math.cos(a)), (0.2, math.sin(a), math.cos(a)), (-1, 0.4 * math.sin(a), 0.2 * math.cos(a) - 0.2), 17 * chance.uniform(0.8, 1.15), 4.0, neck, **coat)
-    m.add(ball(12, 10.6, 9.8, 14, 10), "fur", (48, 0, 68), bone="head", sub=2, **coat)
-    put(m, [(52, 0, 69), (62, 0, 66.5), (72, 0, 64), (80, 0, 62.5)], [8.6, 6.6, 5.4, 4.2], "fur", "head", count=12, sides=12, sub=1, **coat)
-    m.add(ball(3.2, 3.4, 2.6, 9, 7), "leech", (82.5, 0, 64.5), bone="head", sub=1)
-    m.add(ball(14, 4.8, 2.6, 12, 8), "flesh", (66, 0, 60), (0, 7, 0), bone="head", sub=1)
-    put(m, [(60, 3, 72), (70, 2.6, 69), (78, 2, 66)], [0.9, 2.2, 0.8], "bone", "head", count=8, sides=7, sub=0)
+
+    # A chest like a boat, and nothing behind it: one can count what it has not eaten
+    rows = [(-45, 57, 0, 0), (-42, 57.5, 4.5, 5), (-34, 58, 7.5, 8), (-24, 59, 5.8, 7), (-12, 59.5, 6.2, 7.2), (2, 58, 8.6, 11), (14, 56.5, 10, 14.5), (24, 58.5, 9, 13.5), (32, 62, 7, 9.5), (37, 64, 0, 0)]
+    at = lambda x: [float(np.interp(x, [r[0] for r in rows], [r[k] for r in rows])) for k in (1, 2, 3)]
+    def skin_at(x, angle, out=0.0):
+        """0 is the spine, 90 the left flank."""
+        z, ry, rz = at(x)
+        a = math.radians(angle)
+        return x, (ry + out) * math.sin(a), z + (rz + out) * math.cos(a)
+    m.add(loft_x(rows, 18), "fur", bone="body", sub=2, path=[(36, 0, 62), (-45, 0, 58)], detail=0.55, **coat)
+    for i in range(8):
+        x = 23 - i * 4.6
+        for side in (1, -1):
+            if side > 0 and 1 <= i <= 4:
+                continue
+            put(m, [skin_at(x + 1, 22 * side, -0.2), skin_at(x, 58 * side, 0.5), skin_at(x - 1.5, 98 * side, 0.6), skin_at(x + 1.5, 138 * side, 0.1)], [0.7, 1.25, 1.35, 0.7], "hide", "body", count=12, sides=6, sub=1, **bald)
+    for i in range(15):
+        x = 27 - i * 4.8
+        z, _, rz = at(x)
+        put(m, [(x + 1.6, 0, z + rz - 1), (x, 0, z + rz + 1.9), (x - 2.0, 0, z + rz + 0.6)], [1.3, 1.5, 0.6], "hide", "body", count=5, sides=7, sub=1, **bald)
     for side in (1, -1):
         f = mirrored(side)
-        put(m, [f(60, 2.5, 71), f(55, 7.6, 74.4), f(47, 10.4, 73.5)], [1.8, 2.8, 1.6], "fur", "head", count=8, sides=8, sub=1, **coat)
-        m.press(f(58.5, 7.8, 70), (5, 4.4, 3.6), 4.5, (-0.6, -0.8 * side, 0), "fur")
-        m.add(ball(2.7, 2.9, 2.1, 10, 8), "eye", f(56.2, 7.0, 70.4), (side * 20, 0, side * 24), bone="head", sub=1, share=0.7, color=(1.0, 0.10, 0.03), glow=0.95)
-        put(m, [f(43, 7.5, 74), f(38, 12, 83), f(30, 15, 92), f(24, 15.5, 96)], [4.6, 5.0, 3.2, 0.3], "fur", "head", count=11, sides=9, flat=0.45, sub=1, **{**coat, "fuse": None})
-        put(m, [f(49, 8.6, 62), f(52, 8, 56), f(52, 6.6, 50)], [1.0, 2.2, 1.0], "flesh", along(["head", "jaw"], [61, 53]), count=7, sides=7)
-        for i, (x, y, long, r) in enumerate(((80, 2.0, 5, 1.1), (76, 3.6, 13.5, 1.9), (71, 4.3, 6, 1.4), (66, 4.9, 7.5, 1.6), (61, 5.6, 7, 1.7))):
-            put(m, [f(x, y, 61), f(x + 0.8, y * 1.12, 60.5 - long * 0.5), f(x - 0.8, y * 1.08, 60.5 - long)], [r, r * 0.8, 0.12], "bone", "head", count=5, sides=6, sub=0, colors="IVORIES", share=1.7)
-            put(m, [f(x - 5, y * 0.9, 44 + i * 1.7), f(x - 4.4, y * 1.05, 44 + i * 1.7 + long * 0.45), f(x - 5.6, y, 44 + i * 1.7 + long * 0.88)], [r, r * 0.8, 0.12], "bone", "jaw", count=5, sides=6, sub=0, colors="IVORIES", share=1.7)
-    put(m, [(44, 0, 55), (56, 0, 47.5), (66, 0, 44), (76, 0, 41.5)], [6.4, 5.4, 4.6, 3.4], "fur", "jaw", count=12, sides=11, flat=0.95, sub=1, **{**coat, "fuse": "jaw"})
-    put(m, [(48, 0, 56), (58, 0, 51), (68, 1, 49), (78, 3, 47), (84, 6, 39), (83, 7, 32)], [3.0, 3.6, 3.2, 2.8, 2.2, 0.7], "flesh", "jaw", count=16, sides=9, flat=0.6, tint=(1.0, 0.62, 0.78))
-    for y, long, back in ((-7, 19, -0.9), (0, 27, -0.7), (7, 19, -0.9), (-3, 15, -0.3), (4, 14, -0.3)):
-        thorn(m, (46, y, 74), (back, y * 0.05, 1), long, 2.6, "head", (-3, 0, 0))
+        put(m, [f(20, 5.5, 72), f(17, 9.4, 64), f(18, 10.4, 55)], [1.6, 2.6, 2.2], "hide", "body", count=8, sides=8, sub=1, **bald)
+        put(m, [f(-26, 4, 66), f(-32, 6.8, 66.5), f(-38, 6.0, 62)], [1.5, 2.3, 1.4], "hide", "body", count=7, sides=8, sub=1, **bald)
 
-    # Of the tail only the vine is left
-    tail = along(["body", "tail", "tail2", "tail3"], [-34, -42, -60, -76], 0)
-    put(m, [(-36, 0, 52), (-46, 0, 52), (-56, 0, 50)], [7, 6, 2.4], "fur", tail, count=8, sides=10, sub=1, **coat)
-    put(m, [(-48, 0, 51), (-60, 0, 50), (-72, 0, 52), (-84, 0, 57), (-94, 0, 66)], [3.0, 2.9, 2.5, 1.9, 0.2], "bark", tail, count=20, sides=8, sub=1)
-    for i in range(9):
-        x = -52 - i * 4.4
-        z = float(np.interp(-x, (48, 60, 72, 84, 94), (51, 50, 52, 57, 66)))
-        a = i * 2.3
-        thorn(m, (x, 0, z), (-0.4, math.cos(a), math.sin(a)), 10 - 0.5 * i, 1.6, "tail" if x > -54 else "tail2" if x > -70 else "tail3", paint="bone")
-    m.blood((78, 0, 52), 16, 1.0)
-    m.blood((8, 16, 56), 15, 0.8)
-    m.blood((14, 0, 74), 13, 0.7)
-    m.melt, m.mud = 4, 9
+    # One flank has burst. The ribs are still there, and something has made its nest behind them
+    m.press((9, 13, 56), (12, 9, 11), 7.5, (0, -1, -0.1), "fur")
+    m.add(ball(11.5, 2.6, 9.4, 12, 9), "gore", (9, 4.2, 56), bone="body", sub=1, tint=(0.42, 0.34, 0.38))
+    for i in range(5):
+        x = 19 - i * 5
+        line = [skin_at(x + 1, 24, 0.0), skin_at(x, 55, 1.0), skin_at(x - 1.5, 92, 1.3), skin_at(x + 1.5, 128, 0.8)]
+        put(m, line if i != 2 else line[:3], [0.9, 1.4, 1.35, 0.8] if i != 2 else [0.9, 1.4, 0.3], "bone", "body", count=12, sides=7, sub=0, share=1.2)
+    cane(m, [(20, 5, 50), (13, 8.5, 62), (6, 6.5, 50), (0, 8.5, 60), (-6, 6, 52)], [1.5, 1.7, 1.6, 1.3], "body", 7, 7, 4.5)
+    edge = [(9 + 12.5 * math.cos(a), 9.2 + 1.0 * math.sin(a), 56 + 11.5 * math.sin(a)) for a in (math.tau * i / 12 for i in range(13))]
+    put(m, edge, [1.4, 1.1, 1.7, 1.2, 1.5], "flesh", "body", count=30, sides=7, sub=0, fuse="lips")
+    for x, long in ((4, 11), (11, 16), (16, 8)):
+        drip(m, (x, 9.4, 45), long, 1.1, "body", x)
+
+    # Its ruff, and the little fur it has left behind it
+    for x0, count, long, size, span in ((36, 9, 20, 4.3, 128), (29, 10, 24, 4.9, 124), (21, 9, 24, 4.9, 104), (12, 6, 18, 4.0, 62), (-26, 6, 13, 3.3, 84), (-35, 7, 14, 3.4, 110)):
+        for i in range(count):
+            a = math.radians(-span + 2 * span * i / (count - 1) + chance.uniform(-6, 6))
+            z, ry, rz = at(min(x0, 33))
+            c, v = math.cos(a), math.sin(a)
+            clump(m, (x0 + chance.uniform(-2, 2), ry * 0.95 * v, z + rz * 0.95 * c + (2 if x0 > 33 else 0)), (0.15, v, c), (-1, v * 0.35, c * 0.22 - 0.28), long * chance.uniform(0.8, 1.2), size, neck if x0 > 28 else "body", **coat)
+
+    # The stitches: canes that come out of its back, bow and go in again, and those that have reached the light
+    for k, (points, r) in enumerate((([(24, 3, 66), (20, 9, 84), (6, 10, 95), (-8, 5, 84), (-12, 2, 62)], 2.3), ([(8, -3, 66), (4, -11, 80), (-12, -11, 91), (-27, -6, 82), (-32, -3, 62)], 2.1))):
+        cane(m, points, [r, r * 0.95, r * 0.85, r * 0.8, r * 0.75], "body", 11 + k, 7, 8.5, (-0.25, 0, 0.3))
+    sail = (([(27, -2, 70), (28, -5, 90), (19, -9, 108), (3, -12, 120)], 2.7), ([(13, 2, 68), (11, 3, 92), (0, 8, 112), (-17, 11, 121)], 2.9), ([(-4, -1, 66), (-9, -3, 88), (-20, -2, 103), (-35, 1, 108)], 2.5), ([(-20, 1, 64), (-27, 4, 80), (-38, 8, 90), (-50, 10, 92)], 2.1))
+    for k, (points, r) in enumerate(sail):
+        path = cane(m, points, [r, r * 0.9, r * 0.62, 0.15], "body", 31 + k, 8, 11.5, (-0.4, 0, 0.35), count=24)
+        x, y, z = points[0]
+        m.add(ball(r * 1.9, r * 1.7, r * 0.9, 10, 7), "flesh", (x, y, z + 0.5), bone="body", sub=1, share=0.7)
+        drip(m, (x + 1, y * 1.2 + (4 if y > 0 else -4), z - 1), 9, 1.0, "body", k)
+        if k in (0, 1, 2):
+            p, q = np.array(path[17]), np.array(path[16])
+            rose(m, tuple(p + (0, 0, 1.0)), (-0.3, 0.2 * (-1) ** k, 1), 4.3 if k != 2 else 3.6, "body", k)
+
+    # Legs of a runner, skin over cords
+    for k, (hip, knee, ankle) in joints.items():
+        front, side = k[0] == "f", 1 if k[1] == "l" else -1
+        (hx, hy, hz), (kx, ky, kz), (ax, ay, az) = hip, knee, ankle
+        leg = along([f"leg_{k}", f"shin_{k}"], [kz + 4, kz - 4])
+        if front:
+            put(m, [(hx - 1, hy * 0.7, hz + 9), (hx, hy, hz), (hx - 4, hy + 1.6 * side, (hz + kz) / 2 + 1), (kx, ky, kz)], [5.4, 6.6, 5.2, 3.4], "fur", leg, count=13, sides=11, sub=1, detail=0.30, **coat)
+            put(m, [(kx, ky, kz + 1), (kx + 3.4, ky + 0.3 * side, kz - 8), (kx + 7.6, ay, az + 9), (ax, ay, az + 1)], [3.5, 3.0, 2.3, 2.5], "hide", leg, count=14, sides=10, sub=1, **bald)
+            put(m, [(kx + 2, ky, kz - 2), (kx + 1.6, ky, kz - 10), (ax - 2.6, ay, az + 8)], [0.9, 1.1, 0.7], "hide", leg, count=8, sides=6, sub=1, **bald)
+            put(m, [(kx - 2, ky, kz + 3), (kx - 3.8, ky, kz + 0.5), (kx - 1.5, ky, kz - 3)], [1.8, 2.1, 1.2], "hide", leg, count=5, sides=8, sub=1, **bald)
+            heel = (kx, ky, kz)
+        else:
+            hock = (ax - 5.5, ay, az + 15)
+            put(m, [(hx - 1, hy * 0.75, hz + 7), (hx + 1, hy, hz - 1), ((hx + kx) / 2 + 1, (hy + ky) / 2 + 1.2 * side, (hz + kz) / 2), (kx, ky, kz)], [6.2, 7.6, 6.2, 3.6], "fur", leg, count=13, sides=11, sub=1, detail=0.30, **coat)
+            put(m, [(kx, ky, kz + 1), ((kx + hock[0]) / 2 - 1, ky, (kz + hock[2]) / 2), hock, (ax - 1.5, ay, az + 6), (ax, ay, az)], [3.8, 3.3, 2.2, 2.2, 2.5], "hide", leg, count=17, sides=10, sub=1, **bald)
+            put(m, [(kx - 6, ky, kz - 1), (hock[0] + 0.5, ay, hock[2] + 5), (hock[0] - 1.6, ay, hock[2] + 0.6), (hock[0] + 0.6, ay, hock[2] - 3)], [1.2, 0.9, 1.5, 0.9], "hide", leg, count=9, sides=7, sub=1, **bald)
+            heel = hock
+        for i in range(8):
+            # Outside and behind, one lock over the other
+            t, out = (0.02, 0.30, 0.58, 0.86)[i // 2], i % 2
+            p = np.array(hip) * (1 - t) + np.array(knee) * t
+            big = (6.6 if front else 7.6) * (1 - 0.5 * t)
+            clump(m, p + np.array((1.5 if out else -big * 0.85, side * big * (0.85 if out else 0.3), 1)), (0.1 if out else -0.9, side * (1 if out else 0.3), 0), (-0.45, side * 0.05, -0.9), 14 - 4 * t, 3.9 - 1.2 * t, leg, **coat)
+        put(m, [(ax - 2.5, ay, 4.2), (ax + 1.5, ay, 5.4), (ax + 5.5, ay, 4.4)], [3.0, 3.9, 3.5], "hide", f"foot_{k}", count=6, sides=10, sub=1, **bald)
+        for i in range(4):
+            y, far = ay + (i - 1.5) * 2.7 * side, 1.5 - abs(i - 1.5)
+            put(m, [(ax + 4, y, 4.4), (ax + 7 + far, y + (i - 1.5) * 0.5 * side, 4.9), (ax + 9.5 + far, y + (i - 1.5) * 0.7 * side, 2.6)], [1.9, 2.1, 1.8], "hide", f"foot_{k}", count=6, sides=7, sub=1, **bald)
+            prick(m, (ax + 10.5 + far, y + (i - 1.5) * 0.8 * side, 3.0), (1, 0, -0.1), 5.2, 1.25, f"foot_{k}", (0.5, 0, -2.6), colors="HORNS", share=1.1)
+        for i, (x, y, z, long) in enumerate(((heel[0] - 2, heel[1] + side, heel[2] + 1, 11), ((kx + ax) / 2 - 2, ay + 2 * side, (kz + az) / 2, 8))):
+            prick(m, (x, y, z), (-0.9, 0.35 * side, 0.45), long, 1.5, f"shin_{k}", (0, 0, 2))
+        if k in ("fr", "bl"):
+            # Wound around the leg that it broke
+            turn = [(float(np.interp(t, (0, 1), (kx, ax))) + 3.8 * math.cos(2.2 * math.tau * t), float(np.interp(t, (0, 1), (ky, ay))) + 3.8 * math.sin(2.2 * math.tau * t), float(np.interp(t, (0, 1), (kz - 2, az + 5)))) for t in (i / 14 for i in range(15))]
+            if k == "bl":
+                turn = [(x - 4.5 * math.sin(math.pi * i / 14), y, z) for i, (x, y, z) in enumerate(turn)]
+            cane(m, turn, [0.9, 1.1, 0.9], leg, 51 + hx, 5, 4.0, sides=6, count=28)
+        m.blood((ax + 8, ay, 2), 9, 0.95 if front else 0.35)
+
+    # A long head, all jaw
+    put(m, [(25, 0, 61), (33, 0, 65), (42, 0, 69)], [9.5, 8.6, 8.0], "fur", neck, count=9, sides=14, sub=1, **coat)
+    m.add(ball(9.4, 7.6, 7.4, 16, 12), "fur", (49, 0, 70), bone="head", sub=2, detail=0.5, **coat)
+    put(m, [(52, 0, 70.5), (62, 0, 67.8), (73, 0, 65.4), (82, 0, 63.6)], [6.9, 4.9, 4.0, 3.3], "hide", "head", count=13, sides=12, sub=1, **bald)
+    put(m, [(53, 0, 76), (62, 0, 72.0), (73, 0, 68.8), (81, 0, 66.6)], [1.6, 1.6, 1.3, 1.1], "hide", "head", count=9, sides=7, sub=1, **bald)
+    m.add(ball(2.7, 2.9, 2.3, 10, 8), "cured", (84.2, 0, 65.0), bone="head", sub=1, colors="PITCH")
+    for side in (1, -1):
+        f = mirrored(side)
+        put(m, [f(60, 2.4, 73.6), f(56, 6.2, 76.0), f(49, 8.2, 74.4)], [1.5, 2.3, 1.4], "fur", "head", count=8, sides=8, sub=1, **coat)
+        put(m, [f(64, 4.6, 65.5), f(57, 7.0, 66.2), f(49, 8.6, 67)], [1.1, 1.8, 1.4], "hide", "head", count=8, sides=8, sub=1, **bald)
+        m.press(f(58.5, 6.4, 71.4), (4.4, 3.4, 3.0), 3.6, (-0.55, -0.85 * side, 0), "fur")
+        # Lips drawn back to the cheek, as far as the thorns have pulled them
+        put(m, [f(49, 7.4, 61.5), f(57, 5.8, 62.4), f(68, 4.0, 61.8), f(79, 2.9, 60.6), f(84, 1.0, 60.6)], [1.3, 1.5, 1.4, 1.2, 0.9], "flesh", "head", count=14, sides=7, sub=0, fuse="gum")
+        for i, (x, y, long, r) in enumerate(((82.5, 1.4, 4.5, 0.95), (78.5, 3.0, 11.5, 1.6), (74, 3.6, 5.5, 1.1), (69.5, 4.1, 7.0, 1.3), (64.5, 4.8, 6.0, 1.4), (59.5, 5.5, 6.5, 1.5))):
+            tooth(m, f(x, y, 61.2), (0.06, 0.10 * side, -1), long, r, "head", (-1.0, 0, 0))
+        # The lower jaw hangs in two halves
+        put(m, [f(46, 6.6, 62), f(52, 7.2, 53.5), f(62, 6.2, 48.2), f(73, 4.0, 45.6), f(79, 2.2, 46.0)], [2.4, 2.9, 2.3, 2.0, 1.7], "hide", "jaw", count=16, sides=9, sub=1, colors="SALLOW", tint=(0.70, 0.61, 0.68), fuse=f"jaw{side}")
+        put(m, [f(55, 6.2, 54.0), f(64, 5.2, 50.4), f(73, 3.6, 48.0), f(79, 2.2, 47.8)], [1.0, 1.4, 1.3, 0.9], "flesh", "jaw", count=10, sides=7, sub=0, fuse=f"gum{side}")
+        for i, (x, y, z, long, r) in enumerate(((79, 2.4, 47.6, 9.5, 1.45), (74, 3.8, 48.0, 5.0, 1.1), (69, 4.8, 49.2, 6.5, 1.25), (63.5, 5.6, 50.6, 5.0, 1.3), (58, 6.2, 52.6, 5.5, 1.4))):
+            tooth(m, f(x, y, z), (0.05, 0.16 * side, 1), long, r, "jaw", (-0.8, 0, 0))
+        put(m, [f(50, 6.4, 62), f(54.5, 6.8, 57.5), f(55, 6.3, 53)], [1.2, 1.7, 1.2], "flesh", along(["head", "jaw"], [61, 55]), count=7, sides=7, sub=0)
+        # Ears, and one of them in rags
+        tip = [f(42, 6.0, 75), f(36, 9.6, 83), f(28, 12.5, 90), f(21, 13.5, 93)] if side > 0 else [f(42, 6.0, 75), f(36, 9.8, 81), f(29, 13, 84)]
+        put(m, tip, [3.2, 4.0, 2.6, 0.2], "fur", "head", count=10, sides=9, flat=0.36, sub=1, **{**coat, "fuse": None})
+    m.add(ball(10, 4.4, 2.2, 12, 8), "gore", (60, 0, 62.5), (0, 8, 0), bone="head", sub=1, tint=(0.6, 0.5, 0.5))
+    put(m, [(50, 0, 58), (58, 1, 53), (66, 2.5, 51.6), (72, 6.5, 48.5), (74, 9.6, 41), (73, 10, 33)], [2.4, 3.0, 2.8, 2.5, 2.0, 0.6], "flesh", "jaw", count=18, sides=9, flat=0.55, sub=0, tint=(1.0, 0.60, 0.74))
+    for p, long in (((79, 1.6, 45), 11), ((66, -5.8, 46.5), 8), ((73, 10, 34), 6)):
+        drip(m, p, long, 0.95, "jaw", long)
+    m.add(ball(2.3, 2.3, 1.7, 10, 8), "eye", (57.3, 5.6, 71.2), (20, 0, 24), bone="head", sub=1, share=0.8, color=(1.0, 0.13, 0.03), glow=0.95)
+    # Through the other eye it came to the light
+    m.add(ball(2.8, 1.8, 2.5, 9, 7), "flesh", (57.2, -6.0, 71.0), bone="head", sub=1)
+    cane(m, [(52, -3.5, 68), (59, -8.0, 72.5), (60, -13.5, 81), (52, -17, 92), (39, -17, 99), (26, -13, 101)], [1.9, 1.8, 1.7, 1.4, 1.0, 0.12], "head", 61, 9, 7.0, (-0.2, 0, 0.3), skip=0.2)
+    rose(m, (60.5, -13.8, 82), (0.7, -0.6, 0.4), 3.8, "head", 2)
+
+    # The bridle
+    for side in (1, -1):
+        f = mirrored(side)
+        cane(m, [f(62, 0, 55.5), f(61, 6.5, 56.6), f(56, 9.6, 62), f(46, 10.6, 69), (34, 9.6 * side, 75), (24, 5.0 * side, 75), (17, 2.5 * side, 69)], [1.25, 1.35, 1.3, 1.25, 1.1], neck, 71 + side, 10, 5.0, (-0.1, 0, 0.2), skip=0.15, sides=7, count=28)
+
+    # The tail was the first thing it took
+    tail = along(["body", "tail", "tail2", "tail3"], [-38, -44, -62, -78], 0)
+    put(m, [(-38, 0, 58), (-47, 0, 56), (-56, 0, 53)], [3.6, 3.4, 1.4], "fur", tail, count=8, sides=9, sub=1, **coat)
+    for i, x in enumerate((-41, -46, -50)):
+        clump(m, (x, 0, 57 - i), (0, (-1) ** i, 0.1), (-0.8, 0.1 * (-1) ** i, -0.5), 12, 2.8, tail, **coat)
+    cane(m, [(-44, 0, 56), (-56, 0, 53.5), (-68, 1, 54), (-80, 0, 57), (-93, -2, 66)], [2.0, 2.2, 1.9, 1.4, 0.12], tail, 81, 9, 9.5, (-0.3, 0, 0))
+
+    m.blood((76, 0, 52), 15, 1.0)
+    m.blood((8, 12, 48), 13, 1.0)
+    m.blood((36, 0, 58), 12, 0.7)
+    for x, y, z in ((26, -2, 70), (13, 2, 70), (-4, -1, 67), (-20, 1, 65)):
+        m.blood((x, y, z), 9, 0.85)
+    m.melt, m.mud = 3, 7
+    near_to(m)
     scaled(m, 1.136, 1.0)
 
 
 def spore_shroom(m):
-    """He lay down in the wet leaves for one night. What grew out of him has kept his lungs, and has not stopped screaming with them."""
+    """He lay down in the wet leaves for one night. It grew up through him, needed the place where his head was, and wears the rest of him to walk in."""
     from courtiers import human_bones
+    from anatomy import drape
+    from anatomy import face as living_face
 
-    human_bones(m, hip=(0, 12, 24), knee=(5, 15, 15), ankle=(1, 15, 6), shoulder=(-8, 25, 50), elbow=(0, 42, 40), hand=(22, 41, 38), neck=62, weapon=False)
-    m.bone("jaw", (14, 0, 36), "body")
-    flesh = dict(colors="SWOLLEN", tint=(1.05, 0.96, 0.92))
-    lean = lambda x, y, z: (x - 0.42 * max(0.0, z - 16), y, z)
+    human_bones(m, hip=(0, 7.5, 37), knee=(6, 10, 21), ankle=(-1, 11, 6), shoulder=(-4, 15, 61), elbow=(-7, 24, 45), hand=(8, 27, 30), neck=66, weapon=False)
+    m.bone("jaw", (13, 2, 44), "body")
+    chance = random.Random(8)
+    dead = dict(fuse="skin", colors="LIVID", tint=(1.02, 0.95, 0.90), sub=1)
+    fungus = dict(tint=(1.0, 0.92, 0.80))
+    spine = along(["hips", "body"], [36, 46])
     for side, s in ((1, "l"), (-1, "r")):
         f = mirrored(side)
-        put(m, [f(-1, 10, 30), f(2, 13.4, 22), f(5, 15, 15), f(1.5, 15, 8)], [11, 10.5, 9, 7.6], "bloated", along([f"leg_{s}", f"shin_{s}"], [19, 12]), count=12, sides=12, fuse="skin", sub=1, **flesh)
-        put(m, [f(-4, 15, 5), f(4, 15.2, 5.6), f(13, 15.8, 4.0)], [6.5, 7.5, 6.4], "bloated", f"foot_{s}", count=8, sides=11, fuse="skin", sub=1, dead=(12, 0), **flesh)
+        leg = along([f"leg_{s}", f"shin_{s}"], [25, 17])
+        put(m, [f(-1, 6, 39), f(1.5, 8.6, 31), f(6, 10, 21), f(1.6, 10.6, 14), f(-1, 11, 6)], [6.2, 5.2, 3.7, 3.4, 2.5], "living", leg, count=18, sides=11, **dead)
+        m.add(ball(2.5, 2.9, 3.0, 9, 7), "living", f(8.6, 10, 21.5), bone=f"shin_{s}", **dead)
+        put(m, [f(-4, 11, 3.6), f(1, 11.2, 4.8), f(7, 12, 3.2), f(11, 12.6, 2.2)], [2.7, 3.2, 3.2, 2.2], "living", f"foot_{s}", count=8, sides=9, **dead)
         for i in range(5):
-            y = 9.6 + i * 2.9
-            put(m, [f(13, y, 3.6), f(18, y * 1.02, 3.2), f(21.5 - abs(i - 1), y * 1.03, 2.0)], [2.6, 2.5, 1.5], "bloated", f"foot_{s}", count=6, sides=8, fuse="skin", sub=1, dead=(12, 0), **flesh)
-    trunk = [(0, 0, 13, 0, 0), (0, 0, 14, 15, 18), (1, 0, 20, 25, 28), (1, 0, 31, 27.5, 31), (0, 0, 43, 24, 28), (0, 0, 54, 21, 25), (0, 0, 64, 17, 20), (0, 0, 72, 12, 14), (0, 0, 78, 0, 0)]
-    verts, faces = loft(trunk, 20)
-    m.add(([lean(*v) for v in verts], faces), "bloated", bone=along(["body", "head"], [56, 68]), sub=2, fuse="skin", path=[lean(0, 0, 14), lean(0, 0, 78)], **flesh)
-    for z, r in ((24, 29), (46, 26)):
-        for side in (1, -1):
-            put(m, [lean(r * 0.55, side * r * 0.95, z), lean(0, side * r * 1.1, z + 2), lean(-r * 0.7, side * r * 0.8, z + 4)], [2.5, 5, 2.5], "bloated", "body", count=9, sides=9, fuse="skin", sub=1, **flesh)
-
-    # A mouth from the chest to the belly
-    m.press(lean(28, 0, 36), (18, 14, 20), 17, (-1, 0, -0.4), "skin")
-    m.add(ball(8, 13, 17, 14, 10), "gore", lean(13, 0, 35), (0, -18, 0), bone="body", sub=1, tint=(0.42, 0.34, 0.38))
-    lip = [lean(27 + (-4.5 if abs(k - 7) > 5 else 0.6), 15.5 * math.sin(math.tau * k / 14), 36 + 18.5 * math.cos(math.tau * k / 14)) for k in range(15)]
-    put(m, lip[3:12], [2.4, 3.6, 4.2, 4.6, 4.9, 4.6, 4.2, 3.6, 2.4], "flesh", "jaw", count=22, sides=10, sub=1)
-    put(m, lip[10:14] + lip[:5], [2.4, 3.2, 3.6, 3.8, 3.8, 3.8, 3.6, 3.2, 2.4], "flesh", "body", count=22, sides=10, sub=1)
-    chance = random.Random(8)
+            y = 9.4 + i * 1.6
+            put(m, [f(9, y, 2.4), f(13.6 - abs(i - 1) * 0.8, y * 1.04, 1.3)], [1.35, 0.8], "living", f"foot_{s}", count=5, sides=7, **dead)
+        # Roots have found the ground through his soles and his shins
+        for i in range(4):
+            a = math.radians(50 + 75 * i + 20 * side)
+            put(m, [f(-1 + 2 * math.cos(a), 11 + 2 * math.sin(a), 9), f(1 + 6.5 * math.cos(a), 11.5 + 6 * math.sin(a), 4), f(1 + 11 * math.cos(a + 0.3), 11.5 + 9.5 * math.sin(a + 0.3), 1.0)], [1.3, 1.1, 0.25], "silk", f"foot_{s}", count=8, sides=6, sub=0, **fungus)
+    trunk = [(-0.5, 0, 31, 6.0, 8.5), (0, 0, 36, 8.0, 10.6), (1.5, 0, 43, 6.8, 8.6), (0.5, 0, 50, 8.6, 11.0), (-2, 0, 57, 9.4, 13.4), (-4.5, 0, 63, 7.6, 12.4), (-5.5, 0, 67, 5.0, 6.0), (-5.5, 0, 68, 0, 0)]
+    m.add(loft(trunk, 20), "living", bone=spine, path=[(0, 0, 31), (-4, 0, 68)], **{**dead, "sub": 2})
+    for i in range(6):
+        z = 62 - i * 3.5
+        both(m, [on_body(trunk, a, z - 4.5 * math.sin(math.radians(a)) * (a < 110) + 1, 0.1) for a in (34, 60, 95, 135, 165)], [0.5, 1.15, 1.25, 1.1, 0.6], "living", lambda s: "body", count=12, sides=6, **dead)
     for i in range(9):
-        a = -62 + i * 15.5
-        y = 13.5 * math.sin(math.radians(a))
-        x, high, low = 27 - abs(y) * 0.16, 36 + 16.5 * math.cos(math.radians(a)), 36 - 16.5 * math.cos(math.radians(a))
-        long = chance.uniform(6, 11)
-        if i != 6:
-            put(m, [lean(x, y, high + 1), lean(x + 1, y, high - long * 0.5), lean(x, y * 0.96, high - long)], [1.9, 1.6, 0.2], "bone", "body", count=6, sides=7, sub=0, share=1.5)
-        if i != 2:
-            put(m, [lean(x, y * 0.95, low - 1), lean(x + 1, y * 0.95, low + long * 0.4), lean(x, y * 0.92, low + long * 0.8)], [1.9, 1.5, 0.2], "bone", "jaw", count=6, sides=7, sub=0, share=1.5)
-    put(m, [lean(14, 0, 28), lean(23, 1, 24), lean(30, 2, 20), lean(33, 3, 12)], [5.0, 5.6, 4.4, 1.2], "flesh", "jaw", count=12, sides=10, flat=0.6, sub=1, tint=(1.0, 0.66, 0.80))
-    for y, long in ((-6, 9), (1, 15), (7, 8)):
-        put(m, [lean(30, y, 18), lean(31, y, 12), lean(30, y, 17 - long)], [1.1, 0.9, 1.3], "gore", "jaw", count=6, sides=6, sub=0)
+        x, _, rx, _ = (float(np.interp(36 + i * 3.6, [r[2] for r in trunk[:-1]], [r[k] for r in trunk[:-1]])) for k in (0, 1, 3, 4))
+        m.add(ball(1.8, 1.7, 1.9, 8, 6), "living", (x - rx - 0.3, 0, 36 + i * 3.6), bone=spine, **dead)
+    both(m, [(-10, 5, 64), (-12.5, 9.5, 58), (-10, 7.5, 52)], [1.4, 3.0, 1.0], "living", lambda s: "body", count=8, sides=8, **dead)
+    for side, s in ((1, "l"), (-1, "r")):
+        f = mirrored(side)
+        arm = along([f"arm_{s}", f"fore_{s}"], [49, 41])
+        put(m, [f(-4, 10, 62), f(-4, 15.5, 61), f(-5.6, 20, 53), f(-7, 24, 45), f(-1, 25.6, 38), f(7, 27, 31)], [4.2, 4.3, 3.1, 2.8, 2.9, 1.9], "living", arm, count=20, sides=10, **dead)
+        m.add(ball(2.2, 2.1, 2.4, 8, 6), "living", f(-9, 24, 44.5), bone=f"fore_{s}", **dead)
+        hand(m, side, f(7.5, 27, 30.6), f(0.55, 0.05, -0.85), paint="living", size=1.12, seed=8 + side, curl=0.5, spread_out=1.5, fuse=f"hand_{s}", bone=f"palm_{s}", front=(0.8, 0, 0.5), colors="LIVID", tint=(0.72, 0.56, 0.58), claws="horn")
+        m.blood(f(13, 27, 22), 8, 0.9)
+    m.add(drape([(0, 8.8, 11.4, 39), (0.4, 10.4, 13.2, 33), (1.2, 12.5, 15.6, 24), (1.0, 13.6, 17, 16)], 7, 8, 1.4, 56, 12, tear=9, gathers=14, gather=0.4, lining=1.5), "wool", bone=along(["hips", "hips"], [40, 20]), sub=1, colors="SHROUDS", tint=(0.72, 0.64, 0.66), share=0.7)
+    put(m, [on_body(trunk, a, 38.5, 1.0) for a in range(0, 361, 24)], [0.9] * 3, "rope", "hips", count=34, sides=7, thick=0.9, sub=0)
 
-    # What is left of his face, pulled long by the weight of the cap
+    # Split from the throat to the navel, and the stalk stands in him like a spine
+    m.press((9, 0, 52), (9, 6.5, 13), 9.5, (-1, 0, 0), "skin")
     for side in (1, -1):
         f = mirrored(side)
-        m.press(lean(*f(20, 9.5, 62)), (9, 6, 9), 7, (-1, 0, -0.3), "skin")
-        m.add(ball(4.4, 5.0, 6.4, 11, 8), "gore", lean(*f(12.0, 9.6, 61)), bone="head", sub=1, tint=(0.3, 0.26, 0.3))
-        m.add(ball(2.0, 2.3, 2.7, 11, 8), "eye", lean(*f(16.4, 9.6, 60)), (side * 14, -20, side * 20), bone="head", sub=1, share=0.9, color=(1.0, 0.36, 0.05), glow=0.9)
-        put(m, [lean(*f(17, 4, 68)), lean(*f(17, 11, 70)), lean(*f(10, 17, 64))], [2.2, 3.4, 2.0], "bloated", "head", count=8, sides=8, fuse="skin", sub=1, **flesh)
-        for dy, long in ((9, 20), (12, 12)):
-            put(m, [lean(*f(19, dy, 56)), lean(*f(23, dy * 1.05, 49)), lean(*f(25, dy * 1.1, 56 - long))], [1.5, 1.6, 0.5], "gore", "body", count=8, sides=7)
-        # Arms
-        s = "l" if side > 0 else "r"
-        put(m, [f(-10, 18, 50), f(-8, 25, 50), f(-4, 34, 45), f(0, 42, 40), f(10, 42, 39.5), f(21, 41, 38)], [6, 5.6, 4.2, 3.9, 3.7, 2.8], "skin", (lambda s: lambda p: (lambda t: (((f"arm_{s}", 1 - t), (f"fore_{s}", t)) if 0.01 < t < 0.99 else ((f"arm_{s}" if t < 0.5 else f"fore_{s}", 1.0),)))(min(1.0, max(0.0, (p[0] + 4) / 8 if abs(p[1]) > 36 else 0.0))))(s), count=18, sides=10, fuse="skin", sub=1, **flesh)
-        hand(m, side, f(21, 41, 38), f(0.92, 0.0, 0.34), size=1.3, seed=8 + side, curl=0.35, spread_out=1.7, front=(0, -side * 0.5, 1.0), **flesh)
-
-    # The cap: wide, lopsided, hanging lower on one side
-    tilt = lambda x, y, z: (x * 0.9 - 30 - 0.42 * (z - 70), y, z + 4 - 0.12 * y + 0.40 * x)
-    lumps = [chance.uniform(0.91, 1.08) for _ in range(24)]
-    verts, faces = loft([(0, 0, 63, 0, 0), (0, 0, 62, 22, 24), (0, 0, 57, 38, 44), (0, 0, 62, 43, 50), (0, 0, 72, 40, 46), (0, 0, 83, 31, 36), (0, 0, 92, 18, 21), (0, 0, 97, 7, 8), (0, 0, 98, 0, 0)], 24)
-    verts = [tilt(x * lumps[i % 24], y * lumps[(i * 5) % 24], z) for i, (x, y, z) in enumerate(verts)]
-    hat = dict(bone="head", fuse="cap", colors="BRUISED")
-    m.add((verts, faces), "bloated", sub=2, path=[tilt(0, 0, 60), tilt(0, 0, 98)], detail=1.9, tint=(1.0, 0.72, 0.74), **hat)
-    for i in range(30):
-        a = math.tau * i / 30
+        put(m, [f(8.2, 1.0, 40.5), f(7.8, 5.6, 46), f(7.6, 6.8, 53), f(5.0, 5.6, 61), f(0.5, 4.5, 66.5)], [0.8, 1.7, 1.9, 1.7, 1.2], "flesh", "body", count=16, sides=8, sub=1, fuse="lips")
+        for i, z in enumerate((45, 50, 55, 60)):
+            put(m, [f(7.2 - 0.5 * i, 9.0, z + 1.5), f(9.4 - 0.7 * i, 6.0, z + 0.4), f(9.8 - 0.8 * i, 2.8 + (i % 2), z - 1.5)], [0.9, 1.25, 0.5], "bone", "body", count=8, sides=7, sub=0)
+    stalk = along(["body", "head"], [58, 72])
+    put(m, [(0, 0, 38), (1.5, 0, 48), (-1.5, 0, 59), (-6, 0, 69), (-9.5, 0, 82), (-12, 0, 92)], [2.6, 5.0, 5.0, 5.0, 5.8, 8.5], "silk", stalk, count=22, sides=14, sub=1, fuse="stalk", **fungus)
+    for i in range(9):
+        a = math.tau * i / 9
+        put(m, [(0.5 + 4.6 * math.cos(a), 4.6 * math.sin(a), 50), (-5.5 + 5.0 * math.cos(a + 0.2), 5.0 * math.sin(a + 0.2), 69), (-11 + 7 * math.cos(a + 0.4), 7 * math.sin(a + 0.4), 88)], [0.6, 0.95, 0.6], "silk", stalk, count=14, sides=6, sub=0, fuse="stalk", **fungus)
+    for i in range(14):
+        # A collar of torn skin where his neck was, and the veil that hangs from the stalk
+        a = math.tau * i / 14
         c, v = math.cos(a), math.sin(a)
-        put(m, [tilt(13 * c, 15 * v, 60), tilt(26 * c, 30 * v, 54), tilt(39 * c, 45 * v, 57)], [1.0, 2.5, 1.0], "flesh", "head", count=7, sides=6, flat=0.45, sub=0, colors="SWOLLEN", share=0.6)
-    for angle, r, z, size, ripe in ((8, 36, 82, 8, False), (62, 33, 86, 7, True), (118, 38, 80, 8.5, False), (175, 30, 88, 7, True), (228, 37, 82, 8, False), (290, 33, 86, 7.5, True), (330, 41, 75, 6, True), (30, 12, 97, 8, False), (205, 13, 96, 6, True), (95, 20, 93, 5, False), (262, 22, 92, 5, False), (350, 24, 91, 5, True), (145, 24, 91, 5.5, False)):
-        a = math.radians(angle)
-        x, y, h = tilt(r * 0.84 * math.cos(a), r * 0.93 * math.sin(a), z - 1.5)
-        if ripe:
-            m.add(ball(size * 0.95, size * 0.95, size * 0.85, 12, 9), "egg", (x, y, h), bone="head", sub=1, lit=0.5, middle=(x, y, h + size * 0.3), wide=size * 1.7, tint=(1.0, 0.42, 0.26))
-        else:
-            # Burst already
-            m.add(ball(size, size, size * 0.62, 12, 8), "bloated", (x, y, h - 1), sub=1, tint=(1.1, 0.70, 0.66), **hat)
-            m.press((x, y, h + size * 0.6), size * 0.72, size * 0.75, (0, 0, -1), "cap")
-    for angle, long in ((-52, 20), (-20, 13), (4, 9), (24, 22), (58, 14), (110, 17), (-104, 21), (165, 16), (-76, 12), (84, 10)):
-        a = math.radians(angle)
-        x, y, z = tilt(40 * math.cos(a), 46 * math.sin(a), 59)
-        put(m, [(x, y, z + 1), (x, y, z - long * 0.55), (x, y, z - long)], [2.2, 1.1, 1.8], "gore", "head", count=7, sides=7, sub=0)
-    # His scalp went up with it
-    locks = []
-    for angle in range(24, 340, 11):
-        a = math.radians(angle + chance.uniform(-4, 4))
-        locks.append((tilt(41 * math.cos(a), 47 * math.sin(a), 62), (math.cos(a), math.sin(a), -0.6)))
-    strands(m, [l for k, l in enumerate(locks) if k % 4 != 1], 44, "head", 27, width=2.1, wild=2.4)
-    for i in range(5):
-        # Ribs, pushed out by what fills him now
-        for side in (1, -1):
-            put(m, [lean(20, side * 19, 53 - i * 6), lean(10, side * 29, 52 - i * 6), lean(-6, side * 31, 54 - i * 6)], [0.6, 1.8, 1.0], "bone", "body", count=8, sides=7, sub=0)
-    for p, q, r in (((8, -28, 84), (20, -14, 88), (28, 2, 82)), ((-20, 26, 90), (-6, 34, 80), (6, 38, 68))):
-        m.gash([tilt(*p), tilt(*q), tilt(*r)], 3.0, 3.2, only="cap")
-    for angle in range(-80, 81, 20):
-        a = math.radians(angle)
-        m.blood(tilt(41 * math.cos(a), 47 * math.sin(a), 62), 10, 0.75)
-    # Fingers of other people's hands, used as roots and as ornaments
-    for angle, r in ((20, 30), (150, 31), (-140, 29), (-50, 31)):
-        a = math.radians(angle)
-        x, y = r * math.cos(a), r * math.sin(a)
-        hand(m, 1 if angle > 0 else -1, (x - 6, y, 22 if abs(angle) > 90 else 14), (math.cos(a), math.sin(a), 0.9), size=0.72, bone="body", fuse=f"root{angle}", colors="LIVID", claws=None, seed=angle + 200, curl=0.5, front=(-math.sin(a), math.cos(a), 0))
-    m.blood(lean(30, 0, 18), 15, 1.0)
-    m.blood((24, 0, 10), 14, 0.9)
-    for side in (1, -1):
-        m.blood((26, 41 * side, 40), 10, 0.8)
-    m.mud = 12
-    scaled(m, 1.016)
+        put(m, [(-4.8 + 4.6 * c, 5.4 * v, 65.5), (-5.6 + 6.8 * c, 7.4 * v, 68.6), (-5.6 + 9 * c, 9.5 * v, 66.5 - 3.5 * (i % 3))], [1.6, 1.6, 0.4], "flesh", "body", count=7, sides=7, flat=0.6, sub=0)
+        put(m, [(-8 + 5.5 * c, 5.6 * v, 78), (-8 + 10 * c, 10 * v, 75.5), (-7.6 + 12 * c, 12 * v, 69 - 4 * ((i * 5) % 3))], [1.6, 2.5, 0.5], "silk", "head", count=8, sides=7, flat=0.35, sub=0, **fungus)
+
+    # His head. It hangs by the skin of his neck in front of his heart, and it has not been told
+    place = frame_at((15.5, 2.0, 50.5), (1, 0.12, -0.16), (0.10, 0.30, 1), 0.80)
+    living_face(m, place, bone="body", fuse="face", nose=0.4, heavy=0.8, eyes=(1.0, 0.56, 0.08), glow=0.85, scowl=-0.6, colors="LIVID", tint=(1.05, 0.93, 0.88))
+    m.press(place((10.6, 0, -9.4)), (4.2, 2.3, 3.0), 4.6, tuple(-place.axes[:, 0]), "face")
+    put(m, [place((4, 5.6, -8)), place((7.8, 4.2, -14.5)), place((10.0, 0, -17.2)), place((7.8, -4.2, -14.5)), place((4, -5.6, -8))], [1.4, 1.5, 1.7, 1.5, 1.4], "living", "jaw", count=17, sides=9, sub=1, fuse="chin", colors="LIVID", tint=(1.05, 0.93, 0.88))
+    m.add(moved(place, ([(x + 5.6, y, z - 12) for x, y, z in ball(4.4, 3.6, 4.6, 10, 8)[0]], ball(4.4, 3.6, 4.6, 10, 8)[1])), "gore", bone="jaw", sub=1, dark=0.35)
+    for i in range(6):
+        y = -2.9 + i * 1.16
+        tooth(m, place((10.3 - 0.2 * abs(y), y, -9.0)), tuple(-place.axes[:, 2]), 1.9, 0.5, "body")
+        tooth(m, place((9.3 - 0.25 * abs(y), y, -15.2)), tuple(place.axes[:, 2]), 1.7, 0.48, "jaw")
+    put(m, [place((-5, 0, -3)), (6, 1, 58), (1, 1.5, 65)], [4.6, 2.6, 2.4], "living", "body", count=9, sides=9, flat=0.6, **{**dead, "fuse": "face"})
+    strands(m, [(place((4 * math.cos(a) - 2, 7.4 * math.sin(a), 9.0)), tuple(place.axes @ np.array([0.5 * math.cos(a), math.sin(a), 0.3]))) for a in (math.radians(d) for d in range(50, 311, 29))], 44, "body", 17, width=1.7, wild=1.4)
+    for p, long in (((9.6, 1.5, -17), 11), ((9.6, -2, -16.6), 16), ((7, 3.5, -15), 7)):
+        drip(m, place(p), long, 0.85, "jaw", long)
+
+    # The cap. What he would have been proud of is that it is beautiful
+    cap = frame_at((-11, 0, 82), (0.88, 0.05, 0.47), (-0.47, 0.13, 0.87), 1.0)
+    wave = [chance.uniform(0.94, 1.06) for _ in range(28)]
+    verts, faces = loft([(0, 0, 9, 0, 0), (0, 0, 8.5, 10, 10), (0, 0, 4, 29, 31), (0, 0, -1.5, 39, 42), (0, 0, -1, 42, 45.5), (0, 0, 4, 42.5, 46), (0, 0, 12, 37.5, 40.5), (0, 0, 20.5, 27, 29), (0, 0, 26.5, 14, 15), (0, 0, 28.5, 0, 0)], 28)
+    def streaks(q):
+        """Dark lines that run in from the rim."""
+        u, v, _ = ((q - np.array(cap((0, 0, 0)))) @ cap.axes).T
+        a, r = np.arctan2(v, u), np.hypot(u / 42, v / 45)
+        return np.clip((r - 0.42) * 2.4, 0, 0.9) * np.clip(0.25 + 0.9 * np.sin(23 * a + 3 * np.sin(5 * a)) + 1.6 * np.clip(r - 0.86, 0, 1) * 4, 0, 1)
+    shape = lambda x, y, z, i: (x * wave[i % 28], y * wave[(i * 5) % 28], z - (2.6 * math.sin(4 * math.atan2(y, x) + 0.6) + 1.6 * math.sin(7 * math.atan2(y, x))) * min(1, math.hypot(x, y) / 42) ** 3)
+    m.add(moved(cap, ([shape(*v, i) for i, v in enumerate(verts)], faces)), "cured", bone="head", fuse="cap", sub=2, colors="CRIMSONS", tint=(0.84, 0.66, 0.72), detail=0.7, pattern=streaks, second="CHITINS")
+    m.add(moved(cap, loft([(0, 0, 7, 0, 0), (0, 0, 5.6, 14, 15), (0, 0, 1.2, 31, 33), (0, 0, 1.0, 31, 33), (0, 0, 9, 0, 0)], 24)), "egg", bone="head", sub=1, lit=0.42, middle=cap((4, 0, 3)), wide=34, tint=(1.0, 0.62, 0.34), share=0.6)
+    for i in range(34):
+        a = math.tau * i / 34
+        c, v, k = math.cos(a), math.sin(a), 1 if i % 2 else 0.55
+        sag = 2.4 * math.sin(4 * a + 0.6) + 1.4 * math.sin(7 * a)
+        put(m, [cap(((38 - 27 * k) * c, (41 - 29 * k) * v, 5.0 * k + 0.6)), cap((28 * c, 30 * v, 0.2)), cap((39.5 * c, 42.5 * v, -2.0 - sag))], [0.5, 2.9, 0.9], "silk", "head", count=9, sides=6, flat=0.32, sub=0, tint=(1.05, 0.72, 0.56), share=0.75)
+    dome = lambda a, r: cap((42 * r * math.cos(a), 45 * r * math.sin(a), 28.5 - 24.5 * r ** 2.3))
+    spots = [(chance.uniform(0, math.tau), math.sqrt(chance.uniform(0.02, 0.86))) for _ in range(90)]
+    kept = []
+    for a, r in spots:
+        p = np.array(dome(a, r))
+        if len(kept) < 24 and all(np.linalg.norm(p - q) > 9.5 for q in kept):
+            kept.append(p)
+            size, out = chance.uniform(2.2, 4.4), unit(p - np.array(cap((0, 0, -14))))
+            near = frame_at(tuple(p - out * 0.4), (out[2], 0.2, -out[0]), tuple(out), size)
+            if len(kept) in (4, 9, 15, 20):
+                # Ripe
+                m.add(moved(near, ball(1.35, 1.35, 1.25, 12, 9)), "egg", bone="head", sub=1, lit=0.62, middle=tuple(p + out * size * 0.5), wide=size * 2.2, tint=(1.0, 0.50, 0.20))
+            else:
+                m.add(moved(near, ([(x * (1 + 0.22 * math.sin(k * 2.1)), y * (1 + 0.2 * math.cos(k * 1.7)), z) for k, (x, y, z) in enumerate(ball(1, 1, 0.55, 9, 6)[0])], ball(1, 1, 0.55, 9, 6)[1])), "wax", bone="head", sub=1, fuse="warts", tint=(0.94, 0.86, 0.76))
+    for i in range(17):
+        a = math.tau * (i + chance.uniform(-0.3, 0.3)) / 17
+        sag = 2.4 * math.sin(4 * a + 0.6) + 1.4 * math.sin(7 * a)
+        p = cap((41 * math.cos(a), 44.5 * math.sin(a), -1.5 - sag))
+        drip(m, p, chance.uniform(6, 15), chance.uniform(0.9, 1.5), "head", i)
+        m.blood(p, 7, 0.7)
+    for line in (((20, 26), (27, 12), (40, 6)), ((-34, -22), (-22, -24), (-10, -14))):
+        m.gash([cap((x, y, 28.5 - 24.5 * (math.hypot(x / 42, y / 45)) ** 2.3)) for x, y in line], 2.6, 3.4, only="cap")
+
+    # Its children sit on him wherever he cannot reach
+    for x, y, z, way, size, bone in ((-9, 9, 62, (-0.5, 0.5, 1), 5.4, "body"), (-12, 3, 56, (-1, 0.1, 0.6), 4.2, "body"), (-11, -7, 60, (-0.8, -0.5, 0.8), 6.4, "body"), (-5, -15, 64, (-0.1, -0.6, 1), 5.0, "arm_r"), (-10, -2, 48, (-1, -0.2, 0.4), 3.4, "body"), (-7, 23, 48, (-0.5, 0.7, 0.8), 3.8, "arm_l"), (7, 6, 27, (0.7, 0.6, 0.5), 3.4, "leg_l"), (4, -5, 43, (1, -0.5, 0.6), 3.6, "body"), (7, -5.5, 46, (1, -0.3, 0.4), 2.6, "body")):
+        way = unit(np.array(way, float))
+        top = np.array((x, y, z)) + way * size * 1.15 + np.array((0, 0, size * 0.35))
+        put(m, [(x, y, z), tuple(np.array((x, y, z)) + way * size * 0.6), tuple(top)], [size * 0.30, size * 0.24, size * 0.30], "silk", bone, count=6, sides=8, sub=0, **fungus)
+        near = frame_at(tuple(top), (way[2], 0.1, -way[0]), (way[0] * 0.5, way[1] * 0.5, 1), size)
+        m.add(moved(near, loft([(0, 0, 0.16, 0, 0), (0, 0, -0.12, 0.80, 0.80), (0, 0, 0.0, 1.0, 1.0), (0, 0, 0.35, 0.8, 0.8), (0, 0, 0.56, 0.4, 0.4), (0, 0, 0.6, 0, 0)], 12)), "cured", bone=bone, sub=2, colors="CRIMSONS", tint=(1.05, 0.84, 0.86))
+    m.blood((8, 0, 44), 13, 0.9)
+    m.blood((4, 3, 24), 13, 0.7)
+    m.melt, m.mud = 3, 9
+    near_to(m, 0.58)

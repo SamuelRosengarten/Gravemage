@@ -1,0 +1,41 @@
+# Seraphine asleep at her loom, awake and in her three phases: needles and threads, puppets that feed her, the flood with its dry lanes.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone BloodAltar
+9 rpg.Teleport 4500 7640
+11.5 shot showui filename="@OUT@/01-sleeps.png"
+12 rpg.Peace 0
+12.5 rpg.SkipToBoss
+15 shot showui filename="@OUT@/02-wakes.png"
+18 shot showui filename="@OUT@/03-needle.png"
+19.5 shot showui filename="@OUT@/04-needle.png"
+21 shot showui filename="@OUT@/05-needle.png"
+22.5 shot showui filename="@OUT@/06-needle.png"
+24 shot showui filename="@OUT@/07-needle.png"
+25.5 shot showui filename="@OUT@/08-needle.png"
+27 shot showui filename="@OUT@/09-needle.png"
+28 rpg.BossPhase 2
+31.5 shot showui filename="@OUT@/10-bodies-fall.png"
+33.5 shot showui filename="@OUT@/11-puppets.png"
+35.5 shot showui filename="@OUT@/12-puppets.png"
+37.5 shot showui filename="@OUT@/13-puppets.png"
+39.5 shot showui filename="@OUT@/14-puppets.png"
+41 shot showui filename="@OUT@/15-star.png"
+42.5 shot showui filename="@OUT@/16-star.png"
+44 rpg.BossPhase 3
+44.8 shot showui filename="@OUT@/17-tears-the-cloth.png"
+45.3 shot showui filename="@OUT@/18-tears-the-cloth.png"
+47.5 shot showui filename="@OUT@/19-flood-warning.png"
+49.5 shot showui filename="@OUT@/20-flood.png"
+52 shot showui filename="@OUT@/21-flood.png"
+55 shot showui filename="@OUT@/22-flood.png"
+58 shot showui filename="@OUT@/23-flood.png"
+62 shot showui filename="@OUT@/24-scream.png"
+64 shot showui filename="@OUT@/25-scream.png"
+66 shot showui filename="@OUT@/26-scream.png"
+67 stat unit
+68 shot showui filename="@OUT@/27-frametime.png"
+68.5 rpg.Kill Enemies
+69.3 shot showui filename="@OUT@/28-falls.png"
+72 shot showui filename="@OUT@/29-dead.png"
+74 quit

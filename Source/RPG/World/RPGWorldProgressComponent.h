@@ -23,6 +23,8 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	/** Lifts the veil of the map around the player. */
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	// IRPGWorldProgress
 	virtual FName GetCurrentZone() const override;
@@ -31,11 +33,29 @@ public:
 	virtual bool IsZoneOpen(FName ZoneId) const override;
 	virtual bool CanTravel() const override;
 	virtual bool TravelTo(FName ZoneId) override;
+	virtual bool GetWorldMap(FRPGWorldMapView& OutView) const override;
+	virtual bool TravelToFire(FName FireId) override;
 	virtual FSimpleMulticastDelegate& OnWorldProgressChanged() override { return ProgressChanged; }
 
 	/** Where the saved character goes on, or the first area for a new one. Works before BeginPlay. */
 	FName GetStartZone() const;
 	void MarkCleared(FName ZoneId);
+	/** Every boss of an open world rises again, its door is shut, and the player begins at the first fire. Nothing else is lost. */
+	void BeginNextNight(const TArray<FRPGPlaceRow>& Places, FName BigBoss);
+
+	// An open world
+	bool IsFireLit(FName FireId) const;
+	void LightFire(FName FireId);
+	/** The character goes on from here. Saves. */
+	void RestAt(FName FireId);
+	FName GetLastFire() const;
+	/** The player has died there. Part of the gold stays behind, and the grave before this one is forgotten. */
+	void DigGrave(const FVector2D& At);
+	void CloseGrave();
+	const FRPGGrave& GetGrave() const;
+	/** Chests, shrines and the first death of each Wanderer. */
+	bool IsFound(FName Id) const;
+	void MarkFound(FName Id);
 
 private:
 	void HandleZoneEntered(FName ZoneId);

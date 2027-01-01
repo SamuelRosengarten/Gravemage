@@ -15,5 +15,7 @@ namespace RPGFocus
 
 	/** By the owner: the player and what flies from the player's hand, enemies, or loot. */
 	RPG_API void Mark(UPrimitiveComponent& Component);
+	/** The same as loot, whoever owns it: chests, shrines and cold watchfires. */
+	RPG_API void MarkThing(UPrimitiveComponent& Component);
 	RPG_API void Clear(UPrimitiveComponent& Component);
 }

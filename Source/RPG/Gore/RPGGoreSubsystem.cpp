@@ -1,10 +1,13 @@
 #include "Gore/RPGGoreSubsystem.h"
 
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGInterfaces.h"
 #include "Engine/World.h"
+#include "FX/RPGFXField.h"
 #include "GameFramework/Actor.h"
 #include "Gore/RPGGoreField.h"
 #include "HAL/IConsoleManager.h"
+#include "RPG.h"
 
 namespace RPGGore
 {
@@ -15,8 +18,27 @@ namespace RPGGore
 	/** A killing hit at least this large, relative to the victim's maximum health, tears it apart at level 1. */
 	constexpr float OverkillFraction = 0.4f;
 
+	/** The blow that is landing now. */
+	FRPGBlowLook GetBlow(const UObject* WorldContext)
+	{
+		const ARPGFXField* Effects = ARPGFXField::Get(WorldContext);
+		return Effects ? Effects->Blow : FRPGBlowLook();
+	}
+
+	/** Beasts have no arms and no human skull to lose. */
+	bool IsHuman(FName EnemyId)
+	{
+		static const FName Beasts[] = { TEXT("CrowSwarm"), TEXT("Broodling"), TEXT("BroodEgg"), TEXT("CarrionHound") };
+		return !MakeArrayView(Beasts).Contains(EnemyId);
+	}
+
 	FVector HitDirection(const AActor* Victim, const FRPGDamageInfo& Info)
 	{
+		const FRPGBlowLook Blow = GetBlow(Victim);
+		if (Blow.Kind != ERPGBlowKind::None && !Blow.Way.IsNearlyZero())
+		{
+			return Blow.Way;
+		}
 		if (!Info.Knockback.IsNearlyZero())
 		{
 			return Info.Knockback.GetSafeNormal2D();
@@ -75,7 +97,8 @@ void URPGGoreSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info,
 {
 	const int32 Level = RPGGore::CVarGore.GetValueOnGameThread();
 	const URPGHealthComponent* Health = URPGHealthComponent::Find(Victim);
-	if (Level <= 0 || !Field || !Health)
+	// There is no blood in straw.
+	if (Level <= 0 || !Field || !Health || Victim->ActorHasTag(TEXT("Straw")))
 	{
 		return;
 	}
@@ -84,7 +107,7 @@ void URPGGoreSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info,
 	const FVector Direction = RPGGore::HitDirection(Victim, Info);
 	const float Severity = FMath::Clamp(Applied / FMath::Max(1.f, Health->GetMaxHealth()), 0.02f, 1.f);
 
-	Field->Spray(Location, Direction, FMath::CeilToInt((6.f + 40.f * Severity) * Level * (Info.bCritical ? 1.5f : 1.f)), 1.f + Severity);
+	Field->Spray(Location, Direction, FMath::CeilToInt((6.f + 40.f * Severity) * Level * (Info.bCritical ? 1.5f : 1.f) * (0.8f + 0.25f * static_cast<int32>(RPGGore::GetBlow(Victim).Weight))), 1.f + Severity);
 	if (Info.bCritical)
 	{
 		Field->HitStop(0.035f);
@@ -110,6 +133,12 @@ void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 
 	const bool bTearApart = Level >= 2 || Event.bBoss || Event.KillingBlow.bCritical
 		|| Event.KillingBlow.Amount >= MaxHealth * RPGGore::OverkillFraction;
+	if (bTearApart && Enemy && Finish(Event, *Enemy, Direction))
+	{
+		Field->AddPool(Event.Location, 150.f);
+		Field->HitStop(0.09f);
+		return;
+	}
 	if (bTearApart)
 	{
 		if (Enemy)
@@ -117,9 +146,7 @@ void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 			// The corpse actor stays alive for its own cleanup. Only its body disappears.
 			Enemy->SetActorHiddenInGame(true);
 		}
-		// Beasts have no arms and no human skull to lose.
-		static const FName Beasts[] = { TEXT("CrowSwarm"), TEXT("Broodling"), TEXT("BroodEgg"), TEXT("CarrionHound") };
-		const bool bHuman = !MakeArrayView(Beasts).Contains(Event.EnemyId);
+		const bool bHuman = RPGGore::IsHuman(Event.EnemyId);
 		Field->Dismember(Event.Location, Direction, Event.KillingBlow.Element, Event.bBoss ? 3.f : bHuman ? 1.f : 0.55f, bHuman);
 	}
 	else
@@ -128,6 +155,40 @@ void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 	}
 	Field->AddPool(Event.Location, Event.bBoss ? 420.f : 130.f);
 	Field->HitStop(Event.bBoss ? 0.25f : 0.05f);
+}
+
+bool URPGGoreSubsystem::Finish(const FRPGEnemyKilledEvent& Event, AActor& Enemy, const FVector& Direction)
+{
+	const ERPGBlowDeath Death = RPGGore::GetBlow(this).Death;
+	// Bosses and those with a name over their health die in ways of their own.
+	const IRPGCampMember* Member = Cast<IRPGCampMember>(&Enemy);
+	if (Death == ERPGBlowDeath::None || Event.bBoss || !RPGGore::IsHuman(Event.EnemyId) || (Member && !Member->GetTitle().IsEmpty()))
+	{
+		return false;
+	}
+	const TCHAR* What = TEXT("is crushed");
+	bool bDone = false;
+	switch (Death)
+	{
+	case ERPGBlowDeath::Halves:
+		What = TEXT("is cut in two");
+		bDone = Field->CutInTwo(Enemy, Direction);
+		break;
+	case ERPGBlowDeath::Head:
+		What = TEXT("loses its head");
+		bDone = Field->Behead(Enemy, Direction);
+		break;
+	default:
+		bDone = Field->Crush(Enemy, Direction);
+		break;
+	}
+	if (bDone)
+	{
+		// What is left stays where the blow met it, instead of being thrown like a whole corpse. The body still moves by itself.
+		Enemy.SetActorTickEnabled(false);
+		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s %s"), *Event.EnemyId.ToString(), What);
+	}
+	return bDone;
 }
 
 void URPGGoreSubsystem::HandleZoneEntered(FName ZoneId)

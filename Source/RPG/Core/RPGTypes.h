@@ -101,7 +101,7 @@ enum class ERPGResource : uint8
 	Energy
 };
 
-/** How an oath is kept and broken. The code of each is in Oaths/. */
+/** Of the old rows in Oaths.json. Nothing uses them any more but the names of old saves. */
 UENUM(BlueprintType)
 enum class ERPGOathRule : uint8
 {
@@ -111,20 +111,6 @@ enum class ERPGOathRule : uint8
 	NoRest,
 	TrueAim,
 	ThreeWounds
-};
-
-UENUM(BlueprintType)
-enum class ERPGOathState : uint8
-{
-	/** No sworn weapon, or it has no oath. */
-	None,
-	/** Sworn, but there is no fight. */
-	Waiting,
-	Kept,
-	/** Kept, but about to be broken. */
-	Warning,
-	/** Until the next fight. */
-	Broken
 };
 
 /** One hit. Everything that hurts anything goes through URPGHealthComponent::ApplyDamage with one of these. */
@@ -153,6 +139,10 @@ struct RPG_API FRPGDamageInfo
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
 	FVector HitLocation = FVector::ZeroVector;
+
+	/** Which blow of the chain it was, from 1, or 0 for anything else. A strike out of a dash is the first. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")
+	int32 Blow = 0;
 
 	/** World-space launch velocity. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Damage")

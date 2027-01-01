@@ -13,6 +13,7 @@ import random
 import kit
 import kit_forest as forest
 import kit_ground
+import openwood
 import rpg_mesh as shapes
 import sleepers
 from courtyard import Stage
@@ -21,7 +22,7 @@ from courtyard import Stage
 MATERIALS = {
     "painted": {"bark_dead": (1.0, 1.3, 0.0), "leaves_red": (1.0, 1.0, 0.0), "forest_floor": (1.0, 1.0, 0.0), "forest_road": (0.9, 1.2, 0.0), "tent_cloth": (1.0, 1.0, 0.0)},
     "cutout": {"leaf_spray": 0.0, "decal_blood": 0.0},
-    "plain": {"fungus": ((0.06, 0.42, 0.34), 0.35, 0.0, (0.05, 1.0, 0.6), 0.25)},
+    "plain": {"fungus": ((0.06, 0.42, 0.34), 0.35, 0.0, (0.06, 1.0, 0.68), 1.1), "glow_cap": ((1.0, 1.0, 1.0), 0.42, 0.0, (1.0, 1.0, 1.0), 0.85)},
 }
 
 CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 110}
@@ -81,7 +82,7 @@ def edge(x, y):
 
 def outward(x, y):
     """The direction that leads away from the walkable ground."""
-    dx, dy = edge(x + 20, y) - edge(x - 20, y), edge(x, y + 20) - edge(x, y - 20)
+    dx, dy = openwood.walk(x + 20, y) - openwood.walk(x - 20, y), openwood.walk(x, y + 20) - openwood.walk(x, y - 20)
     size = math.hypot(dx, dy) or 1.0
     return dx / size, dy / size
 
@@ -100,9 +101,9 @@ def smooth(a, b, t):
 
 @functools.lru_cache(maxsize=None)
 def ground(x, y):
-    d = edge(x, y)
-    if d <= 0:
-        return 0.0
+    d = openwood.walk(x, y)
+    if edge(x, y) <= 0 or d <= 0:
+        return openwood.under("blackwood", x, y)
     gx, gy = outward(x, y)
     hill = 0.88 * gx - 0.47 * gy
     h = d * (0.5 if hill > 0 else 0.8) * hill
@@ -154,8 +155,9 @@ LOOK = {"Exposure": 0.72, "Fill": 1.55, "Moon": 5.2, "MoonPitch": -52, "MoonYaw"
         # Ash over the burnt camp, red leaves and fireflies in the thicket, blood from the branches of the grove
         "Life": [{"Kind": "Mist", "Count": 20}, {"Kind": "Ash", "Count": 46, "Area": [-1500, 300, 1700, 3300]},
                  {"Kind": "Leaves", "Count": 12, "Color": [0.95, 0.62, 0.42], "Area": [-1500, -1500, 9000, 4300]}, {"Kind": "Leaves", "Count": 34, "Area": [0, 4300, 9000, 8300]}, {"Kind": "Leaves", "Count": 16, "Area": [2500, 8300, 9000, 12500]},
-                 {"Kind": "Fireflies", "Count": 24, "Color": [0.55, 1.0, 0.8], "Area": [1300, 5300, 4600, 8300]}, {"Kind": "Fireflies", "Count": 12, "Area": [3500, 10000, 7000, 12500]},
-                 {"Kind": "Drips", "Count": 4, "Area": [-1500, -1500, 9000, 8300]}, {"Kind": "Drips", "Count": 4, "Blood": True, "Area": [3800, 8300, 7000, 10200]}]}
+                 {"Kind": "Fireflies", "Count": 60, "Color": [0.55, 1.0, 0.8], "Area": [-4000, 3000, 6000, 13000]}, {"Kind": "Fireflies", "Count": 26, "Area": [-4000, -4000, 9000, 4000]},
+                 {"Kind": "Drips", "Count": 4, "Area": [-1500, -1500, 9000, 8300]}, {"Kind": "Drips", "Count": 4, "Blood": True, "Area": [3800, 8300, 7000, 10200]}],
+        **openwood.CALM}
 
 ENCOUNTER = {
     "start": [0, -120],
@@ -199,7 +201,15 @@ def _floors():
     return result
 
 
-FLOORS = _floors()
+# The composed clearings. Around them lies the open forest of openwood.py.
+CLEARINGS = [_floors()[i:i + 4] for i in range(0, len(_floors()), 4)]
+
+
+def __getattr__(name):
+    """FLOORS are the clearings and the forest. Made when asked for, because the forest has to know its neighbours."""
+    if name == "FLOORS":
+        return [c for f in CLEARINGS + openwood.floors("blackwood") for c in f]
+    raise AttributeError(name)
 
 
 # The ground
@@ -221,7 +231,7 @@ def land(s):
     parts, step = {}, 115
 
     def part(x, y, name):
-        key = f"{name}{int((x + 3000) // 3200)}{int((y + 3000) // 3200)}"
+        key = f"{name}{int((x + 6400) // 3200)}{int((y + 6400) // 3200)}"
         if key not in parts:
             parts[key] = s.part(key)
         return parts[key]
@@ -231,19 +241,25 @@ def land(s):
         inside = 0.74 + 0.26 * min(1.0, max(0.0, -d) / 220)
         v = inside if d < 0 else 0.74 - 0.3 * min(1.0, d / 420)
         w = wobble(x * 0.6, y * 0.6)
-        v *= 0.92 + 0.08 * w
+        v = openwood.shade("blackwood", x, y, v) * (0.92 + 0.08 * w)
         return (v, v * (0.95 + 0.03 * w), v)
 
     uv = lambda p, size: (p[1] / size, -p[0] / size)
-    for i in range(-14, 82):
-        for j in range(-17, 122):
+    for i in range(-40, 90):
+        for j in range(-40, 128):
             x, y = i * step, j * step
             middle = edge(x + step / 2, y + step / 2)
-            if middle > 2700 or (middle > 1000 and ground(x, y) < -500 and y < 9000):
+            wild = openwood.walk(x + step / 2, y + step / 2)
+            if min(middle, wild + 1000) > 2700 or (wild > 1000 and ground(x, y) < -500 and y < 9000):
+                continue
+            if middle > 0 and not openwood.mine("blackwood", x, y, 260):
                 continue
             quad = [(q, w, ground(q, w)) for q, w in ((x, y), (x + step, y), (x + step, y + step), (x, y + step))]
             steep = max(q[2] for q in quad) - min(q[2] for q in quad) > step * 0.85
-            material = "cliff_rock" if steep else "forest_floor"
+            if steep:
+                openwood.crag(part(x, y, "Ground"), quad, lambda q: ((q[0] + q[1]) / kit.TILE["cliff_rock"], q[2] / kit.TILE["cliff_rock"]), tone)
+                continue
+            material = "forest_floor"
             part(x, y, "Ground").face(quad, [uv(q, kit.TILE[material]) for q in quad], material, [tone(q[0], q[1]) for q in quad], True)
 
     # Old paving, laid over the earth with a ragged edge
@@ -269,44 +285,18 @@ def land(s):
             river.face(points, [(q[1] / 560, -q[0] / 560) for q in points], "blood_water")
 
 
-def borders(s):
-    """Invisible walls: cells along the edge, joined into long boxes."""
-    size, runs = 80, {}
-    for i in range(-12, 84):
-        row, j = [], -14
-        while j < 150:
-            k = j
-            while k < 150 and 22 < edge((i + 0.5) * size, (k + 0.5) * size) < 190:
-                k += 1
-            if k > j:
-                row.append((j, k))
-            j = max(k, j + 1)
-        runs[i] = row
-    done = set()
-    for i, row in runs.items():
-        for span in row:
-            if (i, span) in done:
-                continue
-            k = i
-            while span in runs.get(k, ()):
-                done.add((k, span))
-                k += 1
-            s.block(i * size, k * size, span[0] * size, span[1] * size)
-
-
 # Filling in. Every place is tried and kept only if it stands free and hides nothing.
 
-class Planter:
+class Planter(openwood.Room):
     def __init__(self, s, seed):
         self.s, self.rng, self.taken = s, random.Random(seed), []
-
-    def free(self, x, y, radius):
-        return all((x - a) ** 2 + (y - b) ** 2 > (radius + r) ** 2 for a, b, r in self.taken)
 
     def put(self, prop, x, y, radius, yaw=0.0, scale=1.0, sink=0.0, tall=None, half=30, low=0.0):
         """tall is the height that must not hide the way. Returns whether the prop was placed."""
         z = ground(x, y) - sink
         if not self.free(x, y, radius) or (tall and hides(x, y, z + tall * scale, half * scale, z + low * scale)):
+            return False
+        if tall and tall >= 450 and self.crowded(x, y):
             return False
         self.taken.append((x, y, radius))
         self.s.put(prop, (x, y, z), yaw, scale)
@@ -318,6 +308,11 @@ def region(x, y):
     return smooth(2600, 6200, y + (x - 1500) * 0.3)
 
 
+def thicket_land(x, y):
+    """The one piece of the Blackwood where everything is red."""
+    return math.hypot(x - 2700, y - 6930) < 1750 + 120 * wobble(x * 0.7, y * 0.7)
+
+
 def woods(s, planter):
     rng = planter.rng
     pines = [kit.pine(11, 640), kit.pine(12, 780)]
@@ -325,10 +320,21 @@ def woods(s, planter):
     bare = [forest.bare_tree(3, 560), forest.bare_tree(4, 660)]
     red = [forest.red_tree(1, 560), forest.red_tree(2, 680), forest.red_tree(3, 480)]
     thorn = [forest.giant_thorn(4, 520), forest.giant_thorn(5, 400)]
-    for _ in range(9000):
-        x, y = rng.uniform(-1500, 8900), rng.uniform(-1900, 13400)
-        d = edge(x, y)
-        if not 105 < d < 1900 or rng.random() < d / 2600 or (d > 520 and ground(x, y) < -260 and y < 9400):
+    def kinds(x, y, dice):
+        turned = region(x, y)
+        if dice < 0.14 + 0.1 * (1 - turned):
+            return rng.choice(burnt if turned < 0.25 else bare), 110, 520, 120, 200
+        if rng.random() < 0.12 + turned * 0.74:
+            return rng.choice(red), 150, 680, 230, 180
+        return rng.choice(pines), 130, 780, 130, 0
+
+    import kit_wonders as wonders  # here, because it reads this file too
+    openwood.plant(s, "blackwood", planter, 71, kinds, landmarks=[(wonders.great_mother, 2700, 10300, 620), (wonders.burning_beacon, 5060, 7000, 420)], red=thicket_land)
+
+    for _ in range(16000):
+        x, y = rng.uniform(-4200, 9600), rng.uniform(-4200, 13400)
+        d = openwood.walk(x, y)
+        if not 105 < d < 1700 or edge(x, y) < 105 or not openwood.mine("blackwood", x, y) or rng.random() < d / 2400 or (d > 520 and ground(x, y) < -260 and y < 9400):
             continue
         z = ground(x, y)
         if y > 9500 and abs(river_side(x, y)) < RIVER_HALF + 90 and z < RIVER_Z + 60:
@@ -353,27 +359,31 @@ def woods(s, planter):
 def hedges(s, planter):
     """What grows along the edge of the walkable ground: high up the screen, low down the screen."""
     rng = planter.rng
-    bushes, shrubs = [forest.bush(1), forest.bush(2, 120)], [forest.shrub(1), forest.shrub(2, 75)]
+    greens, reds = openwood.soft(), openwood.soft(True)
     rocks, briar = [forest.boulder(1, 78), forest.boulder(2, 55)], [forest.brambles(1), forest.brambles(2, 260, 135)]
     fungus, wood = [forest.mushrooms(1), forest.mushrooms(2, 30)], [forest.stump(1), forest.fallen_log(1)]
-    for _ in range(16000):
-        x, y = rng.uniform(-900, 6700), rng.uniform(-900, 11900)
-        d = edge(x, y)
-        if not 8 < d < 330:
+    for _ in range(30000):
+        x, y = rng.uniform(-3600, 8600), rng.uniform(-3600, 12900)
+        # Dense where the forest ends, and in loose drifts along the clearings, with wide gaps to walk out through
+        d, clearing = openwood.walk(x, y), edge(x, y)
+        at_end = 8 < d < 330 and clearing > 8
+        if not openwood.mine("blackwood", x, y) or not (at_end or (8 < clearing < 300 and wobble(x * 0.45 + 40, y * 0.45) > 0.25)):
             continue
         gx, gy = outward(x, y)
         turned, dice = region(x, y), rng.random()
         yaw = math.degrees(math.atan2(gy, gx))
-        if dice < 0.3:
-            planter.put(rng.choice(rocks), x, y, 62, rng.uniform(0, 360), rng.uniform(0.7, 1.3), 6, 80, 60)
+        if dice < (0.3 if at_end else 0.14):
+            size = rng.uniform(0.7, 1.3)
+            if planter.put(rng.choice(rocks), x, y, 62, rng.uniform(0, 360), size, 6, 80, 60) and d < 0:
+                s.block(x - 36 * size, x + 36 * size, y - 36 * size, y + 36 * size)
         elif dice < 0.36 and d > 40:
             planter.put(rng.choice(wood), x, y, 95, rng.uniform(-40, 40), rng.uniform(0.8, 1.1), 2, 70, 90)
         elif dice < 0.36 + 0.3 * (0.35 + 0.65 * turned):
-            planter.put(rng.choice(bushes), x, y, 78, rng.uniform(-22, 22), rng.uniform(0.75, 1.35), 6, 95, 80)
-        elif dice < 0.74 and (turned > 0.45 or rng.random() < 0.3):
+            planter.put(rng.choice((reds if thicket_land(x, y) else greens)[:2]), x, y, 78, rng.uniform(-22, 22), rng.uniform(0.75, 1.35), 6, 95, 80)
+        elif dice < 0.74 and at_end and (turned > 0.45 or rng.random() < 0.3):
             planter.put(rng.choice(briar), x, y, 92, yaw + rng.uniform(-14, 14), rng.uniform(0.8, 1.25), 0, 110, 60)
         elif dice < 0.9:
-            planter.put(rng.choice(shrubs), x, y, 40, rng.uniform(-22, 22), rng.uniform(0.7, 1.25), 0, 45, 30)
+            planter.put(rng.choice((reds if thicket_land(x, y) else greens)[2:]), x, y, 40, rng.uniform(-22, 22), rng.uniform(0.7, 1.25), 0, 45, 30)
         elif 0.35 < turned and y < 8200 and d < 90:
             if planter.put(rng.choice(fungus), x, y, 48, rng.uniform(0, 360), rng.uniform(0.7, 1.3), 0, 60, 20) and rng.random() < 0.4:
                 s.light((x - 40, y, ground(x, y) + 75), SPORE, 3.2, 380)
@@ -429,6 +439,7 @@ def arrival(s, planter):
     put(forest.barricade(1), 395, 760, 60, radius=90)
     put(forest.impaled(1), 330, -300, 10, radius=50)
     lamp_post(s, planter, 262, 130, 0)
+    openwood.evening_gate(openwood.Scene(s, planter, 560, -420, planter.rng))
     moon(s, 200, 420, 26)
     moon(s, -60, -250, 14, 800)
     blood(s, [(60, 490, 210), (95, 610, 130), (150, 720, 170), (-165, 770, 190), (180, 850, 130), (330, 350, 260)])
@@ -542,10 +553,10 @@ def thicket(s, planter):
     put = functools.partial(stand, s, planter)
     for i, (x, y, scale) in enumerate(((3330, 6420, 1.15), (3400, 7180, 1.35), (3210, 7690, 0.9), (2190, 6240, 0.62), (2130, 7330, 0.6), (3110, 6070, 0.8))):
         put(forest.great_mushroom(1 + i % 2), x, y, i * 40, scale, radius=95 * scale, block=int(44 * scale) if edge(x, y) < 40 else 0)
-        s.light((x - 95 * scale, y, 120 * scale), SPORE, 17 * scale, 950, 0.0, i < 3)
+        s.light((x - 95 * scale, y, 120 * scale), SPORE, 30 * scale, 1000, 0.0, i < 3)
     for i, (x, y) in enumerate(((3260, 6750), (2960, 7810), (2150, 6900), (2380, 7820), (2700, 6060))):
         put(forest.mushrooms(1 + i % 2, 22 if i % 2 == 0 else 30), x, y, i * 60, 1.2, radius=50)
-        s.light((x - 30, y, 85), SPORE, 6, 560)
+        s.light((x - 30, y, 85), SPORE, 15, 620)
     put(forest.fallen_log(1), 3190, 6960, 12, radius=130, block=40)
     put(forest.flayed_rack(), 3190, 6240, 20, radius=80, block=30)
     put(forest.body_heap(2), 3180, 7420, 200, radius=120, block=70)
@@ -556,6 +567,8 @@ def thicket(s, planter):
     for x, y in ((3380, 6830), (3340, 7520), (3390, 6180)):
         put(forest.impaled(3), x, y, (x + y) % 40 - 20, radius=45)
     put(forest.stump(3), 2250, 7060, 0, radius=60)
+    # The picture that the whole land is measured by: docs/art/target.jpg
+    openwood.evening_gate(openwood.Scene(s, planter, 3430, 6400, planter.rng))
     moon(s, 2700, 6500, 26, 1150)
     moon(s, 2700, 7350, 26, 1150)
     blood(s, [(2620, 6510, 250), (2420, 7160, 220), (2950, 6760, 230), (2830, 7510, 250), (3090, 7400, 340), (2700, 7000, 170), (2540, 6800, 130), (3110, 6250, 220)])
@@ -669,20 +682,28 @@ def mist(s):
         s.effect("mist", (x, y, 40), 560, (0.55, 0.2, 0.26))
 
 
+def thick_middle(x, y):
+    """1 in the middle of the thicket, where the roots and the fights have left bare earth."""
+    return 1 - smooth(350, 720, math.hypot((x - 2700) * 1.05, (y - 6930) * 0.72))
+
+
 def growth(s):
-    """Ash-grey grass at the camp, wine-red in the thicket, and white and red flowers where the dead lie."""
-    camp, turned = ("umbel", "thistle", "aster", "toad", "berries", "fern"), ("lily", "nightshade", "bramble", "toad", "fern", "aster")
-    thicket, thorns, shore = ("ghost", "lily", "toad", "fern", "nightshade"), ("lily", "umbel", "thistle", "spire", "bramble"), ("ghost", "umbel", "spire", "aster", "fern")
+    """Dark green grass with bluebells, and only in the thicket all of it red."""
 
     def mood(x, y):
-        r = region(x, y)
-        accents = camp if r < 0.3 else turned if y < 5900 else thicket if y < 8000 else shore if y > 10100 else thorns
+        red = thicket_land(x, y)
         paved = 1 - smooth(-30, 90, _line(x, y, ROAD) - 118)
-        return kit_ground.Mood(ash=0.26 - 0.14 * r + 0.16 * smooth(8300, 9000, y), wine=0.2 + 1.0 * r, murk=1.0 - 0.4 * r, accents=accents, tone=0.68 + 0.2 * r, trodden=0.8 * paved)
+        return kit_ground.Mood(ash=0.0, wine=1.0 if red else 0.0, murk=0.0 if red else 1.0, accents=("aster3",) if red else ("ghost",), lush=openwood.patches(x, y), tone=0.66, trodden=0.9 * paved)
 
     # Nothing grows in the river, and what stands on the road stands on its paving
-    height = lambda x, y: None if ground(x, y) < RIVER_Z + 25 else ground(x, y) + (1.3 if edge(x, y) < 0 else 0.0)
-    kit_ground.strew(s, 31, (-1500, -1500, 7600, 12300), edge, height, mood)
+    height = lambda x, y: None if ground(x, y) < RIVER_Z + 25 or any((x - a) ** 2 + (y - b) ** 2 < r * r for a, b, r in getattr(s, "puddles", ())) else ground(x, y) + (1.3 if edge(x, y) < 0 else 0.0)
+    def lush(x, y):
+        """The forest floor is as green as the edge of a clearing, all the way to where it ends."""
+        clearing = edge(x, y)
+        return clearing if clearing < 200 else min(clearing, 200 + max(0.0, openwood.walk(x, y)))
+
+    here = lambda x, y: height(x, y) if edge(x, y) < 60 or openwood.mine("blackwood", x, y) else None
+    kit_ground.strew(s, 31, (-3000, -3000, 8200, 13000), lush, here, mood, step=27.0, reach=700.0, camps=openwood.camps("blackwood"), finds=s.finds)
 
 
 def build():
@@ -690,7 +711,7 @@ def build():
     s = Stage()
     planter = Planter(s, 5)
     land(s)
-    borders(s)
+    openwood.walls(s, "blackwood")
     for place in (arrival, camp, gallows_lane, old_road, red_lane, thicket, passage, grove, ledge):
         place(s, planter)
     woods(s, planter)
@@ -698,4 +719,6 @@ def build():
     mist(s)
     kit_ground.hang(s)
     growth(s)
+    import kit_wilds  # here, because it reads this file too
+    kit_wilds.give_way(s, "blackwood")
     return s

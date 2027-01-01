@@ -46,6 +46,11 @@ void URPGProgressionComponent::ReadSave(FName ClassId)
 	XP = Level < MaxLevel ? FMath::Clamp(PendingLoad->XP, 0, GetXPToNext(Level) - 1) : 0;
 	WorldRecord.Cleared = PendingLoad->ClearedZones;
 	WorldRecord.LastZone = PendingLoad->LastZone;
+	WorldRecord.Watchfires = PendingLoad->Watchfires;
+	WorldRecord.LastWatchfire = PendingLoad->LastWatchfire;
+	WorldRecord.Found = PendingLoad->Found;
+	WorldRecord.SeenMap = PendingLoad->SeenMap;
+	WorldRecord.Grave = { PendingLoad->bGrave, PendingLoad->GraveAt, PendingLoad->GraveWeapon, FMath::Max(0, PendingLoad->GraveGold) };
 
 	// An area is cleared by the death of its boss, also in saves that did not count bosses yet.
 	TArray<FName> Bosses = PendingLoad->KilledBosses;
@@ -60,6 +65,8 @@ void URPGProgressionComponent::ReadSave(FName ClassId)
 	}
 	if (URPGClassComponent* Class = FindClassComponent())
 	{
+		// First, because the upgrades are bought once more with all points.
+		Class->SetShrines(CountShrines());
 		Class->Restore(ClassId, PendingLoad->Upgrades, Bosses);
 	}
 	// Only here: a world that ends must not overrule the class that was chosen for the next one.
@@ -254,10 +261,35 @@ void URPGProgressionComponent::ApplyLevelStats()
 	Stats->SetModifiers(TEXT("Level"), Bonus);
 }
 
-void URPGProgressionComponent::SetWorldRecord(const FRPGWorldRecord& InRecord)
+void URPGProgressionComponent::SetWorldRecord(const FRPGWorldRecord& InRecord, bool bSave)
 {
 	WorldRecord = InRecord;
-	RequestSave();
+	if (URPGClassComponent* Class = FindClassComponent())
+	{
+		Class->SetShrines(CountShrines());
+	}
+	if (bSave)
+	{
+		RequestSave();
+	}
+}
+
+int32 URPGProgressionComponent::CountShrines() const
+{
+	int32 Count = 0;
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	for (const FName ZoneId : Data ? Data->GetZoneIds() : TArray<FName>())
+	{
+		const TArray<FRPGPlaceRow>* Places = Data->FindWorld(ZoneId);
+		for (int32 Index = 0; Places && Index < Places->Num(); ++Index)
+		{
+			for (const FRPGPlaceSpot& Shrine : (*Places)[Index].Shrines)
+			{
+				Count += WorldRecord.Found.Contains(Shrine.Id) ? 1 : 0;
+			}
+		}
+	}
+	return Count;
 }
 
 void URPGProgressionComponent::RequestSave()
@@ -293,6 +325,14 @@ void URPGProgressionComponent::SaveNow()
 	Save->XP = XP;
 	Save->ClearedZones = WorldRecord.Cleared;
 	Save->LastZone = WorldRecord.LastZone;
+	Save->Watchfires = WorldRecord.Watchfires;
+	Save->LastWatchfire = WorldRecord.LastWatchfire;
+	Save->Found = WorldRecord.Found;
+	Save->SeenMap = WorldRecord.SeenMap;
+	Save->bGrave = WorldRecord.Grave.bDug;
+	Save->GraveAt = WorldRecord.Grave.At;
+	Save->GraveWeapon = WorldRecord.Grave.Weapon;
+	Save->GraveGold = WorldRecord.Grave.Gold;
 	Inventory->ExportTo(*Save);
 	if (!Save->SaveToDisk())
 	{

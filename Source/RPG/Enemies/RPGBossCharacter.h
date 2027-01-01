@@ -4,6 +4,8 @@
 #include "Enemies/RPGEnemyCharacter.h"
 #include "RPGBossCharacter.generated.h"
 
+class ARPGEnemyHazard;
+class UInstancedStaticMeshComponent;
 class URPGVisualComponent;
 struct FRPGBossMove;
 struct FRPGBossProfile;
@@ -103,6 +105,31 @@ private:
 	/** A free place for its body near Wanted, inside of the arena. */
 	FVector FindLanding(const FVector& Wanted) const;
 
+	/** The middle of the arena on the ground, and the radius of the largest circle in it. */
+	FVector GetArenaCenter() const;
+	float GetArenaRadius() const;
+	/** Point, or the closest place to it that is well inside of the arena. */
+	FVector KeepInArena(const FVector& Point, float Margin) const;
+
+	/** One needle. The last one tells the threads between all of them when to cut. */
+	void StepNeedle(int32 Step);
+	/** Threads between the basins at the edge of the arena. */
+	void StepStar(int32 Step);
+	/** One body comes down from where it hung, and gets up. */
+	void StepPuppet(int32 Step);
+	void StepFlood();
+	/** Shows every thread as soon as both of its needles stand. */
+	void TickThreads();
+	/** Gets the fallen up, feeds her, draws their threads and looks whether the player cuts one. */
+	void TickPuppets();
+	/** Lets go of all puppets. The dead stay dead, and the threads are gone. */
+	void DropPuppets();
+	/** Finds the bodies that hang around the arena as part of the stage. */
+	void FindSpools();
+	/** Hangs all of them up again. */
+	void RestoreSpools();
+	FVector GetHandPlace(bool bLeft) const;
+
 	void TickEggs();
 	void Hatch(const FVector& Ground);
 	/** The sacs on its back that belong to phases up to UpTo are open wounds from now on, the others whole again. */
@@ -135,6 +162,46 @@ private:
 		bool bStirs = false;
 	};
 	TArray<FEgg> Eggs;
+
+	struct FThreadPlan
+	{
+		FVector From = FVector::ZeroVector;
+		FVector To = FVector::ZeroVector;
+		/** Both on the enemy clock. */
+		float ShowAt = 0.f;
+		float TightAt = 0.f;
+		TSharedPtr<bool> Contact;
+		FRPGEnemyAttack Attack;
+		float HalfWidth = 40.f;
+	};
+	TArray<FThreadPlan> ThreadPlans;
+	/** Where the needles of the current throw go, the one for the player first. */
+	TArray<FVector> Needles;
+
+	struct FPuppet
+	{
+		TWeakObjectPtr<ARPGEnemyCharacter> Body;
+		TWeakObjectPtr<URPGEnemyRopeComponent> Thread;
+		FVector Ground = FVector::ZeroVector;
+		/** On the enemy clock. Until then it is in the air. */
+		float RisesAt = 0.f;
+		float NextDrop = 0.f;
+		bool bRisen = false;
+		bool bLeft = false;
+	};
+	TArray<FPuppet> Puppets;
+	/** A body of the stage: one instance of a prop, and where it hung. */
+	struct FSpool
+	{
+		TWeakObjectPtr<UInstancedStaticMeshComponent> Prop;
+		int32 Index = 0;
+		FTransform Place;
+	};
+	TArray<FSpool> Spools;
+	bool bPuppetsUsed = false;
+	/** Of the player in the last frame, to see what a dash went through. */
+	FVector LastTargetPlace = FVector::ZeroVector;
+	TWeakObjectPtr<ARPGEnemyHazard> Flood;
 
 	/** The ring that closes the arena, while it stands. */
 	TWeakObjectPtr<AActor> Thorns;

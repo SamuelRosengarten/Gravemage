@@ -1,9 +1,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Core/RPGEventSubsystem.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGTypes.h"
 #include "GameFramework/HUD.h"
+#include "UI/Art/RPGNightPaint.h"
 #include "RPGHUD.generated.h"
 
 class URPGShellComponent;
@@ -66,9 +68,14 @@ struct FRPGHudState
 	static constexpr double NoticeLife = 3.0;
 	static constexpr double FoeBarLife = 3.0;
 	static constexpr int32 MaxFoeBars = 24;
-	/** How long the words of the oath stand beside the seal after each change. */
+	/** How long the words of the oath hang under the block after each change. */
 	static constexpr double WordsLife = 5.0;
+	static constexpr double WordsUnroll = 0.3;
+	static constexpr double WordsRollUp = 0.5;
 	static constexpr double ZoneCardLife = 4.5;
+	static constexpr double PlaceCardLife = 3.2;
+	/** Whoever walks to and fro between two places is not told each time. */
+	static constexpr double PlaceRest = 60.0;
 	static constexpr double LevelUpLife = 2.8;
 
 	/** Fixed pool, reused in a ring. */
@@ -85,14 +92,16 @@ struct FRPGHudState
 	double BossTime = 0.0;
 	float BossTrail = 1.f;
 
+	/** An area, or a place of an open world. */
 	FString ZoneName;
 	double ZoneTime = -1000.0;
+	double ZoneLife = ZoneCardLife;
 	int32 LevelReached = 0;
 	double LevelUpTime = -1000.0;
 
-	/** When each wand finished its cooldown, for the flare. */
-	double WandReadyTimes[RPGWandBelt::AttackCount] = { -1000.0, -1000.0 };
-	bool bWandCooling[RPGWandBelt::AttackCount] = {};
+	/** When the weapon's own attack could be used again, for the flare. */
+	double AttackReadyTime = -1000.0;
+	bool bAttackCooling = false;
 
 	bool bDead = false;
 	double DeathTime = 0.0;
@@ -107,21 +116,27 @@ struct FRPGHudState
 	float Shield = 0.f;
 	double HealTime = -1000.0;
 
-	/** What the wand of the pressed key costs, or else the one of the first key. 0 when there is enough. */
-	float ManaNeeded = 0.f;
 	/** The last time a key was pressed without the mana for its wand. */
 	double ManaRefusedTime = -1000.0;
 	/** The last time an attack was paid for, and that a fight gave fury or resolve. */
 	double ManaSpentTime = -1000.0;
 	double ManaGainedTime = -1000.0;
 
-	/** As it was in the last frame. Everything in it stays empty while nothing implements IRPGOathSource. */
-	FRPGOathView Oath;
-	/** Smoothed, 0 to 3. */
-	float Fervour = 0.f;
-	double OathWordsTime = -1000.0;
-	double OathStepTime = -1000.0;
-	double OathBrokenTime = -1000.0;
+	/** The event of the night, or the last one. Its clock is read every frame. */
+	FRPGNightEventView Night;
+	bool bNightRuns = false;
+	double NightBeginTime = -1000.0;
+	double NightCountTime = -1000.0;
+	/** Only for an end that was won or lost. */
+	double NightEndTime = -1000.0;
+	bool bNightWon = false;
+	FString NightWords;
+	/** How far the clock of the event has come down, 0 to 1. */
+	float NightShown = 0.f;
+
+	/** A watchfire, a rest or a seal. */
+	FRPGSignView Sign;
+	double SignTime = -1000.0;
 
 	/** The line of experience runs full before the next level appears. 0 before the first frame. */
 	int32 LevelShown = 0;
@@ -153,7 +168,6 @@ public:
 	URPGInventoryComponent* GetPlayerInventory() const;
 	const IRPGSpellSource* GetSpellSource() const;
 	const IRPGProgressSource* GetProgressSource() const;
-	const IRPGOathSource* GetOathSource() const;
 	/** Title, pause, settings, hints and the end of the demo. */
 	const URPGShellComponent* GetShell() const { return Shell; }
 	/** Celebrates the current level once more, for tests. The game's own level does not change. */
@@ -163,18 +177,24 @@ private:
 	void HandleDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 	void HandleBossState(AActor* Boss, FName EnemyId, bool bActive);
 	void HandleZoneEntered(FName ZoneId);
+	void HandlePlaceEntered(FName PlaceId);
+	void HandleNightEvent(const FRPGNightEventView& Event, ERPGNightEventStep Step);
 	void HandleItemPickedUp(FName ItemId, int32 Count);
 	void HandleLevelUp(int32 NewLevel);
 	void HandleNotification(const FText& Message);
 
+	/** Watchfires, rests and seals have a sign instead of a line. False for any other message. */
+	bool ShowSign(const FText& Message);
+	/** The message of this frame, which then does not appear as a line of its own. */
+	FString TakeNotice();
 	void AddNumber(const FVector& Location, const FString& Text, ERPGNumberStyle Style);
 	/** Compares health or mana with the last frame and shows a number for potions and the like. Nobody announces those. */
 	void ShowRestored(float Value, float MaxValue, float& LastValue, float& LastMax, ERPGNumberStyle Style);
-	void TrackWandCooldowns();
-	void TrackManaNeeded();
-	void TrackOath(float RealDelta);
+	void TrackAttack();
+	void TrackRefusal();
 	void TrackFoes(float RealDelta);
 	void TrackExperience(float RealDelta);
+	void TrackNight(float RealDelta);
 	/** Aiming mark in the size of the interface pixels. */
 	void UpdateCursor();
 
@@ -185,6 +205,9 @@ private:
 
 	FRPGHudState State;
 	int32 NextDamageNumber = 0;
+	FString LastNotice;
+	double LastNoticeTime = -1000.0;
+	TMap<FName, double> PlaceTimes;
 	double LastTickTime = 0.0;
 	float LastHealth = 0.f;
 	float LastMana = 0.f;
@@ -195,4 +218,5 @@ private:
 	TSharedPtr<SWidget> Overlay;
 	TSharedPtr<SWidget> InventoryPanel;
 	TSharedPtr<SWidget> CraftingPanel;
+	TSharedPtr<SWidget> TryPanel;
 };

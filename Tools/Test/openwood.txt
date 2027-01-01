@@ -1,0 +1,27 @@
+# Inside the open forest around the Blackwood and the drowned fields, and a fight among the trees.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport -1800 1200
+11 shot showui filename="@OUT@/01-south.png"
+11.5 rpg.Teleport -1500 3500
+15.5 shot showui filename="@OUT@/02-west.png"
+16.0 rpg.Teleport 700 6300
+20.0 shot showui filename="@OUT@/03-below.png"
+20.5 rpg.Teleport 3700 4700
+24.5 shot showui filename="@OUT@/04-above.png"
+25.0 rpg.Teleport 2500 9700
+29.0 shot showui filename="@OUT@/05-trail.png"
+29.5 rpg.Teleport 2300 13700
+33.5 shot showui filename="@OUT@/06-fields.png"
+34.0 rpg.Teleport 7000 8300
+38.0 shot showui filename="@OUT@/07-arm.png"
+38.5 rpg.Teleport 12300 12600
+42.5 shot showui filename="@OUT@/08-far.png"
+43.0 rpg.Teleport 2500 9700
+45.0 rpg.Frames 1
+45.1 rpg.Walk 2900 11300
+49.0 shot showui filename="@OUT@/09-walking.png"
+52.0 rpg.Frames 0
+52.5 quit

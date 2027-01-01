@@ -1,0 +1,31 @@
+# The Lamplighter. First he is left alone: he eats a lamp, it gets darker, and he strikes out of the dark. rpg.GotoLamp puts the player next to
+# a cold lamp, which burns again and throws him out of the dark when he is near. rpg.Trick strikes him while he swallows. Then the bot fights.
+# The log must say "puts up 3 lamps", "has eaten a lamp", "a lamp burns again" and "chokes on the flame".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 900
+5 rpg.GotoWanderer Lamplighter
+7 shot showui filename="@OUT@/01-meets.png"
+9 rpg.Health 100
+10 shot showui filename="@OUT@/02-eats.png"
+11.3 shot showui filename="@OUT@/03-eats.png"
+13 shot showui filename="@OUT@/04-dark.png"
+14 shot showui filename="@OUT@/05-dark.png"
+15 rpg.Health 100
+15.5 shot showui filename="@OUT@/06-dark.png"
+17 rpg.GotoLamp
+17.9 shot showui filename="@OUT@/07-lit.png"
+18.6 shot showui filename="@OUT@/08-burns.png"
+20 rpg.Health 100
+21 rpg.Trick
+24 shot showui filename="@OUT@/09-trick.png"
+26 rpg.Health 100
+27 shot showui filename="@OUT@/10-trick.png"
+30 shot showui filename="@OUT@/11-trick.png"
+31 rpg.Health 100
+32 rpg.Autoplay 1 strong
+39 shot showui filename="@OUT@/12-bot.png"
+46 shot showui filename="@OUT@/13-bot.png"
+54 shot showui filename="@OUT@/14-bot.png"
+63 shot showui filename="@OUT@/15-bot.png"
+72 quit

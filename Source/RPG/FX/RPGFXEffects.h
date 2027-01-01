@@ -25,10 +25,12 @@ namespace RPGFX
 
 	void Explosion(ARPGFXField& Field, const FVector& Location, float Radius, const FRPGFXLook& Look, float Power);
 	void Hit(ARPGFXField& Field, const FVector& Location, const FVector& Direction, const FRPGFXLook& Look, bool bCritical);
-	/** Crystals burst out of the ground in rings around Location. */
+	/** Crystals burst out of the ground in rings around Location. Other elements raise what they are made of. */
 	void FrostNova(ARPGFXField& Field, const FVector& Location, float Radius, const FRPGFXLook& Look);
 	/** One flash of lightning with side branches. Width 9 is a spell, 5 a spark. */
 	void Lightning(ARPGFXField& Field, const FVector& Start, const FVector& End, const FRPGFXLook& Look, float Width);
+	/** A short crooked spark with a dimmer copy of itself after it. For whatever discharges. */
+	void Discharge(ARPGFXField& Field, const FVector& Start, const FVector& End, const FRPGFXLook& Look, float Height, float Delay);
 	void Beam(ARPGFXField& Field, const FVector& Start, const FVector& End, const FRPGFXLook& Look, float Width, float Lifetime);
 
 	// Parts
@@ -39,6 +41,20 @@ namespace RPGFX
 	void Debris(ARPGFXField& Field, const FVector& Location, int32 Number, float Speed, float Size, ERPGFXRamp Ramp);
 	void Smoke(ARPGFXField& Field, const FVector& Location, float Radius, int32 Number, ERPGFXRamp Ramp, float Opacity = 0.6f);
 	void Trail(ARPGFXField& Field, const FVector& Location, const FVector& Direction, float Size, const FRPGFXLook& Look);
+	/** A mark on the ground that glows in Hot and cools down within HotSeconds. What is left of it stays for Seconds. */
+	void Scar(ARPGFXField& Field, const FVector& Location, float Diameter, ERPGElement Element, ERPGFXRamp Hot, float HotSeconds, float Seconds, float Delay = 0.f);
+	/** Earth, or whatever First is, that is thrown up, lit from below in Second. */
+	void Crown(ARPGFXField& Field, const FVector& Ground, float Width, float Height, ERPGFXRamp First, ERPGFXRamp Second, float Seconds, float Delay = 0.f);
+	/** Cards of arcane glass that stand around Location and are flung apart. */
+	void Facets(ARPGFXField& Field, const FVector& Location, float Radius, int32 Number, float Size, const FRPGFXLook& Look);
+	/** Something brittle breaks after Delay: splinters that catch the light. */
+	void Shatter(ARPGFXField& Field, const FVector& Location, float Size, int32 Number, ERPGFXRamp Ramp, float Delay);
+	/** Green lights that rise slowly and go out. */
+	void Spores(ARPGFXField& Field, const FVector& Location, float Radius, int32 Number, const FRPGFXLook& Look);
+	/** A wound: a spray on the way of the blow, and drops that land and shine. Amount is 0 to 4. Draws nothing when the player has switched gore off. */
+	void Blood(ARPGFXField& Field, const FVector& Location, const FVector& Way, int32 Amount, float SpreadDegrees);
+	/** What only this element does, around a place where it strikes. Radius is that of the hit. */
+	void Signature(ARPGFXField& Field, const FVector& Location, float Radius, const FRPGFXLook& Look);
 	/** What an element leaves on the ground. */
 	void Aftermath(ARPGFXField& Field, const FVector& Location, float Diameter, const FRPGFXLook& Look, float Seconds);
 	/** Glints that swell and fade around Location. */
@@ -62,8 +78,8 @@ namespace RPGFX
 	void Crash(ARPGFXField& Field, const FVector& Ground, float Radius, ERPGElement Element);
 	/** A heavy blow cracks the ground around a boss. */
 	void Slam(ARPGFXField& Field, const FVector& Ground, float Radius, ERPGElement Element);
-	/** A blade sweeps over the ground in front of a fighter. Center is the middle of the area that was hit. */
-	void Cut(ARPGFXField& Field, const FVector& Origin, const FVector& Center, float Radius, ERPGElement Element);
+	/** An enemy's blade comes down in front of it. Center is the middle of the area that was hit. With bTrailed its own weapon has drawn the way already. */
+	void Cut(ARPGFXField& Field, const FVector& Origin, const FVector& Center, float Radius, ERPGElement Element, bool bTrailed = false);
 	/** Flames that ride on a shock front with this radius. */
 	void FrontFlames(ARPGFXField& Field, const FVector& Ground, float Radius, float Speed, ERPGElement Element, int32 Number);
 	/** An enemy shot breaks on a wall or a body. */

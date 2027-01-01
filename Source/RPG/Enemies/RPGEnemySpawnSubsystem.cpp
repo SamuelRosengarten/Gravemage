@@ -3,8 +3,10 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Enemies/RPGBossCharacter.h"
+#include "Enemies/RPGCoffin.h"
 #include "Enemies/RPGEnemyCharacter.h"
 #include "Enemies/RPGEnemyCombat.h"
+#include "Enemies/RPGWandererCharacter.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -17,6 +19,9 @@ namespace RPGEnemySpawning
 	constexpr float PauseBetweenHolds = 5.f;
 	/** Free space wanted between two bodies, in cm. */
 	constexpr float PersonalSpace = 60.f;
+	/** How far a call carries to others of the same camp, and to strangers. */
+	constexpr float CampCall = 1300.f;
+	constexpr float StrangerCall = 420.f;
 	/** Passages between floors are entered this far before and left this far behind their middle. */
 	constexpr double PassageDepth = 160.0;
 	/** Anyone further from the middle of a passage than this lines up in front of it first. */
@@ -71,7 +76,12 @@ AActor* URPGEnemySpawnSubsystem::SpawnEnemy(FName EnemyId, const FTransform& Gro
 		return nullptr;
 	}
 
-	UClass* EnemyClass = Row->Behavior == ERPGEnemyBehavior::Boss ? ARPGBossCharacter::StaticClass() : ARPGEnemyCharacter::StaticClass();
+	static const FName Mourner(TEXT("Mourner"));
+	UClass* EnemyClass = EnemyId == Mourner ? ARPGMourner::StaticClass() : ARPGWandererCharacter::FindClass(EnemyId);
+	if (!EnemyClass)
+	{
+		EnemyClass = Row->Behavior == ERPGEnemyBehavior::Boss ? ARPGBossCharacter::StaticClass() : ARPGEnemyCharacter::StaticClass();
+	}
 
 	// Upright and unscaled: the size comes from the row.
 	const FRotator Facing(0.0, GroundTransform.Rotator().Yaw, 0.0);
@@ -85,7 +95,16 @@ AActor* URPGEnemySpawnSubsystem::SpawnEnemy(FName EnemyId, const FTransform& Gro
 		UE_LOG(LogRPG, Error, TEXT("Could not spawn enemy '%s'"), *EnemyId.ToString());
 		return nullptr;
 	}
-	Enemy->Configure(*Row);
+	FRPGEnemyRow Own = *Row;
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	if (Events && Events->GetEnemyStrength.IsBound())
+	{
+		const FRPGEnemyStrength Strength = Events->GetEnemyStrength.Execute(GroundTransform.GetLocation());
+		Own.MaxHealth *= Strength.Health;
+		Own.Damage *= Strength.Damage;
+		Own.XP = FMath::RoundToInt32(Own.XP * Strength.XP);
+	}
+	Enemy->Configure(Own);
 	Enemy->FinishSpawning(SpawnTransform);
 	return Enemy;
 }
@@ -128,11 +147,31 @@ void URPGEnemySpawnSubsystem::AlertNearby(const ARPGEnemyCharacter* Source, floa
 	for (int32 Index = 0; Index < Enemies.Num(); ++Index)
 	{
 		ARPGEnemyCharacter* Other = Enemies[Index];
-		if (IsValid(Other) && Other != Source && !Other->IsBoss() && FVector::Dist2D(Location, Other->GetActorLocation()) < Radius)
+		if (!IsValid(Other) || Other == Source || Other->IsBoss())
+		{
+			continue;
+		}
+		const float Reach = Source->GetCamp() == INDEX_NONE ? Radius : Source->GetCamp() == Other->GetCamp() ? RPGEnemySpawning::CampCall : RPGEnemySpawning::StrangerCall;
+		if (FVector::Dist2D(Location, Other->GetActorLocation()) < Reach)
 		{
 			Other->Alert();
 		}
 	}
+}
+
+bool URPGEnemySpawnSubsystem::MayWake() const
+{
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	if (!Events || Events->MostAwake <= 0)
+	{
+		return true;
+	}
+	int32 Awake = 0;
+	for (const ARPGEnemyCharacter* Enemy : Enemies)
+	{
+		Awake += IsValid(Enemy) && !Enemy->IsBoss() && Enemy->IsAwake() ? 1 : 0;
+	}
+	return Awake < Events->MostAwake;
 }
 
 bool URPGEnemySpawnSubsystem::HasFloors() const

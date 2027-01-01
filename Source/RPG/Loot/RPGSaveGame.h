@@ -43,9 +43,9 @@ class RPG_API URPGSaveGame : public USaveGame
 public:
 	/**
 	 * 2 added owned wands. 3 put the attacks into the wands and the wands onto the toolbar. 4 added the way through the world.
-	 * 5 added the class, its upgrades and the bosses it has killed.
+	 * 5 added the class, its upgrades and the bosses it has killed. 6 added the open world.
 	 */
-	static constexpr int32 CurrentVersion = 5;
+	static constexpr int32 CurrentVersion = 6;
 
 	/** Returns null when there is no usable save of this class. Falls back to the backup when the main file is damaged. */
 	static URPGSaveGame* LoadFromDisk(FName ClassId);
@@ -75,13 +75,30 @@ public:
 
 	/** Every owned wand in full, and the originals inside merged ones. Items, Belt and other wands name them by Id. */
 	UPROPERTY() TArray<FRPGItemRow> Wands;
+	/** On the wall of the anvil. */
+	UPROPERTY() TArray<FName> Trophies;
+	/** Of the book of the forge. */
+	UPROPERTY() TArray<FName> Reactions;
 	/** By toolbar slot. Empty in saves from before version 3. */
 	UPROPERTY() TArray<FName> Belt;
 
-	/** Areas whose boss is dead, in any order. */
+	/** Areas and places whose boss is dead, in any order. Each of them is a broken seal. */
 	UPROPERTY() TArray<FName> ClearedZones;
 	/** The area the character was in. None for a new one, who begins in the first area. */
 	UPROPERTY() FName LastZone;
+
+	/** Watchfires that burn, in the order in which they were lit, and the one to go on from. */
+	UPROPERTY() TArray<FName> Watchfires;
+	UPROPERTY() FName LastWatchfire;
+	/** Opened chests, used shrines and Wanderers that were killed once. */
+	UPROPERTY() TArray<FName> Found;
+	/** What the map shows: one bit for each cell of FRPGMapGrid. */
+	UPROPERTY() TArray<uint8> SeenMap;
+	/** Where the character died last, and what was left there. */
+	UPROPERTY() bool bGrave = false;
+	UPROPERTY() FVector2D GraveAt = FVector2D::ZeroVector;
+	UPROPERTY() FName GraveWeapon;
+	UPROPERTY() int32 GraveGold = 0;
 
 	/** Bought nodes of the upgrade tree. */
 	UPROPERTY() TArray<FName> Upgrades;

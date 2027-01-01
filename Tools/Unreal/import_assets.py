@@ -197,7 +197,8 @@ def build_painted(textures):
     return g.material
 
 
-def import_texture(path, folder):
+def import_texture(path, folder, sharp=False):
+    """sharp keeps the whole texture in memory while it is used, for what suddenly stands in front of the camera."""
     require(path.is_file(), f"Missing file {path}")
     task = unreal.AssetImportTask()
     for key, value in (("filename", str(path)), ("destination_path", folder), ("destination_name", path.stem), ("automated", True), ("replace_existing", True), ("save", False)):
@@ -209,6 +210,7 @@ def import_texture(path, folder):
     texture.set_editor_property("srgb", srgb)
     texture.set_editor_property("compression_settings", compression)
     texture.set_editor_property("lod_group", group)
+    texture.set_editor_property("never_stream", sharp)
     # Normals are written with green pointing down, as the engine wants them
     texture.set_editor_property("flip_green_channel", False)
     require(assets.save_loaded_asset(texture, False), f"Cannot save {path.stem}")
@@ -370,7 +372,7 @@ def painted_for_statics(textures):
 def import_set(name, entry, source, instances):
     """Things without bones that share one painted texture, made by Tools/Blender/armoury.py: weapons and gore."""
     folder = entry["folder"]
-    textures = {kind: import_texture(source / path, folder) for kind, path in entry["textures"].items()}
+    textures = {kind: import_texture(source / path, folder, name == "Worn") for kind, path in entry["textures"].items()}
     path = f"{folder}/MI_{name}"
     instance = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(f"MI_{name}", folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     require(instance, f"Cannot create {path}")
@@ -384,6 +386,36 @@ def import_set(name, entry, source, instances):
         # A mesh that was there before keeps its old slots, and the new one may be any of them
         for index in range(len(mesh.get_editor_property("static_materials"))):
             mesh.set_material(index, instance)
+        require(assets.save_loaded_asset(mesh, False), f"Cannot save {mesh.get_name()}")
+
+
+def import_robe(name, entry, source, instances):
+    """One robe, made for the body of each hero by Tools/Blender/wardrobe.py. All of them share one texture and hang on the skeleton of
+    their hero, which must be there already."""
+    folder = entry["folder"]
+    textures = {kind: import_texture(source / path, folder, True) for kind, path in entry["textures"].items()}
+    path = f"{folder}/MI_{name}"
+    instance = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(f"MI_{name}", folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    require(instance, f"Cannot create {path}")
+    materials.set_material_instance_parent(instance, painted_for_statics(textures))
+    for kind, texture in textures.items():
+        materials.set_material_instance_texture_parameter_value(instance, kind, texture)
+    materials.update_material_instance(instance)
+    require(assets.save_loaded_asset(instance, False), f"Cannot save {path}")
+    for hero, file in entry["meshes"].items():
+        body = f"/Game/Characters/{hero}/SK_{hero}"
+        require(assets.does_asset_exist(body), f"{body} has to be imported before {name}")
+        options = import_options(unreal.FBXImportType.FBXIT_SKELETAL_MESH)
+        options.set_editor_property("skeleton", assets.load_asset(body).get_editor_property("skeleton"))
+        # The hero says where the joints are
+        options.get_editor_property("skeletal_mesh_import_data").set_editor_property("update_skeleton_reference_pose", False)
+        mesh = import_file(source / file, folder, options, unreal.SkeletalMesh)
+        slots = mesh.get_editor_property("materials")
+        for index in range(len(slots)):
+            slot = slots[index]
+            slot.set_editor_property("material_interface", instance)
+            slots[index] = slot
+        mesh.set_editor_property("materials", slots)
         require(assets.save_loaded_asset(mesh, False), f"Cannot save {mesh.get_name()}")
 
 
@@ -402,6 +434,7 @@ def main():
     jobs = [(import_character, n, e) for n, e in manifest["characters"].items() if not wanted or n.lower() in wanted]
     jobs += [(import_prop, n, e) for n, e in manifest["props"].items() if not wanted or n.lower() in wanted or n.split("_")[0].lower() in wanted]
     jobs += [(import_set, n, e) for n, e in manifest.get("sets", {}).items() if not wanted or n.lower() in wanted]
+    jobs += [(import_robe, n, e) for n, e in manifest.get("robes", {}).items() if not wanted or n.lower() in wanted]
     require(jobs, "Nothing to import. Check --only and the manifest.")
 
     # These options belong to the classic FBX importer. Interchange would ignore some of them.

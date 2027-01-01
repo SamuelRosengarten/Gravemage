@@ -76,7 +76,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 8,
-		"Wand": {"SpellId": "ArcaneBolt", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 2, "SpellsPerCast": 1, "NameFront": "Mildly Menacing", "NameBack": "Twig"}
+		"Wand": { "Grip": "GripRoot","SpellId": "ArcaneBolt", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 2, "SpellsPerCast": 1, "NameFront": "Mildly Menacing", "NameBack": "Twig"}
 	},
 	{
 		"Id": "WandCandle",
@@ -86,7 +86,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 9,
-		"Wand": {"SpellId": "Fireball", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 1, "SpellsPerCast": 1, "NameFront": "Guttering", "NameBack": "Candle"}
+		"Wand": { "Grip": "GripWax","SpellId": "Fireball", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 1, "SpellsPerCast": 1, "NameFront": "Guttering", "NameBack": "Candle"}
 	},
 	{
 		"Id": "WandNail",
@@ -97,7 +97,7 @@
 		"MaxStack": 1,
 		"GoldValue": 12,
 		"Stats": {"CritChance": 0.04},
-		"Wand": {"SpellId": "NailSpray", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 2, "SpellsPerCast": 1, "NameFront": "Unburied", "NameBack": "Nail"}
+		"Wand": { "Grip": "GripIron","SpellId": "NailSpray", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 2, "SpellsPerCast": 1, "NameFront": "Unburied", "NameBack": "Nail"}
 	},
 	{
 		"Id": "StaffButcher",
@@ -108,7 +108,7 @@
 		"MaxStack": 1,
 		"GoldValue": 12,
 		"Stats": {"CritDamage": 0.15},
-		"Wand": {"SpellId": "BoneReturn", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 1, "SpellsPerCast": 1, "NameFront": "Butcher's", "NameBack": "Crook"}
+		"Wand": { "Grip": "GripRope","SpellId": "BoneReturn", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 1, "SpellsPerCast": 1, "NameFront": "Butcher's", "NameBack": "Crook"}
 	},
 	{
 		"Id": "WandFlies",
@@ -118,7 +118,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 12,
-		"Wand": {"SpellId": "CorpseFlies", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 4, "SpellsPerCast": 1, "NameFront": "Buzzing", "NameBack": "Jar"}
+		"Wand": { "Grip": "GripHair","SpellId": "CorpseFlies", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 4, "SpellsPerCast": 1, "NameFront": "Buzzing", "NameBack": "Jar"}
 	},
 	{
 		"Id": "StaffIcicle",
@@ -128,7 +128,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 12,
-		"Wand": {"SpellId": "FrostNova", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 0.95, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Everfrozen", "NameBack": "Drumstick"}
+		"Wand": { "Grip": "GripBone","SpellId": "FrostNova", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 0.95, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Everfrozen", "NameBack": "Drumstick"}
 	},
 	{
 		"Id": "StaffBroom",
@@ -138,7 +138,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 12,
-		"Wand": {"SpellId": "Blink", "CastDelay": 0.05, "Recharge": 0.95, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sweeping", "NameBack": "Broom"}
+		"Wand": { "Grip": "GripSilver","SpellId": "Blink", "CastDelay": 0.05, "Recharge": 0.95, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sweeping", "NameBack": "Broom"}
 	},
 	{
 		"Id": "StaffSpine",
@@ -149,7 +149,7 @@
 		"MaxStack": 1,
 		"GoldValue": 14,
 		"Stats": {"CritChance": 0.03},
-		"Wand": {"SpellId": "ChainLightning", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Borrowed", "NameBack": "Spine"}
+		"Wand": { "Grip": "GripBone","SpellId": "ChainLightning", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Borrowed", "NameBack": "Spine"}
 	},
 	{
 		"Id": "StaffLantern",
@@ -159,7 +159,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 14,
-		"Wand": {"SpellId": "ArcaneShield", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Overdue", "NameBack": "Lantern"}
+		"Wand": { "Grip": "GripWax","SpellId": "ArcaneShield", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Overdue", "NameBack": "Lantern"}
 	},
 	{
 		"Id": "WandFork",
@@ -170,7 +170,7 @@
 		"MaxStack": 1,
 		"GoldValue": 14,
 		"Stats": {"CritChance": 0.05},
-		"Wand": {"SpellId": "ShrillNote", "CastDelay": 0.18, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Choirboy's", "NameBack": "Fork"}
+		"Wand": { "Grip": "GripSilver","SpellId": "ShrillNote", "CastDelay": 0.18, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Choirboy's", "NameBack": "Fork"}
 	},
 	{
 		"Id": "WandStraw",
@@ -180,7 +180,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 30,
-		"Wand": {"SpellId": "BloodStream", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sexton's", "NameBack": "Straw"}
+		"Wand": { "Grip": "GripThorn","SpellId": "BloodStream", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sexton's", "NameBack": "Straw"}
 	},
 	{
 		"Id": "WandSpade",
@@ -190,7 +190,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 34,
-		"Wand": {"SpellId": "VoidRift", "CastDelay": 0.22, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Gravedigger's", "NameBack": "Spade", "DropLevel": 2}
+		"Wand": { "Grip": "GripIron","SpellId": "VoidRift", "CastDelay": 0.22, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Gravedigger's", "NameBack": "Spade", "DropLevel": 2}
 	},
 	{
 		"Id": "StaffMeatHook",
@@ -201,7 +201,7 @@
 		"MaxStack": 1,
 		"GoldValue": 36,
 		"Stats": {"CritDamage": 0.2},
-		"Wand": {"SpellId": "HelpingHand", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Smiling", "NameBack": "Hook", "DropLevel": 2}
+		"Wand": { "Grip": "GripRope","SpellId": "HelpingHand", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Smiling", "NameBack": "Hook", "DropLevel": 2}
 	},
 	{
 		"Id": "WandThurible",
@@ -211,7 +211,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 40,
-		"Wand": {"SpellId": "MeteorStorm", "CastDelay": 0.25, "Recharge": 0.95, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Smouldering", "NameBack": "Thurible", "DropLevel": 4}
+		"Wand": { "Grip": "GripWax","SpellId": "MeteorStorm", "CastDelay": 0.25, "Recharge": 0.95, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Smouldering", "NameBack": "Thurible", "DropLevel": 4}
 	},
 	{
 		"Id": "WandRedVow",
@@ -222,7 +222,7 @@
 		"MaxStack": 1,
 		"GoldValue": 280,
 		"Stats": {"SpellPower": 0.4, "CritDamage": 0.25},
-		"Wand": {"SpellId": "CrimsonOath", "CastDelay": 0.18, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Red-Sworn", "NameBack": "Vow"}
+		"Wand": { "Grip": "GripThorn","SpellId": "CrimsonOath", "CastDelay": 0.18, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Red-Sworn", "NameBack": "Vow"}
 	},
 	{
 		"Id": "StaffRotroot",
@@ -233,7 +233,7 @@
 		"MaxStack": 1,
 		"GoldValue": 700,
 		"Stats": {"SpellPower": 0.6, "CritChance": 0.05},
-		"Wand": {"SpellId": "GraspingRoots", "CastDelay": 0.14, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho"], "NameFront": "Weeping", "NameBack": "Bough"}
+		"Wand": { "Grip": "GripRoot","SpellId": "GraspingRoots", "CastDelay": 0.14, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho"], "NameFront": "Weeping", "NameBack": "Bough"}
 	},
 	{
 		"Id": "StaffTyrantFemur",
@@ -244,7 +244,7 @@
 		"MaxStack": 1,
 		"GoldValue": 950,
 		"Stats": {"SpellPower": 0.7, "CritDamage": 0.5},
-		"Wand": {"SpellId": "TyrantStride", "CastDelay": 0.3, "Recharge": 0.9, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge"], "NameFront": "Tyrant's", "NameBack": "Femur"}
+		"Wand": { "Grip": "GripBone","SpellId": "TyrantStride", "CastDelay": 0.3, "Recharge": 0.9, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge"], "NameFront": "Tyrant's", "NameBack": "Femur"}
 	},
 	{
 		"Id": "SwordDoorstop",
@@ -254,7 +254,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 9,
-		"Wand": {"Family": "Greatsword", "SpellId": "WideCleave", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Unhinged", "NameBack": "Doorstop"}
+		"Wand": { "Grip": "GripIron","Family": "Greatsword", "SpellId": "WideCleave", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Unhinged", "NameBack": "Doorstop"}
 	},
 	{
 		"Id": "SwordHeadstone",
@@ -264,7 +264,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 10,
-		"Wand": {"Family": "Greatsword", "SpellId": "Gravestone", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Engraved", "NameBack": "Headstone"}
+		"Wand": { "Grip": "GripRope","Family": "Greatsword", "SpellId": "Gravestone", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Engraved", "NameBack": "Headstone"}
 	},
 	{
 		"Id": "SwordWeathervane",
@@ -275,7 +275,7 @@
 		"MaxStack": 1,
 		"GoldValue": 13,
 		"Stats": {"CritChance": 0.03},
-		"Wand": {"Family": "Greatsword", "SpellId": "StormVane", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Rusty", "NameBack": "Weathervane"}
+		"Wand": { "Grip": "GripSilver","Family": "Greatsword", "SpellId": "StormVane", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Rusty", "NameBack": "Weathervane"}
 	},
 	{
 		"Id": "SwordPlough",
@@ -285,7 +285,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 13,
-		"Wand": {"Family": "Greatsword", "SpellId": "DropIn", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Widow's", "NameBack": "Ploughshare"}
+		"Wand": { "Grip": "GripRoot","Family": "Greatsword", "SpellId": "DropIn", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Widow's", "NameBack": "Ploughshare"}
 	},
 	{
 		"Id": "SwordHeirloom",
@@ -296,7 +296,7 @@
 		"MaxStack": 1,
 		"GoldValue": 13,
 		"Stats": {"CritDamage": 0.15},
-		"Wand": {"Family": "Greatsword", "SpellId": "ReturnedHeirloom", "CastDelay": 0.12, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Unwanted", "NameBack": "Heirloom"}
+		"Wand": { "Grip": "GripWax","Family": "Greatsword", "SpellId": "ReturnedHeirloom", "CastDelay": 0.12, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Unwanted", "NameBack": "Heirloom"}
 	},
 	{
 		"Id": "SwordPoker",
@@ -306,7 +306,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 32,
-		"Wand": {"Family": "Greatsword", "SpellId": "CrematorsSweep", "CastDelay": 0.12, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Glowing", "NameBack": "Poker", "DropLevel": 2}
+		"Wand": { "Grip": "GripBone","Family": "Greatsword", "SpellId": "CrematorsSweep", "CastDelay": 0.12, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Glowing", "NameBack": "Poker", "DropLevel": 2}
 	},
 	{
 		"Id": "SwordHeadsman",
@@ -317,7 +317,7 @@
 		"MaxStack": 1,
 		"GoldValue": 36,
 		"Stats": {"CritDamage": 0.2},
-		"Wand": {"Family": "Greatsword", "SpellId": "LastCourtesy", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Headsman's", "NameBack": "Apology", "DropLevel": 2}
+		"Wand": { "Grip": "GripThorn","Family": "Greatsword", "SpellId": "LastCourtesy", "CastDelay": 0.16, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Headsman's", "NameBack": "Apology", "DropLevel": 2}
 	},
 	{
 		"Id": "SwordVerdict",
@@ -328,7 +328,7 @@
 		"MaxStack": 1,
 		"GoldValue": 280,
 		"Stats": {"SpellPower": 0.4, "CritDamage": 0.25},
-		"Wand": {"Family": "Greatsword", "SpellId": "CrimsonVerdict", "CastDelay": 0.16, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Malgrave's", "NameBack": "Verdict"}
+		"Wand": { "Grip": "GripThorn","Family": "Greatsword", "SpellId": "CrimsonVerdict", "CastDelay": 0.16, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Malgrave's", "NameBack": "Verdict"}
 	},
 	{
 		"Id": "SwordGrandfather",
@@ -339,7 +339,7 @@
 		"MaxStack": 1,
 		"GoldValue": 700,
 		"Stats": {"SpellPower": 0.6, "CritChance": 0.05},
-		"Wand": {"Family": "Greatsword", "SpellId": "OldRoots", "CastDelay": 0.18, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho"], "NameFront": "Grandfather's", "NameBack": "Arm"}
+		"Wand": { "Grip": "GripRoot","Family": "Greatsword", "SpellId": "OldRoots", "CastDelay": 0.18, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho"], "NameFront": "Grandfather's", "NameBack": "Arm"}
 	},
 	{
 		"Id": "ShieldPotlid",
@@ -349,7 +349,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 9,
-		"Wand": {"Family": "SwordShield", "SpellId": "CarvingLesson", "CastDelay": 0.04, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Greasy", "NameBack": "Pot Lid"}
+		"Wand": { "Grip": "GripIron","Family": "SwordShield", "SpellId": "CarvingLesson", "CastDelay": 0.04, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Greasy", "NameBack": "Pot Lid"}
 	},
 	{
 		"Id": "ShieldTombdoor",
@@ -359,7 +359,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 10,
-		"Wand": {"Family": "SwordShield", "SpellId": "NobodyHome", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Knocking", "NameBack": "Tomb Door"}
+		"Wand": { "Grip": "GripRope","Family": "SwordShield", "SpellId": "NobodyHome", "CastDelay": 0.05, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Knocking", "NameBack": "Tomb Door"}
 	},
 	{
 		"Id": "ShieldDoorman",
@@ -370,7 +370,7 @@
 		"MaxStack": 1,
 		"GoldValue": 13,
 		"Stats": {"CritDamage": 0.15},
-		"Wand": {"Family": "SwordShield", "SpellId": "FirmRefusal", "CastDelay": 0.08, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Polite", "NameBack": "Doorman"}
+		"Wand": { "Grip": "GripSilver","Family": "SwordShield", "SpellId": "FirmRefusal", "CastDelay": 0.08, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Polite", "NameBack": "Doorman"}
 	},
 	{
 		"Id": "ShieldPlatter",
@@ -381,7 +381,7 @@
 		"MaxStack": 1,
 		"GoldValue": 13,
 		"Stats": {"CritChance": 0.03},
-		"Wand": {"Family": "SwordShield", "SpellId": "HeadOnAPlatter", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Silver", "NameBack": "Platter"}
+		"Wand": { "Grip": "GripWax","Family": "SwordShield", "SpellId": "HeadOnAPlatter", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Silver", "NameBack": "Platter"}
 	},
 	{
 		"Id": "ShieldCellar",
@@ -391,7 +391,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 13,
-		"Wand": {"Family": "SwordShield", "SpellId": "IceCellar", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Frosted", "NameBack": "Cellar Lid"}
+		"Wand": { "Grip": "GripBone","Family": "SwordShield", "SpellId": "IceCellar", "CastDelay": 0.14, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Frosted", "NameBack": "Cellar Lid"}
 	},
 	{
 		"Id": "ShieldRam",
@@ -401,7 +401,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 32,
-		"Wand": {"Family": "SwordShield", "SpellId": "BurningHearse", "CastDelay": 0.12, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Burning", "NameBack": "Hearse", "DropLevel": 2}
+		"Wand": { "Grip": "GripThorn","Family": "SwordShield", "SpellId": "BurningHearse", "CastDelay": 0.12, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Burning", "NameBack": "Hearse", "DropLevel": 2}
 	},
 	{
 		"Id": "ShieldBanner",
@@ -411,7 +411,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 34,
-		"Wand": {"Family": "SwordShield", "SpellId": "LostCause", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Hopeless", "NameBack": "Flag", "DropLevel": 2}
+		"Wand": { "Grip": "GripHair","Family": "SwordShield", "SpellId": "LostCause", "CastDelay": 0.1, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Hopeless", "NameBack": "Flag", "DropLevel": 2}
 	},
 	{
 		"Id": "ShieldRefusal",
@@ -422,7 +422,7 @@
 		"MaxStack": 1,
 		"GoldValue": 280,
 		"Stats": {"SpellPower": 0.4, "CritDamage": 0.25},
-		"Wand": {"Family": "SwordShield", "SpellId": "RedRefusal", "CastDelay": 0.06, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree", "Leech"], "NameFront": "Malgrave's", "NameBack": "Refusal"}
+		"Wand": { "Grip": "GripThorn","Family": "SwordShield", "SpellId": "RedRefusal", "CastDelay": 0.06, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree", "Leech"], "NameFront": "Malgrave's", "NameBack": "Refusal"}
 	},
 	{
 		"Id": "ShieldBark",
@@ -433,7 +433,7 @@
 		"MaxStack": 1,
 		"GoldValue": 700,
 		"Stats": {"SpellPower": 0.6, "CritChance": 0.05},
-		"Wand": {"Family": "SwordShield", "SpellId": "OldMansShade", "CastDelay": 0.1, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree"], "NameFront": "Hollow", "NameBack": "Bark"}
+		"Wand": { "Grip": "GripRoot","Family": "SwordShield", "SpellId": "OldMansShade", "CastDelay": 0.1, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree"], "NameFront": "Hollow", "NameBack": "Bark"}
 	},
 	{
 		"Id": "DaggerSpoons",
@@ -443,7 +443,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 9,
-		"Wand": {"Family": "Dagger", "SpellId": "SpoonFlurry", "CastDelay": 0.03, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sharpened", "NameBack": "Spoons"}
+		"Wand": { "Grip": "GripSilver","Family": "Dagger", "SpellId": "SpoonFlurry", "CastDelay": 0.03, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Sharpened", "NameBack": "Spoons"}
 	},
 	{
 		"Id": "DaggerLetters",
@@ -453,7 +453,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 10,
-		"Wand": {"Family": "Dagger", "SpellId": "SpecialDelivery", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Registered", "NameBack": "Letter Openers"}
+		"Wand": { "Grip": "GripIron","Family": "Dagger", "SpellId": "SpecialDelivery", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Registered", "NameBack": "Letter Openers"}
 	},
 	{
 		"Id": "DaggerNeedles",
@@ -464,7 +464,7 @@
 		"MaxStack": 1,
 		"GoldValue": 13,
 		"Stats": {"CritChance": 0.04},
-		"Wand": {"Family": "Dagger", "SpellId": "EmbalmersStitch", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Embalmer's", "NameBack": "Needles"}
+		"Wand": { "Grip": "GripBone","Family": "Dagger", "SpellId": "EmbalmersStitch", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Embalmer's", "NameBack": "Needles"}
 	},
 	{
 		"Id": "DaggerCenser",
@@ -474,7 +474,7 @@
 		"Rarity": "Common",
 		"MaxStack": 1,
 		"GoldValue": 13,
-		"Wand": {"Family": "Dagger", "SpellId": "SmokeBreak", "CastDelay": 0.04, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Stolen", "NameBack": "Censers"}
+		"Wand": { "Grip": "GripWax","Family": "Dagger", "SpellId": "SmokeBreak", "CastDelay": 0.04, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Stolen", "NameBack": "Censers"}
 	},
 	{
 		"Id": "DaggerIcicles",
@@ -485,7 +485,7 @@
 		"MaxStack": 1,
 		"GoldValue": 13,
 		"Stats": {"CritChance": 0.03},
-		"Wand": {"Family": "Dagger", "SpellId": "MeltingEvidence", "CastDelay": 0.08, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Dripping", "NameBack": "Icicles"}
+		"Wand": { "Grip": "GripRope","Family": "Dagger", "SpellId": "MeltingEvidence", "CastDelay": 0.08, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Dripping", "NameBack": "Icicles"}
 	},
 	{
 		"Id": "DaggerRegret",
@@ -495,7 +495,7 @@
 		"Rarity": "Uncommon",
 		"MaxStack": 1,
 		"GoldValue": 32,
-		"Wand": {"Family": "Dagger", "SpellId": "ApothecarysDose", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Regrettable", "NameBack": "Dose", "DropLevel": 2}
+		"Wand": { "Grip": "GripThorn","Family": "Dagger", "SpellId": "ApothecarysDose", "CastDelay": 0.06, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Regrettable", "NameBack": "Dose", "DropLevel": 2}
 	},
 	{
 		"Id": "DaggerObituary",
@@ -506,7 +506,7 @@
 		"MaxStack": 1,
 		"GoldValue": 36,
 		"Stats": {"CritDamage": 0.2},
-		"Wand": {"Family": "Dagger", "SpellId": "EarlyObituary", "CastDelay": 0.08, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Premature", "NameBack": "Obituaries", "DropLevel": 2}
+		"Wand": { "Grip": "GripHair","Family": "Dagger", "SpellId": "EarlyObituary", "CastDelay": 0.08, "Recharge": 1, "ManaMultiplier": 1, "Spread": 0, "SpellsPerCast": 1, "NameFront": "Premature", "NameBack": "Obituaries", "DropLevel": 2}
 	},
 	{
 		"Id": "DaggerBothSides",
@@ -517,7 +517,7 @@
 		"MaxStack": 1,
 		"GoldValue": 280,
 		"Stats": {"SpellPower": 0.4, "CritDamage": 0.25},
-		"Wand": {"Family": "Dagger", "SpellId": "RedCrossing", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Forsworn", "NameBack": "Halves"}
+		"Wand": { "Grip": "GripThorn","Family": "Dagger", "SpellId": "RedCrossing", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Blood", "Frenzy"], "NameFront": "Forsworn", "NameBack": "Halves"}
 	},
 	{
 		"Id": "DaggerSplinters",
@@ -528,7 +528,7 @@
 		"MaxStack": 1,
 		"GoldValue": 700,
 		"Stats": {"SpellPower": 0.6, "CritChance": 0.05},
-		"Wand": {"Family": "Dagger", "SpellId": "Splinters", "CastDelay": 0.08, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Splitting"], "NameFront": "Festering", "NameBack": "Splinters"}
+		"Wand": { "Grip": "GripRoot","Family": "Dagger", "SpellId": "Splinters", "CastDelay": 0.08, "Recharge": 0.9, "ManaMultiplier": 0.85, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Splitting"], "NameFront": "Festering", "NameBack": "Splinters"}
 	},
 	{
 		"Id": "HatFelt",
@@ -810,12 +810,12 @@
 		"MaxStack": 99,
 		"GoldValue": 70
 	},
-	{"Id": "StaffCradle", "DisplayName": "The Mother's Distaff", "Description": "She spun for her children. Mostly dinner.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"SpellId": "CatsCradle", "CastDelay": 0.14, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho", "Leech"], "NameFront": "Mother's", "NameBack": "Distaff"}},
-	{"Id": "SwordForeleg", "DisplayName": "The Mother's Foreleg", "Description": "She had eight. She will not miss it for long.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"Family": "Greatsword", "SpellId": "SilkSpindle", "CastDelay": 0.16, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree", "Leech"], "NameFront": "Spinning", "NameBack": "Foreleg"}},
-	{"Id": "ShieldEggSac", "DisplayName": "The Last Clutch", "Description": "Something taps from inside. Tap back if you like.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"Family": "SwordShield", "SpellId": "BurstSac", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree", "KillEcho"], "NameFront": "Brooding", "NameBack": "Clutch"}},
-	{"Id": "DaggerWidow", "DisplayName": "Widow's Kisses", "Description": "One for each cheek. The rest of the face goes later.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"Family": "Dagger", "SpellId": "WidowsPounce", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Leech", "Frenzy"], "NameFront": "Widow's", "NameBack": "Kisses"}},
-	{"Id": "StaffNoose", "DisplayName": "The Gatekeeper's Spare Rope", "Description": "Washed twice. It still remembers every neck.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"SpellId": "ShortDrop", "CastDelay": 0.14, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "ThirdFree"], "NameFront": "Hanging", "NameBack": "Rope"}},
-	{"Id": "SwordToll", "DisplayName": "The Toll Axe", "Description": "Everyone pays at the gate. Most pay from the neck up.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"Family": "Greatsword", "SpellId": "SplitTheRoad", "CastDelay": 0.18, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "KillEcho"], "NameFront": "Toll-Taking", "NameBack": "Axe"}},
-	{"Id": "ShieldGallows", "DisplayName": "The Gallows Trap", "Description": "The hinge squeaks. Nobody has ever had to hear it twice.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"Family": "SwordShield", "SpellId": "FallingGallows", "CastDelay": 0.1, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "Leech"], "NameFront": "Gallows", "NameBack": "Trap"}},
-	{"Id": "DaggerTrapdoor", "DisplayName": "Hangnails", "Description": "Pulled from the gallows one by one. The gallows did not care.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": {"Family": "Dagger", "SpellId": "Trapdoor", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "Leech"], "NameFront": "Crooked", "NameBack": "Hangnails"}}
+	{"Id": "StaffCradle", "DisplayName": "The Mother's Distaff", "Description": "She spun for her children. Mostly dinner.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripHair","SpellId": "CatsCradle", "CastDelay": 0.14, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["KillEcho", "Leech"], "NameFront": "Mother's", "NameBack": "Distaff"}},
+	{"Id": "SwordForeleg", "DisplayName": "The Mother's Foreleg", "Description": "She had eight. She will not miss it for long.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripHair","Family": "Greatsword", "SpellId": "SilkSpindle", "CastDelay": 0.16, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree", "Leech"], "NameFront": "Spinning", "NameBack": "Foreleg"}},
+	{"Id": "ShieldEggSac", "DisplayName": "The Last Clutch", "Description": "Something taps from inside. Tap back if you like.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripHair","Family": "SwordShield", "SpellId": "BurstSac", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["ThirdFree", "KillEcho"], "NameFront": "Brooding", "NameBack": "Clutch"}},
+	{"Id": "DaggerWidow", "DisplayName": "Widow's Kisses", "Description": "One for each cheek. The rest of the face goes later.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripHair","Family": "Dagger", "SpellId": "WidowsPounce", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Leech", "Frenzy"], "NameFront": "Widow's", "NameBack": "Kisses"}},
+	{"Id": "StaffNoose", "DisplayName": "The Gatekeeper's Spare Rope", "Description": "Washed twice. It still remembers every neck.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripRope","SpellId": "ShortDrop", "CastDelay": 0.14, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "ThirdFree"], "NameFront": "Hanging", "NameBack": "Rope"}},
+	{"Id": "SwordToll", "DisplayName": "The Toll Axe", "Description": "Everyone pays at the gate. Most pay from the neck up.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripIron","Family": "Greatsword", "SpellId": "SplitTheRoad", "CastDelay": 0.18, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "KillEcho"], "NameFront": "Toll-Taking", "NameBack": "Axe"}},
+	{"Id": "ShieldGallows", "DisplayName": "The Gallows Trap", "Description": "The hinge squeaks. Nobody has ever had to hear it twice.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripRope","Family": "SwordShield", "SpellId": "FallingGallows", "CastDelay": 0.1, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "Leech"], "NameFront": "Gallows", "NameBack": "Trap"}},
+	{"Id": "DaggerTrapdoor", "DisplayName": "Hangnails", "Description": "Pulled from the gallows one by one. The gallows did not care.", "Type": "Staff", "Rarity": "Epic", "MaxStack": 1, "GoldValue": 280, "Stats": {"SpellPower": 0.4, "CritDamage": 0.25}, "Wand": { "Grip": "GripRope","Family": "Dagger", "SpellId": "Trapdoor", "CastDelay": 0.08, "Recharge": 0.95, "ManaMultiplier": 0.9, "Spread": 0, "SpellsPerCast": 1, "Traits": ["Overcharge", "Leech"], "NameFront": "Crooked", "NameBack": "Hangnails"}}
 ]

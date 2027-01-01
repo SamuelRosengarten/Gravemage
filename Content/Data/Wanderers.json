@@ -1,0 +1,8 @@
+[
+	{"Id": "Bellringer", "Name": "The Bellringer", "Text": "A bell tolls with every step that comes closer.", "Enemy": "Bellringer", "Health": 1, "Damage": 1, "XP": 1, "Loot": "Loot_Bellringer"},
+	{"Id": "TaxCollector", "Name": "The Tax Collector", "Text": "Somebody is counting coins in the dark.", "Enemy": "TaxCollector", "Health": 1, "Damage": 1, "XP": 1, "Loot": "Loot_TaxCollector"},
+	{"Id": "Newlyweds", "Name": "The Newlyweds", "Text": "A rope is dragged over the ground, by both of its ends.", "Enemy": "Newlyweds", "Health": 1, "Damage": 1, "XP": 1, "Loot": "Loot_Newlyweds"},
+	{"Id": "Lamplighter", "Name": "The Lamplighter", "Text": "One light after the other goes out.", "Enemy": "Lamplighter", "Health": 1, "Damage": 1, "XP": 1, "Loot": "Loot_Lamplighter"},
+	{"Id": "Choir", "Name": "The Choir", "Text": "Three voices. They breathe in together.", "Enemy": "Choir", "Health": 1, "Damage": 1, "XP": 1, "Loot": "Loot_Choir"},
+	{"Id": "Huntsman", "Name": "The Huntsman", "Text": "You are not the one who is hunting here.", "Enemy": "Huntsman", "Health": 1, "Damage": 1, "XP": 1, "Loot": "Loot_Huntsman"}
+]

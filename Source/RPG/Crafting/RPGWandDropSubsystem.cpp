@@ -18,6 +18,7 @@ void URPGWandDropSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	if (URPGEventSubsystem* Events = Collection.InitializeDependency<URPGEventSubsystem>())
 	{
 		Events->OnEnemyKilled.AddUObject(this, &URPGWandDropSubsystem::HandleEnemyKilled);
+		Events->OnChestOpened.AddUObject(this, &URPGWandDropSubsystem::HandleChestOpened);
 	}
 }
 
@@ -26,6 +27,7 @@ void URPGWandDropSubsystem::Deinitialize()
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		Events->OnEnemyKilled.RemoveAll(this);
+		Events->OnChestOpened.RemoveAll(this);
 	}
 	Super::Deinitialize();
 }
@@ -76,6 +78,17 @@ void URPGWandDropSubsystem::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	if (!BaseId.IsNone())
 	{
 		DropWand(BaseId, PickRarity(*Row), Event.Location, Event.KillingBlow.Knockback);
+	}
+}
+
+void URPGWandDropSubsystem::HandleChestOpened(FName LootTableId, const FVector& Location)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGWandDropRow* Row = Data ? Data->FindWandDrop(NAME_None, LootTableId) : nullptr;
+	const FName BaseId = Row ? PickBase(*Row) : FName();
+	if (!BaseId.IsNone())
+	{
+		DropWand(BaseId, PickRarity(*Row), Location, FVector(-200.0, 0.0, 0.0));
 	}
 }
 

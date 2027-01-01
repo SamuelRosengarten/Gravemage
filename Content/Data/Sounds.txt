@@ -132,7 +132,6 @@ AmbBlackwood 1
 CampfireLoop 1
 SpotForestOwl 2
 SpotTreeCreak 2
-SpotHangRope 2
 SpotFarScream 2
 SpotLeafGust 2
 StepEarth 5
@@ -150,7 +149,7 @@ ThornWolfWindup 2 0.15
 ThornWolfAttack 2
 ThornWolfHurt 3 0.45
 ThornWolfDeath 2 0.08
-SporeShroomVoice 2 1.5
+SporeShroomVoice 3 1.5
 SporeShroomStep 3 0.12
 SporeShroomWindup 2 0.15
 SporeShroomShot 2 0.08
@@ -298,6 +297,171 @@ WandCast_FallingGallows 1
 WandHit_FallingGallows 2
 WandCast_Trapdoor 1
 WandHit_Trapdoor 2
-area Blackwood bed=AmbBlackwood:1 spot=SpotForestOwl spot=SpotTreeCreak spot=SpotHangRope spot=SpotFarScream spot=SpotLeafGust step=StepEarth fire=CampfireLoop music=MusicBlackwood
+BossRoar_BloodWeaver 2
+BossWindup_BloodWeaver 2 0.9
+BossStep_BloodWeaver 3 0.12
+BossHurt_BloodWeaver 2 3.5
+ArmorHit_BloodWeaver 3 0.05
+Telegraph_BloodWeaver 3 0.12
+HazardStrike_BloodWeaver 3 0.06
+BossSlam_BloodWeaver 2 0.12
+BossVolley_BloodWeaver 2 0.1
+BossCharge_BloodWeaver 1 0.6
+BossTaunt_BloodWeaver 1 1
+BossDeath_BloodWeaver 1 1
+BossLoop_BloodWeaver 1
+SpoolPuppetVoice 2 1.5
+SpoolPuppetStep 3 0.12
+SpoolPuppetWindup 2 0.15
+SpoolPuppetAttack 2
+SpoolPuppetHurt 3 0.5
+SpoolPuppetDeath 2 0.08
+AmbBloodAltar 1
+SpotAltarDrip 2
+SpotAltarChoir 2
+SpotAltarThreads 2
+EventBegins 1 2
+EventWon 1 2
+EventLost 1 2
+RedMoonLoop 1
+WatchfireLit 1 1
+WatchfireRest 1 2
+SealBreaks 1 1
+ChestOpens 1 0.5
+ShrineWakes 1 1
+CoffinOpens 1 1
+BellringerSwing 3 0.3
+BellringerToll 2 1
+BellringerEcho 1 1
+BellringerVoice 3 1.5
+BellringerStep 3 0.12
+BellringerWindup 2 0.15
+BellringerAttack 2
+BellringerHurt 3 0.5
+BellringerDeath 1 0.08
+BossRoar_Bellringer 1 1
+TaxCollectorSteals 2 1
+TaxCollectorCounts 3 1
+TaxCollectorVoice 3 1.5
+TaxCollectorStep 3 0.12
+TaxCollectorWindup 2 0.15
+TaxCollectorAttack 2
+TaxCollectorHurt 3 0.5
+TaxCollectorDeath 1 0.08
+BossRoar_TaxCollector 1 1
+NewlywedsVoice 3 1.5
+NewlywedsStep 3 0.12
+NewlywedsWindup 2 0.15
+NewlywedsAttack 2
+NewlywedsHurt 3 0.5
+NewlywedsDeath 1 0.08
+BossRoar_Newlyweds 1 1
+NewlywedGroomVoice 3 1.5
+NewlywedGroomStep 3 0.12
+NewlywedGroomWindup 2 0.15
+NewlywedGroomAttack 2
+NewlywedGroomHurt 3 0.5
+NewlywedGroomDeath 1 0.08
+LamplighterEats 1 1
+LamplighterChokes 1 1
+LamplighterFades 1 1
+LamplighterBelches 1 1
+LampLit 1 0.5
+LampOut 1 0.5
+BossRoar_Lamplighter 1 1
+LamplighterVoice 3 1.5
+LamplighterStep 3 0.12
+LamplighterWindup 2 0.15
+LamplighterAttack 2
+LamplighterHurt 3 0.5
+LamplighterDeath 1 0.08
+ChoirNote1 1
+ChoirNote2 1
+ChoirNote3 1
+ChoirSilenced 1 0.3
+ChoirWrongNote 1 0.5
+ChoirBreaks 1 1
+BossRoar_Choir 1 1
+ChoirVoice 3 1.5
+ChoirStep 3 0.12
+ChoirWindup 2 0.15
+ChoirAttack 2
+ChoirHurt 3 0.5
+ChoirDeath 1 0.08
+HuntsmanHorn 1 1
+HuntsmanCaught 1 1
+HuntsmanTorn 1 1
+TrapLands 2 0.15
+TrapSnaps 2 0.08
+BossRoar_Huntsman 1 1
+HuntsmanVoice 3 1.5
+HuntsmanStep 3 0.1
+HuntsmanWindup 2 0.15
+HuntsmanAttack 2
+HuntsmanHurt 3 0.5
+HuntsmanDeath 1 0.08
+HuntHoundVoice 2 1.5
+HuntHoundStep 3 0.1
+HuntHoundWindup 2 0.15
+HuntHoundAttack 2
+HuntHoundHurt 3 0.45
+HuntHoundDeath 2 0.08
+SwingLight 4 0.05
+SwingMedium 3 0.05
+SwingHeavy 3 0.05
+BlowHeavy 3 0.08
+BladeFlesh 4 0.06
+BladeArmor 4 0.06
+FinisherGreatsword 2 0.25
+FinisherSwordShield 2 0.25
+FinisherDagger 2 0.25
+FinisherWand 2 0.25
+DashStrike 3 0.15
+PerfectDodge 2 0.4
+RecoilRoll 3 0.3
+LeafShake 3 0.15
+HitWood 3 0.1
+HitStone 3 0.1
+TreeFall 3 0.3
+TreeLandSmall 2 0.2
+TreeLandLarge 2 0.3
+CrateTumble 3 0.12
+WoodBreak 3 0.08
+StoneBreak 2 0.1
+FireCatch 3 0.2
+TreeBurnLoop 1
+FireDies 2 0.25
+IceCreep 3 0.15
+IceShatter 3 0.08
+GrassCut 3 0.2
+ForgeStrikeOne 2
+ForgeStrikeTwo 2
+ForgeStrikeThree 2
+ForgeMiss 2
+ForgeQuench 2
+HeirForged 1
+CursedKnightVoice 2 1.5
+CryptArcherVoice 2 1.5
+OathKnightVeteranVoice 2 1.5
+OathKnightVeteranHurt 3 0.6
+OathKnightVeteranDeath 2 0.08
+OathKnightCaptainVoice 3 1.5
+OathKnightCaptainWindup 2 0.15
+OathKnightCaptainAttack 2 0.08
+OathKnightCaptainHurt 2 0.6
+OathKnightCaptainDeath 1 0.08
+CarrionHoundVoice 2 1.5
+CarrionHoundStep 3 0.1
+CarrionHoundWindup 2 0.15
+CarrionHoundAttack 2 0.08
+CarrionHoundHurt 3 0.45
+CarrionHoundDeath 2 0.08
+QuietStones 1
+QuietRuins 1
+QuietMushrooms 1
+QuietGlade 1
+area Courtyard bed=AmbCourtyard:1 spot=SpotCrow spot=SpotWolf spot=SpotBell spot=SpotChain spot=SpotCreak spot=SpotWhisper
+area Blackwood bed=AmbBlackwood:1 spot=SpotForestOwl spot=SpotTreeCreak spot=SpotLeafGust step=StepEarth fire=CampfireLoop music=MusicBlackwood
 area RedFord bed=AmbRedFord:1 spot=SpotBell spot=SpotReeds spot=SpotFordWater spot=SpotFarScream step=StepEarth
 area GallowsGate bed=AmbGallows:1 spot=SpotGallowsRope spot=SpotCrowFlock spot=SpotCrow spot=SpotChain spot=SpotCreak
+area BloodAltar bed=AmbBloodAltar:1 spot=SpotAltarDrip spot=SpotAltarChoir spot=SpotAltarThreads spot=SpotWhisper

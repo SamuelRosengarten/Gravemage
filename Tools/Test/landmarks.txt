@@ -1,0 +1,17 @@
+# A watchfire, a chest and a shrine, each before and after the player has reached it, from the camera of the game.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+6 shot showui filename="@OUT@/1-cold.png"
+6.5 rpg.Walk 0 190
+10 shot showui filename="@OUT@/2-burns.png"
+11 rpg.Teleport -240 930
+14 shot showui filename="@OUT@/3-chest.png"
+14.5 rpg.Teleport -240 1250
+18 shot showui filename="@OUT@/4-chest-open.png"
+19 rpg.Teleport 5490 11050
+23 shot showui filename="@OUT@/5-shrine.png"
+23.5 rpg.Walk 5470 10800
+27 shot showui filename="@OUT@/6-shrine-done.png"
+28 quit

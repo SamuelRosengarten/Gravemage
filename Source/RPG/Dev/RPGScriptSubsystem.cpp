@@ -22,6 +22,8 @@
 #include "Misc/FileHelper.h"
 #include "Player/RPGClassComponent.h"
 #include "RPG.h"
+#include "World/RPGNightDirector.h"
+#include "World/RPGOpenWorldComponent.h"
 #include "World/RPGZoneGenerator.h"
 
 #if !UE_BUILD_SHIPPING
@@ -38,6 +40,49 @@ namespace RPGDev
 	{
 		Player->SetActorLocation(FVector(Point.X, Point.Y, Player->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
 	}
+
+	URPGOpenWorldComponent* FindOpenWorld(UWorld* World)
+	{
+		for (TActorIterator<ARPGZoneGenerator> It(World); It; ++It)
+		{
+			return It->GetOpenWorld();
+		}
+		return nullptr;
+	}
+
+	/** The way that rpg.Walk still has to go. */
+	TArray<FVector2D> WalkRoad;
+
+	/** Straight from corner to corner, without the thinking of the bot, which would spoil the frame times. */
+	void WalkOn(UWorld* World)
+	{
+		APawn* Player = WalkRoad.Num() > 0 ? FindPlayer(World) : nullptr;
+		if (!Player)
+		{
+			return;
+		}
+		const FVector2D Way = WalkRoad[0] - FVector2D(Player->GetActorLocation());
+		if (Way.Size() < 90.0)
+		{
+			WalkRoad.RemoveAt(0);
+			UE_CLOG(WalkRoad.IsEmpty(), LogRPG, Display, TEXT("Walk: arrived at %s"), *Player->GetActorLocation().ToCompactString());
+			return;
+		}
+		Player->AddMovementInput(FVector(Way.GetSafeNormal(), 0.0));
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs WalkCommand(TEXT("rpg.Walk"), TEXT("rpg.Walk <X> <Y>. In an open world: walks there by road, without fighting"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APawn* Player = FindPlayer(World);
+			const URPGOpenWorldComponent* Places = FindOpenWorld(World);
+			WalkRoad.Reset();
+			if (Player && Places && Args.Num() == 2)
+			{
+				WalkRoad = Places->FindRoad(FVector2D(Player->GetActorLocation()), FVector2D(FCString::Atod(*Args[0]), FCString::Atod(*Args[1])));
+				UE_LOG(LogRPG, Display, TEXT("Walk: %d corners"), WalkRoad.Num());
+			}
+		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GodCommand(TEXT("rpg.God"), TEXT("Makes the player invulnerable"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
@@ -59,7 +104,12 @@ namespace RPGDev
 			APawn* Player = FindPlayer(World);
 			if (Player && Args.Num() == 2)
 			{
-				MovePlayer(Player, FVector2D(FCString::Atod(*Args[0]), FCString::Atod(*Args[1])));
+				const FVector2D Point(FCString::Atod(*Args[0]), FCString::Atod(*Args[1]));
+				if (URPGOpenWorldComponent* Places = FindOpenWorld(World))
+				{
+					Places->LoadAround(Point);
+				}
+				MovePlayer(Player, Point);
 			}
 		}));
 
@@ -97,6 +147,104 @@ namespace RPGDev
 			}
 		}));
 
+	/** Real times between two ticks, for rpg.Frames. */
+	struct FFrames
+	{
+		TArray<float> Milliseconds;
+		double Last = 0.0;
+		float Worst = 0.f;
+		FVector WorstPlace = FVector::ZeroVector;
+		bool bOn = false;
+	};
+	FFrames Frames;
+
+	void MeasureFrame(const UWorld* World)
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (Frames.bOn && Frames.Last > 0.0)
+		{
+			const float Taken = static_cast<float>((Now - Frames.Last) * 1000.0);
+			Frames.Milliseconds.Add(Taken);
+			if (const APawn* Player = Taken > Frames.Worst ? FindPlayer(World) : nullptr)
+			{
+				Frames.Worst = Taken;
+				Frames.WorstPlace = Player->GetActorLocation();
+			}
+		}
+		Frames.Last = Now;
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs FramesCommand(TEXT("rpg.Frames"), TEXT("rpg.Frames <1|0>. Measures every frame between the two and logs the slow ones"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGOpenWorldComponent* Places = FindOpenWorld(World);
+			const double Slice = Places ? Places->TakeWorstSlice() * 1000.0 : 0.0;
+			if (Args.Num() == 1 && Args[0] != TEXT("0"))
+			{
+				Frames = FFrames();
+				Frames.bOn = true;
+				return;
+			}
+			TArray<float>& Times = Frames.Milliseconds;
+			if (Times.Num() > 0)
+			{
+				Times.Sort();
+				const float Median = Times[Times.Num() / 2];
+				int32 Hitches = 0;
+				for (const float Time : Times)
+				{
+					Hitches += Time > Median + 8.f ? 1 : 0;
+				}
+				UE_LOG(LogRPG, Display, TEXT("Frames: %d, median %.1f ms, 99 of 100 below %.1f ms, worst %.1f ms at X %.0f Y %.0f, %d more than 8 ms over the median. Places took %.1f ms at most"),
+					Times.Num(), Median, Times[FMath::Min(Times.Num() - 1, Times.Num() * 99 / 100)], Times.Last(), Frames.WorstPlace.X, Frames.WorstPlace.Y, Hitches, Slice);
+			}
+			Frames = FFrames();
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs SeedCommand(TEXT("rpg.Seed"), TEXT("rpg.Seed <Number>. Draws the open world anew from this seed"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (Args.Num() == 1)
+			{
+				URPGNightDirector::SetSessionSeed(FCString::Atoi(*Args[0]));
+				for (TActorIterator<ARPGZoneGenerator> It(World); It; ++It)
+				{
+					if (It->GetOpenWorld())
+					{
+						It->LoadZone(FName(It->GetZoneId()));
+						return;
+					}
+				}
+			}
+			UE_LOG(LogRPG, Display, TEXT("Night: the seed is %d"), URPGNightDirector::GetSessionSeed());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs EventCommand(TEXT("rpg.Event"), TEXT("rpg.Event <Id>. Lets an event of Events.json happen now"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			for (TActorIterator<ARPGZoneGenerator> It(World); It && Args.Num() == 1; ++It)
+			{
+				URPGNightDirector* Director = It->GetDirector();
+				UE_LOG(LogRPG, Display, TEXT("Night: %s %s"), *Args[0], Director && Director->Force(FName(*Args[0])) ? TEXT("happens") : TEXT("cannot happen here"));
+				return;
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GotoEventCommand(TEXT("rpg.GotoEvent"), TEXT("Moves the player to the event that is running"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APawn* Player = FindPlayer(World);
+			const URPGEventSubsystem* Events = URPGEventSubsystem::Get(World);
+			if (Player && Events && Events->NightEvent.IsSet() && !Events->NightEvent->bEverywhere)
+			{
+				if (URPGOpenWorldComponent* Places = FindOpenWorld(World))
+				{
+					Places->LoadAround(Events->NightEvent->At);
+				}
+				MovePlayer(Player, Events->NightEvent->At - FVector2D(150.0, 0.0));
+			}
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs SkipCommand(TEXT("rpg.SkipToBoss"), TEXT("Ends the fights of a composed area and raises its boss. On a path the player moves there"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -109,7 +257,7 @@ namespace RPGDev
 			}
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs TravelCommand(TEXT("rpg.Travel"), TEXT("rpg.Travel [Id]. Travels like the map does, and logs what is cleared and open"),
+	FAutoConsoleCommandWithWorldAndArgs TravelCommand(TEXT("rpg.Travel"), TEXT("rpg.Travel [Id]. Travels to an area or a watchfire like the map does, and logs what is cleared and open"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			const APawn* Player = FindPlayer(World);
@@ -137,7 +285,7 @@ namespace RPGDev
 			UE_LOG(LogRPG, Display, TEXT("World: travel is %s"), Progress->CanTravel() ? TEXT("possible") : TEXT("not possible now"));
 			if (Args.Num() == 1)
 			{
-				UE_LOG(LogRPG, Display, TEXT("World: travel to %s %s"), *Args[0], Progress->TravelTo(FName(*Args[0])) ? TEXT("begins") : TEXT("refused"));
+				UE_LOG(LogRPG, Display, TEXT("World: travel to %s %s"), *Args[0], Progress->TravelToFire(FName(*Args[0])) || Progress->TravelTo(FName(*Args[0])) ? TEXT("begins") : TEXT("refused"));
 			}
 		}));
 
@@ -421,6 +569,8 @@ void URPGScriptSubsystem::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 #if !UE_BUILD_SHIPPING
+	RPGDev::MeasureFrame(GetWorld());
+	RPGDev::WalkOn(GetWorld());
 	if (Autoplay && !GetWorld()->IsPaused())
 	{
 		// Held here as well, in case the bot switches itself off.

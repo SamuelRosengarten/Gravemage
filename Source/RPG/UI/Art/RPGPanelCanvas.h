@@ -68,6 +68,10 @@ public:
 	void Rect(int32 X, int32 Y, int32 Width, int32 Height, const FLinearColor& Color);
 	/** Unknown names draw nothing. */
 	void Sprite(FName Name, int32 X, int32 Y, const FLinearColor& Tint = FLinearColor::White);
+	/** The same in any size, for the large pictures. False when there is none of this name. */
+	bool Picture(FName Name, int32 X, int32 Y, int32 Width, int32 Height, const FLinearColor& Tint = FLinearColor::White);
+	/** A straight line between two points. */
+	void Line(const FVector2f& From, const FVector2f& To, const FLinearColor& Color, float Thickness = 1.f);
 	/** Corners keep their size, the rest is stretched from the pixel in the middle. */
 	void NineSlice(FName Name, int32 X, int32 Y, int32 Width, int32 Height, int32 Border);
 

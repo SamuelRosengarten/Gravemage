@@ -1,0 +1,28 @@
+# The drowned fields and the old road, which replaced two stand-ins: pictures of their landmarks, a walk over the fallen bridge
+# and one over the border between them, with the times of all frames. Look for "Frames:" and "Walk: arrived" in the log.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+9 rpg.Teleport 5480 12600
+14 shot showui filename="@OUT@/1-ford-from-the-blackwood.png"
+15 rpg.Teleport 5900 14550
+19 shot showui filename="@OUT@/2-toll-post.png"
+19.5 rpg.Walk 8700 14550
+23 shot showui filename="@OUT@/3-on-the-bridge.png"
+28 shot showui filename="@OUT@/4-far-bank.png"
+29 rpg.Teleport 12400 15000
+33 rpg.Frames 1
+33.1 rpg.Walk 12800 19260
+39 shot showui filename="@OUT@/5-border-to-the-road.png"
+44 shot showui filename="@OUT@/6-great-cross.png"
+45 rpg.Frames 0
+45.5 rpg.Teleport 12500 21300
+50 shot showui filename="@OUT@/7-field-of-stakes.png"
+51 rpg.Teleport 14100 25160
+56 shot showui filename="@OUT@/8-burnt-chapel.png"
+57 rpg.Teleport 12900 28400
+62 shot showui filename="@OUT@/9-carts.png"
+63 rpg.Teleport 13600 31560
+68 shot showui filename="@OUT@/10-place-of-execution.png"
+69 quit

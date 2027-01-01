@@ -26,6 +26,8 @@ struct FRPGEnemyKilledEvent;
  * It never changes health, mana, positions or cooldowns. It does not merge wands or change what it wears, but it swears oaths and
  * keeps them as long as its life does not depend on it.
  * After the boss it walks through the exit, if there is one. On a journey it goes on in the next area, otherwise it stops there.
+ * In an open world it lights fires, opens chests, clears camps and kills the bosses, whatever is closest and not too hard. On a journey
+ * it goes on until every boss is dead, otherwise it stops after the first. rpg.JourneyOrder gives it an order of bosses.
  * Started with rpg.Autoplay. Everything it logs begins with "Autoplay:".
  */
 class FRPGAutoplay : public TSharedFromThis<FRPGAutoplay>
@@ -103,12 +105,8 @@ private:
 	/** Turns away from walls. */
 	FVector Steer(const FVector& Me, const FVector& Wanted, bool bStayOnFloor) const;
 	void ChooseWand(const ARPGMageCharacter& Mage);
-	/** Between two fights, for weapons that swear: the next oath that it has neither an honour nor a shame for. */
-	void ChooseOath(const ARPGMageCharacter& Mage, URPGInventoryComponent* Inventory);
-	/** Whether the sworn weapon has an oath with this rule that is not broken. */
-	bool KeepsOath(const ARPGMageCharacter& Mage, ERPGOathRule Rule) const;
-	/** Whether a dash along Walk is allowed by the oath, or life matters more. */
-	bool MayDash(const ARPGMageCharacter& Mage) const;
+	/** Puts what was found into the weapon. */
+	void UseParts(URPGInventoryComponent* Inventory);
 	bool CanSee(const FVector& Me, const AActor* Other) const;
 	/** Of a class that has to stand next to its enemies. */
 	bool IsMelee() const;
@@ -121,8 +119,16 @@ private:
 	APlayerController* GetController() const;
 	const ARPGZoneGenerator* FindGenerator() const;
 	const URPGEncounterComponent* FindEncounter() const;
-	/** Whether this area has fights along a path. */
+	/** Whether this area is too winding to walk straight: one with fights along a path, or an open world. */
 	bool IsOnPath() const;
+
+	// Open world
+	const class URPGCampEncounterComponent* FindCamps() const;
+	/** Where to go next. Chosen anew every few moments. */
+	FVector FindObjective(const FVector& Me);
+	/** A point on the road to Goal, not too far ahead. */
+	FVector FindNextOnRoad(const FVector& Me, const FVector& Goal) const;
+	void TrackWorld();
 
 	TWeakObjectPtr<UWorld> World;
 	FSkill Skill;
@@ -167,6 +173,12 @@ private:
 	FVector RouteGoal = FVector::ZeroVector;
 	double NextRoute = 0.0;
 
+	/** In an open world: what it is on its way to. */
+	FString ObjectiveName;
+	FVector Objective = FVector::ZeroVector;
+	double NextObjective = 0.0;
+	int32 BossesKilled = 0;
+
 	float AimError = 0.f;
 	double NextAimError = 0.0;
 	/** Looks away from the enemies until then, to blink out of a corner. */
@@ -177,7 +189,7 @@ private:
 	double HoldUntil = 0.0;
 	double NextCast = 0.0;
 	double NextPotion = 0.0;
-	double NextOath = 0.0;
+	double NextParts = 0.0;
 };
 
 #endif

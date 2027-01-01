@@ -5,6 +5,7 @@
 #include "Components/PointLightComponent.h"
 #include "Core/RPGClasses.h"
 #include "Core/RPGDataRows.h"
+#include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGStatsComponent.h"
@@ -14,6 +15,8 @@
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "FX/RPGFXEffects.h"
+#include "FX/RPGFXField.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
@@ -38,6 +41,13 @@ namespace
 	constexpr float RespawnMercy = 2.5f;
 	/** How much of the class's colour lies over the shared model. The Mage keeps the colours it was painted in. */
 	constexpr float ClassTint = 0.55f;
+
+	constexpr float DodgeClip = 0.34f;
+	/** A perfect dodge: real seconds of slow motion and its speed, share of the whole pool, and how long the next blow may wait. */
+	constexpr float DodgeSlowSeconds = 0.38f;
+	constexpr float DodgeSlowSpeed = 0.35f;
+	constexpr float DodgePool = 0.12f;
+	constexpr double DodgeBonusSeconds = 2.5;
 }
 
 ARPGMageCharacter::ARPGMageCharacter()
@@ -332,7 +342,66 @@ void ARPGMageCharacter::Dash()
 	const FVector Direction = Input.IsNearlyZero() ? GetActorForwardVector() : Input.GetSafeNormal2D();
 	LaunchCharacter(Direction * DashSpeed, true, false);
 
-	Protect(DashInvulnerability);
+	LastDash = GetWorld()->GetTimeSeconds();
+	DashDirection = Direction;
+	bDodgeRewarded = false;
+	// Bound anew each time: the last one that was bound is asked first, and shields and oaths must not hear of a blow that never landed.
+	Health->OnFilterDamage.RemoveAll(this);
+	Health->OnFilterDamage.AddUObject(this, &ARPGMageCharacter::HandleDashFilter);
+
+	// The recovery of a blow ends here, in the body and on the weapon.
+	static const FName Dodge(TEXT("Dodge"));
+	if (Visual->HasAction(Dodge))
+	{
+		Visual->PlayAction(Dodge, DodgeClip);
+	}
+	else
+	{
+		Visual->StopAction();
+	}
+	OnDash.Broadcast();
+}
+
+void ARPGMageCharacter::HandleDashFilter(const FRPGDamageInfo& Info, float& Amount)
+{
+	const double Since = GetWorld()->GetTimeSeconds() - LastDash;
+	if (Info.SourceTeam == ERPGTeam::Neutral || Amount <= 0.f || Since > DashInvulnerability)
+	{
+		return;
+	}
+	Amount = 0.f;
+	if (Info.SourceTeam == ERPGTeam::Enemy && Since <= PerfectDodge && !bDodgeRewarded)
+	{
+		bDodgeRewarded = true;
+		RewardDodge(Info);
+	}
+}
+
+void ARPGMageCharacter::RewardDodge(const FRPGDamageInfo& Info)
+{
+	DodgeBonusUntil = GetWorld()->GetTimeSeconds() + DodgeBonusSeconds;
+	Stats->RestoreMana(Stats->GetMaxMana() * DodgePool);
+	Visual->HitFlash(1.f);
+	URPGEventSubsystem::PlayCue(this, TEXT("PerfectDodge"));
+	if (ARPGFXField* Field = ARPGFXField::Get(this))
+	{
+		Field->OnSlowMotion.Broadcast(DodgeSlowSeconds, DodgeSlowSpeed);
+		if (Field->HasArt())
+		{
+			const FRPGFXLook Look(ERPGElement::Lightning);
+			RPGFX::Shockwave(*Field, GetActorLocation() - FVector(0.f, 0.f, CapsuleHalfHeight), 150.f, Look, 0.3f);
+			RPGFX::Glitter(*Field, GetActorLocation(), FVector(45.f, 45.f, 60.f), 7, Look, 0.25f);
+		}
+	}
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: perfect dodge of %s after %.2f s, %.0f of %.0f in the pool"), *Info.SourceId.ToString(),
+		GetWorld()->GetTimeSeconds() - LastDash, Stats->GetMana(), Stats->GetMaxMana());
+}
+
+bool ARPGMageCharacter::TakeDodgeBonus()
+{
+	const bool bReady = GetWorld()->GetTimeSeconds() < DodgeBonusUntil;
+	DodgeBonusUntil = -1000.0;
+	return bReady;
 }
 
 bool ARPGMageCharacter::IsDashReady() const
@@ -430,7 +499,7 @@ void ARPGMageCharacter::Tick(float DeltaSeconds)
 
 void ARPGMageCharacter::HandleDamaged(const FRPGDamageInfo& Info, float Applied)
 {
-	Visual->Flash(FLinearColor::Red, 0.12f);
+	Visual->HitFlash(1.f);
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (!Info.Knockback.IsNearlyZero() && Now >= NextPushTime)
 	{

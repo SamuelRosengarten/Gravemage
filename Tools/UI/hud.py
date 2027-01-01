@@ -1,41 +1,42 @@
-"""The sprites of the HUD: the player's vessels at the top left, the bars of enemies and bosses, and the frames of the toolbar.
+"""The sprites of the HUD: the block of the player at the top left, the bars of bosses and enemies, and what stands behind words.
 
-Made with forge.py at the real size of each interface scale and packed by make_hud.py. The cells, where something fills up, have the same
-numbers in RPGHudPaint.h. Moving things are loops of FRAMES pictures called <name>_0 and so on, which the game blends into
-each other. What fills up is painted whole and cut by the game.
+The frames are sculpted in Blender by hud_forge.py and wait in forged/. Here they come to the size of each scale of the interface, and what moves
+in them is painted with forge.py: blood, mana, a hot blade, plates, a string, the stone of the attack, flasks and wax. make_hud.py packs
+all of it. Places are in hud_layout.py and have the same numbers in RPGHudPaint.cpp. Moving things are loops of FRAMES pictures called
+<name>_0 and so on, which the game blends into each other. What fills up is painted whole and cut by the game.
 """
 
 import json
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 import pixel as px
-from forge import SS, Piece, blur, churn, finish, grid_of, hexes, ramp, ring, smooth, still, to_linear
+from forge import SS, Piece, blur, churn, finish, grid_of, hexes, ramp, ring, smooth, still, to_linear, to_srgb
+from hud_layout import (BELL, BELL_SWINGS, BRAZIER, FUSE, LOCK, POINTER, POINTER_WAYS, BLOCK, BOSS_CAP, BOSS_HIGH, BOSS_LONG, BOSS_TOP, CHANNEL, CLASSES, CREST, FLASK, FLASK_BELLY, HEALTH, OATH, OATH_WAX, RESOURCE, SCROLL,
+                        STONE, STONE_RADIUS)
 
 FRAMES = 8
 REPO = Path(__file__).resolve().parents[2]
+FORGED = Path(__file__).resolve().parent / "forged"
 
-# x, y, width, height in the player's block.
-BLOCK = (256, 62)
-CENTRE = (30, 30)
-HEALTH = (59, 8, 176, 15)
-RESOURCE = (68, 35, 126, 14)
-ORB = (14, 14, 32, 32)
 # Where the art of a resource begins, and its size. Its cell lies inside.
-PART = (54, 24, 158, 34)
+PART = (74, 32, 158, 34)
 PLATES = 6
-SEAL, SEAL_CENTRE = 78, 39.0
-BEADS = 30
-SLOT, HOLE = 50, 40
-BOSS_CAP, BOSS_MID, BOSS_LONG, BOSS_HIGH = 40, 16, 288, 10
+# The channel of experience, in a square around the head.
+RING = 80
 
 BLOOD = hexes("140104 3d030a 7a0711 b80f17 e62a1e ff6a38 ffc08a")
 MANA = hexes("03061c 0a1650 1433a4 2263e0 48a2ff 9fdcff f2feff")
 SOUL = hexes("0b0420 260b56 52209a 8c46dc c58cff f4dcff")
 HEAT = hexes("1a0303 5c0a05 b32407 f2600c ffb02e ffe98c fffdea")
 SPARK = hexes("0e1a04 2c4a0a 62941a a8d83a dcff7a fbffe0")
+HOLY = hexes("1c0e02 5a3408 a8701a e2b04a ffe08c fff8d8")
 TRAIL = hexes("2c0c06 6e2410 b85424 e8904a ffd08c")
+# In the order of ERPGResource, with the class whose frame it has.
+KINDS = {"mana": MANA, "fury": HEAT, "resolve": HOLY, "energy": SPARK}
 
 
 def circle(X, Y, x, y, r):
@@ -97,9 +98,9 @@ def glass(k, w, h, seed, tint=(0.9, 0.95, 1.0), crack=False):
     X, Y, _ = cells(w, h, k)
     v = (Y - h / 2) / (h / 2)
     break_ = smooth(0.30, 0.48, px.noise(X, Y * 0.3, seed, 17, 2))
-    streak = np.exp(-((v + 0.60) / 0.13) ** 2) * (0.34 + 0.34 * break_)
+    streak = np.exp(-((v + 0.60) / 0.13) ** 2) * (0.48 + 0.34 * break_)
     low = np.exp(-((v - 0.80) / 0.10) ** 2) * 0.16
-    dark = 0.62 * smooth(0.72, 1.02, np.abs(v)) + 0.50 * np.exp(-X / 1.6) + 0.50 * np.exp(-(w - X) / 1.6)
+    dark = 0.34 * smooth(0.15, 0.95, v) + 0.50 * smooth(0.70, 1.02, np.abs(v)) + 0.50 * np.exp(-X / 1.6) + 0.50 * np.exp(-(w - X) / 1.6)
     white = np.clip(streak + low, 0, 1)
     alpha = np.clip(white + dark * (1 - white), 0, 0.92)
     rgb = np.asarray(tint) * (white / np.maximum(alpha, 1e-4))[..., None] * 1.0
@@ -146,132 +147,284 @@ def halo(shape, k, reach=6.0, strength=1.0):
     return still(np.full((*shape.shape, 3), 3.0), alpha, k)
 
 
-# --- ornaments ------------------------------------------------------------------------------------------------------
-
 def rivet(p, x, y, r=1.3, material="bronze", base=3.0):
     p.add(circle(p.X, p.Y, x, y, r), material, base, r)
 
 
-def gem(p, x, y, r, colour, base=3.0):
-    """A cut stone in a bronze setting, with its own light."""
-    X, Y = p.X, p.Y
-    d = np.abs(X - x) + np.abs(Y - y) * 0.9 - r
-    p.add(d - 1.1, "bronze", base, 1.0)
-    p.add(d, "black", base + 0.3, 0.8)
-    facet = np.where(Y < y, 1.0, 0.45) * np.where(X < x, 1.0, 0.66)
-    p.light(smooth(0.1, -0.5, d) * facet * 0.6, np.asarray(colour))
-    p.light(np.exp(-(np.hypot(X - x + r * 0.3, Y - y + r * 0.35) / (r * 0.17)) ** 2) * 1.0, np.array([1, 0.9, 0.85]))
+# --- what Blender sculpted ------------------------------------------------------------------------------------------
+
+@lru_cache(None)
+def master(name):
+    """Linear colour times alpha, and alpha, six pixels per unit."""
+    a = np.asarray(Image.open(FORGED / f"{name}.webp").convert("RGBA"), float) / 255
+    return np.dstack([to_linear(a[..., :3]) * a[..., 3:], a[..., 3:]])
 
 
-def skull(p, x, y, s, base=4.0):
-    """A small skull, s is half its width."""
-    X, Y = (p.X - x) / s, (p.Y - y) / s
-    M = np.abs(X)
-    top = (np.hypot(X, (Y + 0.15) / 0.95) - 1) * s
-    jaw = px.box(X, Y, -0.56, 0.3, 0.56, 1.28, 0.18) * s
-    p.add(np.minimum(top, jaw), "bone", base, s * 0.62)
-    for d, deep in ((np.hypot((M - 0.44) / 0.30, (Y - 0.10 - 0.18 * (M - 0.44)) / 0.27) - 1, 1.5), (np.maximum(np.abs(X) - 0.11 - (Y - 0.42) * 0.35, np.abs(Y - 0.5) - 0.13) * 3, 0.9),
-                    (np.hypot((M - 0.92) / 0.18, (Y - 0.62) / 0.3) - 1, 0.7)):
-        p.carve(d * s * 0.3, deep * s * 0.24, 0.25 * s * 0.3)
-        p.stain = np.where(d < 0, 0.0, p.stain)
-    teeth = np.minimum(np.abs(M - 0.13), np.abs(M - 0.37)) * s - 0.16
-    p.carve(np.maximum(teeth, px.box(X, Y, -0.6, 0.82, 0.6, 1.3) * s), 0.5, 0.2)
-    dark = np.minimum(np.hypot((M - 0.44) / 0.27, (Y - 0.10) / 0.24) - 1, np.abs(X) * 5 + np.abs(Y - 0.5) * 6 - 0.85)
-    p.tint[dark < 0] = 0.04
+def sculpted(k, name, dull=False, x0=0, x1=None):
+    """A render at the size of one scale, in the few tones and with the dark line of everything else in the game."""
+    a = master(name)
+    step = 6 // k
+    h, w = a.shape[0] // step, a.shape[1] // step
+    a = a[:h * step, :w * step].reshape(h, step, w, step, 4).mean(axis=(1, 3))
+    cover = a[..., 3]
+    shown = to_srgb(a[..., :3] / np.maximum(cover, 1e-4)[..., None])
+    if dull:
+        shown = (shown.mean(-1, keepdims=True) * 0.85 + shown * 0.15) * np.array([0.60, 0.58, 0.62])
+    # Crisp edges, as if each pixel had been set by hand, and deeper shadows.
+    solid = (cover > 0.5)[..., None]
+    soft = blur(np.where(solid, shown, 0), 1) / np.maximum(blur(solid.astype(float), 1), 0.05)
+    shown = np.clip(shown + 0.42 * (shown - soft) * solid, 0, 1)
+    shown = np.clip(shown * 1.10 - 0.16 * shown * (1 - shown) * (1 - shown) * 2.2, 0, 1)
+    grey = shown.mean(-1, keepdims=True)
+    shown = np.clip(grey + (shown - grey) * 1.12, 0, 1)
+    bright = shown.max(-1, keepdims=True)
+    grid = px.BAYER[np.arange(h)[:, None] % 4, np.arange(w)[None, :] % 4][..., None]
+    wanted = np.clip(np.floor(bright * 26 + 0.5 + grid * 0.8) / 26, 0, 1)
+    shown = np.clip(shown * np.where(bright > 0.02, wanted / np.maximum(bright, 0.02), 1), 0, 1)
+    out = np.dstack([np.uint8(shown * 255 + 0.5), np.uint8(np.clip(cover, 0, 1) * 255 + 0.5)])
+    out[out[..., 3] < 6] = 0
+    return ring(out, k)[:, x0 * k:None if x1 is None else x1 * k].copy()
 
 
-# --- the player's block ---------------------------------------------------------------------------------------------
+# --- the block of the player ----------------------------------------------------------------------------------------
 
 def health_shape(X, Y, grow=0.0):
     x, y, w, h = HEALTH
     return px.box(X, Y, x - 12, y - grow, x + w + grow, y + h + grow, min(2.0 + grow, 4))
 
 
-def player_back(k):
-    """The hollows of the medallion and of the blood vessel."""
+def channel(X, Y, grow=0.0):
+    """The round channel of experience."""
+    r = np.hypot(X - CREST[0], Y - CREST[1])
+    return np.maximum(CHANNEL[0] - grow - r, r - CHANNEL[1] - grow)
+
+
+def block_back(k):
+    """The hollows behind everything that fills up, a little larger than they look."""
     w, h = BLOCK
     X, Y = grid_of(w, h, k)
-    out = np.zeros((h * k, w * k, 4), np.uint8)
+    film = px.noise(X * 0.5, Y, 3, 5, 3)
+    rgb, a = np.zeros((*X.shape, 3)), np.zeros(X.shape)
     x, y, cw, ch = HEALTH
-    rgb, a = pit(cw, ch, k, (0.018, 0.004, 0.010), (0.085, 0.010, 0.020), 3)
-    px.paste(out, still(rgb, a, k), x * k, y * k)
-    ox, oy, ow, oh = ORB
-    rgb, a = pit(ow, oh, k, (0.010, 0.006, 0.024), (0.045, 0.018, 0.10), 5)
-    px.paste(out, still(rgb, a * (circle(*grid_of(ow, oh, k), ow / 2, oh / 2, 16.2) < 0), k), ox * k, oy * k)
+    v = np.clip((Y - y) / ch, 0, 1)
+    for d, top, foot, t in ((px.box(X, Y, x - 8, y - 3, x + cw + 2, y + ch + 3, 1), (0.016, 0.004, 0.009), (0.088, 0.010, 0.020), v),
+                            (px.box(X, Y, RESOURCE[0] - 8, RESOURCE[1] - 2, RESOURCE[0] + RESOURCE[2] + 6, RESOURCE[1] + RESOURCE[3] + 3, 1), (0.008, 0.007, 0.014), (0.030, 0.026, 0.044), np.clip((Y - RESOURCE[1]) / RESOURCE[3], 0, 1)),
+                            (channel(X, Y, 1.6), (0.010, 0.005, 0.024), (0.045, 0.018, 0.105), np.clip((Y - CREST[1] + 36) / 72, 0, 1)),
+                            (np.hypot(X - STONE[0], Y - STONE[1]) - STONE_RADIUS - 1.5, (0.008, 0.007, 0.012), (0.030, 0.024, 0.036), np.clip((Y - STONE[1] + 7) / 14, 0, 1))):
+        here = d < 0
+        rgb[here] = ((np.array(top) * (1 - t[..., None]) + np.array(foot) * t[..., None]) * (0.55 + 0.9 * film)[..., None])[here]
+        a[here] = 1
+    return still(rgb, a, k)
+
+
+def block_glass(k):
+    """The light on the glass, over what moves and under the frame."""
+    w, h = BLOCK
+    X, Y = grid_of(w, h, k)
+    r, q = np.hypot(X - CREST[0], Y - CREST[1]), np.arctan2(Y - CREST[1], X - CREST[0])
+    d = channel(X, Y)
+    middle = sum(CHANNEL) / 2
+    white = np.exp(-((r - middle - 0.9) / 0.5) ** 2) * (0.20 + 0.55 * np.clip(np.cos(q + 2.25), 0, 1) ** 2)
+    dark = 0.60 * smooth(-1.6, 0.1, d)
+    alpha = np.clip(white + dark * (1 - white), 0, 1) * (d < 0.4)
+    out = still(np.array([0.95, 0.9, 1.0]) * (white / np.maximum(alpha, 1e-4))[..., None], alpha, k)
+    px.paste(out, glass(k, HEALTH[2], HEALTH[3], 11), HEALTH[0] * k, HEALTH[1] * k)
     return out
 
 
-def orb_glass(k):
-    w = ORB[2]
-    X, Y = grid_of(w, w, k)
-    r = np.hypot(X - w / 2, Y - w / 2) / 16
-    shine = np.exp(-(((X - 10.5) * 0.75 + (Y - 7.5) * 0.9) / 2.6) ** 2 - (((X - 10.5) * 0.7 - (Y - 7.5) * 0.9) / 5.2) ** 2) * 0.62
-    low = np.exp(-((r - 0.86) / 0.07) ** 2) * smooth(0.1, 0.9, (X + Y - w) / w) * 0.42
-    dark = smooth(0.70, 1.03, r) * 0.80
-    white = np.clip(shine + low, 0, 1)
-    alpha = np.clip(white + dark * (1 - white), 0, 1) * (r < 1.02)
-    return still(np.array([0.95, 0.9, 1.0]) * (white / np.maximum(alpha, 1e-4))[..., None], alpha, k)
-
-
-def player_frame(k):
-    w, h = BLOCK
-    p = Piece(w, h, k, 21)
-    X, Y = p.X, p.Y
-    cx, cy = CENTRE
-    x, y, cw, ch = HEALTH
-    x1, mid = x + cw, y + ch / 2
-    # The cage of the vessel: two forged rails that meet in a spear head.
-    rails = px.box(X, Y, cx, y - 4.0, x1 + 3.4, y + ch + 4.0, 2.4)
-    p.add(rails, "iron", 0, 2.0)
-    head = px.polygon(X, Y, [(x1 + 1, y - 4.6), (x1 + 8, y - 2.2), (x1 + 11.5, mid - 2.6), (x1 + 20, mid), (x1 + 11.5, mid + 2.6), (x1 + 8, y + ch + 2.2), (x1 + 1, y + ch + 4.6)])
-    p.add(head, "iron", 0.4, 3.2, 0.7)
-    for s in (-1, 1):
-        # A bronze wire along each rail, and thorns that hold the glass.
-        line = mid + s * (ch / 2 + 2.3)
-        p.add(np.maximum(np.abs(Y - line) - 0.75, px.box(X, Y, x + 2, 0, x1 - 3, h)), "bronze", 1.6, 0.75)
-        for at in np.linspace(x + 14, x1 - 10, 12):
-            p.carve(np.maximum(np.abs(X - at) - 0.35, np.abs(Y - line) - 1.0), 0.8, 0.3)
-    hole = px.box(X, Y, x, y, x1, y + ch, 1.6)
-    p.hole(hole)
-    for at, wide in ((x + cw * 0.25, 2.1), (x + cw * 0.75, 2.1)):
-        d = px.box(X, Y, at - wide, y - 5.2, at + wide, y + ch + 5.2, 1.2)
-        claw = np.maximum(d, np.minimum(Y - (y + 3.2 - 1.1 * np.abs(X - at)), -(Y - (y + ch - 3.2 + 1.1 * np.abs(X - at)))))
-        p.add(claw, "bronze", 2.2, 1.3)
-        for s in (-1, 1):
-            rivet(p, at, mid + s * (ch / 2 + 2.9), 1.05, "iron", 3.2)
-    gem(p, x1 + 7.2, mid, 3.5, (0.95, 0.03, 0.04), 2.6)
-    # The medallion: a thick ring with a bronze lip, cut with runes, held by four claws.
-    d = circle(X, Y, cx, cy, 27.6) + 0.5 * (px.noise(X, Y, 77, 7, 2) - 0.5)
-    p.add(d, "iron", 1.5, 3.4)
-    angle = np.arctan2(Y - cy, X - cx)
-    r = np.hypot(X - cx, Y - cy)
-    p.carve(np.abs(r - 22.2) - 2.1, 0.9, 0.6)
-    rune = (np.abs(((angle / (2 * np.pi) * 24) % 1) - 0.5) * 2 * np.pi * 22.2 / 24 - 0.55 - 1.0 * (px.noise(angle * 9 + 40, r * 0.7, 91, 1.3, 1) > 0.55) * (np.abs(r - 22.2) < 0.7))
-    p.raise_(np.maximum(rune, np.abs(r - 22.2) - 1.4), 0.9, 0.4)
-    p.add(np.abs(r - 17.6) - 1.5, "bronze", 3.4, 1.4)
-    p.hole(circle(X, Y, cx, cy, 16.2))
-    for q in (np.pi * 0.25, np.pi * 0.75, -np.pi * 0.25, -np.pi * 0.75):
-        c, s = np.cos(q), np.sin(q)
-        at = lambda u, v: (cx + c * u - s * v, cy + s * u + c * v)
-        d = px.polygon(X, Y, [at(29.6, -2.6), at(29.6, 2.6), at(20, 2.4), at(13.4, 0), at(20, -2.4)])
-        p.add(d, "bronze", 3.8, 1.7)
-        rivet(p, *at(24.6, 0), 1.25, "iron", 5.4)
-    skull(p, cx, cy + 24.0, 5.0, 5.0)
-    p.blood(np.exp(-(((X - 46) / 11) ** 2 + ((Y - 52) / 7) ** 2)) * 1.1)
-    p.blood(np.exp(-(((X - 226) / 13) ** 2 + ((Y - 4) / 5) ** 2)) * 0.95)
-    p.blood(np.exp(-(((X - 128) / 16) ** 2 + ((Y - 27) / 3) ** 2)) * 0.9)
-    out = p.render()
-    under = np.zeros_like(out)
-    px.paste(under, glass(k, cw, ch, 11), x * k, y * k)
-    px.paste(under, orb_glass(k), ORB[0] * k, ORB[1] * k)
-    return px.paste(under, out, 0, 0)
-
-
-def player_glow(k):
+def block_glow(k):
     w, h = BLOCK
     X, Y = grid_of(w + 16, h + 16, k)
     X, Y = X - 8, Y - 8
-    return halo(np.minimum(circle(X, Y, *CENTRE, 27), health_shape(X, Y, 4)), k, 5.5, 0.95)
+    return halo(np.minimum(np.hypot(X - CREST[0], Y - CREST[1]) - 40, health_shape(X, Y, 6)), k, 5.5, 0.95)
+
+
+def xp_fill(k, t):
+    X, Y = grid_of(RING, RING, k)
+    x, y = X + CREST[0] - RING / 2, Y + CREST[1] - RING / 2
+    q, r = np.arctan2(y - CREST[1], x - CREST[0]), np.hypot(x - CREST[0], y - CREST[1])
+    f = churn(x, y, 25, 5.5, t)
+    v = (r - sum(CHANNEL) / 2) / ((CHANNEL[1] - CHANNEL[0]) / 2)
+    value = 0.56 + 0.66 * (f - 0.5) - 0.24 * np.abs(v) ** 2.4
+    rng = np.random.default_rng(6)
+    for _ in range(22):
+        a, phase = rng.uniform(0, 2 * np.pi), rng.random()
+        life = max(0.0, np.sin(2 * np.pi * (t + phase))) ** 3
+        value = value + life * 0.9 * np.exp(-(np.hypot(x - CREST[0] - 34.2 * np.cos(a), y - CREST[1] - 34.2 * np.sin(a)) / 0.6) ** 2)
+    return still(ramp(SOUL, np.clip(value, 0, 1)), (channel(x, y, 0.8) < 0).astype(float), k)
+
+
+def eyes(k, name):
+    """The light in the eyes of the head, which burns while the weapon's own attack is ready."""
+    w, h = BLOCK
+    X, Y = grid_of(w, h, k)
+    stops = KINDS[dict(zip(CLASSES, KINDS))[name]]
+    core, aura = np.zeros(X.shape), np.zeros(X.shape)
+    for x, y, a, b in json.loads((FORGED / "eyes.json").read_text())[name]:
+        d = np.hypot((X - x) / max(a, 1.3), (Y - y) / max(b, 1.0))
+        core = np.maximum(core, smooth(1.0, 0.35, d))
+        aura = np.maximum(aura, np.exp(-np.maximum(d - 0.5, 0) / 0.62) * 0.72)
+    alpha = np.clip(core + aura, 0, 1) * (aura > 0.04)
+    return still(ramp(stops, np.clip(0.48 + 0.36 * core, 0, 1)) * (1 + 0.3 * core[..., None]), alpha, k)
+
+
+def ward(k):
+    """Ice in the glass, over the health that a shield protects."""
+    w, h = HEALTH[2:]
+    X, Y, _ = cells(w, h, k)
+    crack = np.full(X.shape, 9.0)
+    rng = np.random.default_rng(14)
+    for i in range(26):
+        x, y, a = rng.uniform(0, w), rng.choice([0.0, h]), rng.uniform(0.5, 2.6)
+        y1 = y + np.sin(a) * rng.uniform(5, 13) * (1 if y == 0 else -1)
+        crack = np.minimum(crack, px.segment(X, Y, (x, y), (x + np.cos(a) * 11, y1), 0.3, 0.05))
+    frost = px.noise(X, Y, 15, 3.5, 3)
+    rim = smooth(5.5, 0.5, np.minimum(Y, h - Y) + 3.0 * (frost - 0.5))
+    line = smooth(0.3, 0.0, crack)
+    alpha = np.clip(0.20 + 0.55 * rim + 0.5 * line, 0, 0.92)
+    return still(np.array([0.34, 0.66, 0.86]) * (0.45 + 0.7 * frost + 0.9 * line + 0.5 * rim)[..., None], alpha, k)
+
+
+def bleed(k):
+    """What runs out of the vessel over its frame when little is left. As large as the block."""
+    w, h = BLOCK
+    X, Y = grid_of(w, h, k)
+    p = Piece(w, h, k, 33)
+    rng = np.random.default_rng(12)
+    d = np.full(X.shape, 9.0)
+    for i in range(15):
+        x = HEALTH[0] + 4 + i * 12.6 + rng.uniform(-4, 4)
+        y0, long, r = HEALTH[1] + HEALTH[3] - 1, rng.uniform(5, 24) * (1.25 - 0.5 * i / 15), rng.uniform(0.8, 1.5)
+        bend = 0.5 * np.sin(Y * 0.35 + i)
+        line = np.maximum(np.abs(X - x - bend) - r * (0.62 + 0.5 * np.clip((y0 + 3 - Y) / 3, 0, 1)), np.maximum(y0 - Y, Y - y0 - long))
+        d = np.minimum(d, np.minimum(line, np.hypot(X - x - bend, (Y - y0 - long) * 0.8) - r * 1.25))
+    d = np.minimum(d, np.abs(Y - HEALTH[1] - HEALTH[3] - 1.2 - 0.7 * np.sin(X * 0.5)) - 1.5 + 9 * (px.box(X, Y, HEALTH[0], 0, HEALTH[0] + HEALTH[2] - 4, h) > 0))
+    p.add(d, "wax", 1, 1.3, tint=(150, 12, 18))
+    return p.render()
+
+
+def burst(k):
+    """Rays behind the head when a level is won. White, for tinting. 120 by 120."""
+    n = 120
+    X, Y = grid_of(n, n, k)
+    r, q = np.hypot(X - n / 2, Y - n / 2), np.arctan2(Y - n / 2, X - n / 2)
+    rays = np.clip(np.cos(q * 12) * 0.5 + 0.5 + 0.35 * np.cos(q * 7 + 1), 0, 1.3) ** 2.5
+    alpha = np.clip(rays * np.exp(-((r - 38) / 11.0)) * smooth(34, 39, r), 0, 1) * smooth(n / 2, n / 2 - 10, r)
+    alpha = np.maximum(alpha, 0.75 * np.exp(-((r - 40) / 2.6) ** 2))
+    return still(np.full((*X.shape, 3), 3.0), alpha, k)
+
+
+def drop(k, i):
+    """Blood that flies out of the vessel. 8 by 8."""
+    n = 8
+    p = Piece(n, n, k, 41 + i)
+    rng = np.random.default_rng(60 + i)
+    a, r = rng.uniform(0, np.pi), (2.9, 2.2, 1.6, 2.5, 1.8)[i]
+    u, v = (p.X - 4) * np.cos(a) + (p.Y - 4) * np.sin(a), -(p.X - 4) * np.sin(a) + (p.Y - 4) * np.cos(a)
+    p.add(np.hypot(u * 0.72, v * (1.15 + 0.12 * u)) - r, "wax", 0, r, tint=(190, 16, 20))
+    return p.render()
+
+
+# --- the stone of the attack ----------------------------------------------------------------------------------------
+
+def stone(k, kind=None):
+    """A cut stone, 16 by 16. Without a resource it is ash."""
+    n = 16
+    X, Y = grid_of(n, n, k)
+    x, y = X - n / 2, Y - n / 2
+    r, q = np.hypot(x, y), np.arctan2(y, x)
+    edge = STONE_RADIUS * (0.985 + 0.02 * np.cos(q * 8))
+    # Facets: eight sides and a table.
+    side = np.floor((q + np.pi / 8) / (np.pi / 4)) * np.pi / 4
+    table = r * np.cos(q - side) < 3.1
+    light_ = np.where(table, 0.66, 0.50 - 0.30 * np.cos(side - np.arctan2(0.68, 0.5)))
+    seam = np.exp(-((r * np.cos(q - side) - 3.1) / 0.22) ** 2) * 0.16
+    spark = np.exp(-(np.hypot(x + 2.2, y + 2.6) / 0.85) ** 2) * 0.8
+    if kind is None:
+        line = np.minimum(px.polyline(x, y, [(-3.4, -5.6), (-1.4, -1.6), (-2.0, 1.0), (1.2, 5.9)], 0.34, 0.2), px.polyline(x, y, [(-1.4, -1.6), (2.0, -0.6), (5.8, -2.2)], 0.28, 0.1))
+        grey = (0.10 * light_ + 0.02 + 0.4 * seam * 0.1 + 0.05 * spark)[..., None] * np.array([1.0, 0.92, 0.98])
+        return still(grey * (1 - 0.9 * smooth(0.15, -0.15, line))[..., None], (r < edge).astype(float), k)
+    inner = px.noise(X, Y, 71, 3.4, 3)
+    value = 0.26 + 0.52 * light_ + 0.30 * (inner - 0.5) + seam + spark
+    return still(ramp(KINDS[kind], np.clip(value, 0, 1)) * 1.15, (r < edge).astype(float), k)
+
+
+def stone_glow(k):
+    """Around the burning stone. White, for tinting. 40 by 40."""
+    n = 40
+    X, Y = grid_of(n, n, k)
+    r = np.hypot(X - n / 2, Y - n / 2)
+    return still(np.full((*X.shape, 3), 3.0), np.clip(0.9 * np.exp(-np.maximum(r - 7.5, 0) / 3.4), 0, 1) * smooth(20, 15, r), k)
+
+
+def stone_flare(k):
+    """The moment when it is ready again. White, for tinting. 64 by 40."""
+    w, h = 64, 40
+    X, Y = grid_of(w, h, k)
+    dx, dy = np.abs(X - w / 2), np.abs(Y - h / 2)
+    star = np.exp(-dy / 0.8 - dx / 9.0) + np.exp(-dx / 0.8 - dy / 5.5) + 0.8 * np.exp(-(np.hypot(dx, dy) / 6) ** 2)
+    return still(np.full((*X.shape, 3), 3.0), np.clip(star, 0, 1) * smooth(32, 24, dx) * smooth(20, 15, dy), k)
+
+
+def price_mark(k, short):
+    """Two thorns that show how much of the resource the attack takes. 9 by 20, the cell of the resource begins at y 3."""
+    w, h = 9, 20
+    p = Piece(w, h, k, 47)
+    X, Y, c = p.X, p.Y, w / 2
+    for s, y in ((1, 0.6), (-1, h - 0.6)):
+        p.add(px.polygon(X, Y, [(c - 3.3, y), (c + 3.3, y), (c + 0.5, y + s * 7.4), (c - 0.5, y + s * 7.4)]), "bone" if not short else "iron", 1, 1.5, tint=(255, 236, 200) if not short else (255, 120, 100))
+    if short:
+        p.light(smooth(0.5, 0, np.abs(X - c) - 0.5) * (p.alpha > 0) * 0.5, np.array([1.0, 0.10, 0.04]))
+    return p.render()
+
+
+# --- flasks ---------------------------------------------------------------------------------------------------------
+
+FILLS = {"Health": BLOOD, "Mana": MANA, "Fury": HEAT, "Resolve": HOLY, "Energy": SPARK}
+
+
+def flask_shape(X, Y):
+    x, y, r = FLASK_BELLY
+    return np.minimum(np.hypot(X - x, Y - y) - r, px.box(X, Y, x - 3.0, 11, x + 3.0, y, 1) - 0.4)
+
+
+def flask_back(k):
+    X, Y = grid_of(*FLASK, k)
+    d = flask_shape(X, Y)
+    rgb = np.array([0.020, 0.018, 0.030]) + np.array([0.06, 0.07, 0.10]) * (smooth(-2.4, 0, d) * 0.5)[..., None]
+    return still(rgb, (d < 0) * 0.93, k)
+
+
+def flask_fill(k, stops, t, seed):
+    """Cut from below by the game: the belly lies between y 14 and 33."""
+    w, h = FLASK
+    X, Y = grid_of(w, h, k)
+    x, y, r = FLASK_BELLY
+    d, far = flask_shape(X, Y) + 1.1, np.hypot(X - x, Y - y) / r
+    f = churn(X, Y, seed, 5.0, t)
+    value = 0.50 + 0.62 * (f - 0.5) - 0.34 * far ** 3 + 0.16 * smooth(0.2, 0.9, (X - x + Y - y) / r) * (far < 0.86)
+    rng = np.random.default_rng(seed)
+    for i in range(5):
+        up = (t + rng.random()) % 1.0
+        b = np.hypot(X - x - rng.uniform(-5, 5), Y - (y + 8 - 15 * up)) - rng.uniform(0.5, 1.0)
+        value = value + np.sin(np.pi * up) * 0.3 * np.exp(-(b / 0.25) ** 2)
+    return still(ramp(stops, np.clip(value, 0, 1)), (d < 0).astype(float), k)
+
+
+def flask_front(k, empty=False):
+    X, Y = grid_of(*FLASK, k)
+    x, y, r = FLASK_BELLY
+    d, far = flask_shape(X, Y), np.hypot(X - x, Y - y) / r
+    shine = np.exp(-(((X - x + 3.6) * 0.72 + (Y - y + 3.9) * 0.70) / 1.15) ** 2 - (((X - x + 3.6) * 0.70 - (Y - y + 3.9) * 0.72) / 2.7) ** 2) * (0.25 if empty else 0.85)
+    low = np.exp(-((far - 0.84) / 0.06) ** 2) * smooth(0.5, 1.2, (X - x + Y - y) / r) * (0.14 if empty else 0.5)
+    dark = 0.55 * smooth(-1.6, 0, d)
+    white = np.clip(shine + low, 0, 1)
+    alpha = np.clip(white + dark * (1 - white), 0, 1) * (d < 0)
+    out = still(np.array([1.0, 0.97, 0.94]) * (white / np.maximum(alpha, 1e-4))[..., None], alpha, k)
+    if empty:
+        line = np.minimum(px.polyline(X, Y, [(x - 6, y - 6), (x - 2, y - 2), (x - 3, y + 2), (x + 1, y + 8)], 0.26, 0.14), px.polyline(X, Y, [(x - 2, y - 2), (x + 3, y - 3), (x + 7, y)], 0.22, 0.1))
+        px.paste(out, still(np.full((*X.shape, 3), 0.20), smooth(0.2, -0.1, line) * 0.7, k), 0, 0)
+    return px.paste(out, sculpted(k, "Flask", empty), 0, 0)
 
 
 # --- the four resources. All pictures are PART in size ----------------------------------------------------------------
@@ -287,13 +440,10 @@ def part_grid(k):
     return X + PART[0], Y + PART[1]
 
 
-def vial_shape(X, Y, grow=0.0):
-    """A long phial that lies on its side: a round belly at the medallion, a neck to the right."""
+def tube(X, Y, grow=0.0):
+    """Mana runs in a long phial with round ends."""
     x, y, w, h = RESOURCE
-    mid, end = y + h / 2, x + w
-    half = (h / 2 + 1.2 * np.exp(-((X - x - 9) / 11) ** 2)) * 1.0
-    half = half * (1 - 0.46 * smooth(end - 13, end - 5, X))
-    return np.maximum(np.abs(Y - mid) - half - grow, np.maximum(x - 6 - X, X - end - grow))
+    return px.box(X, Y, x - 5 - grow, y - grow, x + w + 3 + grow, y + h + grow, h / 2)
 
 
 def mana_back(k):
@@ -301,7 +451,7 @@ def mana_back(k):
     v = (Y - RESOURCE[1]) / RESOURCE[3]
     film = px.noise(X * 0.5, Y, 8, 5, 3)
     rgb = (np.array([0.006, 0.010, 0.040]) + np.array([0.012, 0.030, 0.13]) * v[..., None]) * (0.5 + film)[..., None]
-    return still(rgb, (vial_shape(X, Y) < 0) * 0.96, k)
+    return still(rgb, (tube(X, Y) < 0) * 0.96, k)
 
 
 def mana_fill(k, t):
@@ -310,37 +460,9 @@ def mana_fill(k, t):
     tall = h + 4
     out = liquid(k, w, tall, MANA, t, 31, 1.4, 5, 0.03, 16)
     X, Y = grid_of(w, tall, k)
-    cover = finish(np.ones((*X.shape, 3)), (vial_shape(X + x, Y + y - 2) < 0).astype(float), k)[..., 3]
+    cover = finish(np.ones((*X.shape, 3)), (tube(X + x, Y + y - 2) < 0).astype(float), k)[..., 3]
     out[..., 3] = np.uint8(out[..., 3].astype(int) * cover // 255)
     return out
-
-
-def mana_frame(k):
-    p = part(k, 41)
-    X, Y = p.X, p.Y
-    x, y, w, h = RESOURCE
-    mid, end = y + h / 2, x + w
-    body = vial_shape(X, Y)
-    # Silver at both ends and a thin net of wire between them.
-    p.add(np.maximum(vial_shape(X, Y, 2.4), X - x - 4.5 - 1.6 * np.cos((Y - mid) * 0.9)), "steel", 0.5, 1.8, tint=(214, 220, 255))
-    p.add(np.maximum(vial_shape(X, Y, 2.2), np.abs(X - end + 3.2) - 2.2), "steel", 0.6, 1.6, tint=(214, 220, 255))
-    p.add(px.box(X, Y, end - 1, mid - 5.6, end + 3.4, mid + 5.6, 1.4), "steel", 1.4, 1.6, tint=(214, 220, 255))
-    p.add(px.box(X, Y, end + 3, mid - 3.8, end + 11, mid + 3.8, 1.6), "cork", 0.4, 2.2)
-    p.add(px.box(X, Y, end + 5, mid - 4.4, end + 7, mid + 4.4, 0.9), "leather", 1.2, 0.9)
-    shell = np.abs(body + 0.1) - 0.85
-    p.add(np.maximum(shell, px.box(X, Y, x + 2, 0, end - 3, 99)), "steel", 0.4, 0.8, tint=(150, 166, 220))
-    for at in (x + w * 0.25, x + w * 0.5, x + w * 0.75):
-        band = np.maximum(np.abs(X - at) - 1.1, vial_shape(X, Y, 1.7))
-        p.add(np.maximum(band, 2.8 - np.abs(Y - mid) - 2.0), "steel", 1.0, 0.9, tint=(190, 200, 245))
-    p.add(circle(X, Y, x - 3.5, mid, 8.2), "steel", 0.8, 3.0, tint=(206, 212, 250))
-    gem(p, x - 2.4, mid, 3.6, (0.10, 0.35, 1.0), 3.4)
-    out = p.render()
-    under = np.zeros_like(out)
-    shine = glass(k, w, h, 17, (0.75, 0.88, 1.0))
-    px.paste(under, shine, (x - PART[0]) * k, (y - PART[1]) * k)
-    cover = finish(np.ones((*X.shape, 3)), (body < 0).astype(float), k)[..., 3]
-    under[..., 3] = np.uint8(under[..., 3].astype(int) * cover // 255)
-    return px.paste(under, out, 0, 0)
 
 
 def blade_shape(X, Y):
@@ -348,8 +470,8 @@ def blade_shape(X, Y):
     mid, end = y + h / 2, x + w
     half = (h / 2 - 0.3) * (1 - smooth(end - 20, end + 1.0, X) ** 1.25) + 0.0
     nicks = 0.0
-    for at, side, deep, wide in ((92, -1, 1.5, 1.5), (117, 1, 1.9, 1.9), (131, -1, 1.1, 1.2), (150, -1, 2.0, 1.7), (163, 1, 1.3, 1.3), (104, 1, 0.9, 1.1)):
-        nicks = nicks + deep * np.exp(-((X - at) / wide) ** 2) * (np.sign(Y - mid) == side)
+    for at, side, deep, wide in ((24, -1, 1.5, 1.5), (49, 1, 1.9, 1.9), (63, -1, 1.1, 1.2), (82, -1, 2.0, 1.7), (95, 1, 1.3, 1.3), (36, 1, 0.9, 1.1)):
+        nicks = nicks + deep * np.exp(-((X - x - at) / wide) ** 2) * (np.sign(Y - mid) == side)
     edge = 0.35 * (px.noise(X, Y * 0.1, 15, 3, 2) - 0.5)
     return np.maximum(np.abs(Y - mid) - half + nicks + edge, np.maximum(x - 3 - X, X - end))
 
@@ -404,22 +526,6 @@ def fury_flame(k, t):
     return still(ramp(HEAT, np.clip(0.24 + value * 1.25, 0, 1)), alpha * 0.92, k)
 
 
-def fury_frame(k):
-    """The hilt, and a hook that carries the point."""
-    p = part(k, 53)
-    X, Y = p.X, p.Y
-    x, y, w, h = RESOURCE
-    mid = y + h / 2
-    for s in (-1, 1):
-        arm = px.curve([(x - 3, mid), (x - 4, mid + s * 7), (x + 1.5, mid + s * 11.6)], 12)
-        p.add(px.polyline(X, Y, arm, 2.9, 1.7), "bronze", 1.0, 1.9)
-        p.add(circle(X, Y, x + 1.6, mid + s * 11.0, 2.1), "bronze", 1.8, 2.0)
-    p.add(px.box(X, Y, x - 7, mid - 5.6, x + 1.2, mid + 5.6, 2.2), "iron", 2.0, 2.2)
-    gem(p, x - 2.8, mid, 3.2, (1.0, 0.24, 0.02), 4.0)
-    p.blood(np.exp(-(((X - x) / 8) ** 2 + ((Y - mid - 8) / 5) ** 2)) * 1.0)
-    return p.render()
-
-
 def resolve_back(k):
     """A dark rack with a place for each plate."""
     p = part(k, 64)
@@ -464,24 +570,6 @@ def plate(k, step, steps=6):
     else:
         p.light(np.exp(-((np.abs(Y - mid) - gap) / 0.5) ** 2) * (p.alpha > 0) * 0.16 * t, np.array([1.0, 0.55, 0.14]))
     return p.render(False)
-
-
-def resolve_frame(k):
-    p = part(k, 66)
-    X, Y = p.X, p.Y
-    x, y, w, h = RESOURCE
-    mid = y + h / 2
-    d = px.polygon(X, Y, [(x - 9, mid - 9.5), (x - 1, mid - 9.5), (x - 0.4, mid + 2), (x - 5, mid + 10.5), (x - 9, mid + 10.5)])
-    p.add(d, "iron", 1.0, 2.2)
-    end = x + w
-    tip = px.polygon(X, Y, [(end + 0.6, mid - 9.2), (end + 7.2, mid - 7.4), (end + 9.4, mid - 1), (end + 6.0, mid + 6.6), (end + 0.6, mid + 10.6)])
-    p.add(tip, "steel", 1.0, 2.6, 0.8, tint=(196, 212, 244))
-    p.add(np.abs(tip + 1.6) - 0.6, "gold", 2.8, 0.5)
-    gem(p, end + 4.4, mid - 0.4, 2.3, (1.0, 0.55, 0.08), 3.2)
-    for i in range(1, PLATES):
-        p.add(px.box(X, Y, x + i * 21 - 0.9, y - 3.2, x + i * 21 + 0.9, y + 1.4, 0.7), "iron", 1.2, 0.9)
-        p.add(px.box(X, Y, x + i * 21 - 0.9, y + h - 1.4, x + i * 21 + 0.9, y + h + 3.2, 0.7), "iron", 1.2, 0.9)
-    return p.render()
 
 
 def string_line(X, t, slack, wave):
@@ -539,102 +627,14 @@ def energy_front(k, t):
     return still(ramp(SPARK, np.clip(0.55 + alpha * 0.5, 0, 1)), alpha, k)
 
 
-def energy_frame(k):
-    """Two daggers hold the string."""
-    p = part(k, 88)
-    X, Y = p.X, p.Y
-    x, y, w, h = RESOURCE
-    mid = y + h / 2
-    for at, s in ((x - 2.5, -1), (x + w + 2.5, 1)):
-        edge = px.polygon(X, Y, [(at - 1.9, mid + 1), (at + 1.9, mid + 1), (at + 1.5, mid + 9), (at, mid + 13.6), (at - 1.5, mid + 9)])
-        p.add(edge, "steel", 1.0, 1.9, 0.2)
-        p.add(px.box(X, Y, at - 1.5, mid - 11, at + 1.5, mid - 1, 1.0), "leather", 1.2, 1.4)
-        for j in range(4):
-            p.carve(np.abs((Y - mid + 9.4 - j * 2.3) + (X - at) * 0.5) - 0.3, 0.5, 0.3)
-        p.add(px.box(X, Y, at - 5.0, mid - 1.5, at + 5.0, mid + 1.5, 1.3), "bronze", 2.2, 1.4)
-        p.add(circle(X, Y, at, mid - 11.6, 2.0), "bronze", 2.0, 1.9)
-        p.add(circle(X, Y, at, mid, 1.9), "bone", 3.4, 1.4, tint=(215, 235, 150))
-    return p.render()
-
-
 def part_glow(k, name):
     X, Y = part_grid(k)
     x, y, w, h = RESOURCE
     bow = np.maximum(np.abs(Y - y - h / 2) - h / 2 + 2.4 + 1.9 * np.abs(np.clip((X - x) / w, 0, 1) - 0.5) * 2, px.box(X, Y, x - 4, 0, x + w + 4, 99))
-    return halo({"mana": vial_shape(X, Y, 2), "fury": blade_shape(X, Y), "energy": bow}.get(name, px.box(X, Y, x - 4, y - 2, x + w + 4, y + h + 2, 3)), k, 4.5, 0.9)
+    return halo({"mana": tube(X, Y, 2), "fury": blade_shape(X, Y), "energy": bow}.get(name, px.box(X, Y, x - 4, y - 2, x + w + 4, y + h + 2, 3)), k, 4.5, 0.9)
 
 
 # --- bosses and enemies ---------------------------------------------------------------------------------------------
-
-def boss_piece(w, k, seed, left=None, right=None):
-    """A stretch of the rails. The hollow is BOSS_HIGH high and begins at y 8."""
-    p = Piece(w, 26, k, seed)
-    X, Y = p.X, p.Y
-    mid = 8 + BOSS_HIGH / 2
-    p.add(np.abs(Y - mid) - BOSS_HIGH / 2 - 4.2, "iron", 0, 2.0)
-    for s in (-1, 1):
-        p.add(np.abs(Y - mid - s * (BOSS_HIGH / 2 + 2.3)) - 0.75, "bronze", 1.6, 0.75)
-    p.hole(np.abs(Y - mid) - BOSS_HIGH / 2)
-    return p, X, Y, mid
-
-
-def boss_mid(k):
-    p, X, Y, mid = boss_piece(BOSS_MID * 3, k, 101)
-    for i in range(3):
-        for s in (-1, 1):
-            thorn = px.polygon(X, Y, [(i * 16 + 6.6, mid + s * 9.4), (i * 16 + 9.4, mid + s * 9.4), (i * 16 + 8, mid + s * (BOSS_HIGH / 2 - 2.4))])
-            p.add(thorn, "iron", 2.4, 1.0)
-    out = p.render()
-    return out[:, BOSS_MID * k:2 * BOSS_MID * k]
-
-
-def boss_cap(k, right):
-    """The end of the bar, BOSS_CAP wide, with the hollow against its inner edge. A winged blade."""
-    p = Piece(BOSS_CAP, 26, k, 103 + right)
-    X = p.X if right else BOSS_CAP - p.X
-    Y, mid = p.Y, 8 + BOSS_HIGH / 2
-    p.add(np.maximum(np.abs(Y - mid) - BOSS_HIGH / 2 - 4.2, X - 8), "iron", 0, 2.0)
-    for s in (-1, 1):
-        p.add(np.maximum(np.abs(Y - mid - s * (BOSS_HIGH / 2 + 2.3)) - 0.75, X - 3), "bronze", 1.6, 0.75)
-        wing = px.polygon(X, Y, [(2, mid + s * 4), (4, mid + s * 11.6), (13, mid + s * 12.6), (25, mid + s * 8.0), (17, mid + s * 6.4), (22, mid + s * 3.0), (10, mid + s * 2)])
-        p.add(wing, "iron", 1.0, 2.4, 0.7)
-        p.carve(px.polyline(X, Y, [(6, mid + s * 9.6), (13, mid + s * 9.8), (20, mid + s * 7.8)], 0.5), 0.9, 0.4)
-    spike = px.polygon(X, Y, [(5, mid - 4.6), (14, mid - 3.4), (37.5, mid), (14, mid + 3.4), (5, mid + 4.6)])
-    p.add(spike, "steel", 2.0, 2.6, 0.2, tint=(190, 180, 196))
-    x = 8.2
-    d = np.abs(X - x) + np.abs(Y - mid) * 0.9 - 4.0
-    p.add(d - 1.2, "bronze", 4.0, 1.0)
-    p.add(d, "black", 4.3, 0.8)
-    p.light(smooth(0.1, -0.5, d) * np.where(Y < mid, 1.0, 0.45), np.array([0.95, 0.03, 0.04]))
-    p.hole(np.maximum(np.abs(Y - mid) - BOSS_HIGH / 2, X - 1.0))
-    p.blood(np.exp(-(((X - 13) / 9) ** 2 + ((Y - mid - 8) / 4) ** 2)) * 1.05)
-    return p.render()
-
-
-def boss_crest(k):
-    """A horned skull over crossed bones and torn wings of iron."""
-    w, h, c = 92, 38, 46
-    p = Piece(w, h, k, 111)
-    X, Y = p.X, p.Y
-    M = np.abs(X - c)
-    for tip, root, low in (((43, 24), 27, 31), ((36, 17.5), 23, 28), ((27, 12), 19, 25)):
-        d = px.polygon(M, Y, px.curve([(6, low), (20, low - 1), tip], 10) + px.curve([tip, (20, root - 4), (6, root - 5)], 10))
-        p.add(d, "iron", 0.5, 2.0, 0.6)
-        p.carve(px.polyline(M, Y, px.curve([(8, root - 1), (20, root - 1.5), (tip[0] - 2, tip[1] + 0.8)], 10), 0.35), 0.8, 0.4)
-    horn = px.curve([(7, 14), (17, 14), (21, 8), (16.4, 1.0)], 18)
-    d = px.polyline(M, Y, horn, 3.5, 0.5)
-    p.add(d, "bone", 2.0, 3.0, tint=(150, 120, 110))
-    along = np.arctan2(Y - 8, M - 10)
-    p.carve(np.where(d < 0, np.abs(((along * 4.4) % 1) - 0.5) * 2.0 - 0.28, 9), 0.5, 0.3)
-    skull(p, c, 16.0, 11.0, 4.0)
-    for s in (-1, 1):
-        r = np.hypot(X - c - s * 4.9, Y - 17.1)
-        p.light(np.exp(-(r / 1.15) ** 2) * 2.2, np.array([1.0, 0.42, 0.10]))
-        p.light(np.exp(-(r / 2.9) ** 2) * 0.5, np.array([1.0, 0.07, 0.02]))
-    p.blood(np.exp(-(((X - c - 3) / 7) ** 2 + ((Y - 29) / 4) ** 2)) * 1.1)
-    p.blood(np.exp(-(((X - 15) / 9) ** 2 + ((Y - 24) / 4) ** 2)) * 1.0)
-    return p.render()
-
 
 FOES = {"foe": (40, 4), "elite": (64, 5)}
 
@@ -660,184 +660,46 @@ def foe_back(k, name):
     return still(rgb, a * 0.94, k)
 
 
-# --- the toolbar ----------------------------------------------------------------------------------------------------
-
-RARITY = {"Common": ("iron", (230, 226, 220), None), "Uncommon": ("bronze", (176, 214, 150), (0.10, 0.62, 0.12)), "Rare": ("steel", (150, 178, 236), (0.08, 0.30, 1.0)),
-          "Epic": ("steel", (206, 150, 232), (0.55, 0.10, 0.95)), "Legendary": ("gold", (255, 214, 150), (1.0, 0.33, 0.03)),
-          "Empty": ("black", (200, 196, 214), None), "Locked": ("black", (170, 166, 190), None)}
+def boss_back(k):
+    rgb, a = pit(BOSS_LONG, BOSS_HIGH + 4, k, (0.014, 0.004, 0.008), (0.070, 0.010, 0.018), 9)
+    return still(rgb, a, k)
 
 
-def slot_frame(k, name):
-    """A forged frame, SLOT wide around a hollow of HOLE."""
-    material, tint, light = RARITY[name]
-    p = Piece(SLOT, SLOT, k, 131 + list(RARITY).index(name))
-    X, Y = p.X, p.Y
-    n, a = SLOT, (SLOT - HOLE) / 2
-    U, V = np.minimum(X, n - X), np.minimum(Y, n - Y)
-    outer = px.box(X, Y, 0.8, 0.8, n - 0.8, n - 0.8, 3.2)
-    p.add(outer, "iron" if material != "black" else "black", 0, 2.3)
-    inner = np.abs(px.box(X, Y, a - 0.9, a - 0.9, n - a + 0.9, n - a + 0.9, 1.6)) - 0.85
-    p.add(inner, material, 1.8, 0.8, tint=tint)
-    # Corners of the finer metal, like the claws of a setting.
-    d = px.polygon(U, V, [(0.6, 0.6), (11.5, 0.6), (8.4, 3.4), (6.6, 6.6), (3.4, 8.4), (0.6, 11.5)])
-    p.add(d, material, 1.6, 1.5, tint=tint)
-    p.add(np.hypot(U - 3.7, V - 3.7) - 1.35, "iron", 3.2, 1.3)
-    p.hole(px.box(X, Y, a, a, n - a, n - a, 1.0))
-    if light is not None:
-        for x, y in ((n / 2, 2.5), (n / 2, n - 2.5)):
-            q = np.abs(X - x) * 0.8 + np.abs(Y - y) - 2.0
-            p.add(q - 0.8, material, 2.2, 0.8, tint=tint)
-            p.add(q, "black", 2.6, 0.6)
-            p.light(smooth(0.1, -0.4, q) * np.where(Y < y, 1.0, 0.6), np.array(light))
-    spots = {"Uncommon": (8, 44), "Epic": (44, 7), "Legendary": (43, 44), "Common": (45, 42)}
-    if name in spots:
-        x, y = spots[name]
-        p.blood(np.exp(-(((X - x) / 7) ** 2 + ((Y - y) / 7) ** 2)) * 0.95)
-    out = p.render()
-    # The frame throws a shadow into its hollow.
-    shade = px.box(X, Y, a, a, n - a, n - a, 1.0)
-    light_ = np.clip(1 + (px.box(X, Y, a + 1.5, a + 2.2, n - a + 1, n - a + 1, 1.0)) / 4.2, 0, 1) * (shade < 0)
-    return px.paste(still(np.zeros((*X.shape, 3)), light_ * 0.62, k), out, 0, 0)
+# --- the oath -------------------------------------------------------------------------------------------------------
 
-
-def potion_frame(k, on):
-    n = 36
-    p = Piece(n, n, k, 141)
-    X, Y = p.X, p.Y
-    U, V = np.minimum(X, n - X), np.minimum(Y, n - Y)
-    p.add(px.box(X, Y, 0.5, 0.5, n - 0.5, n - 0.5, 4), "iron" if on else "black", 0, 1.5)
-    p.add(px.polygon(U, V, [(0.4, 0.4), (8, 0.4), (4.6, 2.6), (2.6, 4.6), (0.4, 8)]), "bronze" if on else "black", 1.2, 1.1)
-    p.hole(px.box(X, Y, 2.2, 2.2, n - 2.2, n - 2.2, 2.4))
-    return p.render()
-
-
-def seal_shape(p):
-    X, Y = p.X, p.Y
-    c = SEAL_CENTRE
-    return X, Y, np.hypot(X - c, Y - c), np.arctan2(Y - c, X - c)
-
-
-# The three claws between the steps of fervour: lower middle, upper left, upper right.
-CLAWS = (np.pi / 2, -np.pi * 5 / 6, -np.pi / 6)
-
-
-def seal_ring(p, broken=False):
-    X, Y, r, q = seal_shape(p)
-    c = SEAL_CENTRE
-    p.add(r - 36.4 + 0.5 * (px.noise(X, Y, 151, 6, 2) - 0.5), "iron", 0, 2.6)
-    p.add(np.abs(r - 35.0) - 0.8, "black" if broken else "bronze", 2.0, 0.7)
-    p.carve(np.abs(r - 30.6) - 2.9, 2.3, 0.7)
-    p.add(np.abs(r - 26.2) - 1.3, "iron" if broken else "bronze", 1.8, 1.2)
-    for a in CLAWS:
-        u, v = np.cos(a), np.sin(a)
-        at = lambda along, side: (c + u * along - v * side, c + v * along + u * side)
-        d = px.polygon(X, Y, [at(38.0, -4.2), at(38.0, 4.2), at(29, 3.8), at(21.6, 0), at(29, -3.8)])
-        p.add(d, "iron", 2.2, 2.2)
-        p.add(d + 1.7, "black" if broken else "bronze", 3.6, 1.0)
-        rivet(p, *at(32.6, 0), 1.5, "iron", 4.8)
-    for i in range(BEADS):
-        a = bead_angle(i)
-        p.carve(circle(X, Y, c + 30.6 * np.cos(a), c + 30.6 * np.sin(a), 2.0), 0.9, 0.8)
-    p.hole(r - 25.0)
-
-
-def bead_angle(i):
-    """Clockwise from the lower claw, ten for each step, with room for the claws."""
-    step, place = divmod(i, 10)
-    room = 0.19
-    return np.pi / 2 + (step + room / 2 / (2 * np.pi / 3) * 2 + (place + 0.5) / 10 * (1 - 2 * room / (2 * np.pi / 3))) * 2 * np.pi / 3
-
-
-def crack_lines(X, Y, seed, count, reach=(24.0, 37.5)):
-    c = SEAL_CENTRE
-    rng = np.random.default_rng(seed)
+def oath_cracks(k):
+    """Glowing cracks over the wax while it is in danger. 30 by 30."""
+    n = 30
+    X, Y = grid_of(n, n, k)
+    rng = np.random.default_rng(5)
     d = np.full(X.shape, 9.0)
-    for i in range(count):
-        a = 2 * np.pi * (i + rng.uniform(0.15, 0.85)) / count
-        points = []
-        for r in np.linspace(reach[1], reach[0], 7):
-            points.append((c + r * np.cos(a), c + r * np.sin(a)))
-            a += rng.uniform(-0.085, 0.085)
-        d = np.minimum(d, px.polyline(X, Y, points, 0.62, 0.22))
-        x, y = points[3]
-        b = a + rng.choice([-1, 1]) * 1.3
-        d = np.minimum(d, px.segment(X, Y, (x, y), (x + 4.5 * np.cos(b), y + 4.5 * np.sin(b)), 0.34, 0.05))
-    return d
+    for i in range(6):
+        a, points = 2 * np.pi * (i + rng.uniform(0.2, 0.8)) / 6, []
+        for r in np.linspace(13.0, 2.5, 6):
+            points.append((n / 2 + r * np.cos(a), n / 2 + r * np.sin(a)))
+            a += rng.uniform(-0.28, 0.28)
+        d = np.minimum(d, px.polyline(X, Y, points, 0.55, 0.12))
+    core, aura = smooth(0.25, -0.2, d), np.exp(-(np.maximum(d, 0) / 1.0) ** 2) * 0.55
+    return still(ramp(HEAT, np.clip(0.32 + 0.6 * core, 0, 1)), np.clip(core + aura, 0, 1), k)
 
 
-def seal(k, broken=False):
-    p = Piece(SEAL, SEAL, k, 150)
-    seal_ring(p, broken)
-    if not broken:
-        return p.render()
-    X, Y = p.X, p.Y
-    p.carve(crack_lines(X, Y, 5, 9) - 0.25, 2.6, 0.5)
-    p.tint *= 0.62
-    whole = p.render()
-    # Three pieces that have slipped, each a little way out and round.
-    out, yy, xx = np.zeros_like(whole), *np.mgrid[0:SEAL * k, 0:SEAL * k]
-    c = SEAL_CENTRE * k
-    q = np.arctan2(yy - c, xx - c)
-    wobble = 0.05 * np.sin(np.hypot(xx - c, yy - c) / k * 1.7)
-    for start, end, dx, dy in ((0.35, 2.45, 0.9, 1.5), (2.45, 4.30, -1.7, 0.2), (4.30, 6.633, 0.7, -1.1)):
-        a = (q - 0.35 + wobble) % (2 * np.pi) + 0.35
-        piece = whole.copy()
-        piece[(a < start) | (a >= end - 0.035)] = 0
-        px.paste(out, ring(piece, k), round(dx * k), round(dy * k))
-    return out
-
-
-def seal_cracks(k):
-    """Glowing cracks for the warning. They show more the closer the oath is to breaking."""
-    X, Y = grid_of(SEAL, SEAL, k)
-    d = crack_lines(X, Y, 5, 9)
-    core, aura = smooth(0.25, -0.2, d), np.exp(-(np.maximum(d, 0) / 1.1) ** 2) * 0.55
-    alpha = np.clip(core + aura, 0, 1)
-    return still(ramp(HEAT, np.clip(0.32 + 0.6 * core, 0, 1)), alpha, k)
-
-
-def seal_back(k):
-    """The round hollow behind the weapon."""
-    n = 52
-    X, Y = grid_of(n, n, k)
-    r = np.hypot(X - n / 2, Y - n / 2) / 25.4
-    film = px.noise(X, Y, 161, 7, 3)
-    rgb = np.array([0.050, 0.046, 0.085])[None, None] * (1.5 - 1.15 * r + 0.9 * (film - 0.5))[..., None]
-    shade = np.clip((np.hypot(X - n / 2 - 1.4, Y - n / 2 - 2.0) - 20) / 6, 0, 1)
-    return still(rgb * (1 - 0.8 * shade)[..., None], (r < 1).astype(float), k)
-
-
-def seal_light(k):
-    """Light inside the hollow while the fervour is high. White, for tinting."""
-    n = 52
-    X, Y = grid_of(n, n, k)
-    r = np.hypot(X - n / 2, Y - n / 2) / 25.4
-    alpha = smooth(0.15, 1.0, r) ** 1.5 * (r < 1) * 0.75
-    return still(np.full((*X.shape, 3), 2.0), alpha, k)
-
-
-def seal_glow(k):
-    n = SEAL + 20
+def ember(k, hot):
+    """One step of fervour in its cup: the light, which takes the colour of the oath, and the white heart. 16 by 16."""
+    n = 16
     X, Y = grid_of(n, n, k)
     r = np.hypot(X - n / 2, Y - n / 2)
-    return still(np.full((*X.shape, 3), 3.0), np.clip(np.exp(-((r - 35) / 5.5) ** 2) * 0.85, 0, 1), k)
-
-
-def bead(k, i, hot):
-    """One ember in the groove of the seal: its light, which takes the colour of the oath, and its white core."""
-    n = 10
-    X, Y = grid_of(n, n, k)
-    a = bead_angle(i)
-    # The middle of the bead, less the whole units that its place is rounded to.
-    x, y = SEAL_CENTRE + 30.6 * np.cos(a), SEAL_CENTRE + 30.6 * np.sin(a)
-    X, Y = X - n / 2 - (x - round(x)), Y - n / 2 - (y - round(y))
-    u, v = X * np.cos(a) + Y * np.sin(a), -X * np.sin(a) + Y * np.cos(a)
-    d = np.hypot(u / 2.0, v / 2.35)
     if hot:
-        return still(np.full((*X.shape, 3), 3.0), np.exp(-(d / 0.44) ** 2) * 0.95, k)
-    solid = smooth(1.05, 0.85, d)
-    value = 0.50 + 0.5 * np.exp(-((d - 0.1) / 0.75) ** 2)
-    return still(np.ones((*X.shape, 3)) * value[..., None] * 1.5, np.clip(solid + np.exp(-(d / 1.25) ** 2) * 0.55, 0, 1), k)
+        return still(np.full((*X.shape, 3), 3.0), np.exp(-(r / 1.25) ** 2) * 0.95, k)
+    value = 0.55 + 0.45 * np.exp(-(r / 1.9) ** 2)
+    return still(np.ones((*X.shape, 3)) * value[..., None] * 1.5, np.clip(smooth(3.1, 2.5, r) + np.exp(-(r / 3.9) ** 2) * 0.55, 0, 1) * smooth(8, 6, r), k)
+
+
+def oath_glow(k):
+    """Around the setting. White, for tinting. 52 by 52."""
+    n = 52
+    X, Y = grid_of(n, n, k)
+    r = np.hypot(X - n / 2, Y - n / 2)
+    return still(np.full((*X.shape, 3), 3.0), np.clip(0.9 * np.exp(-np.maximum(r - 13, 0) / 4.2), 0, 1) * smooth(26, 20, r), k)
 
 
 def emblem(X, Y, name):
@@ -856,6 +718,38 @@ def emblem(X, Y, name):
         return np.minimum.reduce([px.polygon(X, Y, [(-0.52, -0.62), (0.52, -0.62), (0.05, 0), (0.52, 0.62), (-0.52, 0.62), (-0.05, 0)]), box(-0.68, -0.86, 0.68, -0.64), box(-0.68, 0.64, 0.68, 0.86)])
     if name == "TrueAim":       # a sword
         return np.minimum.reduce([px.polygon(X, Y, [(-0.17, -0.55), (0, -0.92), (0.17, -0.55), (0.17, 0.3), (-0.17, 0.3)]), box(-0.52, 0.28, 0.52, 0.48), box(-0.1, 0.45, 0.1, 0.78), np.hypot(X, Y - 0.82) - 0.14])
+    R = np.hypot(X, Y)
+    ring = lambda r, t: np.abs(R - r) - t
+    if name == "HoldGround":     # somebody in a circle
+        return np.minimum.reduce([ring(0.78, 0.10), np.hypot(X, Y + 0.28) - 0.18, px.polygon(X, Y, [(-0.14, -0.06), (0.14, -0.06), (0.34, 0.46), (-0.34, 0.46)])])
+    if name == "Answer":         # two blades that meet
+        return np.minimum.reduce([px.segment(X, Y, (-0.72, -0.72), (0.6, 0.6), 0.10, 0.14), px.segment(X, Y, (0.72, -0.72), (-0.6, 0.6), 0.10, 0.14),
+                                  px.segment(X, Y, (0.18, 0.72), (0.72, 0.18), 0.09), px.segment(X, Y, (-0.18, 0.72), (-0.72, 0.18), 0.09)])
+    if name in ("FaceThem", "TheirBacks"):  # an eye, and one that is shut
+        lids = np.maximum(np.hypot(X, Y - 0.62) - 1.02, np.hypot(X, Y + 0.62) - 1.02)
+        if name == "FaceThem":
+            return np.minimum(np.abs(lids + 0.10) - 0.10, R - 0.26)
+        lashes = [px.segment(X, Y, (0.36 * i, 0.30 - 0.06 * abs(i)), (0.52 * i, 0.74 - 0.14 * abs(i)), 0.09, 0.05) for i in (-1.4, -0.5, 0.5, 1.4)]
+        return np.minimum.reduce([np.maximum(np.abs(lids + 0.10) - 0.11, -Y - 0.06), *lashes])
+    if name == "NoLinger":       # a wing
+        return np.minimum.reduce([px.segment(X, Y, (-0.62, 0.62), (0.80 - 0.10 * i, -0.66 + 0.36 * i), 0.15, 0.05) for i in range(4)])
+    if name == "NeverStill":     # a wind that turns back on itself
+        swirl = np.maximum(ring(0.50, 0.11), np.minimum(-X - 0.0, -Y - 0.1))
+        return np.minimum.reduce([swirl, box(-0.86, 0.38, 0.06, 0.60), box(-0.62, 0.72, 0.30, 0.90), px.polygon(X, Y, [(-0.86, -0.12), (-0.14, -0.12), (-0.50, 0.28)])])
+    if name == "KeepDistance":   # a hand held out
+        fingers = [px.segment(X, Y, (-0.36 + 0.24 * i, 0.1), (-0.50 + 0.33 * i, (-0.62, -0.84, -0.82, -0.58)[i]), 0.115) for i in range(4)]
+        return np.minimum.reduce([box(-0.48, -0.06, 0.48, 0.66, 0.2), px.segment(X, Y, (-0.36, 0.42), (-0.84, 0.02), 0.12), *fingers])
+    if name == "KeepMana":       # a well with something left in it
+        return np.minimum.reduce([box(-0.72, 0.02, 0.72, 0.80, 0.08), box(-0.86, -0.16, 0.86, 0.06), np.hypot(X, Y + 0.44) - 0.20, px.polygon(X, Y, [(0, -0.96), (0.17, -0.52), (-0.17, -0.52)])])
+    if name == "NoSilence":      # a mouth wide open
+        mouth = np.hypot(X / 1.15, Y) - 0.62
+        teeth = np.minimum.reduce([px.polygon(X, Y, [(x - 0.13, -0.62), (x + 0.13, -0.62), (x, -0.18)]) for x in (-0.28, 0.0, 0.28)])
+        return np.minimum(np.abs(mouth) - 0.13, np.maximum(teeth, mouth))
+    if name == "NoWaste":        # a spark that hits the middle
+        star = np.minimum.reduce([px.polygon(X, Y, [(0.9 * np.cos(a), 0.9 * np.sin(a)), (0.20 * np.cos(a + 0.8), 0.20 * np.sin(a + 0.8)), (0.20 * np.cos(a - 0.8), 0.20 * np.sin(a - 0.8))]) for a in np.arange(4) * np.pi / 2])
+        return np.minimum.reduce([star, R - 0.24, np.maximum(ring(0.58, 0.07), 0.16 - np.minimum(np.abs(X), np.abs(Y)))])
+    if name == "TallestFirst":   # a tower that burns
+        return np.minimum.reduce([box(-0.34, -0.16, 0.34, 0.84), box(-0.50, -0.30, 0.50, -0.06), px.polygon(X, Y, [(-0.34, -0.36), (-0.24, -0.66), (-0.08, -0.52), (0.02, -0.98), (0.20, -0.60), (0.32, -0.74), (0.36, -0.36)])])
     return np.minimum.reduce([px.segment(X, Y, (-0.62 + i * 0.5, 0.66), (-0.38 + i * 0.5, -0.66), 0.13, 0.06) for i in range(3)])   # three cuts
 
 
@@ -893,19 +787,233 @@ def shard(k, i):
     return p.render()
 
 
-def gold_back(k):
-    w, h = 72, 18
-    X, Y = grid_of(w, h, k)
-    alpha = 0.62 * smooth(w, w * 0.45, X) * smooth(0, 3, Y) * smooth(h, h - 3, Y) * smooth(0, 4, X)
-    return still(np.full((*X.shape, 3), 0.004), alpha, k)
+# --- what words stand on --------------------------------------------------------------------------------------------
+
+def scroll(k):
+    """A strip of old hide with burnt edges, which the game unrolls from above."""
+    w, h = SCROLL
+    p = Piece(w, h, k, 201)
+    X, Y = p.X, p.Y
+    rag = 4.2 * (px.noise(X * 0.6, Y, 202, 6, 4) - 0.42) + 1.2 * (px.noise(X, Y, 206, 1.8, 2) - 0.5)
+    d = px.box(X, Y, 7, -9, w - 7, h + 9) + rag
+    p.add(d, "leather", 0, 0.9, tint=(222, 168, 128))
+    p.height += 2.6 * (px.noise(X, Y * 0.3, 203, 22, 2) - 0.5) + 0.7 * (px.noise(X * 0.3, Y, 207, 5, 3) - 0.5)
+    edge = np.exp(-np.maximum(-d, 0) / 4.0)
+    blot = smooth(0.50, 0.72, px.noise(X, Y, 208, 15, 3))
+    p.tint *= ((1 - 0.86 * edge) * (1 - 0.35 * blot))[..., None] * 0.62
+    for x, y, r in ((w - 24, 9, 1.0), (w - 30, 15, 0.5), (w - 17, 20, 0.4)):
+        p.blood(np.exp(-(((X - x) / (9 * r)) ** 2 + ((Y - y) / (7 * r)) ** 2)) * 0.62)
+    return p.render()
 
 
-def words_back(k):
-    """Behind the words of the oath: dark at the seal, nothing at the far end. 200 by 40."""
-    w, h = 200, 40
+def scroll_rod(k):
+    """What the hide is rolled around: it hangs at the lower end and goes down with it. SCROLL wide, 9 high."""
+    w, h = SCROLL[0], 9
+    p = Piece(w, h, k, 205)
+    X, Y = p.X, p.Y
+    p.add(px.box(X, Y, 5, 1.6, w - 5, h - 1.6, 2.4), "leather", 0, 3.0, tint=(140, 104, 104))
+    for x in (4.5, w - 4.5):
+        p.add(px.box(X, Y, x - 3.4, 0.6, x + 3.4, h - 0.6, 2.4), "bronze", 1.2, 2.6)
+    return p.render()
+
+
+def smear(k):
+    """A stroke of soot behind letters, 400 by 26. The game takes as much of both ends as it needs."""
+    w, h = 400, 26
     X, Y = grid_of(w, h, k)
-    alpha = 0.72 * smooth(0, w * 0.62, X) * np.exp(-((Y - h / 2) / (h * 0.36)) ** 4)
-    return still(np.full((*X.shape, 3), 0.004), alpha, k)
+    u, v = np.minimum(X, w - X), (Y - h / 2) / (h / 2)
+    hair = px.noise(X * 0.10, Y, 211, 1.5, 3)
+    edge = np.abs(v) + 0.5 * (hair - 0.5) + 0.25 * (px.noise(X, Y, 212, 9, 2) - 0.5)
+    alpha = 0.66 * smooth(0.98, 0.55, edge) * smooth(0, 46, u - 26 * (hair - 0.3))
+    return still(np.full((*X.shape, 3), 0.0045), alpha, k)
+
+
+def strap(k):
+    """Behind a pickup: leather that ends in an iron tongue at the right, 220 by 20. Its left end is torn off where the game cuts it."""
+    w, h = 220, 20
+    p = Piece(w, h, k, 215)
+    X, Y = p.X, p.Y
+    p.add(px.box(X, Y, -4, 1.4 , w - 9, h - 1.4, 1.5) + 0.8 * (px.noise(X, Y, 216, 4, 2) - 0.5), "leather", 0, 1.4, tint=(104, 74, 66))
+    for s in (3.5, h - 3.5):
+        p.carve(np.maximum(np.abs(Y - s) - 0.35, np.abs(((X / 5) % 1) - 0.5) * 5 - 1.5), 0.6, 0.3)
+    p.tint *= 0.62
+    d = px.polygon(X, Y, [(w - 14, 0.8), (w - 5, 0.8), (w - 0.8, h / 2), (w - 5, h - 0.8), (w - 14, h - 0.8), (w - 11.5, h / 2)])
+    p.add(d, "iron", 1.0, 1.8)
+    p.add(np.hypot(X - w + 6.4, Y - h / 2) - 3.4, "bronze", 2.0, 1.0)
+    p.hole(np.hypot(X - w + 6.4, Y - h / 2) - 2.5)
+    return p.render()
+
+
+def strap_stone(k):
+    """The colour of what was found. White, for tinting. 8 by 8."""
+    X, Y = grid_of(8, 8, k)
+    r = np.hypot(X - 4, Y - 4)
+    value = 0.45 + 0.9 * np.exp(-(np.hypot(X - 3.1, Y - 2.9) / 1.3) ** 2)
+    return still(np.ones((*X.shape, 3)) * value[..., None], smooth(3.0, 2.6, r), k)
+
+
+def splat(k):
+    """Under a critical number, 60 by 30."""
+    w, h = 60, 30
+    X, Y = grid_of(w, h, k)
+    rng = np.random.default_rng(8)
+    d = np.hypot((X - 29) / 2.1, Y - 15) - 6.2 - 3.2 * (px.noise(X, Y, 221, 5, 2) - 0.5)
+    for _ in range(13):
+        a, far = rng.uniform(0, 2 * np.pi), rng.uniform(8, 14)
+        x, y = 30 + 1.9 * far * np.cos(a), 15 + 0.95 * far * np.sin(a)
+        d = np.minimum(d, np.minimum(np.hypot(X - x, Y - y) - rng.uniform(0.6, 1.7), px.segment(X, Y, (30, 15), (x, y), 1.5, 0.2)))
+    value = 0.26 + 0.18 * px.noise(X, Y, 222, 4, 2)
+    return still(ramp(BLOOD, value), smooth(0.3, -0.3, d) * 0.85, k)
+
+
+# --- the night ------------------------------------------------------------------------------------------------------
+
+def moment_glow(k):
+    """Behind a bell or a seal. White, for tinting. 320 by 130."""
+    w, h = 320, 130
+    X, Y = grid_of(w, h, k)
+    r = np.hypot((X - w / 2) / 2.3, Y - h / 2)
+    smoke = px.noise(X * 0.5, Y, 231, 22, 3) - 0.5
+    return still(np.full((*X.shape, 3), 3.0), np.clip(0.95 * np.exp(-(np.maximum(r + 24 * smoke, 0) / 33) ** 2.4), 0, 1) * smooth(w / 2, w / 2 - 40, np.abs(X - w / 2)) * smooth(h / 2, h / 2 - 20, np.abs(Y - h / 2)), k)
+
+
+def fuse_back(k):
+    rgb, a = pit(FUSE[2], FUSE[3], k, (0.010, 0.008, 0.012), (0.040, 0.030, 0.040), 232)
+    return still(rgb, a, k)
+
+
+def fuse(k, t):
+    """A cord that burns from within. White, for tinting."""
+    w, h = FUSE[2:]
+    X, Y, a = cells(w, h, k)
+    v = (Y - h / 2) / (h / 2)
+    cord = 0.5 + 0.5 * np.sin((X * 0.9 + Y * 1.1) * 1.9)
+    heat = churn(X, Y, 233, 7, t, 2)
+    value = (0.30 + 0.42 * heat + 0.34 * cord) * (1 - 0.72 * np.abs(v) ** 2.4)
+    return still(np.ones((*X.shape, 3)) * value[..., None], a, k)
+
+
+def fuse_spark(k, t):
+    """Where the cord burns. 24 by 24."""
+    n = 24
+    X, Y = grid_of(n, n, k)
+    x, y = X - n / 2, Y - n / 2
+    alpha = 1.3 * np.exp(-(np.hypot(x, y) / 2.0) ** 2) + 0.34 * np.exp(-(np.hypot(x, y) / 5) ** 2)
+    rng = np.random.default_rng(234)
+    for _ in range(9):
+        q, phase = rng.uniform(0, 2 * np.pi), rng.random()
+        far = 11 * ((t + phase) % 1.0)
+        alpha = alpha + (1 - far / 11) * np.exp(-(np.hypot(x - far * np.cos(q), y - far * np.sin(q) - 0.02 * far ** 2) / 0.6) ** 2)
+    return still(ramp(HEAT, np.clip(0.62 + 0.38 * alpha, 0, 1)), np.clip(alpha, 0, 1) * smooth(n / 2, n / 2 - 2, np.hypot(x, y)), k)
+
+
+def pointer(k, way):
+    """A sign at the edge of the screen: an iron ring for a stone in the colour of the event, and a thorn that shows where."""
+    n = POINTER
+    p = Piece(n, n, k, 241)
+    q = 2 * np.pi * way / POINTER_WAYS
+    x, y = p.X - n / 2, p.Y - n / 2
+    u, v = x * np.cos(q) + y * np.sin(q), -x * np.sin(q) + y * np.cos(q)
+    p.add(px.polygon(u, np.abs(v), [(4, -1), (4, 9.4), (10.5, 5.4), (18.6, 0), (18.6, -1)]), "iron", 0, 2.6, 0.5)
+    p.add(px.polygon(u, np.abs(v), [(11, -1), (11, 2.2), (17, 0), (17, -1)]), "bronze", 2.2, 1.0, 0.5)
+    r = np.hypot(x, y)
+    p.add(r - 10.6, "iron", 1.0, 2.6)
+    p.add(np.abs(r - 7.4) - 1.0, "bronze", 3.0, 1.0)
+    for a in (q + 2.2, q - 2.2, q + np.pi):
+        rivet(p, n / 2 + 9.3 * np.cos(a), n / 2 + 9.3 * np.sin(a), 1.1, "bronze", 3.4)
+    p.hole(r - 6.4)
+    return p.render()
+
+
+def pointer_stone(k):
+    """White, for tinting. 16 by 16."""
+    n = 16
+    X, Y = grid_of(n, n, k)
+    x, y = X - n / 2, Y - n / 2
+    r = np.hypot(x, y)
+    value = 0.34 + 0.5 * np.exp(-(r / 3.4) ** 2) + 0.9 * np.exp(-(np.hypot(x + 2.2, y + 2.4) / 1.0) ** 2) + 0.25 * (px.noise(X, Y, 242, 3, 2) - 0.5)
+    return still(np.ones((*X.shape, 3)) * value[..., None], smooth(7.0, 6.6, r), k)
+
+
+def pip(k, lit):
+    """One of those that had to be killed, 11 by 13."""
+    w, h = 11, 13
+    p = Piece(w, h, k, 245)
+    X, Y = (p.X - w / 2) / 4.2, (p.Y - 5.4) / 4.2
+    d = np.minimum(np.hypot(X, Y * 1.05) - 1, px.box(X, Y, -0.55, 0.4, 0.55, 1.35, 0.2)) * 4.2
+    p.add(d, "bone" if lit else "black", 0, 2.6)
+    for s in (-1, 1):
+        hole = np.hypot((X - s * 0.42) / 0.30, (Y - 0.18) / 0.30) - 1
+        p.tint[hole < 0] = 0.03
+    return p.render()
+
+
+def watch_flame(k, t, calm):
+    """The fire in the basket, as large as its picture. calm: only what is left of it, for a rest."""
+    w, h = BRAZIER
+    X, Y = grid_of(w, h, k)
+    x, up = (X - w / 2) / 13.5, (25 - Y) / (12 if calm else 24)
+    sway = 0.30 * (churn(X, Y, 251, 11, t, 2) - 0.5) * np.clip(up, 0, 1)
+    body = 1 - np.abs(x + sway) ** 1.7 * (1 + 2.6 * np.clip(up, 0, 2)) - 1.28 * np.clip(up, 0, 2) ** 1.1
+    value = body + 0.9 * (churn(X + 6 * sway, Y * 0.55, 252, 5.5, t, 2) - 0.55)
+    alpha = smooth(0.0, 0.22, value) * smooth(-0.20, 0.0, up)
+    return still(ramp(HEAT, np.clip(0.26 + 0.72 * value, 0, 1)), alpha * 0.95, k)
+
+
+def lock_crack(k):
+    """Where the seal of the castle breaks, over the whole lock."""
+    X, Y = grid_of(*LOCK, k)
+    c = LOCK[0] / 2
+    d = px.polyline(X, Y, [(c - 5, c - 17), (c - 1, c - 8), (c - 5, c - 2), (c + 3, c + 4), (c, c + 10), (c + 5, c + 17)], 0.9, 0.9)
+    d = np.minimum(d, px.polyline(X, Y, [(c - 5, c - 2), (c - 11, c + 1), (c - 16, c - 1)], 0.6, 0.15))
+    d = np.minimum(d, px.polyline(X, Y, [(c + 3, c + 4), (c + 9, c + 2), (c + 15, c + 7)], 0.6, 0.15))
+    return X, Y, d
+
+
+def lock_seal(k, broken=False):
+    """The wax of the castle with its crown, in the middle of a lock."""
+    w, h = LOCK
+    p = Piece(w, h, k, 261)
+    X, Y, c = p.X, p.Y, w / 2
+    q = np.arctan2(Y - c, X - c)
+    r = np.hypot(X - c, Y - c)
+    sign = emblem((X - c) / 8.6, (Y - c) / 8.6, "StrongestFirst") * 8.6
+    p.add(r - 15.0 - 0.8 * np.sin(q * 5 + 1) - 0.5 * np.sin(q * 3), "wax", 0, 4.0)
+    p.carve(r - 11.6, 1.5, 0.9)
+    p.raise_(sign, 1.9, 1.0)
+    on = smooth(0.25, -0.25, sign)[..., None]
+    red = np.array([0.60, 0.030, 0.035]) if not broken else np.array([0.11, 0.050, 0.055])
+    p.tint = (red * (1 - on) + (red * 1.3 + (0.20 if not broken else 0.05)) * on) * 1.5
+    if broken:
+        d = lock_crack(k)[2]
+        p.hole(d)
+        # A piece of it is gone.
+        p.hole(np.hypot(X - c - 11, Y - c + 9) - 6.5)
+    return p.render()
+
+
+def lock_light(k):
+    """The crack before it opens."""
+    d = lock_crack(k)[2]
+    core, aura = smooth(0.3, -0.3, d), np.exp(-(np.maximum(d, 0) / 1.6) ** 2) * 0.6
+    return still(ramp(HEAT, np.clip(0.34 + 0.6 * core, 0, 1)), np.clip(core + aura, 0, 1), k)
+
+
+def lock_glow(k):
+    """White, for tinting. 90 by 90."""
+    n = 90
+    X, Y = grid_of(n, n, k)
+    r = np.hypot(X - n / 2, Y - n / 2)
+    return still(np.full((*X.shape, 3), 3.0), np.clip(0.85 * np.exp(-np.maximum(r - 19, 0) / 6.5), 0, 1) * smooth(n / 2, n / 2 - 12, r), k)
+
+
+def wax_shard(k, i):
+    n = 14
+    p = Piece(n, n, k, 265 + i)
+    rng = np.random.default_rng(270 + i)
+    points = [(7 + rng.uniform(3, 6) * np.cos(a), 7 + rng.uniform(3, 6) * np.sin(a)) for a in np.sort(rng.uniform(0, 2 * np.pi, 3)) + np.array([0, 0.5, 1.0])]
+    p.add(px.polygon(p.X, p.Y, points), "wax", 0, 1.8, tint=(214, 50, 52))
+    return p.render()
 
 
 def oaths():
@@ -917,44 +1025,56 @@ def jobs():
     """Name of each sprite, and what paints it. Every painter takes the scale first."""
     x, y, w, h = HEALTH
     rx, ry, rw, rh = RESOURCE
-    out = {"player_back": (player_back,), "player_frame": (player_frame,), "player_glow": (player_glow,), "health_cracks": (cracks, w, h, 7),
-           "mana_back": (mana_back,), "mana_frame": (mana_frame,), "fury_back": (blade,), "fury_frame": (fury_frame,),
-           "resolve_back": (resolve_back,), "resolve_frame": (resolve_frame,), "energy_back": (energy_back,), "energy_frame": (energy_frame,),
-           "boss_left": (boss_cap, False), "boss_mid": (boss_mid,), "boss_right": (boss_cap, True), "boss_crest": (boss_crest,), "boss_glass": (glass, BOSS_LONG, BOSS_HIGH, 19),
-           "seal": (seal,), "seal_broken": (seal, True), "seal_cracks": (seal_cracks,), "seal_back": (seal_back,), "seal_light": (seal_light,), "seal_glow": (seal_glow,),
-           "potion_on": (potion_frame, True), "potion_off": (potion_frame, False), "gold_back": (gold_back,), "words_back": (words_back,)}
-    for name in ("mana", "fury", "resolve", "energy"):
-        out[f"{name}_glow"] = (part_glow, name)
+    half = BOSS_CAP + 8
+    out = {"block_back": (block_back,), "block_glass": (block_glass,), "block_glow": (block_glow,), "health_cracks": (cracks, w, h, 7), "ward": (ward,), "bleed": (bleed,), "burst": (burst,),
+           "mana_back": (mana_back,), "mana_glass": (glass, rw, rh, 17, (0.75, 0.88, 1.0)), "fury_back": (blade,), "resolve_back": (resolve_back,), "energy_back": (energy_back,),
+           "price_mark": (price_mark, False), "price_short": (price_mark, True), "stone_dead": (stone,), "stone_glow": (stone_glow,), "stone_flare": (stone_flare,),
+           "flask_back": (flask_back,), "flask_front": (flask_front,), "flask_empty": (flask_front, True),
+           "oath_mount": (sculpted, "Oath"), "oath_mount_broken": (sculpted, "Oath", True), "oath_cracks": (oath_cracks,), "oath_glow": (oath_glow,), "ember": (ember, False), "ember_core": (ember, True),
+           "scroll": (scroll,), "scroll_rod": (scroll_rod,), "smear": (smear,), "strap": (strap,), "strap_stone": (strap_stone,), "splat": (splat,),
+           "boss_back": (boss_back,), "boss_rail": (sculpted, "BossRail"), "boss_left": (sculpted, "BossCaps", False, 0, half), "boss_right": (sculpted, "BossCaps", False, half, 2 * half),
+           "boss_crest": (sculpted, "BossCrest"), "boss_glass": (glass, BOSS_LONG, BOSS_HIGH, 19)}
+    out |= {"clock": (sculpted, "Clock"), "flourish": (sculpted, "Flourish"), "lock": (sculpted, "Lock"), "brazier": (sculpted, "Brazier"), "moment_glow": (moment_glow,), "fuse_back": (fuse_back,),
+            "pointer_stone": (pointer_stone,), "pip_on": (pip, True), "pip_off": (pip, False), "lock_seal": (lock_seal,), "lock_broken": (lock_seal, True), "lock_light": (lock_light,), "lock_glow": (lock_glow,),
+            "bell_cold": (sculpted, "Bell", True, 2 * BELL[0], 3 * BELL[0])}
+    for i in range(len(BELL_SWINGS)):
+        out[f"bell_{i}"] = (sculpted, "Bell", False, i * BELL[0], (i + 1) * BELL[0])
+    for i in range(POINTER_WAYS):
+        out[f"pointer_{i}"] = (pointer, i)
+    for name in CLASSES:
+        out[f"frame_{name}"], out[f"eyes_{name}"] = (sculpted, name), (eyes, name)
+    for name in KINDS:
+        out[f"{name}_glow"], out[f"stone_{name}"] = (part_glow, name), (stone, name)
     for i in range(6):
         out[f"plate_{i}"] = (plate, i)
-    for name in RARITY:
-        out[f"slot_{name}"] = (slot_frame, name)
     for name in FOES:
         fw, fh = FOES[name]
         out[f"{name}_frame"], out[f"{name}_back"] = (foe_frame, name), (foe_back, name)
         out[f"{name}_fill"], out[f"{name}_trail"] = (liquid, fw, fh, BLOOD, 0.2, 5, 1, 0, 0.14), (liquid, fw, fh, TRAIL, 0.2, 6, 1, 0, 0.1)
-    for i in range(BEADS):
-        out[f"bead_{i}"], out[f"ember_{i}"] = (bead, i, False), (bead, i, True)
     for name, colour in oaths().items():
         out[f"oath_{name}"], out[f"oath_{name}_broken"] = (oath_seal, name, colour), (oath_seal, name, colour, True)
     for i in range(5):
-        out[f"shard_{i}"] = (shard, i)
+        out[f"shard_{i}"], out[f"drop_{i}"], out[f"wax_{i}"] = (shard, i), (drop, i), (wax_shard, i)
     for f in range(FRAMES):
         t = f / FRAMES
         out[f"health_fill_{f}"] = (liquid, w, h, BLOOD, t, 21, 1.0, 9)
         out[f"health_front_{f}"] = (lip, h, BLOOD, t, 1)
-        out[f"xp_fill_{f}"] = (liquid, ORB[2], ORB[3], SOUL, t, 25, 1.0, 6, 0.0, 7)
+        out[f"xp_fill_{f}"] = (xp_fill, t)
         out[f"mana_fill_{f}"] = (mana_fill, t)
         out[f"mana_front_{f}"] = (lip, rh, MANA, t, 2)
         out[f"fury_ember_{f}"], out[f"fury_hot_{f}"] = (fury_fill, t, 0.12), (fury_fill, t, 1.0)
         out[f"fury_front_{f}"], out[f"fury_flame_{f}"] = (fury_front, t), (fury_flame, t)
         out[f"energy_fill_{f}"], out[f"energy_snap_{f}"] = (energy_fill, t, 0.55), (energy_fill, t, 2.6)
         out[f"energy_front_{f}"] = (energy_front, t)
-    for f in range(0, FRAMES, 2):
-        t = f / FRAMES
-        out[f"boss_fill_{f // 2}"] = (liquid, BOSS_LONG, BOSS_HIGH, BLOOD, t, 27, 1.0, 10)
-        out[f"boss_front_{f // 2}"] = (lip, BOSS_HIGH, BLOOD, t, 4)
-        out[f"health_trail_{f // 2}"] = (liquid, w, h, TRAIL, t, 23, 1.0, 5, 0.06)
+        out[f"flame_{f}"], out[f"embers_{f}"] = (watch_flame, t, False), (watch_flame, t, True)
+    for f in range(4):
+        t = f / 4
+        out[f"boss_fill_{f}"] = (liquid, BOSS_LONG, BOSS_HIGH, BLOOD, t, 27, 1.0, 10)
+        out[f"boss_front_{f}"] = (lip, BOSS_HIGH, BLOOD, t, 4)
+        out[f"fuse_{f}"], out[f"spark_{f}"] = (fuse, t), (fuse_spark, t)
+        out[f"health_trail_{f}"] = (liquid, w, h, TRAIL, t, 23, 1.0, 5, 0.06)
+        for i, (name, stops) in enumerate(FILLS.items()):
+            out[f"flask_{name}_{f}"] = (flask_fill, stops, t, 51 + i)
     out["boss_trail"] = (liquid, BOSS_LONG, BOSS_HIGH, TRAIL, 0.0, 29, 1.0, 5, 0.06)
     return out
 

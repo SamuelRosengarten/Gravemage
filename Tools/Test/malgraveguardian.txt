@@ -1,0 +1,9 @@
+# Malgrave at the level where this class usually meets him. The log says whether he falls, and after how long.
+0 fresh
+0.5 rpg.Class Guardian
+2 rpg.Seed 7
+3 rpg.XP 2700
+3.5 rpg.GiveItem HealthPotionMedium 5
+4 rpg.Teleport 16360 59400
+6 rpg.Autoplay 1 average
+330 quit

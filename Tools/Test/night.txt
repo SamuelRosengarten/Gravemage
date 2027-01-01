@@ -1,0 +1,35 @@
+# The four events that are made, one after the other, in the drowned fields. The log begins with "Night:" for all of them.
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 600
+4 rpg.Teleport 6000 13000
+# The grave for the last event
+6 rpg.Kill Player
+12 rpg.God
+13 rpg.Teleport 6000 13000
+15 rpg.Event RedMoon
+16 rpg.Spawn Slime 4 300
+19 shot showui filename="@OUT@/01-red-moon.png"
+20 rpg.Kill Enemies
+23 shot showui filename="@OUT@/02-they-rise.png"
+24 rpg.Kill Enemies
+26 rpg.Event Gallows
+27 rpg.Key M
+29 shot showui filename="@OUT@/03-gallows-map.png"
+30 rpg.Key M
+31 rpg.GotoEvent
+31.5 shot showui filename="@OUT@/04-gallows.png"
+35 shot showui filename="@OUT@/05-companion.png"
+37 rpg.Event Wager
+38 rpg.GotoEvent
+40 shot showui filename="@OUT@/06-wager.png"
+41.5 rpg.Kill Enemies
+45 rpg.Kill Enemies
+48 rpg.Kill Enemies
+50 shot showui filename="@OUT@/07-rewards.png"
+52 rpg.Event YourGrave
+53 rpg.GotoEvent
+56 shot showui filename="@OUT@/08-grave.png"
+58 rpg.Kill Enemies
+60 shot showui filename="@OUT@/09-grave-won.png"
+61 quit

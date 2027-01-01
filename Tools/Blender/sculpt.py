@@ -17,9 +17,9 @@ sys.dont_write_bytecode = True
 
 import bpy
 import numpy as np
-from mathutils import Vector, kdtree
 from mathutils.bvhtree import BVHTree
 
+import bossworks
 import characters
 import rpg_blender
 from sculpted import BAKED, cells, fbm, nearest_on_path, perlin, ridge, step
@@ -227,6 +227,41 @@ def bark(part, p, n):
 SURFACES["bark"] = bark
 
 
+# Of the heroes and their clothes, see anatomy.py. Large folds and muscles are in the parts themselves, here is only what lies on them.
+
+def wool(part, p, n):
+    q = fibres(chord(part), p, 6.0)
+    return 0.36 * fbm(q, 4.6, 1, 161) + 0.07 * fbm(p, 1.7, 2, 162) - 0.26 * step(0.68, 1, ridge(q, 6.0, 163, 1))
+
+
+def cured(part, p, n):
+    """Leather that was wet and dried by a fire too often."""
+    near, second, _ = cells(p + 0.8 * fbm(p, 3, 2, 165)[:, None], 2.6, 166)
+    dry = step(-0.15, 0.2, fbm(p, 8, 2, 167))
+    return 0.16 * fbm(p, 4, 2, 168) - 0.07 * dry * step(0.13, 0.02, second - near) - 0.18 * step(0.72, 1, ridge(p, 5.5, 169, 1))
+
+
+def plate(part, p, n):
+    """Forged flat and even. What is not even are the blows it has taken."""
+    near, _, name = cells(p, 6.5, 171)
+    cut = step(0.90, 0.99, ridge(p * np.array([0.5, 1.2, 1.0], np.float32), 9.0, 172, 1)) * step(0.0, 0.2, fbm(p, 9, 2, 173))
+    return 0.07 * fbm(p, 9, 2, 174) - 0.22 * np.where(name > 0.70, np.clip(1 - near * 2.3, 0, 1) ** 1.5, 0) - 0.16 * cut
+
+
+def living(part, p, n):
+    q = fibres(part, p, 4.0)
+    return 0.09 * fbm(p, 4, 2, 176) + 0.045 * fbm(p, 1.1, 2, 177) - 0.09 * step(0.72, 1, ridge(q, 3.4, 178))
+
+
+def locks(part, p, n):
+    q = fibres(chord(part), p, 14.0)
+    return 0.42 * fbm(q, 1.2, 2, 179) - 0.34 * step(0.5, 1, ridge(q, 1.7, 180))
+
+
+SURFACES.update(locks=locks, wool=wool, cured=cured, plate=plate, living=living)
+SURFACES.update(bossworks.surfaces(sys.modules[__name__]))
+
+
 def surface(fig, part, p, n):
     """Blood, eyes and whatever else has no grain stays smooth. The skin of a giant has larger veins and folds."""
     grain = fig.grain
@@ -279,7 +314,9 @@ def skins(fig, voxel):
             owner += [index] * len(f)
         v, f = np.concatenate(verts), np.concatenate(faces)
         tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
-        v, f = arrays(modified(make("skin", v, f), ("REMESH", dict(mode="VOXEL", voxel_size=voxel, adaptivity=0.0))))
+        # Hands and faces are worked finer than the rest, where a figure asks for it
+        small = voxel * getattr(fig, "fine", {}).get(fuse, 1.0)
+        v, f = arrays(modified(make("skin", v, f), ("REMESH", dict(mode="VOXEL", voxel_size=small, adaptivity=0.0))))
         v = relax(v, f, getattr(fig, "melt", 6))
         found = np.array([owner[tree.find_nearest(p)[2]] for p in v.tolist()], np.int32)
         v = pressed(fig, v, f, fuse)
@@ -404,6 +441,10 @@ def bake(high, low, size, reach):
     raw = item.data.attributes.new("raw", "FLOAT_COLOR", "POINT")
     raw.data.foreach_set("color", np.stack([high["curve"], high["height"], high["height"] * 0, high["height"] * 0 + 1], axis=1).astype(np.float32).ravel())
 
+    # One number per face, so that nothing is mixed where two parts meet
+    owner = item.data.attributes.new("owner", "FLOAT", "FACE")
+    owner.data.foreach_set("value", high["part"][high["faces"][:, 0]].astype(np.float32))
+
     material = bpy.data.materials.new("Raw")
     material.use_nodes = True
     nodes, links = material.node_tree.nodes, material.node_tree.links
@@ -448,6 +489,9 @@ def bake(high, low, size, reach):
     inside = np.nonzero(position[:, 0] > -9000)[0]
     links.new(attribute.outputs["Color"], emission.inputs["Color"])
     values = run("raw", "EMIT")[inside]
+    attribute.attribute_name = "owner"
+    links.new(attribute.outputs["Fac"], emission.inputs["Color"])
+    part = np.clip(np.rint(run("owner", "EMIT")[inside, 0]), 0, high["part"].max()).astype(np.int16)
     tangent = run("tangent", "NORMAL", normal_space="TANGENT")[inside]
     world = run("object", "NORMAL", normal_space="OBJECT")[inside]
     scene.world.light_settings.distance = max(v for v in low.dimensions) * 0.22
@@ -455,12 +499,6 @@ def bake(high, low, size, reach):
     position = position[inside]
     print(f"baked {len(inside) / size / size:.0%} of {size} px in {time.time() - started:.0f} s")
 
-    tree = kdtree.KDTree(len(high["verts"]))
-    for i, v in enumerate(high["verts"].tolist()):
-        tree.insert(v, i)
-    tree.balance()
-    owner = high["part"].tolist()
-    part = np.array([owner[tree.find(p)[1]] for p in position.tolist()], np.int16)
     # The object space normal was written with the green channel of the game
     world = world * 2 - 1
     world[:, 1] *= -1

@@ -1,0 +1,43 @@
+# The world answers: trees shake and fall, crates tumble, fire smokes, catches and jumps over, ice makes stiff and shatters.
+# The log must say "Scenery: a ... falls", "hits the ground", "burns", "has burnt down", "freezes" and "shatters".
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+4 rpg.Teleport 1120 2600
+8 shot showui filename="@OUT@/01-trees.png"
+8.3 rpg.Strike Physical 1.5 420
+8.5 shot showui filename="@OUT@/02-shake.png"
+9.5 rpg.Strike Physical 3 420
+10.5 rpg.Strike Physical 3 420
+11.3 rpg.Strike Physical 3 420
+12.1 shot showui filename="@OUT@/03-cracks.png"
+12.8 shot showui filename="@OUT@/04-falls.png"
+13.4 shot showui filename="@OUT@/05-falls.png"
+15 shot showui filename="@OUT@/06-lies.png"
+16 rpg.Teleport 190 2560
+18 rpg.Strike Physical 1.5 260
+18.25 shot showui filename="@OUT@/07-crates.png"
+18.7 rpg.Strike Physical 2 320
+19 shot showui filename="@OUT@/08-crates.png"
+21 shot showui filename="@OUT@/09-crates-rest.png"
+22 rpg.Teleport -120 480
+24.5 rpg.Strike Fire 1 90
+26 shot showui filename="@OUT@/10-smokes.png"
+26.5 rpg.Strike Fire 4 300
+27.5 shot showui filename="@OUT@/11-burns.png"
+29 shot showui filename="@OUT@/12-burns.png"
+32 shot showui filename="@OUT@/13-burnt.png"
+33 rpg.Teleport 1120 2600
+34 rpg.Strike Fire 5 460
+36 shot showui filename="@OUT@/14-tree-burns.png"
+40 shot showui filename="@OUT@/15-tree-burns.png"
+46 shot showui filename="@OUT@/16-tree-burns.png"
+52 shot showui filename="@OUT@/17-tree-gone.png"
+53 rpg.Teleport -250 1250
+56 rpg.Strike Frost 2 420
+57 shot showui filename="@OUT@/18-frozen.png"
+58 rpg.Strike Physical 3 420
+58.25 shot showui filename="@OUT@/19-shatters.png"
+60 shot showui filename="@OUT@/20-after.png"
+61 quit

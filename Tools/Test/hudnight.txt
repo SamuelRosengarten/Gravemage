@@ -1,0 +1,42 @@
+# What the HUD says about the open world: places, watchfires, the events of the night with clock and sign, and a seal. 74 seconds. Uses the same land as night.txt.
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 600
+5 shot showui filename="@OUT@/01-place.png"
+7 rpg.Teleport 20 200
+8.0 shot showui filename="@OUT@/02-fire-lit.png"
+12 rpg.Teleport 1200 1500
+13 rpg.Teleport 20 200
+17.5 shot showui filename="@OUT@/03-rested.png"
+19 rpg.Teleport 6000 13000
+# The grave for the last event
+20 rpg.Kill Player
+26 rpg.God
+27 rpg.Teleport 6000 13000
+28 rpg.Event RedMoon
+28.5 shot showui filename="@OUT@/04-red-moon-begins.png"
+32 shot showui filename="@OUT@/05-red-moon-clock.png"
+33 rpg.Event Gallows
+33.5 shot showui filename="@OUT@/06-gallows-begins.png"
+37 shot showui filename="@OUT@/07-gallows-sign.png"
+37.5 rpg.GotoEvent
+39.5 shot showui filename="@OUT@/08-gallows-there.png"
+42 shot showui filename="@OUT@/09-gallows-end.png"
+47 rpg.Event Wager
+50.5 rpg.GotoEvent
+52.5 rpg.Kill Enemies
+53 shot showui filename="@OUT@/10-wager-count.png"
+55 rpg.Event YourGrave
+58.5 shot showui filename="@OUT@/11-grave-sign.png"
+59 rpg.GotoEvent
+61 shot showui filename="@OUT@/12-grave.png"
+62 rpg.Kill Enemies
+62.7 shot showui filename="@OUT@/13-grave-won.png"
+# A seal, as in worldseal.txt
+64 rpg.Teleport 4600 8700
+67 rpg.Teleport 5300 8900
+69.5 rpg.Kill Enemies
+70.6 shot showui filename="@OUT@/14-seal-trembles.png"
+71.4 shot showui filename="@OUT@/15-seal-breaks.png"
+72.6 shot showui filename="@OUT@/16-seal-broken.png"
+74 quit

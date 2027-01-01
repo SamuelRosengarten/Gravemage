@@ -7,14 +7,15 @@
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
-#include "Crafting/RPGWandCraft.h"
-#include "Crafting/SRPGCraftingPanel.h"
+#include "Forge/RPGForgeScene.h"
+#include "Forge/SRPGForgePanel.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Misc/Paths.h"
+#include "Player/RPGWardrobeComponent.h"
 #include "UI/Art/RPGArtPainter.h"
 #include "UI/Shell/RPGShellComponent.h"
 #include "UI/SRPGHudOverlay.h"
@@ -34,11 +35,13 @@ namespace RPGHudPrivate
 	constexpr float MinRestored = 10.f;
 	/** Lost health stays visible this long before it drains away. */
 	constexpr double TrailDelay = 0.45;
-	constexpr double RefusedTime = 0.9;
 	/** Lines of experience per second. */
 	constexpr float XPSpeed = 1.6f;
 	/** Quicker wands would flare all the time. */
 	constexpr float MinFlareCooldown = 0.6f;
+	/** The clock of an event comes down when its bell has tolled. */
+	constexpr double NightClockDelay = 2.9;
+	constexpr float NightClockSpeed = 2.5f;
 	/** What enemies lost drains from their bars, as a share per second. */
 	constexpr float FoeTrailSpeed = 0.6f;
 
@@ -83,6 +86,8 @@ void ARPGHUD::PostInitializeComponents()
 		Events->OnDamageDealt.AddUObject(this, &ARPGHUD::HandleDamageDealt);
 		Events->OnBossStateChanged.AddUObject(this, &ARPGHUD::HandleBossState);
 		Events->OnZoneEntered.AddUObject(this, &ARPGHUD::HandleZoneEntered);
+		Events->OnPlaceEntered.AddUObject(this, &ARPGHUD::HandlePlaceEntered);
+		Events->OnNightEvent.AddUObject(this, &ARPGHUD::HandleNightEvent);
 		Events->OnItemPickedUp.AddUObject(this, &ARPGHUD::HandleItemPickedUp);
 		Events->OnLevelUp.AddUObject(this, &ARPGHUD::HandleLevelUp);
 		Events->OnNotification.AddUObject(this, &ARPGHUD::HandleNotification);
@@ -113,7 +118,7 @@ void ARPGHUD::BeginPlay()
 		.Visibility(TAttribute<EVisibility>::CreateLambda([WeakHud]()
 		{
 			const ARPGHUD* Hud = WeakHud.Get();
-			return Hud && Hud->IsHudVisible() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+			return Hud && Hud->IsHudVisible() && !URPGWardrobeComponent::IsShown(Hud->GetOwningPawn()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
 		}));
 	InventoryPanel = SNew(SRPGInventoryPanel)
 		.Hud(WeakHud)
@@ -123,7 +128,7 @@ void ARPGHUD::BeginPlay()
 			const URPGInventoryComponent* Inventory = Hud && Hud->IsHudVisible() ? Hud->GetPlayerInventory() : nullptr;
 			return Inventory && Inventory->IsInventoryOpen() ? EVisibility::Visible : EVisibility::Collapsed;
 		}));
-	CraftingPanel = SNew(SRPGCraftingPanel)
+	CraftingPanel = SNew(SRPGForgePanel)
 		.Hud(WeakHud)
 		.Visibility(TAttribute<EVisibility>::CreateLambda([WeakHud]()
 		{
@@ -131,6 +136,17 @@ void ARPGHUD::BeginPlay()
 			const URPGInventoryComponent* Inventory = Hud && Hud->IsHudVisible() ? Hud->GetPlayerInventory() : nullptr;
 			return Inventory && Inventory->IsCraftingOpen() ? EVisibility::Visible : EVisibility::Collapsed;
 		}));
+	TryPanel = SNew(SRPGTryPanel)
+		.Hud(WeakHud)
+		.Visibility(TAttribute<EVisibility>::CreateLambda([WeakHud]()
+		{
+			const ARPGHUD* Hud = WeakHud.Get();
+			const URPGForgeViewComponent* View = Hud && Hud->IsHudVisible() ? URPGForgeViewComponent::Find(Hud->GetOwningPawn()) : nullptr;
+			float Age = 0.f;
+			int32 Rank = 0;
+			return View && (View->IsTrying() || !View->GetFound(Age, Rank).IsNone()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+		}));
+	Viewport->AddViewportWidgetContent(TryPanel.ToSharedRef(), RPGHudPrivate::OverlayZOrder);
 	Viewport->AddViewportWidgetContent(Overlay.ToSharedRef(), RPGHudPrivate::OverlayZOrder);
 	Viewport->AddViewportWidgetContent(InventoryPanel.ToSharedRef(), RPGHudPrivate::InventoryZOrder);
 	Viewport->AddViewportWidgetContent(CraftingPanel.ToSharedRef(), RPGHudPrivate::InventoryZOrder);
@@ -143,13 +159,15 @@ void ARPGHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Events->OnDamageDealt.RemoveAll(this);
 		Events->OnBossStateChanged.RemoveAll(this);
 		Events->OnZoneEntered.RemoveAll(this);
+		Events->OnPlaceEntered.RemoveAll(this);
+		Events->OnNightEvent.RemoveAll(this);
 		Events->OnItemPickedUp.RemoveAll(this);
 		Events->OnLevelUp.RemoveAll(this);
 		Events->OnNotification.RemoveAll(this);
 	}
 
 	UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
-	for (TSharedPtr<SWidget>* Widget : { &Overlay, &InventoryPanel, &CraftingPanel })
+	for (TSharedPtr<SWidget>* Widget : { &Overlay, &InventoryPanel, &CraftingPanel, &TryPanel })
 	{
 		if (Viewport && Widget->IsValid())
 		{
@@ -193,11 +211,6 @@ const IRPGProgressSource* ARPGHUD::GetProgressSource() const
 	return RPGHudPrivate::FindOnPawn<IRPGProgressSource>(GetOwningPawn());
 }
 
-const IRPGOathSource* ARPGHUD::GetOathSource() const
-{
-	return RPGHudPrivate::FindOnPawn<IRPGOathSource>(GetOwningPawn());
-}
-
 void ARPGHUD::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -207,11 +220,11 @@ void ARPGHUD::Tick(float DeltaSeconds)
 	const float RealDelta = FMath::Clamp(static_cast<float>(Now - LastTickTime), 0.f, 0.1f);
 	LastTickTime = Now;
 	UpdateCursor();
-	TrackWandCooldowns();
-	TrackManaNeeded();
+	TrackAttack();
+	TrackRefusal();
 	TrackExperience(RealDelta);
-	TrackOath(RealDelta);
 	TrackFoes(RealDelta);
+	TrackNight(RealDelta);
 
 	if (const URPGHealthComponent* Health = GetPlayerHealth())
 	{
@@ -326,92 +339,49 @@ void ARPGHUD::ShowRestored(float Value, float MaxValue, float& LastValue, float&
 	}
 }
 
-void ARPGHUD::TrackWandCooldowns()
+void ARPGHUD::TrackAttack()
 {
 	const IRPGSpellSource* Source = GetSpellSource();
-	const int32 Count = Source ? FMath::Min(Source->GetSpellSlotCount(), RPGWandBelt::AttackCount) : 0;
-	for (int32 Index = 0; Index < Count; ++Index)
+	if (!Source || RPGWandBelt::Skill >= Source->GetSpellSlotCount())
 	{
-		const FRPGSpellSlotView View = Source->GetSpellSlot(Index);
-		const bool bCooling = View.CooldownRemaining > 0.f && View.CooldownTotal > RPGHudPrivate::MinFlareCooldown;
-		if (State.bWandCooling[Index] && !bCooling)
-		{
-			State.WandReadyTimes[Index] = GetRealTime();
-		}
-		State.bWandCooling[Index] = bCooling;
+		return;
 	}
+	const FRPGSpellSlotView View = Source->GetSpellSlot(RPGWandBelt::Skill);
+	const bool bCooling = View.CooldownRemaining > 0.f && View.CooldownTotal > RPGHudPrivate::MinFlareCooldown;
+	if (State.bAttackCooling && !bCooling)
+	{
+		State.AttackReadyTime = GetRealTime();
+	}
+	State.bAttackCooling = bCooling;
 }
 
-void ARPGHUD::TrackManaNeeded()
+void ARPGHUD::TrackRefusal()
 {
 	const IRPGSpellSource* Source = GetSpellSource();
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const APlayerController* PC = GetOwningPlayerController();
 	const URPGStatsComponent* Stats = GetPlayerStats();
-	// Fury and resolve refuse nothing: the blow is plain, which the toolbar shows.
+	// Fury and resolve refuse nothing: the blow is plain, which the bar and its stone show.
 	if (!Source || !Data || !PC || !Stats || Stats->AllowsPlainBlows())
 	{
-		State.ManaNeeded = 0.f;
 		return;
 	}
-
-	// A refused wand is shown for a moment, also when its key is already up.
-	const double Now = GetRealTime();
-	const bool bRefused = Now - State.ManaRefusedTime < RPGHudPrivate::RefusedTime;
-	float Needed = bRefused && State.ManaNeeded > Stats->GetMana() ? State.ManaNeeded : 0.f;
 	const int32 Count = FMath::Min(Source->GetSpellSlotCount(), RPGWandBelt::AttackCount);
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const ERPGAction Action = RPGKeys::GetWeapon(Index);
-		const bool bPressed = PC->IsInputKeyDown(RPGKeys::GetKey(Action)) || PC->IsInputKeyDown(RPGKeys::GetPad(Action));
-		if (!bPressed && (Index > 0 || Needed > 0.f))
+		if (!PC->IsInputKeyDown(RPGKeys::GetKey(Action)) && !PC->IsInputKeyDown(RPGKeys::GetPad(Action)))
 		{
 			continue;
 		}
 		const FRPGSpellSlotView View = Source->GetSpellSlot(Index);
 		const FRPGItemRow* Wand = View.bEmpty || !View.bUnlocked || View.bEnoughMana ? nullptr : Data->FindItem(View.WandId);
-		const FRPGSpellRow* Spell = Wand ? Data->FindSpell(View.SpellId) : nullptr;
 		// Some wands drink blood instead.
-		if (!Spell || Wand->Wand.Has(ERPGWandTrait::Blood))
+		if (Wand && !Wand->Wand.Has(ERPGWandTrait::Blood))
 		{
-			continue;
-		}
-		Needed = Stats->GetPrice(RPGWandCraft::GetNumbers(*Wand, *Spell).Mana);
-		if (bPressed)
-		{
-			State.ManaRefusedTime = Now;
-			break;
+			State.ManaRefusedTime = GetRealTime();
 		}
 	}
-	State.ManaNeeded = Needed;
-}
-
-void ARPGHUD::TrackOath(float RealDelta)
-{
-	const IRPGOathSource* Source = GetOathSource();
-	const FRPGOathView View = Source ? Source->GetOath() : FRPGOathView();
-	const FRPGOathView& Last = State.Oath;
-	const double Now = GetRealTime();
-	const bool bSame = View.OathId == Last.OathId && View.WeaponId == Last.WeaponId;
-	// Waiting is not news, unless the oath is new.
-	if (!View.OathId.IsNone() && (!bSame || View.Fervour > Last.Fervour || View.KeptFights != Last.KeptFights
-		|| (View.State != Last.State && View.State != ERPGOathState::Waiting)))
-	{
-		State.OathWordsTime = Now;
-	}
-	if (bSame && View.Fervour > Last.Fervour)
-	{
-		State.OathStepTime = Now;
-	}
-	if (bSame && View.State == ERPGOathState::Broken && Last.State != ERPGOathState::Broken)
-	{
-		State.OathBrokenTime = Now;
-	}
-	const bool bAlive = View.State == ERPGOathState::Kept || View.State == ERPGOathState::Warning;
-	const float Wanted = bAlive ? FMath::Min(3.f, View.Fervour + (View.Fervour < 3 ? FMath::Clamp(View.FervourProgress, 0.f, 1.f) : 0.f)) : 0.f;
-	// It grows visibly and is gone at once.
-	State.Fervour = bSame && Wanted > State.Fervour ? FMath::FInterpTo(State.Fervour, Wanted, RealDelta, 7.f) : Wanted;
-	State.Oath = View;
 }
 
 void ARPGHUD::TrackFoes(float RealDelta)
@@ -509,6 +479,81 @@ void ARPGHUD::HandleZoneEntered(FName ZoneId)
 	const FRPGZoneRow* Row = Data ? Data->FindZone(ZoneId) : nullptr;
 	State.ZoneName = Row && !Row->DisplayName.IsEmpty() ? Row->DisplayName : ZoneId.ToString();
 	State.ZoneTime = GetRealTime();
+	State.ZoneLife = FRPGHudState::ZoneCardLife;
+}
+
+void ARPGHUD::HandlePlaceEntered(FName PlaceId)
+{
+	const double Now = GetRealTime();
+	double& LastTime = PlaceTimes.FindOrAdd(PlaceId, -1000.0);
+	const bool bJustSaid = Now - LastTime < FRPGHudState::PlaceRest;
+	LastTime = Now;
+	if (bJustSaid)
+	{
+		return;
+	}
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGPlaceRow* Row = Data ? Data->FindPlace(PlaceId) : nullptr;
+	State.ZoneName = Row && !Row->Name.IsEmpty() ? Row->Name : PlaceId.ToString();
+	State.ZoneTime = Now;
+	State.ZoneLife = FRPGHudState::PlaceCardLife;
+}
+
+void ARPGHUD::HandleNightEvent(const FRPGNightEventView& Event, ERPGNightEventStep Step)
+{
+	// World says in a message what happens, right before it says it here. The moment, the clock and the end have room for these words.
+	const double Now = GetRealTime();
+	switch (Step)
+	{
+	case ERPGNightEventStep::Begins:
+		TakeNotice();
+		State.bNightRuns = true;
+		State.NightBeginTime = Now;
+		State.NightEndTime = -1000.0;
+		State.NightShown = 0.f;
+		break;
+	case ERPGNightEventStep::Changes:
+		if (Event.Count > State.Night.Count)
+		{
+			State.NightCountTime = Now;
+		}
+		if (LastNoticeTime == Now && LastNotice.Contains(Event.Task.ToString()))
+		{
+			TakeNotice();
+		}
+		break;
+	case ERPGNightEventStep::Won:
+	case ERPGNightEventStep::Lost:
+		State.bNightRuns = false;
+		State.NightEndTime = Now;
+		State.bNightWon = Step == ERPGNightEventStep::Won;
+		State.NightWords = TakeNotice();
+		break;
+	case ERPGNightEventStep::Ignored:
+		State.bNightRuns = false;
+		break;
+	}
+	State.Night = Event;
+}
+
+void ARPGHUD::TrackNight(float RealDelta)
+{
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	if (Events && Events->NightEvent.IsSet())
+	{
+		if (Events->NightEvent->Count > State.Night.Count)
+		{
+			State.NightCountTime = GetRealTime();
+		}
+		State.Night = Events->NightEvent.GetValue();
+	}
+	else
+	{
+		State.bNightRuns = false;
+	}
+	// A boss needs the place at the upper edge.
+	const bool bWanted = State.bNightRuns && !State.Boss.IsValid() && GetRealTime() - State.NightBeginTime > RPGHudPrivate::NightClockDelay;
+	State.NightShown = FMath::FInterpConstantTo(State.NightShown, bWanted ? 1.f : 0.f, RealDelta, RPGHudPrivate::NightClockSpeed);
 }
 
 void ARPGHUD::HandleItemPickedUp(FName ItemId, int32 Count)
@@ -549,10 +594,91 @@ void ARPGHUD::ReplayLevelUp()
 	}
 }
 
+bool ARPGHUD::ShowSign(const FText& Message)
+{
+	// The messages of World are known by their keys, which survive another wording. A message with something filled in has the key of its pattern.
+	TArray<FHistoricTextFormatData> Patterns;
+	FTextInspector::GetHistoricFormatData(Message, Patterns);
+	const FString Key = FTextInspector::GetKey(Patterns.Num() > 0 ? Patterns.Last().SourceFmt.GetSourceText() : Message).Get(FString());
+
+	FRPGSignView Sign;
+	const FString Text = Message.ToString();
+	if (Key == TEXT("Lit"))
+	{
+		// "The burnt camp: the watchfire burns."
+		Sign.Kind = ERPGSign::Fire;
+		if (!Text.Split(TEXT(": "), &Sign.Title, &Sign.Line))
+		{
+			Sign.Title = Text;
+		}
+		if (!Sign.Line.IsEmpty())
+		{
+			Sign.Line[0] = FChar::ToUpper(Sign.Line[0]);
+		}
+	}
+	else if (Key == TEXT("Rested"))
+	{
+		// "You have rested. So have they."
+		Sign.Kind = ERPGSign::Rest;
+		if (!Text.Split(TEXT(". "), &Sign.Title, &Sign.Line))
+		{
+			Sign.Title = Text;
+		}
+	}
+	else if (Key == TEXT("SealBreaks") || Key == TEXT("LastSeal"))
+	{
+		FRPGWorldMapView Map;
+		const IRPGWorldProgress* Progress = RPGHudPrivate::FindOnPawn<IRPGWorldProgress>(GetOwningPawn());
+		if (!Progress || !Progress->GetWorldMap(Map) || Map.BrokenSeals < 1)
+		{
+			return false;
+		}
+		// "Far away a seal breaks. 3 still hold."
+		Sign.Kind = ERPGSign::Seal;
+		Sign.Seals = Map.Seals;
+		Sign.BrokenSeals = Map.BrokenSeals;
+		if (!Text.Split(TEXT(". "), &Sign.Title, &Sign.Line))
+		{
+			Sign.Title = Text;
+		}
+	}
+	else
+	{
+		return false;
+	}
+	// A small sign does not push a seal away.
+	const double Now = GetRealTime();
+	if (Sign.Kind != ERPGSign::Seal && State.Sign.Kind == ERPGSign::Seal && Now - State.SignTime < RPGNightPaint::GetLife(ERPGSign::Seal))
+	{
+		return false;
+	}
+	State.Sign = Sign;
+	State.SignTime = Now;
+	return true;
+}
+
+FString ARPGHUD::TakeNotice()
+{
+	if (LastNoticeTime != GetRealTime())
+	{
+		return FString();
+	}
+	const FString Taken = LastNotice;
+	State.Notices.RemoveAll([&Taken](const FRPGHudState::FNotice& Notice) { return Notice.Text == Taken; });
+	LastNoticeTime = -1000.0;
+	return Taken;
+}
+
 void ARPGHUD::HandleNotification(const FText& Message)
 {
+	if (ShowSign(Message))
+	{
+		return;
+	}
 	const FString Text = Message.ToString();
 	const double Now = GetRealTime();
+	LastNotice = Text;
+	LastNoticeTime = Now;
 	// Said again while it is still there: it stays longer instead of taking another line.
 	for (FRPGHudState::FNotice& Notice : State.Notices)
 	{

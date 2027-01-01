@@ -1,6 +1,9 @@
 #include "Magic/RPGSpellCombat.h"
 
+#include "HAL/IConsoleManager.h"
+
 #include "CollisionQueryParams.h"
+#include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
 #include "Crafting/RPGBurnComponent.h"
@@ -8,19 +11,26 @@
 #include "Engine/HitResult.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "FX/RPGFXBlades.h"
+#include "FX/RPGFXField.h"
 #include "GameFramework/Actor.h"
+#include "Magic/RPGCombo.h"
 #include "Magic/RPGFrostSlowComponent.h"
 #include "Magic/RPGMeleeCombat.h"
+#include "Magic/RPGMeleeFX.h"
 #include "Magic/RPGSpellFXManager.h"
 #include "Magic/RPGSpellGroundArea.h"
 #include "Magic/RPGSpellProjectile.h"
 #include "Magic/RPGSpellShield.h"
 #include "RPG.h"
+#include "TimerManager.h"
 
 namespace RPGSpellCombat
 {
 	/** Tall enough that a projectile at chest height hits small and floating enemies alike. */
 	constexpr float QueryHalfHeight = 220.f;
+	static TAutoConsoleVariable<int32> CVarSteady(TEXT("rpg.Steady"), 0, TEXT("1: no critical hits, every hit is as strong as they are on average. For measuring"));
+
 	constexpr float HeavyHealthThreshold = 400.f;
 	constexpr float DefaultSlowDuration = 1.6f;
 	constexpr float CriticalKnockbackScale = 1.35f;
@@ -69,7 +79,9 @@ namespace RPGSpellCombat
 	bool IsHeavy(const AActor* Actor)
 	{
 		const URPGHealthComponent* Health = URPGHealthComponent::Find(Actor);
-		return Health && Health->GetMaxHealth() >= HeavyHealthThreshold;
+		// Straw men live for ever, but everything works on them.
+		static const FName Straw(TEXT("Straw"));
+		return Health && Health->GetMaxHealth() >= HeavyHealthThreshold && !Actor->ActorHasTag(Straw);
 	}
 
 	static FCollisionShape MakeQueryShape(float Radius)
@@ -171,6 +183,28 @@ namespace RPGSpellCombat
 		}
 	}
 
+	/** For the log of a test: what became of somebody a moment after the blow. */
+	static void TraceHit(const FRPGSpellCast& Spell, AActor& Victim, const FRPGDamageInfo& Info, float Applied)
+	{
+		const URPGHealthComponent* Health = URPGHealthComponent::Find(&Victim);
+		const FString Who = FString::Printf(TEXT("%s (%.0f health)"), *Victim.GetName(), Health ? Health->GetMaxHealth() : 0.f);
+		UE_LOG(LogRPG, Display, TEXT("Combat: %s %s hits %s for %.0f%s, push %.0f%s"), *RPGCombatTrace::Name(Spell.Weight), *RPGCombatTrace::Name(Spell.Kind), *Who,
+			Applied, Info.bCritical ? TEXT(", critical") : TEXT(""), Info.Knockback.Size2D(), Health && Health->IsAlive() ? TEXT("") : TEXT(", dead"));
+		if (!Health || !Health->IsAlive())
+		{
+			return;
+		}
+		FTimerHandle Handle;
+		Victim.GetWorldTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([WeakVictim = TWeakObjectPtr<AActor>(&Victim), Who, Ground = Victim.GetActorLocation()]()
+		{
+			if (const AActor* Living = WeakVictim.Get())
+			{
+				UE_LOG(LogRPG, Display, TEXT("Combat: %s was moved %.0f cm, %.0f cm off the ground"), *Who, FVector::Dist2D(Living->GetActorLocation(), Ground),
+					FMath::Max(0.0, Living->GetActorLocation().Z - Ground.Z));
+			}
+		}), 0.16f, false);
+	}
+
 	float Hit(const FRPGSpellCast& Spell, AActor* Victim, const FVector& HitLocation, const FVector& Knockback, float DamageScale)
 	{
 		if (!IsTarget(Victim))
@@ -178,17 +212,20 @@ namespace RPGSpellCombat
 			return 0.f;
 		}
 
-		const bool bCritical = FMath::FRand() < Spell.CritChance;
+		// A measurement takes what critical hits are worth on average.
+		const bool bSteady = CVarSteady.GetValueOnGameThread() > 0;
+		const bool bCritical = !bSteady && FMath::FRand() < Spell.CritChance;
 		const bool bShocked = Spell.Row.Twist == ERPGSpellTwist::ThermalShock && URPGFrostSlowComponent::IsSlowed(Victim);
 
 		const float Opening = GetOpening(Spell, *Victim, *URPGHealthComponent::Find(Victim));
 
 		FRPGDamageInfo Info;
-		Info.Amount = Spell.Row.Damage * Spell.SpellPower * DamageScale * Opening * (bCritical ? Spell.CritDamage : 1.f) * (bShocked ? ThermalShockScale : 1.f);
+		Info.Amount = Spell.Row.Damage * Spell.SpellPower * DamageScale * Opening * (bCritical ? Spell.CritDamage : bSteady ? 1.f + FMath::Clamp(Spell.CritChance, 0.f, 1.f) * (Spell.CritDamage - 1.f) : 1.f) * (bShocked ? ThermalShockScale : 1.f);
 		Info.Element = Spell.Row.Element;
 		Info.SourceTeam = ERPGTeam::Player;
 		Info.bCritical = bCritical;
 		Info.SourceId = Spell.WandId;
+		Info.Blow = Spell.BlowIndex;
 		Info.HitLocation = HitLocation;
 		Info.Knockback = Knockback * (bCritical ? CriticalKnockbackScale : 1.f);
 		Info.Instigator = Spell.Caster;
@@ -197,16 +234,43 @@ namespace RPGSpellCombat
 		const TWeakObjectPtr<AActor> WeakVictim(Victim);
 		const UWorld* World = Victim->GetWorld();
 		const FVector VictimLocation = Victim->GetActorLocation();
+		FRPGBlowLook Blow;
+		Blow.Kind = Spell.Kind;
+		Blow.Weight = Spell.Weight;
+		Blow.Death = Spell.Death;
+		Blow.Way = (Spell.Row.Knockback < 0.f ? -Knockback : Knockback).GetSafeNormal2D();
+		ARPGFXField* Field = ARPGFXField::Get(World);
+		const FRPGBlowLook Outer = Field ? Field->Blow : FRPGBlowLook();
+		if (Field)
+		{
+			// Gore and the enemy look at it while they hear of the damage. One blow can set off another inside.
+			Field->Blow = Blow;
+		}
 		const float Applied = URPGHealthComponent::Find(Victim)->ApplyDamage(Info);
+		if (Field)
+		{
+			Field->Blow = Outer;
+		}
 		if (Applied <= 0.f)
 		{
 			return 0.f;
+		}
+		if (RPGCombatTrace::IsOn() && WeakVictim.IsValid())
+		{
+			TraceHit(Spell, *WeakVictim.Get(), Info, Applied);
 		}
 
 		ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(Spell.Caster.IsValid() ? Spell.Caster.Get() : WeakVictim.Get());
 		if (FX)
 		{
-			FX->HitBurst(HitLocation, Knockback, Spell.Row.Color, bCritical);
+			if (Field && Field->HasArt() && Spell.Kind != ERPGBlowKind::None && Spell.Kind != ERPGBlowKind::Bolt)
+			{
+				RPGFX::Struck(*Field, HitLocation, Blow, Spell.Look, bCritical);
+			}
+			else
+			{
+				FX->HitBurst(HitLocation, Knockback, Spell.Row.Color, bCritical);
+			}
 			if (bShocked)
 			{
 				FX->Explosion(HitLocation, 90.f, FRPGFXLook(ERPGElement::Frost, ERPGElement::Fire), 1.f);
@@ -293,9 +357,31 @@ namespace RPGSpellCombat
 		return Applied;
 	}
 
+	float GetForce(const FRPGSpellCast& Spell, float Radius)
+	{
+		constexpr float ByWeight[] = { 1.f, 1.6f, 2.3f, 3.f };
+		constexpr float RadiusPerForce = 95.f;
+		constexpr float ForcePerCopy = 1.2f;
+		const float Blade = ByWeight[FMath::Clamp(static_cast<int32>(Spell.Weight), 0, 3)];
+		return Radius <= 0.f ? Blade : FMath::Min(6.f, FMath::Max(Blade, Radius / RadiusPerForce) + ForcePerCopy * (RPGCombo::CountCopies(Spell.Row) - 1));
+	}
+
+	void StrikeWorld(const FRPGSpellCast& Spell, const UWorld* World, const FVector& Location, const FVector& Direction, float Radius, float Arc, float Force,
+		const FHitResult* Direct)
+	{
+		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: the world is struck by %s, %s, radius %.0f, arc %.0f, force %.1f"), *Spell.Row.Id.ToString(),
+			Direct ? TEXT("direct") : TEXT("around"), Radius, Arc, Force);
+		URPGEventSubsystem::StrikeWorld(World, Location, Direction, Radius, Arc, Spell.Row.Element, Spell.Row.Infusions, Force, Spell.Caster.Get(), Direct);
+	}
+
 	int32 HitArea(const FRPGSpellCast& Spell, const UWorld* World, const FVector& Center, float Radius, const FVector& Fallback,
 		AActor* First, float DamageScale, float KnockbackScale)
 	{
+		// A field that only bites says so by hardly pushing.
+		constexpr float BiteKnockback = 0.5f;
+		constexpr float BiteForce = 0.5f;
+		StrikeWorld(Spell, World, Center, FVector::ZeroVector, Radius, 360.f, KnockbackScale < BiteKnockback ? BiteForce : GetForce(Spell, Radius));
+
 		FTargets Targets = FindTargets(World, Center, Radius);
 		if (First)
 		{
@@ -350,6 +436,18 @@ namespace RPGSpellCombat
 	void Nova(const FRPGSpellCast& Spell, UWorld* World, const FVector& Center, const FVector& Direction)
 	{
 		ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(World);
+		if (FX && Spell.Row.Knockback < 0.f)
+		{
+			// It draws everything to the middle before it lets go.
+			FX->Implosion(Center, Spell.Row.Radius, Spell.Row.Color, 18, 0.26f);
+			for (const TWeakObjectPtr<AActor>& Target : FindTargets(World, Center, Spell.Row.Radius))
+			{
+				if (const AActor* Caught = Spell.Row.Element == ERPGElement::Physical ? Target.Get() : nullptr)
+				{
+					RPGMeleeFX::Thread(World, Center, Caught->GetActorLocation(), Spell.Look, false);
+				}
+			}
+		}
 		if (FX && Spell.Row.Element == ERPGElement::Frost)
 		{
 			FX->FrostNova(Center, Spell.Row.Radius, Spell.Look);
@@ -388,9 +486,17 @@ namespace RPGSpellCombat
 			}
 			AlreadyHit.Add(Next);
 			++Struck;
+			StrikeWorld(Spell, World, HitLocation, FVector::ZeroVector, 75.f, 360.f, GetForce(Spell, 0.f));
 			if (FX)
 			{
-				FX->Lightning(From, HitLocation, Spell.Look, (Spell.Row.IsFused() ? 14.f : 11.f) * FMath::Clamp(DamageScale, 0.5f, 1.6f));
+				if (Spell.Row.Element == ERPGElement::Physical)
+				{
+					RPGMeleeFX::Thread(World, From, HitLocation, Spell.Look, false);
+				}
+				else
+				{
+					FX->Lightning(From, HitLocation, Spell.Look, (Spell.Row.IsFused() ? 14.f : 11.f) * FMath::Clamp(DamageScale, 0.5f, 1.6f));
+				}
 				FX->FlashLight(HitLocation + FVector(0.f, 0.f, 60.f), Spell.Look.LightColor(), 420.f, 900.f, 0.28f);
 				FX->SpawnNiagara(Spell.Row.ImpactFX, HitLocation, FRotator::ZeroRotator);
 			}
@@ -424,12 +530,20 @@ namespace RPGSpellCombat
 	{
 		FVector End = Start + Direction * Spell.Row.Range;
 		FHitResult Wall;
+		const bool bStream = Spell.Row.Duration > 0.f;
+		const float Force = bStream ? 0.5f : GetForce(Spell, 0.f);
 		if (SweepWorld(World, Start, End, FCollisionShape::MakeSphere(14.f), Ignored, Wall))
 		{
 			End = Wall.Location;
+			StrikeWorld(Spell, World, End, Direction, 40.f, 90.f, Force, &Wall);
+		}
+		// A few places along the line stand for all of it.
+		const int32 Places = FMath::Clamp(FMath::CeilToInt32(FVector::Dist2D(Start, End) / 220.0), 1, 7);
+		for (int32 Index = 0; Index < Places; ++Index)
+		{
+			StrikeWorld(Spell, World, FMath::Lerp(Start, End, (Index + 0.5) / Places), Direction, Spell.Row.Radius + 30.f, 360.f, Force);
 		}
 
-		const bool bStream = Spell.Row.Duration > 0.f;
 		if (Spell.Row.Body == ERPGSpellBody::Blood)
 		{
 			RPGWandFX::BloodStream(World, Muzzle, End, Spell.Row.Radius, Lifetime);
@@ -437,7 +551,11 @@ namespace RPGSpellCombat
 		ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(World);
 		if (FX)
 		{
-			if (Spell.Row.Body != ERPGSpellBody::Blood)
+			if (Spell.Row.Element == ERPGElement::Physical && Spell.Row.Knockback < 0.f && Spell.Row.Body != ERPGSpellBody::Blood)
+			{
+				RPGMeleeFX::Thread(World, Muzzle, End, Spell.Look, true);
+			}
+			else if (Spell.Row.Body != ERPGSpellBody::Blood)
 			{
 				FX->Beam(Muzzle, End, Spell.Look, FMath::Max(12.f, Spell.Row.Radius), Lifetime);
 			}
@@ -554,6 +672,7 @@ namespace RPGSpellCombat
 		Payload.CritDamage = Spell.CritDamage;
 		Payload.CritMana = Spell.CritMana;
 		Payload.AfflictionPower = Spell.AfflictionPower;
+		RPGCombo::Dress(Payload);
 		return Payload;
 	}
 

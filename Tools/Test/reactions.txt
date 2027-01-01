@@ -1,0 +1,113 @@
+# Every reaction of the forge once. The log must say "Forge: <Id>" and "the book has a new page" for each of the ten.
+0 fresh
+0.5 rpg.Class Warrior
+1 rpg.Zone Courtyard
+3.5 rpg.God
+4 Input.+key Gamepad_RightY 1
+5.0 rpg.Kill Enemies
+5.05 rpg.Teleport 30 1300
+5.1 rpg.Part none
+5.15 rpg.Part HeartRime
+5.20 rpg.Part Tongue 2
+5.5 rpg.Spawn OathCaptain 4 200
+6.2 Input.+key LeftMouseButton 1
+7.55 shot showui filename="@OUT@/01-Shatter-a.png"
+8.30 shot showui filename="@OUT@/01-Shatter-b.png"
+8.9 Input.-key LeftMouseButton
+9.8 rpg.Kill Enemies
+9.85 rpg.Teleport 30 1300
+9.9 rpg.Part none
+9.95 rpg.Part HeartEmber
+10.00 rpg.Part Cap 1
+10.05 rpg.Part Fang 2
+10.3 rpg.Spawn OathCaptain 4 200
+11.0 Input.+key LeftMouseButton 1
+12.35 shot showui filename="@OUT@/02-Firedamp-a.png"
+13.10 shot showui filename="@OUT@/02-Firedamp-b.png"
+13.7 Input.-key LeftMouseButton
+14.6 rpg.Kill Enemies
+14.65 rpg.Teleport 30 1300
+14.7 rpg.Part none
+14.75 rpg.Part HeartSpark
+14.80 rpg.Part Jelly 1
+14.85 rpg.Part Fang 2
+15.1 rpg.Spawn OathCaptain 4 200
+15.8 Input.+key LeftMouseButton 1
+17.15 shot showui filename="@OUT@/03-LiveWater-a.png"
+17.90 shot showui filename="@OUT@/03-LiveWater-b.png"
+18.5 Input.-key LeftMouseButton
+19.4 rpg.Kill Enemies
+19.45 rpg.Teleport 30 1300
+19.5 rpg.Part none
+19.55 rpg.Part HeartRime
+19.60 rpg.Part Jelly 1
+19.65 rpg.Part Fang 2
+19.9 rpg.Spawn OathCaptain 4 200
+20.6 Input.+key LeftMouseButton 1
+21.95 shot showui filename="@OUT@/04-BlackIce-a.png"
+22.70 shot showui filename="@OUT@/04-BlackIce-b.png"
+23.3 Input.-key LeftMouseButton
+24.2 rpg.Kill Enemies
+24.25 rpg.Teleport 30 1300
+24.3 rpg.Part none
+24.35 rpg.Part Maw 1
+24.40 rpg.Part Fang 2
+24.7 rpg.Spawn OathCaptain 4 200
+25.4 Input.+key LeftMouseButton 1
+26.75 shot showui filename="@OUT@/05-Feast-a.png"
+27.50 shot showui filename="@OUT@/05-Feast-b.png"
+28.1 Input.-key LeftMouseButton
+29.0 rpg.Kill Enemies
+29.05 rpg.Teleport 30 1300
+29.1 rpg.Part none
+29.15 rpg.Part Finger 1
+29.20 rpg.Part Door 2
+29.5 rpg.Spawn OathCaptain 4 200
+30.2 Input.+key LeftMouseButton 1
+31.55 shot showui filename="@OUT@/06-Quartered-a.png"
+32.30 shot showui filename="@OUT@/06-Quartered-b.png"
+32.9 Input.-key LeftMouseButton
+33.8 rpg.Kill Enemies
+33.85 rpg.Teleport 30 1300
+33.9 rpg.Part none
+33.95 rpg.Part HeartBlood
+34.00 rpg.Part Fang 1
+34.05 rpg.Part Eel 2
+34.10 rpg.Part Maw 3
+34.3 rpg.Spawn OathCaptain 4 200
+35.0 Input.+key LeftMouseButton 1
+36.35 shot showui filename="@OUT@/07-Harvest-a.png"
+37.10 shot showui filename="@OUT@/07-Harvest-b.png"
+37.7 Input.-key LeftMouseButton
+38.6 rpg.Kill Enemies
+38.65 rpg.Teleport 30 1300
+38.7 rpg.Part none
+38.75 rpg.Part NailedJaw 1
+38.80 rpg.Part Clapper 2
+39.1 rpg.Spawn OathCaptain 4 200
+39.8 Input.+key LeftMouseButton 1
+41.15 shot showui filename="@OUT@/08-LastBell-a.png"
+41.90 shot showui filename="@OUT@/08-LastBell-b.png"
+42.5 Input.-key LeftMouseButton
+43.4 rpg.Kill Enemies
+43.45 rpg.Teleport 30 1300
+43.5 rpg.Part none
+43.55 rpg.Part Rib 1
+43.60 rpg.Part Finger 2
+43.9 rpg.Spawn OathCaptain 4 200
+44.6 Input.+key LeftMouseButton 1
+45.95 shot showui filename="@OUT@/09-Pinned-a.png"
+46.70 shot showui filename="@OUT@/09-Pinned-b.png"
+47.3 Input.-key LeftMouseButton
+48.2 rpg.Kill Enemies
+48.25 rpg.Teleport 30 1300
+48.3 rpg.Part none
+48.35 rpg.Part Fang 1
+48.40 rpg.Part Fang 2
+48.45 rpg.Part Fang 3
+48.7 rpg.Spawn OathCaptain 4 200
+49.4 Input.+key LeftMouseButton 1
+50.75 shot showui filename="@OUT@/10-Obsession-a.png"
+51.50 shot showui filename="@OUT@/10-Obsession-b.png"
+52.1 Input.-key LeftMouseButton
+53.0 quit

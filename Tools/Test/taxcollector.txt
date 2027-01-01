@@ -1,0 +1,29 @@
+# The Tax Collector. First nobody runs after him: he steals, bows, runs, and gets away with interest. The camps move him, and he is met
+# again, richer. Then the bot chases him and has to corner him.
+# The log must say "takes N gold", "gets away with", "got away, and is in", "runs" and then "cornered", "caught" or "out of breath".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 900
+# Something to steal
+4 rpg.Spawn Slime 4 250
+4.5 rpg.Kill Enemies
+8 rpg.GotoWanderer TaxCollector
+10 shot showui filename="@OUT@/01-meets.png"
+11.5 shot showui filename="@OUT@/02-bows.png"
+13 shot showui filename="@OUT@/03-runs.png"
+16 shot showui filename="@OUT@/03b-waits.png"
+20 rpg.Health 100
+25 shot showui filename="@OUT@/04-got-away.png"
+27 rpg.GotoWanderer TaxCollector
+33 rpg.Autoplay 1 strong
+31 shot showui filename="@OUT@/05-again.png"
+34 shot showui filename="@OUT@/06-chase.png"
+38 shot showui filename="@OUT@/07-chase.png"
+42 shot showui filename="@OUT@/08-chase.png"
+# The next time the strongbox shines
+44 rpg.Trick
+47 shot showui filename="@OUT@/09-fight.png"
+52 shot showui filename="@OUT@/10-fight.png"
+58 shot showui filename="@OUT@/11-fight.png"
+65 shot showui filename="@OUT@/12-fight.png"
+74 quit

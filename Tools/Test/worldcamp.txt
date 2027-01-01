@@ -1,0 +1,13 @@
+# One night from a fixed seed: the bot goes to the nearest camp, fire or chest of the Blackwood and fights whoever lives there.
+# It must log "goes to", "fight in Blackwood" and "a camp of N in Blackwood is dead".
+0 fresh
+2 rpg.Seed 7
+3 rpg.XP 200
+5 rpg.Teleport 300 1200
+8 rpg.Autoplay 1 strong
+14 shot showui filename="@OUT@/1-after-6s.png"
+24 shot showui filename="@OUT@/2-after-16s.png"
+40 shot showui filename="@OUT@/3-after-32s.png"
+58 shot showui filename="@OUT@/4-after-50s.png"
+70 shot showui filename="@OUT@/5-after-62s.png"
+71 quit

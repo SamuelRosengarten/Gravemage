@@ -1,5 +1,6 @@
 #include "UI/Shell/RPGShellComponent.h"
 #include "UI/Map/SRPGMapScreen.h"
+#include "UI/Map/SRPGWorldMapScreen.h"
 #include "UI/Tree/SRPGClassScreen.h"
 #include "UI/Tree/SRPGUpgradeScreen.h"
 #include "Loot/RPGSaveGame.h"
@@ -613,13 +614,19 @@ bool URPGShellComponent::OpenMap()
 		Base = EScreen::Pause;
 	}
 	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
-	const TSharedRef<SRPGMapScreen> Screen = SNew(SRPGMapScreen)
-		.World(GetWorld())
-		.CurrentZone(ZoneId)
-		.OnBack(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); }))
-		.OnTravelled(FSimpleDelegate::CreateWeakLambda(this, [this]() { CloseScreens(); }));
+	const FSimpleDelegate Back = FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); });
+	const FSimpleDelegate Travelled = FSimpleDelegate::CreateWeakLambda(this, [this]() { CloseScreens(); });
+	TSharedPtr<SRPGMenuScreen> Screen;
+	if (SRPGWorldMapScreen::HasMap(GetWorld()))
+	{
+		Screen = SNew(SRPGWorldMapScreen).World(GetWorld()).OnBack(Back).OnTravelled(Travelled);
+	}
+	else
+	{
+		Screen = SNew(SRPGMapScreen).World(GetWorld()).CurrentZone(ZoneId).OnBack(Back).OnTravelled(Travelled);
+	}
 	Map = Screen;
-	PushScreen(Screen);
+	PushScreen(Screen.ToSharedRef());
 	return true;
 }
 
@@ -852,7 +859,7 @@ void URPGShellComponent::ShowEnding()
 	Lines.Emplace(LOCTEXT("StatTime", "Time in the castle"), FText::FromString(Time));
 	Lines.Emplace(LOCTEXT("StatLevel", "Level"), FText::AsNumber(Level));
 	Lines.Emplace(LOCTEXT("StatKills", "Enemies taken apart"), FText::AsNumber(Record.Kills));
-	Lines.Emplace(LOCTEXT("StatMerges", "Wands merged"), FText::AsNumber(Record.Merges));
+	Lines.Emplace(LOCTEXT("StatMerges", "Weapons forged"), FText::AsNumber(Record.Merges));
 	Lines.Emplace(LOCTEXT("StatDeaths", "Times you died"), FText::AsNumber(Record.Deaths));
 	Lines.Emplace(LOCTEXT("StatBlood", "Blood spilled"), FText::Format(LOCTEXT("Litres", "{0} litres"), FText::AsNumber(Record.GetLitres())));
 
@@ -1024,10 +1031,12 @@ void URPGShellComponent::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	}
 	Record.Save();
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	// Only when no exit opens. Test scripts go on after the boss.
-	if (Data && Data->EndsBiome(ZoneId) && !URPGSettings::IsScripted())
+	// Only when no exit opens, and not for the smaller bosses of an open world. Test scripts go on after the boss.
+	const FRPGZoneRow* Zone = Data ? Data->FindZone(ZoneId) : nullptr;
+	if (Zone && Zone->BossId == Event.EnemyId && Data->EndsBiome(ZoneId))
 	{
-		EndTimer = Record.bEndSeen ? RPGShellTuning::RestartDelay : RPGShellTuning::EndDelay;
+		UE_LOG(LogRPG, Log, TEXT("The biome has come to its end"));
+		EndTimer = URPGSettings::IsScripted() ? -1.f : Record.bEndSeen ? RPGShellTuning::RestartDelay : RPGShellTuning::EndDelay;
 	}
 }
 

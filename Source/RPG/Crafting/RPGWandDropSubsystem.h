@@ -29,6 +29,8 @@ protected:
 
 private:
 	void HandleEnemyKilled(const FRPGEnemyKilledEvent& Event);
+	/** Every chest holds a weapon. */
+	void HandleChestOpened(FName LootTableId, const FVector& Location);
 	/** The next base that has not been seen for the longest time. NAME_None when the row has none for this level. */
 	FName PickBase(const FRPGWandDropRow& Row);
 	static ERPGRarity PickRarity(const FRPGWandDropRow& Row);

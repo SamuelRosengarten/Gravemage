@@ -1,0 +1,18 @@
+# The same six views each time, to compare before and after.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 100 1700
+11.5 shot showui filename="@OUT@/camp.png"
+12 rpg.Teleport 1550 4350
+16.5 shot showui filename="@OUT@/road.png"
+17 rpg.Teleport 2700 6900
+21.5 shot showui filename="@OUT@/thicket.png"
+22 rpg.Teleport 4700 9000
+26.5 shot showui filename="@OUT@/grove.png"
+27 rpg.Teleport 5150 13300
+31.5 shot showui filename="@OUT@/meadow.png"
+32 rpg.Teleport 12200 16000
+36.5 shot showui filename="@OUT@/toll.png"
+38 quit

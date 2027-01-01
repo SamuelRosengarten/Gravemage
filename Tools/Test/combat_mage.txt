@@ -1,0 +1,93 @@
+# The chain of the Mage, blow by blow. Written by combat.py. Each line of the log that proves something begins with "Combat:":
+#   blow 1 of 3: QuickBolt, Light Bolt
+#   blow 2 of 3: SecondBolt, Light Bolt
+#   blow 3 of 3: Burst, Finisher Bolt
+#   dash strike: Recoil
+#   <enemy> is cut in two   the finisher kills
+#   perfect dodge of Console   and after it: the blow after a perfect dodge is 1.5 times as strong
+#   a blow is buffered for ...
+#   ... was moved N cm   far for the Slime (65 health), little for the OathCaptain (2700 health)
+# and "Frames:" gives the frame times of a fight. The class goes back to Mage at the end.
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Mage
+4.00 rpg.God
+4.20 rpg.CombatTrace 1
+4.80 Input.+key Gamepad_RightY 1
+5.30 rpg.Kill Enemies
+5.35 rpg.Teleport 30 1300
+5.45 rpg.Spawn Oathbroken 5 320
+6.10 rpg.TimeScale 0.2
+6.30 Input.+key LeftMouseButton 1
+6.55 shot showui filename="@OUT@/1-QuickBolt-a.png"
+6.55 shot showui filename="@OUT@/1-QuickBolt-b.png"
+6.90 shot showui filename="@OUT@/1-QuickBolt-c.png"
+7.25 shot showui filename="@OUT@/2-SecondBolt-a.png"
+7.62 shot showui filename="@OUT@/2-SecondBolt-b.png"
+8.00 shot showui filename="@OUT@/2-SecondBolt-c.png"
+9.05 shot showui filename="@OUT@/3-Burst-a.png"
+9.43 shot showui filename="@OUT@/3-Burst-b.png"
+9.80 shot showui filename="@OUT@/3-Burst-c.png"
+10.40 Input.-key LeftMouseButton
+10.80 rpg.Kill Enemies
+10.85 rpg.Teleport 30 1300
+10.95 rpg.Spawn TolledDead 3 260
+11.40 rpg.TimeScale 0.35
+12.30 Input.+key LeftMouseButton 1
+17.04 shot showui filename="@OUT@/4-kill-a.png"
+17.16 Input.-key LeftMouseButton
+17.56 shot showui filename="@OUT@/4-kill-b.png"
+19.16 shot showui filename="@OUT@/4-kill-c.png"
+19.73 rpg.Kill Enemies
+19.78 rpg.Teleport 30 1300
+19.88 rpg.Spawn Oathbroken 6 480
+20.03 Input.+key W 1
+20.13 Input.-key W
+20.33 rpg.TimeScale 0.3
+20.73 Input.+key SpaceBar 1
+20.83 Input.-key SpaceBar
+20.98 Input.+key LeftMouseButton 1
+21.20 shot showui filename="@OUT@/5-Recoil-a.png"
+21.23 Input.-key LeftMouseButton
+21.43 shot showui filename="@OUT@/5-Recoil-b.png"
+21.70 shot showui filename="@OUT@/5-Recoil-c.png"
+23.33 rpg.TimeScale 1
+23.43 rpg.Kill Enemies
+23.48 rpg.Teleport 30 1300
+23.58 rpg.Spawn Oathbroken 1 420
+24.93 Input.+key SpaceBar 1
+25.00 rpg.Wound 0.9
+25.03 Input.-key SpaceBar
+25.15 shot showui filename="@OUT@/6-perfect-dodge.png"
+25.83 Input.+key LeftMouseButton 1
+25.93 Input.-key LeftMouseButton
+27.13 rpg.Kill Enemies
+27.18 rpg.Teleport 30 1300
+27.28 rpg.Spawn Slime 1 300
+28.03 Input.+key LeftMouseButton 1
+28.73 shot showui filename="@OUT@/7-small.png"
+29.25 Input.-key LeftMouseButton
+29.65 rpg.Kill Enemies
+29.70 rpg.Teleport 30 1300
+29.80 rpg.Spawn OathCaptain 1 300
+30.55 Input.+key LeftMouseButton 1
+31.25 shot showui filename="@OUT@/8-big.png"
+31.77 Input.-key LeftMouseButton
+32.17 rpg.Kill Enemies
+32.22 rpg.Teleport 30 1300
+32.32 rpg.Spawn Oathbroken 4 300
+33.07 rpg.Frames 1
+33.07 Input.+key LeftMouseButton 1
+38.07 Input.-key LeftMouseButton
+38.17 Input.+key LeftMouseButton 1
+38.27 Input.-key LeftMouseButton
+38.37 Input.+key LeftMouseButton 1
+38.47 Input.-key LeftMouseButton
+38.57 Input.+key LeftMouseButton 1
+38.67 Input.-key LeftMouseButton
+38.77 Input.+key LeftMouseButton 1
+38.87 Input.-key LeftMouseButton
+39.37 rpg.Frames 0
+39.67 rpg.Kill Enemies
+39.87 rpg.Class Mage
+40.57 quit

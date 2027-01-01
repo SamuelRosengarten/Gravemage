@@ -1,14 +1,16 @@
+#include "Core/RPGDataSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Loot/RPGInventoryComponent.h"
 #include "UI/RPGHUD.h"
 
 #if !UE_BUILD_SHIPPING
 
-/** Puts the player's bars into any state, for Tools/Test/hud.txt. */
+/** Puts the player's block into any state, for Tools/Test/hud.txt and bars.txt. */
 namespace RPGHudCommands
 {
 	const APawn* GetPlayerPawn(const UWorld* World)
@@ -70,6 +72,36 @@ namespace RPGHudCommands
 			{
 				Health->ClearShield();
 				Health->SetShield(Args.Num() > 0 ? FMath::Max(0.f, FCString::Atof(*Args[0])) : 50.f);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs FlasksCommand(TEXT("rpg.Flasks"), TEXT("rpg.Flasks <Health> <Resource>. The player carries exactly so many small potions and no others"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APawn* Pawn = GetPlayerPawn(World);
+			URPGInventoryComponent* Inventory = Pawn ? Pawn->FindComponentByClass<URPGInventoryComponent>() : nullptr;
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			if (!Inventory || !Data)
+			{
+				return;
+			}
+			for (int32 Index = 0; Index < Inventory->GetSlots().Num(); ++Index)
+			{
+				const FRPGItemStack& Stack = Inventory->GetSlots()[Index];
+				const FRPGItemRow* Row = Stack.IsEmpty() ? nullptr : Data->FindItem(Stack.ItemId);
+				if (Row && Row->Type == ERPGItemType::Potion)
+				{
+					Inventory->SellSlot(Index, true);
+				}
+			}
+			static const FName Potions[] = { TEXT("HealthPotionSmall"), TEXT("ManaPotionSmall") };
+			for (int32 Index = 0; Index < 2; ++Index)
+			{
+				const int32 Count = Args.IsValidIndex(Index) ? FCString::Atoi(*Args[Index]) : 0;
+				if (Count > 0)
+				{
+					Inventory->AddItem(Potions[Index], Count);
+				}
 			}
 		}));
 

@@ -52,6 +52,8 @@ private:
 	void PullTargets(float DeltaSeconds);
 	void EndField();
 	void BeginBombardment();
+	/** A piece of old timber to let fall. Without a size it is only something that can be moved like one. */
+	UStaticMeshComponent* AddBeam(const FVector& Size);
 	void TickBombardment(float DeltaSeconds);
 	void DropMeteor();
 	void LandMeteor(const FMeteor& Meteor);

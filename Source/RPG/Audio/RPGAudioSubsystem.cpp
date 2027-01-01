@@ -1,6 +1,7 @@
 #include "Audio/RPGAudioSubsystem.h"
 
 #include "Audio/RPGAudioMixer.h"
+#include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -18,6 +19,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -40,8 +42,22 @@ namespace RPGAudioTuning
 
 	constexpr float LowHealth = 0.35f;
 	constexpr float HearingRange = 2600.f;
+	/** A foe that starts to move this close to the player has seen them. */
+	constexpr float NoticeRange = 1400.f;
+	/** How long after the last blow the calm of a place returns, and how long it takes to come back. */
+	constexpr float FightSeconds = 5.f;
+	constexpr float CalmFadeSeconds = 9.f;
+	/** Old places to stand still at: standing stones, ruins and great mushrooms, each only where enough of them stand together. */
+	constexpr int32 QuietKinds = 3;
+	constexpr int32 QuietNeeds[QuietKinds] = { 4, 2, 2 };
+	constexpr double QuietSpread[QuietKinds] = { 700.0, 900.0, 700.0 };
+	/** A glade has no tree this close. */
+	constexpr double GladeRadius = 550.0;
 	constexpr int32 FireLoops = 3;
 	const ANSICHAR* const FireKeys[FireLoops] = { "Fire0", "Fire1", "Fire2" };
+	const ANSICHAR* const BurnKeys[FireLoops] = { "Burn0", "Burn1", "Burn2" };
+	/** What the scenery has set alight glows this much in its cracks, and what has burnt down glows less. */
+	constexpr float BurningEmber = 0.45f;
 	/** Without a zone for this long, the game must be showing its title. */
 	constexpr float TitleAfterSeconds = 1.5f;
 
@@ -140,7 +156,9 @@ void URPGAudioSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		Events->OnEnemyKilled.AddUObject(this, &URPGAudioSubsystem::HandleKill);
 		Events->OnBossStateChanged.AddUObject(this, &URPGAudioSubsystem::HandleBossState);
 		Events->OnZoneEntered.AddUObject(this, &URPGAudioSubsystem::HandleZoneEntered);
+		Events->OnPlaceEntered.AddUObject(this, &URPGAudioSubsystem::HandlePlaceEntered);
 		Events->OnSoundCue.AddUObject(this, &URPGAudioSubsystem::HandleSoundCue);
+		Events->OnSoundCueAt.AddWeakLambda(this, [this](FName Name, const FVector& Location) { Play(Name, Location); });
 		Events->OnTitleScreen.AddUObject(this, &URPGAudioSubsystem::SetTitleScreen);
 		Events->OnItemPickedUp.AddUObject(this, &URPGAudioSubsystem::HandlePickup);
 		Events->OnLevelUp.AddUObject(this, &URPGAudioSubsystem::HandleLevelUp);
@@ -172,7 +190,9 @@ void URPGAudioSubsystem::Deinitialize()
 		Events->OnEnemyKilled.RemoveAll(this);
 		Events->OnBossStateChanged.RemoveAll(this);
 		Events->OnZoneEntered.RemoveAll(this);
+		Events->OnPlaceEntered.RemoveAll(this);
 		Events->OnSoundCue.RemoveAll(this);
+		Events->OnSoundCueAt.RemoveAll(this);
 		Events->OnTitleScreen.RemoveAll(this);
 		Events->OnItemPickedUp.RemoveAll(this);
 		Events->OnLevelUp.RemoveAll(this);
@@ -390,6 +410,7 @@ void URPGAudioSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info
 	{
 		return;
 	}
+	FightUntil = GetWorld()->GetTimeSeconds() + RPGAudioTuning::FightSeconds;
 	if (Victim == PlayerPawn.Get())
 	{
 		HandlePlayerDamage(Info);
@@ -444,6 +465,13 @@ void URPGAudioSubsystem::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info
 	if (bTick)
 	{
 		return;
+	}
+
+	// Steel in the hand of the hero is heard going in.
+	if (Attack && Attack->Family != ERPGWeaponFamily::Wand)
+	{
+		const bool bPlate = Foe == EFoe::Knight || (Foe == EFoe::Boss && BossVariant(Cue("ArmorHit"), FoeId) == Cue("ArmorHit"));
+		Play(bPlate ? Cue("BladeArmor") : Cue("BladeFlesh"), Location);
 	}
 
 	// The voices of the wands bring some flesh of their own.
@@ -633,11 +661,23 @@ void URPGAudioSubsystem::HandleZoneEntered(FName NewZoneId)
 	Arrows.Reset();
 	bPortalOpen = false;
 	bBossActive = false;
+	bOpenWorld = false;
 	Barriers.Reset();
 	bEmittersPending = true;
 	const UWorld* World = GetWorld();
 	EmittersTime = World ? World->GetRealTimeSeconds() + 0.4 : 0.0;
 	NextSpot = EmittersTime + 6.0;
+}
+
+void URPGAudioSubsystem::HandlePlaceEntered(FName PlaceId)
+{
+	// The music, the wind and the steps of the new place fade in over those of the old one, and nothing else is cut off.
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGPlaceRow* Place = Data ? Data->FindPlace(PlaceId) : nullptr;
+	ZoneId = Place && !Place->Sound.IsNone() ? Place->Sound : PlaceId;
+	const FRPGZoneRow* Row = Data ? Data->FindZone(ZoneId) : nullptr;
+	Theme = Row ? Row->Theme : ERPGZoneTheme::Forest;
+	bOpenWorld = true;
 }
 
 void URPGAudioSubsystem::HandlePickup(FName ItemId, int32 Count)
@@ -1044,6 +1084,13 @@ void URPGAudioSubsystem::WatchFoe(FWatched& Foe)
 
 	// Now and then it is heard for no reason.
 	const double Time = GetWorld()->GetTimeSeconds();
+	if (!Foe.bNoticed && Speed > 40.f && FVector::DistSquared2D(Location, GetPlayerLocation()) < FMath::Square(RPGAudioTuning::NoticeRange))
+	{
+		// And at once when it first comes for them.
+		Foe.bNoticed = true;
+		Foe.NextVoice = Time;
+		FightUntil = Time + RPGAudioTuning::FightSeconds;
+	}
 	if (Foe.Foe != EFoe::Boss && Time >= Foe.NextVoice)
 	{
 		Foe.NextVoice = Time + FMath::FRandRange(3.5f, 9.f);
@@ -1271,6 +1318,10 @@ void URPGAudioSubsystem::UpdateAmbience(double Now)
 	}
 
 	const bool bHere = !ZoneId.IsNone();
+	const double WorldTime = GetWorld()->GetTimeSeconds();
+	const bool bFight = WorldTime < FightUntil || bBossActive;
+	// A fight drowns the place quickly, and the calm comes back slowly.
+	const float BedFade = bFight ? 1.2f : (WorldTime < FightUntil + RPGAudioTuning::CalmFadeSeconds ? RPGAudioTuning::CalmFadeSeconds : 3.f);
 	TArray<FName, TInlineAllocator<12>> AllBeds = { Cue("AmbCourtyard"), Cue("AmbWind"), Cue("AmbNight"), Cue("AmbSwamp"), Cue("AmbHell"), Cue("AmbMachine") };
 	for (const TPair<FName, FRPGAudioArea>& Other : Mixer->GetAreas())
 	{
@@ -1283,9 +1334,12 @@ void URPGAudioSubsystem::UpdateAmbience(double Now)
 	{
 		const FBed* Wanted = Beds.FindByPredicate([Bed](const FBed& Entry) { return Entry.Name == Bed; });
 		// The fight leaves little room for the wind.
-		const float Level = Wanted && bHere ? Wanted->Level * (bBossActive ? 0.45f : 1.f) : 0.f;
-		Mixer->Hold(Bed, Level, 3.f, false);
+		const float Level = Wanted && bHere ? Wanted->Level * (bFight ? 0.4f : 1.f) : 0.f;
+		Mixer->Hold(Bed, Level, BedFade, false);
 	}
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	const bool bRedMoon = bHere && Events && Events->NightEvent && Events->NightEvent->Id == FName(TEXT("RedMoon"));
+	Mixer->Hold(Cue("RedMoonLoop"), bRedMoon ? (bBossActive ? 0.45f : 1.f) : 0.f, 4.f, false);
 
 	if (!bHere)
 	{
@@ -1297,17 +1351,101 @@ void URPGAudioSubsystem::UpdateAmbience(double Now)
 		FindEmitters();
 	}
 	UpdateEmitters();
+	UpdateQuiet(bFight);
 
 	if (Now >= NextSpot && !GetWorld()->IsPaused())
 	{
 		NextSpot = Now + FMath::FRandRange(9.f, 24.f);
-		if (!bBossActive && !Spots.IsEmpty())
+		if (!bFight && !Spots.IsEmpty())
 		{
 			const double Angle = FMath::FRandRange(0.f, UE_TWO_PI);
 			const FVector Away(FMath::Cos(Angle) * 1700.0, FMath::Sin(Angle) * 1700.0, 300.0);
 			Play(Spots[FMath::RandHelper(Spots.Num())], GetPlayerLocation() + Away, FMath::FRandRange(0.6f, 1.f));
 		}
 	}
+}
+
+void URPGAudioSubsystem::UpdateQuiet(bool bFight)
+{
+	const FVector Ears = GetPlayerLocation();
+	const double Time = GetWorld()->GetTimeSeconds();
+	if (Time >= NextQuietLook)
+	{
+		NextQuietLook = Time + 1.5;
+		// Glades are only in the wild wood.
+		const FRPGAudioArea* Area = GetArea();
+		bGlade = bOpenWorld && Area && Area->Beds.ContainsByPredicate([](const TPair<FName, float>& Bed) { return Bed.Key == Cue("AmbBlackwood"); });
+		TArray<FVector> Found[RPGAudioTuning::QuietKinds];
+		for (TActorIterator<AActor> It(GetWorld()); bOpenWorld && It; ++It)
+		{
+			TInlineComponentArray<UInstancedStaticMeshComponent*> Models(*It);
+			for (const UInstancedStaticMeshComponent* Model : Models)
+			{
+				const UStaticMesh* Mesh = Model->GetStaticMesh();
+				const FString Name = Mesh ? Mesh->GetName() : FString();
+				const bool bTree = Name.Contains(TEXT("Tree")) || Name.Contains(TEXT("Pine"));
+				const int32 Kind = Name.Contains(TEXT("Menhir")) ? 0
+					: (Name.Contains(TEXT("RuinWall")) || Name.Contains(TEXT("GreatArch")) || Name.Contains(TEXT("BrokenPillar"))) ? 1
+					: Name.Contains(TEXT("GreatMushroom")) ? 2 : INDEX_NONE;
+				if (Kind == INDEX_NONE && !(bTree && bGlade))
+				{
+					continue;
+				}
+				for (int32 Index = 0; Index < Model->GetInstanceCount(); ++Index)
+				{
+					FTransform Transform;
+					if (!Model->GetInstanceTransform(Index, Transform, true))
+					{
+						continue;
+					}
+					const double Distance = FVector::DistSquared2D(Transform.GetLocation(), Ears);
+					if (bTree)
+					{
+						bGlade = bGlade && Distance > FMath::Square(RPGAudioTuning::GladeRadius);
+					}
+					else if (Distance < FMath::Square(static_cast<double>(RPGAudioTuning::HearingRange)))
+					{
+						Found[Kind].Add(Transform.GetLocation());
+					}
+				}
+			}
+		}
+
+		for (int32 Kind = 0; Kind < RPGAudioTuning::QuietKinds; ++Kind)
+		{
+			bQuietHere[Kind] = false;
+			double Nearest = UE_BIG_NUMBER;
+			for (const FVector& Middle : Found[Kind])
+			{
+				FVector Sum = FVector::ZeroVector;
+				int32 Count = 0;
+				for (const FVector& Other : Found[Kind])
+				{
+					if (FVector::DistSquared2D(Middle, Other) < FMath::Square(RPGAudioTuning::QuietSpread[Kind]))
+					{
+						Sum += Other;
+						++Count;
+					}
+				}
+				const double Distance = FVector::DistSquared2D(Middle, Ears);
+				if (Count >= RPGAudioTuning::QuietNeeds[Kind] && Distance < Nearest)
+				{
+					Nearest = Distance;
+					QuietPlaces[Kind] = Sum / static_cast<double>(Count);
+					bQuietHere[Kind] = true;
+				}
+			}
+		}
+	}
+
+	const float Level = Mixer->bMuteWorld || bFight ? 0.f : 1.f;
+	const float Fade = bFight ? 1.2f : RPGAudioTuning::CalmFadeSeconds;
+	const FName Places[RPGAudioTuning::QuietKinds] = { Cue("QuietStones"), Cue("QuietRuins"), Cue("QuietMushrooms") };
+	for (int32 Kind = 0; Kind < RPGAudioTuning::QuietKinds; ++Kind)
+	{
+		Mixer->HoldAt(Places[Kind], Places[Kind], bQuietHere[Kind] ? QuietPlaces[Kind] : Ears, bQuietHere[Kind] ? Level : 0.f, false, Fade);
+	}
+	Mixer->Hold(Cue("QuietGlade"), bGlade ? Level : 0.f, Fade, false);
 }
 
 UPointLightComponent* URPGAudioSubsystem::FindNewLight() const
@@ -1333,7 +1471,7 @@ UPointLightComponent* URPGAudioSubsystem::FindNewLight() const
 void URPGAudioSubsystem::FindEmitters()
 {
 	ZoneLights.Reset();
-	while (UPointLightComponent* Light = FindNewLight())
+	while (UPointLightComponent* Light = bOpenWorld ? nullptr : FindNewLight())
 	{
 		ZoneLights.Add(Light);
 	}
@@ -1351,6 +1489,26 @@ void URPGAudioSubsystem::FindEmitters()
 			Fires.Add(Location);
 		}
 	};
+
+	if (bOpenWorld)
+	{
+		// Its fires and waters come and go, see UpdateEmitters. The barriers are there from the start.
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (RPGAudioTuning::IsNamed(**It, TEXT("ZoneGenerator")))
+			{
+				TInlineComponentArray<UBoxComponent*> Boxes(*It);
+				for (UBoxComponent* Box : Boxes)
+				{
+					if (Box->GetClass()->GetName().Contains(TEXT("BarrierComponent")))
+					{
+						Barriers.Add({ Box, Box->GetCollisionEnabled() != ECollisionEnabled::NoCollision });
+					}
+				}
+			}
+		}
+		return;
+	}
 
 	// Areas composed by hand list their flames in Content/Data/<ZoneId>.json.
 	const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / ZoneId.ToString() + TEXT(".json");
@@ -1444,6 +1602,14 @@ void URPGAudioSubsystem::UpdateEmitters()
 	const FVector Ears = GetPlayerLocation();
 	const float Level = Mixer->bMuteWorld ? 0.f : 1.f;
 
+	const URPGEventSubsystem* Events = bOpenWorld ? URPGEventSubsystem::Get(this) : nullptr;
+	if (Events && (Events->Flames != Fires || Events->Waters.Num() != Waters.Num()))
+	{
+		Fires = Events->Flames;
+		Waters = Events->Waters;
+		FireSlots.Init(INDEX_NONE, RPGAudioTuning::FireLoops);
+	}
+
 	const FRPGAudioArea* Area = GetArea();
 	const FName Burning = Area && Mixer->HasCue(Area->Fire) ? Area->Fire : Cue("FireLoop");
 
@@ -1497,4 +1663,62 @@ void URPGAudioSubsystem::UpdateEmitters()
 	}
 	Mixer->HoldAt(Cue("RiverLoop"), Cue("RiverLoop"), Bank, bWater ? Level : 0.f, true);
 	Mixer->HoldAt(Cue("PortalLoop"), Cue("PortalLoop"), PortalLocation, bPortalOpen ? Level : 0.f, true);
+	UpdateBurning(Ears, Level);
+}
+
+void URPGAudioSubsystem::UpdateBurning(const FVector& Ears, float Level)
+{
+	const double Time = GetWorld()->GetTimeSeconds();
+	if (Time >= NextBurnLook)
+	{
+		NextBurnLook = Time + 0.4;
+		Alight.Reset();
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (!RPGAudioTuning::IsNamed(**It, TEXT("ZoneGenerator")))
+			{
+				continue;
+			}
+			TInlineComponentArray<UStaticMeshComponent*> Bodies(*It);
+			for (UStaticMeshComponent* Body : Bodies)
+			{
+				UMaterialInstanceDynamic* Skin = Cast<UMaterialInstanceDynamic>(Body->GetOverlayMaterial());
+				if (Skin && Skin->K2_GetScalarParameterValue(TEXT("Ember")) > RPGAudioTuning::BurningEmber
+					&& FVector::DistSquared(Body->GetComponentLocation(), Ears) < FMath::Square(RPGAudioTuning::HearingRange))
+				{
+					Alight.Add(Body);
+				}
+			}
+		}
+		Alight.Sort([&Ears](const TWeakObjectPtr<UStaticMeshComponent>& A, const TWeakObjectPtr<UStaticMeshComponent>& B)
+		{
+			return A.IsValid() && B.IsValid() && FVector::DistSquared(A->GetComponentLocation(), Ears) < FVector::DistSquared(B->GetComponentLocation(), Ears);
+		});
+		if (Alight.Num() > RPGAudioTuning::FireLoops)
+		{
+			Alight.SetNum(RPGAudioTuning::FireLoops);
+		}
+	}
+
+	// A loop stays with its fire for as long as that is one of the nearest.
+	BurnSlots.SetNum(RPGAudioTuning::FireLoops);
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Free = Alight;
+	for (TWeakObjectPtr<UStaticMeshComponent>& Slot : BurnSlots)
+	{
+		if (!Slot.IsValid() || Free.Remove(Slot) == 0)
+		{
+			Slot = nullptr;
+		}
+	}
+	for (int32 Index = 0; Index < BurnSlots.Num(); ++Index)
+	{
+		TWeakObjectPtr<UStaticMeshComponent>& Slot = BurnSlots[Index];
+		if (!Slot.IsValid() && Free.Num() > 0)
+		{
+			Slot = Free[0];
+			Free.RemoveAt(0);
+		}
+		const bool bBurns = Slot.IsValid();
+		Mixer->HoldAt(Cue(RPGAudioTuning::BurnKeys[Index]), Cue("TreeBurnLoop"), bBurns ? Slot->GetComponentLocation() : Ears, bBurns ? Level : 0.f, false);
+	}
 }

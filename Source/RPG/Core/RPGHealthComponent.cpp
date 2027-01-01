@@ -75,7 +75,8 @@ void URPGHealthComponent::Heal(float Amount)
 {
 	if (IsAlive() && Amount > 0.f)
 	{
-		Health = FMath::Min(MaxHealth, Health + Amount);
+		OnFilterHealing.Broadcast(Amount);
+		Health = FMath::Min(MaxHealth, Health + FMath::Max(0.f, Amount));
 		OnHealthChanged.Broadcast(Health, MaxHealth);
 	}
 }

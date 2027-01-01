@@ -9,6 +9,7 @@ import math
 import random
 
 import deadkit
+import growth
 import kit
 import kit_forest as forest
 import kit_river as river
@@ -34,41 +35,36 @@ def swing(part, first, top):
 
 
 def beam(part, a, b, size, tint=OLD_WOOD, material="wood_planks", flat=1.0, bevel=0.06):
-    """A squared timber from a to b with the grain along it. flat makes it a plank."""
+    """A squared timber from a to b with the grain along it, its edges worn and its ends uneven. flat makes it a plank."""
+    growth.timber(part, a, b, size, growth.own_rng(a, b), tint, flat, material=material, wear=1.3 if flat == 1 else 1.0)
+
+
+def iron_band(part, a, b, t, size, high=8):
+    """A strap with rivets around a beam from a to b, at t from 0 to 1."""
     d = shapes._sub(b, a)
     rot = (0, math.degrees(math.atan2(math.hypot(d[0], d[1]), d[2])), math.degrees(math.atan2(d[1], d[0])))
-    part.add(shapes.box(size * flat, size, math.dist(a, b), bevel), material, tuple((p + q) / 2 for p, q in zip(a, b)), rot, tint=tint)
+    growth.strap(part, (size, size), tuple(p + (q - p) * t for p, q in zip(a, b)), growth.own_rng(a, b), rot, high=high)
 
 
 def chain(part, a, b, sag=0.0, size=9.0, tint=IRON, material="iron", loose=False):
     """Links between two points. loose ones swing from the higher end."""
-    first, length = len(part.faces), math.dist(a, b) * (1 + (sag / max(1.0, math.dist(a, b))) ** 2 * 2.4)
-    count = max(2, round(length / (size * 2.3)))
-    at = lambda t: tuple(p + (q - p) * t - (sag * math.sin(math.pi * t) if k == 2 else 0) for k, (p, q) in enumerate(zip(a, b)))
-    for i in range(count):
-        p, q = at(i / count), at((i + 1) / count)
-        along = shapes._normal(shapes._sub(q, p))
-        side = shapes._normal(shapes._cross(along, (0.0, 1.0, 0.0) if abs(along[1]) < 0.8 else (1.0, 0.0, 0.0)))
-        if i % 2:
-            side = shapes._cross(along, side)
-        middle, reach = tuple((u + v) / 2 for u, v in zip(p, q)), math.dist(p, q) * 0.68
-        ring = [tuple(m + u * reach * c + v * size * 0.62 * s for m, u, v in zip(middle, along, side)) for c, s in ((1, 0), (0.55, 1), (-0.55, 1), (-1, 0), (-0.55, -1), (0.55, -1), (1, 0))]
-        part.add(shapes.tube(ring, [size * 0.24] * 7, 4), material, tint=tint)
+    first = len(part.faces)
+    growth.links(part, a, b, growth.own_rng(a, b), size * 2.7, tint, sag, size * 0.25, material)
     if loose:
         swing(part, first, max(a[2], b[2]))
 
 
-def hang_one(part, seed, at, rope=80, yaw=0.0, far=False):
-    """One of the hundreds. far ones have a fifth of the corners. Most of them came with an army."""
+def hang_one(part, seed, at, rope=80, yaw=0.0, far=False, crowd=False):
+    """One of the hundreds. far ones have a tenth of the corners, and those in a crowd two thirds. Most of them came with an army."""
     first = len(part.faces)
-    forest.merge(part, forest.hanged(seed, rope, (3, 0, 1, 3, 0, 2, 1)[seed % 7], deadkit.FAR if far else deadkit.NEAR), at, yaw)
+    forest.merge(part, forest.hanged(seed, rope, (3, 0, 1, 3, 0, 2, 1)[seed % 7], deadkit.FAR if far else deadkit.HEAP if crowd else deadkit.NEAR), at, yaw)
     swing(part, first, at[2])
 
 
 def foot_stones(part, rng, at=(0, 0), count=6, reach=30):
     for i in range(count):
         a = math.tau * i / count + rng.uniform(-0.3, 0.3)
-        part.add(shapes.rock(17, 15, 11, rng.randrange(999), 0.25, 7, 5), "cliff_rock", (at[0] + math.cos(a) * reach, at[1] + math.sin(a) * reach, 4), (0, 0, rng.uniform(0, 360)))
+        growth.small_stone(part, (at[0] + math.cos(a) * reach, at[1] + math.sin(a) * reach, 4), (rng.uniform(13, 19), rng.uniform(12, 16), rng.uniform(9, 13)), rng, moss=0.08 if i % 3 == 0 else 0, sides=10, rings=7)
 
 
 def flag(part, army, at, width, height, rng, columns=6, rows=8, wave=9.0):
@@ -95,8 +91,9 @@ def gallows_arm(seed, height=430, far=False):
     beam(p, (lean, -34, height - 8), (lean, 158, height + rng.uniform(-10, 6)), 20)
     beam(p, (lean, 4, height - 96), (lean, 88, height - 12), 14)
     hang_one(p, seed * 7 + 1, (lean, 132, height - 16), 50 + 20 * (seed % 3), rng.uniform(-25, 25), far)
-    for z in (height - 30, height * 0.5):
-        p.add(shapes.box(28, 28, 9, 0.05), "iron", (lean * z / height, 0, z), tint=IRON)
+    for t in (0.34, 0.66, 0.9):
+        iron_band(p, (0, 0, -20), (lean, 0, height), t, 24)
+    iron_band(p, (lean, -34, height - 8), (lean, 158, height - 2), 0.82, 20)
     foot_stones(p, rng)
     return p
 
@@ -107,6 +104,7 @@ def gallows_triple(seed, height=470, radius=190, far=False):
     posts = [(math.cos(math.tau * i / 3) * radius, math.sin(math.tau * i / 3) * radius) for i in range(3)]
     for x, y in posts:
         beam(p, (x * 1.06, y * 1.06, -30), (x * 0.97, y * 0.97, height + 30), 26)
+        iron_band(p, (x * 1.06, y * 1.06, -30), (x * 0.97, y * 0.97, height + 30), 0.88, 26)
         foot_stones(p, rng, (x, y), 5, 27)
     for i in range(3):
         a, b = posts[i], posts[(i + 1) % 3]
@@ -115,7 +113,7 @@ def gallows_triple(seed, height=470, radius=190, far=False):
         count = 2 if i != 1 else 3
         for k in range(count):
             t = (k + 0.8 + rng.uniform(-0.1, 0.1)) / (count + 0.6)
-            hang_one(p, seed * 11 + i * 3 + k, (out[0](t), out[1](t), height - 12), 40 + 26 * ((i + k * 2 + seed) % 4), rng.uniform(-35, 35), far or i == 0)
+            hang_one(p, seed * 11 + i * 3 + k, (out[0](t), out[1](t), height - 12), 40 + 26 * ((i + k * 2 + seed) % 4), rng.uniform(-35, 35), far or i == 0, True)
     return p
 
 
@@ -149,10 +147,10 @@ def gallows_mast(seed, height=600, radius=185, far=False):
         a = math.tau * i / 6 + 0.26
         beam(p, (math.cos(a) * 12, math.sin(a) * 12, height + 2), (math.cos(a) * radius, math.sin(a) * radius, height + 2), 13)
         beam(p, (math.cos(a) * 14, math.sin(a) * 14, height - 92), (math.cos(a) * radius * 0.6, math.sin(a) * radius * 0.6, height - 5), 9)
-        hang_one(p, seed * 17 + i, (math.cos(a) * (radius - 4), math.sin(a) * (radius - 4), height - 8), 44 + 30 * ((i * 2 + seed) % 3), rng.uniform(-40, 40), far or math.cos(a) > 0.2)
+        hang_one(p, seed * 17 + i, (math.cos(a) * (radius - 4), math.sin(a) * (radius - 4), height - 8), 44 + 30 * ((i * 2 + seed) % 3), rng.uniform(-40, 40), far or math.cos(a) > 0.2, True)
     for i in range(12):
         a = math.tau * i / 12
-        p.add(shapes.tube([(math.cos(a) * radius, math.sin(a) * radius, height + 6), (math.cos(a) * (radius + 9), math.sin(a) * (radius + 9), height + 44)], [4, 0], 5), "iron", tint=IRON)
+        growth.turned(p, shapes.tube([(math.cos(a) * radius, math.sin(a) * radius, height + 6), (math.cos(a) * (radius + 9), math.sin(a) * (radius + 9), height + 44)], [4, 0], 7), "iron", tint=IRON)
     skull(p, (0, 0, height + 44), 1.5, rng.uniform(-15, 15), 6)
     foot_stones(p, rng, count=8, reach=56)
     return p
@@ -171,12 +169,12 @@ def scaffold():
         y = -wide / 2 + wide * (i + 0.5) / 20
         if i in (9, 10):
             # The trap hangs open
-            p.add(shapes.box(82, wide / 20 - 2, 7, 0.08), "wood_planks", (-26, y, top - 40), (0, 76, 0), tint=OLD_WOOD)
-            p.add(shapes.box(86, wide / 20 - 2, 8, 0.08), "wood_planks", (86, y, top), tint=WEATHERED)
+            growth.cut(p, (82, wide / 20 - 2, 7), "wood_planks", (-26, y, top - 40), (0, 76, 0), tint=OLD_WOOD)
+            growth.cut(p, (86, wide / 20 - 2, 8), "wood_planks", (86, y, top), tint=WEATHERED)
             continue
-        p.add(river_plank(deep + rng.uniform(-12, 16), wide / 20 - 2), "wood_planks", (rng.uniform(-5, 5), y, top + rng.uniform(-1.5, 1.5)), (0, 0, 90 + rng.uniform(-1, 1)), tint=tuple(c * rng.uniform(0.84, 1.1) for c in WEATHERED))
+        board(p, deep + rng.uniform(-12, 16), wide / 20 - 2, "wood_planks", (rng.uniform(-5, 5), y, top + rng.uniform(-1.5, 1.5)), (0, 0, 90 + rng.uniform(-1, 1)), tint=tuple(c * rng.uniform(0.84, 1.1) for c in WEATHERED))
     for i in range(4):
-        p.add(shapes.box(34, 128, 12, 0.08), "wood_planks", (-deep / 2 - 104 + i * 30, -170, 18 + i * 28), tint=WEATHERED)
+        growth.cut(p, (34, 128, 12), "wood_planks", (-deep / 2 - 104 + i * 30, -170, 18 + i * 28), tint=WEATHERED)
     for side in (-1, 1):
         beam(p, (-deep / 2 - 124, -170 + side * 66, 2), (-deep / 2 + 4, -170 + side * 66, top + 2), 15)
     for y in (-150, 230):
@@ -184,23 +182,23 @@ def scaffold():
         beam(p, (52, y, top + 236), (52, y + (84 if y < 0 else -84), top + 322), 14)
     beam(p, (52, -196, top + 330), (52, 276, top + 334), 24)
     for i, y in enumerate((-84, 4, 92, 172)):
-        hang_one(p, 31 + i, (52, y, top + 318), (38, 118, 52, 30)[i], rng.uniform(-22, 22))
+        hang_one(p, 31 + i, (52, y, top + 318), (38, 118, 52, 30)[i], rng.uniform(-22, 22), crowd=True)
     # The block and the axe in it
-    p.add(shapes.cylinder(31, 48, 29, 10), "bark_dead", (-64, 196, top + 3))
+    growth.turned(p, shapes.cylinder(31, 48, 29, 15), "bark_dead", (-64, 196, top + 3))
     beam(p, (-64, 204, top + 52), (-26, 250, top + 168), 7)
-    p.add(shapes.box(7, 52, 38, 0.12), "iron", (-66, 200, top + 60), (38, 0, 20), tint=(0.5, 0.5, 0.56))
+    growth.cut(p, (7, 52, 38), "iron", (-66, 200, top + 60), (38, 0, 20), tint=(0.5, 0.5, 0.56))
     forest.severed_head(p, (-112, 168, top + 3), rng, 1.0, 20, 50)
     forest.severed_head(p, (-96, 226, top + 3), rng, 1.0, -30, -20)
-    p.add(shapes.rock(28, 34, 5, 3, 0.3, 9, 5), "flesh", (-72, 190, top + 5), smooth=True)
+    growth.lump(p, (-72, 190, top + 5), (28, 34, 5), rng, tint=(0.5, 0.4, 0.42))
     for i in range(5):
         y = 140 + i * 24
-        p.add(shapes.tube([(-deep / 2 - 9, y, top - 2), (-deep / 2 - 12, y + 2, top - rng.uniform(30, 90))], [3.4, 0.6], 5), "flesh", smooth=True)
+        growth.turned(p, shapes.tube([(-deep / 2 - 9, y, top - 2), (-deep / 2 - 12, y + 2, top - rng.uniform(30, 90))], [2.2, 0.9], 7), "flesh", tint=(0.35, 0.24, 0.26), smooth=True)
     return p
 
 
-def river_plank(length, width, thick=8):
-    """Lies along Y, with the grain along it."""
-    return shapes.box(width, length, thick, 0.08)
+def board(part, length, width, material, at, rot=(0, 0, 0), tint=(1, 1, 1), thick=9):
+    """Lies along Y before it is turned, with the grain along it."""
+    growth.plank(part, (width, length, thick), at, rot, growth.own_rng(at, (length, width)), tint, material, 1.2)
 
 
 # Siege engines
@@ -213,6 +211,9 @@ def catapult(seed, state="whole"):
     for side in (-1, 1):
         beam(p, (-170, side * 68, 52), (170, side * 68, 52), 26, tint)
         beam(p, (-30, side * 68, 56), (40, side * 62, 218), 22, tint)
+        iron_band(p, (-30, side * 68, 56), (40, side * 62, 218), 0.8, 22)
+        for t in (0.08, 0.5, 0.92):
+            iron_band(p, (-170, side * 68, 52), (170, side * 68, 52), t, 26)
         beam(p, (120, side * 68, 56), (44, side * 62, 210), 17, tint)
         for x in (-116, 118):
             if not (broken and x > 0 and side < 0):
@@ -220,20 +221,27 @@ def catapult(seed, state="whole"):
     for x in (-160, -88, 30, 160):
         beam(p, (x, -96, 48), (x, 96, 48), 18, tint)
     beam(p, (42, -84, 214), (42, 84, 214), 28, tint)
-    p.add(shapes.lathe([(0, -56), (22, -56), (24, 0), (22, 56), (0, 56)], 9), "tent_cloth", (24, 0, 214), (90, 0, 0), tint=LEATHER)
+    growth.turned(p, shapes.lathe([(0, -56), (22, -56), (24, 0), (22, 56), (0, 56)], 14), "tent_cloth", (24, 0, 214), (90, 0, 0), tint=LEATHER)
     # The bundle of ropes that gives the strength
-    p.add(shapes.lathe([(0, -90), (24, -88), (17, -40), (15, 0), (17, 40), (24, 88), (0, 90)], 10), "tent_cloth", (-34, 0, 62), (90, 0, 0), tint=ROPE)
+    rows = [(0, -90)]
+    for k in range(37):
+        y = -88 + 176 * k / 36
+        rows.append((15.5 + 8 * abs(y / 88) ** 1.6 + (1.5 if k % 2 else -0.9), y))
+    growth.turned(p, shapes.lathe(rows + [(0, 90)], 12), "tent_cloth", (-34, 0, 62), (90, 0, 0), tint=ROPE, smooth=True)
     for side in (-1, 1):
-        p.add(shapes.cylinder(30, 8, 30, 10), "iron", (-34, side * 92 + 4, 62), (90, 0, 0), tint=IRON)
+        growth.turned(p, shapes.lathe([(0, -5), (28, -5), (30.5, -3), (30.5, 3), (28, 5), (21, 5), (19, 3), (9, 3), (8, 9), (0, 10)], 20), "iron", (-34, side * 94, 62), (-90 * side, 0, 0), tint=IRON)
+        growth.nails(p, [(-34 + math.cos(math.tau * k / 8) * 25, side * 99, 62 + math.sin(math.tau * k / 8) * 25) for k in range(8)], rng, 2.2, (0.19, 0.18, 0.21), (-90 * side, 0, 0))
     if broken:
         beam(p, (-34, 0, 62), (-4, 10, 150), 21, tint)
         beam(p, (-210, 120, 12), (-60, 190, 16), 20, tint)
-        p.add(shapes.lathe([(0, 0), (30, 4), (40, 20), (34, 22), (0, 9)], 10), "wood_planks", (-226, 112, 10), (30, 20, 0), tint=tint)
+        growth.turned(p, shapes.lathe([(0, 0), (30, 4), (40, 20), (34, 22), (0, 9)], 15), "wood_planks", (-226, 112, 10), (30, 20, 0), tint=tint)
     else:
         down = state == "loaded"
         tip = (-196, 0, 92) if down else (18, 0, 330)
         beam(p, (-34, 0, 62), tip, 23, tint)
-        p.add(shapes.lathe([(0, 0), (30, 4), (42, 24), (36, 26), (0, 10)], 10), "wood_planks", (tip[0] - (22 if down else 0), 0, tip[2] + (4 if down else 0)), (0, 0 if down else -78, 0), tint=tint)
+        for t in (0.3, 0.62, 0.9):
+            iron_band(p, (-34, 0, 62), tip, t, 23)
+        growth.turned(p, shapes.lathe([(0, 0), (30, 4), (42, 24), (36, 26), (0, 10)], 15), "wood_planks", (tip[0] - (22 if down else 0), 0, tip[2] + (4 if down else 0)), (0, 0 if down else -78, 0), tint=tint)
         if down:
             # They had run out of stones
             for i, (x, y) in enumerate(((-12, -12), (6, 14), (-20, 12), (-4, 0))):
@@ -241,7 +249,7 @@ def catapult(seed, state="whole"):
             river.rope(p, (tip[0], 0, tip[2]), (-166, 0, 60), 0, 2.4, ROPE)
         else:
             river.rope(p, (-20, 0, 130), (-160, 0, 62), 24, 2.2, ROPE)
-    p.add(shapes.lathe([(0, -70), (10, -70), (10, -46), (15, -44), (15, 44), (10, 46), (10, 70), (0, 70)], 8), "wood_planks", (-160, 0, 66), (90, 0, 0), tint=tint)
+    growth.turned(p, shapes.lathe([(0, -70), (10, -70), (10, -46), (15, -44), (15, 44), (10, 46), (10, 70), (0, 70)], 12), "wood_planks", (-160, 0, 66), (90, 0, 0), tint=tint)
     for side in (-1, 1):
         beam(p, (-196, side * 78, 60), (-126, side * 78, 72), 8, tint)
     return p
@@ -264,22 +272,24 @@ def trebuchet(seed=1, burnt=False):
         timber((-20, side * 290, 8), (-4, y * 0.92, 300), 19)
     for x in (-280, -140, 140, 280):
         timber((x, -150, 14), (x, 150, 14), 24)
-    p.add(shapes.cylinder(17, 236, 17, 9), "iron", (0, 118, axle), (90, 0, 0), tint=IRON)
+    growth.turned(p, shapes.cylinder(17, 236, 17, 14), "iron", (0, 118, axle), (90, 0, 0), tint=IRON)
     # The arm: its short end with the weight has come down in front
     low, high = (122, 0, axle - 178), (-330, 0, axle + 420)
     timber(low, (0, 0, axle), 44)
     timber((8, 0, axle - 10), high, 32)
     for t in (0.15, 0.4, 0.65, 0.88):
         at = tuple(a + (b - a) * t for a, b in zip((0, 0, axle), high))
-        p.add(shapes.box(42, 42, 15, 0.1), "iron", at, (0, -38, 0), tint=IRON)
+        growth.strap(p, (36, 36), at, rng, (0, -38, 0), high=13, thick=2.4)
+    for t in (0.27, 0.52, 0.76):
+        growth.lashing(p, tuple(a + (b - a) * t for a, b in zip((0, 0, axle), high)), 20, rng, (0, -38, 0), 5, 2.2, ROPE)
     first = len(p.faces)
     for side in (-1, 1):
         timber((low[0], side * 30, low[2] + 16), (low[0], side * 42, low[2] - 66), 12)
-    p.add(shapes.box(148, 128, 112, 0.05), wood, (low[0], 0, low[2] - 116), tint=tint)
+    growth.cut(p, (148, 128, 112), wood, (low[0], 0, low[2] - 116), tint=tint)
     for z in (-76, -156):
-        p.add(shapes.box(154, 134, 13, 0.05), "rusted_iron", (low[0], 0, low[2] + z))
+        growth.cut(p, (154, 134, 13), "rusted_iron", (low[0], 0, low[2] + z))
     for i in range(9):
-        p.add(shapes.rock(26, 28, 22, i, 0.25, 7, 5), "cliff_rock", (low[0] + rng.uniform(-50, 50), rng.uniform(-42, 42), low[2] - 58 + rng.uniform(-4, 9)))
+        growth.small_stone(p, (low[0] + rng.uniform(-50, 50), rng.uniform(-42, 42), low[2] - 58 + rng.uniform(-4, 9)), (26, 28, 22), rng)
     swing(p, first, low[2] + 120)
     for i in range(2):
         hang_one(p, seed * 5 + 60 + i, (high[0] + 6 + 60 * i, 0, high[2] - 6 - 80 * i), 130 - 70 * i, rng.uniform(-30, 30))
@@ -311,7 +321,7 @@ def siege_tower():
         for k in range(9):
             if not burnt or rng.random() < 0.72 - 0.12 * i:
                 y = -half + 2 * half * (k + 0.5) / 9
-                p.add(river_plank(2 * half + 14, 2 * half / 9 - 2), wood, lean(0, y, z0 + (48 if not i else 8)), (rng.uniform(-2, 2) * i, 0, 90), tint=tint)
+                board(p, 2 * half + 14, 2 * half / 9 - 2, wood, lean(0, y, z0 + (48 if not i else 8)), (rng.uniform(-2, 2) * i, 0, 90), tint=tint)
         # Boards and hides on the side that looks at us, with more and more missing
         for k in range(8):
             if rng.random() < (0.95, 0.72, 0.56, 0.3)[i]:
@@ -342,10 +352,10 @@ def wagon(seed, state="covered"):
     """A supply wagon along Y, 300 long. covered has a torn canvas on hoops, open is loaded with the dead."""
     p, rng = Part(f"Wagon{state.title()}{seed}"), random.Random(seed + 2260)
     for i in range(6):
-        p.add(river_plank(290, 22), "wood_planks", (-58 + i * 23, 0, 74), (0, 0, 0), tint=WEATHERED)
+        board(p, 290, 22, "wood_planks", (-58 + i * 23, 0, 74), (0, 0, 0), tint=WEATHERED)
     for x in (-72, 72):
         for z in (92, 116):
-            p.add(river_plank(290 if x > 0 or z < 100 else 210, 20), "wood_planks", (x, 0 if x > 0 or z < 100 else -38, z), (0, 90, 0), tint=OLD_WOOD)
+            board(p, 290 if x > 0 or z < 100 else 210, 20, "wood_planks", (x, 0 if x > 0 or z < 100 else -38, z), (0, 90, 0), tint=OLD_WOOD)
         for y in (-136, -46, 46, 136):
             beam(p, (x * 1.06, y, 60), (x * 1.1, y, 130), 10)
         for y in (-92, 92):
@@ -359,22 +369,28 @@ def wagon(seed, state="covered"):
         arc = lambda y, a, r=1.0: (-math.cos(a) * 74 * r, y, 118 + math.sin(a) * 104 * r)
         hoops, parts = (-132, -66, 0, 66, 132), 7
         for y in hoops:
-            p.add(shapes.tube([arc(y, math.pi * k / 8) for k in range(9)], [3.4] * 9, 5), "wood_planks", tint=OLD_WOOD)
+            growth.turned(p, shapes.tube([arc(y, math.pi * k / 8) for k in range(9)], [3.4] * 9, 7), "wood_planks", tint=OLD_WOOD)
         size, tint = kit.TILE["tent_cloth"], rng.choice(((1, 1, 1), (0.86, 0.78, 0.74)))
-        for i, (a, b) in enumerate(zip(hoops, hoops[1:])):
-            for k in range(parts):
-                if rng.random() < (0.3 if i == 2 else 0.1) + 0.14 * (k == 0):
-                    continue
-                t0, t1 = math.pi * k / parts, math.pi * (k + 1) / parts
-                droop = 0.96 + 0.02 * (k % 2)
-                quad = [arc(a, t0, 1.05), arc(b, t0, 1.05), arc(b, t1, 1.05), arc(a, t1, 1.05)]
-                middle = tuple(sum(q[n] for q in quad) / 4 * (droop if n == 0 else 1) - (5 if n == 2 else 0) for n in range(3))
-                for m in range(4):
-                    tri = [middle, quad[(m + 1) % 4], quad[m]]
-                    uv = [(q[1] / size + seed * 0.3, (q[2] + q[0]) / size) for q in tri]
-                    light = 0.62 + 0.4 * math.sin((t0 + t1) / 2)
-                    p.face(tri, uv, "tent_cloth", [tuple(c * light for c in tint)] * 3)
-                    p.face(tri[::-1], uv[::-1], "tent_cloth", [tuple(c * 0.3 for c in tint)] * 3)
+        gaps, fray, long = growth.noise(rng, 46), growth.noise(rng, 10), hoops[-1] - hoops[0] + 34
+
+        def canvas(u, v):
+            """Stretched over the hoops, hollow between them, torn where it was pulled, loose along its lower edges."""
+            y, a = hoops[0] - 17 + long * u, math.pi * (0.5 + (v - 0.5) * 1.14)
+            span = (y - hoops[0]) / 66
+            hollow = math.sin(math.pi * (span % 1)) ** 2 if 0 <= span <= 4 else 0.0
+            low = abs(v - 0.5) * 2
+            fold = math.sin(u * 46 + 2 * math.sin(v * 7)) * (0.25 + low ** 3)
+            x, _, z = arc(y, a, 1.075 - 0.055 * hollow * (1 - 0.5 * low) + 0.012 * fold)
+            spot = (y, v * 300, 0)
+            left = (0.98 - gaps(spot) - 0.2 * fray(spot) - 0.5 * math.exp(-((u - 0.62) / 0.1) ** 2 - ((v - 0.35) / 0.16) ** 2)) * 30
+            left = min(left, (1 - low) * 190 + 6 - 15 * (0.5 + gaps((y * 2, 9, v * 50))) - 3 * fray(spot), min(u, 1 - u) * long + 5 + 5 * fray((v * 300, 0, 0)))
+            dark = growth.clamp(0.3 + left / 14, 0.2, 1) * (0.62 + 0.4 * math.sin(math.pi * v)) * (0.96 + 0.05 * fold) * (1 - 0.2 * hollow)
+            return (x, y, z), left, dark, (y / size + seed * 0.3, v * 300 / size)
+
+        growth.torn_sheet(p, canvas, 20, 26, "tent_cloth", tint)
+        for y in (hoops[0], hoops[-1]):
+            for k in (1, 7):
+                growth.lashing(p, arc(y, math.pi * k / 8), 4.6, rng, (0, 90 - 22.5 * k, 0), 3, 1.3, ROPE)
         forest.merge(p, kit.barrel(), (-34, 96, 78), 20)
         forest.merge(p, kit.crate(), (20, 92, 78), 8)
     else:
@@ -409,7 +425,7 @@ def ram():
         swing(p, first, 220)
     first = len(p.faces)
     limb(p, [(-250, 0, 118), (0, 0, 122), (214, 0, 118)], [25, 27, 26], 9, tint=OLD_WOOD, rough=0.06, rng=rng)
-    p.add(shapes.lathe([(0, -10), (34, -10), (36, 34), (28, 60), (0, 84)], 8), "rusted_iron", (200, 0, 118), (0, 90, 0))
+    growth.turned(p, shapes.lathe([(0, -10), (34, -10), (36, 34), (28, 60), (0, 84)], 12), "rusted_iron", (200, 0, 118), (0, 90, 0))
     for x in (-150, 130):
         for side in (-1, 1):
             chain(p, (x, side * 20, 236), (x, side * 24, 128), 0, 7)
@@ -442,11 +458,11 @@ def gabion(seed, count=2):
         for r in range(7):
             z = 6 + high * r / 7
             ring = [(x + math.cos(math.tau * i / sides) * (42 + 2.6 * (1 if (i + r) % 2 else -1)), y + math.sin(math.tau * i / sides) * (42 + 2.6 * (1 if (i + r) % 2 else -1)), z + rng.uniform(-1, 1)) for i in range(sides + 1)]
-            p.add(shapes.tube(ring, [7.4] * (sides + 1), 4), "bark_dead", tint=(0.9, 0.76, 0.66) if r % 2 else (0.74, 0.62, 0.56))
+            growth.turned(p, shapes.tube(ring, [7.4] * (sides + 1), 7), "bark_dead", tint=(0.9, 0.76, 0.66) if r % 2 else (0.74, 0.62, 0.56))
         for i in range(0, sides, 2):
             a = math.tau * i / sides
-            p.add(shapes.tube([(x + math.cos(a) * 43, y + math.sin(a) * 43, 0), (x + math.cos(a) * 43, y + math.sin(a) * 43, high + rng.uniform(4, 20))], [4, 2.4], 4), "bark_dead", tint=(0.9, 0.76, 0.66))
-        p.add(shapes.rock(40, 40, 15, rng.randrange(999), 0.2, 9, 5), "cliff_rock", (x, y, high - 2), tint=(0.62, 0.54, 0.54))
+            growth.turned(p, shapes.tube([(x + math.cos(a) * 43, y + math.sin(a) * 43, 0), (x + math.cos(a) * 43, y + math.sin(a) * 43, high + rng.uniform(4, 20))], [4, 2.4], 7), "bark_dead", tint=(0.9, 0.76, 0.66))
+        growth.turned(p, shapes.rock(41, 41, 17, rng.randrange(999), 0.13, 14, 9), "cliff_rock", (x, y, high - 2), tint=(0.62, 0.54, 0.54))
     return p
 
 
@@ -454,7 +470,7 @@ def arrow(part, at, lean, turn, length=62, tint=(0.95, 0.86, 0.76)):
     """Sticks in something at `at`."""
     way = shapes.rotate((0, 0, 1), (0, lean, turn))
     tail = tuple(a + w * length for a, w in zip(at, way))
-    part.add(shapes.tube([tuple(a - w * 5 for a, w in zip(at, way)), tail], [1.5, 1.3], 4), "wood_planks", tint=tint)
+    growth.turned(part, shapes.tube([tuple(a - w * 5 for a, w in zip(at, way)), tail], [1.5, 1.3], 7), "wood_planks", tint=tint)
     side = shapes._normal(shapes._cross(way, (0.3, 1.0, 0.1)))
     for s in (side, shapes._cross(way, side)):
         a, b = tuple(t - w * 15 for t, w in zip(tail, way)), tuple(t - w * 1 for t, w in zip(tail, way))
@@ -478,7 +494,7 @@ def mantlet(seed):
         y = -93 + i * 31
         beam(p, (0, y, 14), (34, y, rng.uniform(158, 184)), 29, WEATHERED if i % 2 else OLD_WOOD, flat=0.3)
     for z, x in ((46, 2), (128, 20)):
-        p.add(shapes.box(10, 220, 14, 0.1), "rusted_iron", (x, 0, z), (0, 11, 0))
+        growth.cut(p, (10, 220, 14), "rusted_iron", (x, 0, z), (0, 11, 0))
     for side in (-1, 1):
         beam(p, (26, side * 78, 140), (116, side * 78, 12), 11)
         forest.wagon_wheel(p, (30, side * 116, 34), 34, (0, 0, 0))
@@ -494,14 +510,16 @@ def pillory(seed):
     beam(p, (6, -72, -10), (6, -72, 150), 17)
     beam(p, (6, 72, -10), (6, 72, 150), 17)
     for z, h in ((109, 23), (133, 23)):
-        p.add(shapes.box(13, 164, h, 0.08), "wood_planks", (0, 0, z), (rng.uniform(-1, 1), 0, 0), tint=WEATHERED)
+        growth.cut(p, (13, 164, h), "wood_planks", (0, 0, z), (rng.uniform(-1, 1), 0, 0), tint=WEATHERED)
     for y in (-74, 74):
-        p.add(shapes.box(17, 9, 54, 0.05), "iron", (-1, y, 121), tint=IRON)
+        growth.cut(p, (17, 9, 54), "iron", (-1, y, 121), tint=IRON)
+        growth.nails(p, [(-9.5, y, z) for z in (102, 121, 140)], rng, 2.2, (0.19, 0.18, 0.21), (0, -90, 0))
+        foot_stones(p, rng, (6, y), 5, 17)
     dead = seed % 2
     joints = {"head": (-21, 0, 118 - 8 * dead), "neck": (-3, 0, 121), "hip": (52, rng.uniform(-6, 6), 94 - 24 * dead), "elbowL": (22, -36, 106), "elbowR": (22, 36, 106), "handL": (-14, -43, 121), "handR": (-14, 43, 121),
               "kneeL": (54 - 8 * dead, -14, 50 - 30 * dead), "kneeR": (58, 14, 46 - 26 * dead), "footL": (76 + 24 * dead, -15, 4), "footR": (84, 16, 4)}
     forest.body(p, joints, rng, RAGS[seed % 5], lost=("handL",) if seed % 3 == 2 else ())
-    p.add(shapes.rock(26, 32, 5, seed, 0.3, 8, 5), "flesh", (-28, 0, 2), smooth=True)
+    growth.lump(p, (-28, 0, 2), (26, 32, 5), growth.own_rng((seed, 0, 0), (1,)), tint=(0.5, 0.4, 0.42))
     return p
 
 
@@ -510,9 +528,10 @@ def stocks(seed):
     p, rng = Part(f"Stocks{seed}"), random.Random(seed + 2400)
     for y in (-150, 0, 150):
         beam(p, (-34, y, -12), (-34, y, 64), 16)
+        growth.strap(p, (17, 17), (-34, y, 34), rng, high=7)
     for z in (22, 45):
-        p.add(shapes.box(12, 330, 21, 0.08), "wood_planks", (-34, 0, z), (rng.uniform(-0.6, 0.6), 0, 0), tint=WEATHERED)
-    p.add(shapes.box(40, 320, 9, 0.1), "wood_planks", (40, 0, 36), tint=OLD_WOOD)
+        growth.cut(p, (12, 330, 21), "wood_planks", (-34, 0, z), (rng.uniform(-0.6, 0.6), 0, 0), tint=WEATHERED)
+    growth.cut(p, (40, 320, 9), "wood_planks", (40, 0, 36), tint=OLD_WOOD)
     for x in (28, 52):
         for y in (-140, 0, 140):
             beam(p, (x, y, -4), (x, y, 32), 10)
@@ -533,8 +552,8 @@ def shield(part, at, rot, army=CAME, size=1.0):
         for x, order, light in ((-7, 1, 1.0), (0, -1, 0.4)):
             tri = [place(x - (5 if x else 0), 0, 0), place(0, *a), place(0, *b)]
             part.face(tri[::order], [(0.1, 0.2), (0.2, 0.2), (0.2, 0.4)][::order], "wood_planks", [tuple(c * light * k for c in color) for k in (1.7, 0.95, 0.95)][::order])
-        part.add(shapes.tube([place(-1, *a), place(-1, *b)], [2.6 * size] * 2, 4), "iron", tint=(0.3, 0.3, 0.36))
-    part.add(shapes.ball(6 * size, 9 * size, 9 * size, 7, 5), "iron", place(-12, 0, 0), rot, tint=(0.5, 0.5, 0.56))
+        growth.turned(part, shapes.tube([place(-1, *a), place(-1, *b)], [2.6 * size] * 2, 7), "iron", tint=(0.3, 0.3, 0.36))
+    growth.turned(part, shapes.ball(6 * size, 9 * size, 9 * size, 10, 5), "iron", place(-12, 0, 0), rot, tint=(0.5, 0.5, 0.56))
 
 
 def sword(part, at, rot, length=92):
@@ -548,8 +567,8 @@ def sword(part, at, rot, length=92):
 
 def helmet(part, at, rng):
     rot = (rng.uniform(-30, 30), rng.uniform(40, 110), rng.uniform(0, 360))
-    part.add(shapes.lathe([(0, 0), (15, 0), (16, 9), (14, 20), (7, 27), (0, 30)], 9), "iron", at, rot, tint=(0.36, 0.36, 0.42))
-    part.add(shapes.lathe([(14, 1), (20, 0), (20, 3), (14, 4)], 9), "iron", at, rot, tint=(0.3, 0.26, 0.26))
+    growth.turned(part, shapes.lathe([(0, 0), (15, 0), (16, 9), (14, 20), (7, 27), (0, 30)], 14), "iron", at, rot, tint=(0.36, 0.36, 0.42))
+    growth.turned(part, shapes.lathe([(14, 1), (20, 0), (20, 3), (14, 4)], 14), "iron", at, rot, tint=(0.3, 0.26, 0.26))
 
 
 def litter(seed):
@@ -566,8 +585,8 @@ def litter(seed):
     for _ in range(2):
         x, y, a = *spot(), rng.uniform(0, 360)
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        p.add(shapes.tube([(x - c * 70, y - s * 70, 2), (x + c * 70, y + s * 70, 5)], [2.2, 2.2], 5), "wood_planks", tint=WEATHERED)
-        p.add(shapes.tube([(x + c * 68, y + s * 68, 5), (x + c * 78, y + s * 78, 5), (x + c * 100, y + s * 100, 5)], [2, 4.4, 0], 4), "iron", tint=(0.6, 0.6, 0.68))
+        growth.turned(p, shapes.tube([(x - c * 70, y - s * 70, 2), (x + c * 70, y + s * 70, 5)], [2.2, 2.2], 7), "wood_planks", tint=WEATHERED)
+        growth.turned(p, shapes.tube([(x + c * 68, y + s * 68, 5), (x + c * 78, y + s * 78, 5), (x + c * 100, y + s * 100, 5)], [2, 4.4, 0], 7), "iron", tint=(0.6, 0.6, 0.68))
     for _ in range(2):
         helmet(p, (*spot(), 12), rng)
     for _ in range(4):
@@ -578,10 +597,10 @@ def litter(seed):
 def shot(seed, size=46):
     """A stone that a catapult threw, in the hole that it made."""
     p, rng = Part(f"Shot{seed}"), random.Random(seed + 2440)
-    p.add(shapes.rock(size, size, size * 0.94, seed, 0.09, 11, 8), "cliff_rock", (0, 0, size * 0.5), tint=(0.95, 0.94, 1.02), shade=lambda z: 0.55 + 0.45 * min(1, max(0, (z + size) / size)))
+    growth.turned(p, shapes.rock(size, size, size * 0.94, seed, 0.05, 17, 11), "cliff_rock", (0, 0, size * 0.5), tint=(0.95, 0.94, 1.02), shade=lambda z: 0.55 + 0.45 * min(1, max(0, (z + size) / size)))
     for i in range(11):
         a, r, s = math.tau * i / 11 + rng.uniform(-0.2, 0.2), size * rng.uniform(1.15, 1.6), rng.uniform(12, 25)
-        p.add(shapes.rock(s, s * 1.2, s * 0.6, rng.randrange(999), 0.28, 7, 5), "cliff_rock", (math.cos(a) * r, math.sin(a) * r, 2), (rng.uniform(-20, 20), rng.uniform(-20, 20), math.degrees(a)), tint=(0.66, 0.58, 0.6))
+        growth.turned(p, shapes.rock(s, s * 1.2, s * 0.6, rng.randrange(999), 0.2, 9, 6), "cliff_rock", (math.cos(a) * r, math.sin(a) * r, 2), (rng.uniform(-20, 20), rng.uniform(-20, 20), math.degrees(a)), tint=(0.66, 0.58, 0.6))
     return p
 
 
@@ -591,7 +610,7 @@ def shot_pile():
     for level, n in ((0, 3), (1, 2)):
         for i in range(n):
             for j in range(n):
-                p.add(shapes.rock(31, 31, 30, rng.randrange(999), 0.09, 9, 7), "cliff_rock", ((i - (n - 1) / 2) * 58, (j - (n - 1) / 2) * 58, 28 + level * 43), tint=(0.94, 0.92, 1.0))
+                growth.turned(p, shapes.rock(31, 31, 30, rng.randrange(999), 0.045, 14, 9), "cliff_rock", ((i - (n - 1) / 2) * 58, (j - (n - 1) / 2) * 58, 28 + level * 43), tint=(0.94, 0.92, 1.0))
     for x, y, z in ((-98, 30, 0), (-92, -50, 0), (-4, 0, 96)):
         forest.severed_head(p, (x, y, z), rng, 1.05, rng.uniform(-40, 40), rng.uniform(-10, 30))
     return p
@@ -604,8 +623,8 @@ def torch(height=150):
     for i in range(6):
         a = math.tau * i / 6
         c, s = math.cos(a), math.sin(a)
-        p.add(shapes.tube([(c * 5, s * 5, height - 34), (c * 17, s * 17, height - 16), (c * 21, s * 21, height + 8)], [2.2, 2.2, 1.4], 4), "iron", tint=IRON)
-    p.add(shapes.lathe([(17, height - 11), (21, height - 11), (21, height - 6), (17, height - 6)], 9), "iron", tint=IRON)
+        growth.turned(p, shapes.tube([(c * 5, s * 5, height - 34), (c * 17, s * 17, height - 16), (c * 21, s * 21, height + 8)], [2.2, 2.2, 1.4], 7), "iron", tint=IRON)
+    growth.turned(p, shapes.lathe([(17, height - 11), (21, height - 11), (21, height - 6), (17, height - 6)], 14), "iron", tint=IRON)
     for i in range(7):
         a, r = rng.uniform(0, math.tau), rng.uniform(0, 12)
         p.add(shapes.rock(8, 8, 6, i, 0.3, 6, 4), "lamp", (math.cos(a) * r, math.sin(a) * r, height - 8 + rng.uniform(-2, 5)), tint=(1, 0.5, 0.2))
@@ -620,8 +639,8 @@ def banner_pole(seed, army, height=430):
     top = (rng.uniform(0, 14), lean, height)
     limb(p, [(0, 0, -14), (4, lean * 0.4, height * 0.5), top], [8, 6.6, 5], 6, tint=(0.8, 0.68, 0.66), rng=rng)
     tilt = rng.uniform(-9, 9)
-    p.add(shapes.tube([(top[0] - 9, top[1] - 70, height - 24 - tilt), (top[0] - 9, top[1] + 70, height - 24 + tilt)], [3.4, 3.4], 5), "wood_planks", tint=OLD_WOOD)
-    p.add(shapes.cone(8, 42, 4), "iron", top, tint=(0.6, 0.58, 0.62))
+    growth.turned(p, shapes.tube([(top[0] - 9, top[1] - 70, height - 24 - tilt), (top[0] - 9, top[1] + 70, height - 24 + tilt)], [3.4, 3.4], 7), "wood_planks", tint=OLD_WOOD)
+    growth.turned(p, shapes.cone(8, 42, 9), "iron", top, tint=(0.6, 0.58, 0.62))
     flag(p, army, (top[0] - 11, top[1], height - 26), 122, 250, rng, wave=15)
     foot_stones(p, rng, count=5, reach=18)
     return p
@@ -630,10 +649,10 @@ def banner_pole(seed, army, height=430):
 def wall_banner(seed, army, width=150, height=330):
     """Hangs on a wall. Origin at the wall, at the height of its rod."""
     p, rng = Part(f"WallBanner{'Came' if army == CAME else 'Held'}{seed}"), random.Random(seed + 2520)
-    p.add(shapes.tube([(-16, -width / 2 - 14, 0), (-16, width / 2 + 14, 0)], [4, 4], 6), "iron", tint=IRON)
+    growth.turned(p, shapes.tube([(-16, -width / 2 - 14, 0), (-16, width / 2 + 14, 0)], [4, 4], 8), "iron", tint=IRON)
     for y in (-width / 2 - 14, width / 2 + 14):
-        p.add(shapes.ball(7, 7, 7, 7, 5), "iron", (-16, y, 0), tint=IRON)
-        p.add(shapes.tube([(0, y * 0.9, 16), (-16, y * 0.9, 0)], [2.6, 2.6], 4), "iron", tint=IRON)
+        growth.turned(p, shapes.ball(7, 7, 7, 10, 5), "iron", (-16, y, 0), tint=IRON)
+        growth.turned(p, shapes.tube([(0, y * 0.9, 16), (-16, y * 0.9, 0)], [2.6, 2.6], 7), "iron", tint=IRON)
     flag(p, army, (-18, 0, -2), width, height, rng, 6, 9, 10)
     return p
 
@@ -659,7 +678,7 @@ def wall_hanged(seed, count=3, width=230):
     p, rng = Part(f"WallHanged{seed}"), random.Random(seed + 2560)
     for i in range(count):
         y = -width / 2 + width * (i + 0.5) / count + rng.uniform(-14, 14)
-        p.add(shapes.tube([(40, y, 8), (-6, y, 9), (-20, y, 0)], [2.8, 2.8, 2.6], 4), "tent_cloth", tint=ROPE)
+        growth.turned(p, shapes.tube([(40, y, 8), (-6, y, 9), (-20, y, 0)], [2.8, 2.8, 2.6], 7), "tent_cloth", tint=ROPE)
         hang_one(p, seed * 19 + i, (-20, y, 0), 96 + 68 * ((i * 2 + seed) % 3), rng.uniform(-20, 20), far=i % 2 == 1)
     return p
 
@@ -671,12 +690,12 @@ def cage(seed, drop=150):
     chain(p, (0, 0, 0), (0, 0, -drop), 0, 7)
     rings = ((8, -drop), (36, -drop - 30), (42, -drop - 92), (42, -drop - 150), (30, -drop - 172))
     for r, z in rings:
-        p.add(shapes.lathe([(r - 2.4, z - 3), (r + 2.4, z - 3), (r + 2.4, z + 3), (r - 2.4, z + 3)], 10), "iron", tint=IRON)
+        growth.hoop(p, (0, 0, z), r - 2.4, 5, 7, rng)
     for i in range(10):
         a = math.tau * i / 10
-        p.add(shapes.tube([(math.cos(a) * r, math.sin(a) * r, z) for r, z in rings], [2] * 5, 4), "iron", tint=IRON)
-    p.add(shapes.cylinder(30, 5, 30, 10), "rusted_iron", (0, 0, -drop - 176))
-    forest.corpse_into(p, (22, 0, -drop - 168), rng, rng.uniform(-20, 20), seat=True, lost=("footL",))
+        growth.turned(p, shapes.tube([(math.cos(a) * r, math.sin(a) * r, z) for r, z in rings], [2] * 5, 7), "iron", tint=IRON)
+    growth.turned(p, shapes.cylinder(30, 5, 30, 15), "rusted_iron", (0, 0, -drop - 176))
+    forest.corpse_into(p, (22, 0, -drop - 168), rng, rng.uniform(-20, 20), seat=True, lost=("footL",), lod=deadkit.HEAP)
     swing(p, first, 0)
     return p
 
@@ -697,22 +716,22 @@ def round_wall(part, at, radius, height, sides=18, top=None, base=0.0, ring=True
             part.face(quad, [(wide * u / size, (q[2] - base) / size) for u, q in zip((i, i + 1, i + 1, i), quad)], "wall_brick", [(c,) * 3 for c in light])
             if random.random() < 0.34:
                 a, z = math.tau * (i + 0.5) / sides, za[0] + (za[1] - za[0]) * random.random()
-                part.add(stone(15, random.uniform(38, 62), random.uniform(22, 30)), "wall_trim", (at[0] + math.cos(a) * radius, at[1] + math.sin(a) * radius, base + z), (0, 0, math.degrees(a)))
+                growth.cut(part, (15, random.uniform(38, 62), random.uniform(22, 30)), "wall_trim", (at[0] + math.cos(a) * radius, at[1] + math.sin(a) * radius, base + z), (0, 0, math.degrees(a)))
         a = math.tau * (i + 0.5) / sides
         yaw, c, s, z = math.degrees(a), math.cos(a), math.sin(a), (still(i) + still(i + 1)) / 2
         broken = z < height * 0.98
         for n in range(1 if broken else 2):
             lift = random.uniform(-16, 12) if broken else 14 + n * 32
-            part.add(stone(74, wide * (0.94 if n == 0 else 0.56), 34), "wall_trim", (at[0] + c * (radius - 22), at[1] + s * (radius - 22), base + z + lift), (random.uniform(-9, 9) * broken, random.uniform(-9, 9) * broken, yaw + random.uniform(-9, 9) * broken))
+            growth.cut(part, (74, wide * (0.94 if n == 0 else 0.56), 34), "wall_trim", (at[0] + c * (radius - 22), at[1] + s * (radius - 22), base + z + lift), (random.uniform(-9, 9) * broken, random.uniform(-9, 9) * broken, yaw + random.uniform(-9, 9) * broken))
         if not broken:
             # The crown stands on corbels
-            part.add(stone(34, wide * 0.42, 34, 0.08), "wall_trim", (at[0] + c * (radius + 12), at[1] + s * (radius + 12), base + z - 26), (0, 0, yaw))
-            part.add(stone(42, wide * 1.03, 30), "wall_trim", (at[0] + c * (radius + 16), at[1] + s * (radius + 16), base + z + 6), (0, 0, yaw))
+            growth.cut(part, (34, wide * 0.42, 34), "wall_trim", (at[0] + c * (radius + 12), at[1] + s * (radius + 12), base + z - 26), (0, 0, yaw))
+            growth.cut(part, (42, wide * 1.03, 30), "wall_trim", (at[0] + c * (radius + 16), at[1] + s * (radius + 16), base + z + 6), (0, 0, yaw))
             if i % 2:
-                part.add(stone(40, wide * 0.92, 62), "wall_trim", (at[0] + c * (radius + 14), at[1] + s * (radius + 14), base + z + 50), (0, 0, yaw))
+                growth.cut(part, (40, wide * 0.92, 62), "wall_trim", (at[0] + c * (radius + 14), at[1] + s * (radius + 14), base + z + 50), (0, 0, yaw))
         for level in ((0.02, 0.46) if ring else (0.02,)):
             if height * level < z - 40:
-                part.add(stone(26, wide * 1.04, 30 if level > 0.1 else 46), "wall_trim", (at[0] + c * radius, at[1] + s * radius, base + height * level + 14), (0, 0, yaw))
+                growth.cut(part, (26, wide * 1.04, 30 if level > 0.1 else 46), "wall_trim", (at[0] + c * radius, at[1] + s * radius, base + height * level + 14), (0, 0, yaw))
 
 
 def slit(part, at, yaw=0.0, high=92):
@@ -721,7 +740,7 @@ def slit(part, at, yaw=0.0, high=92):
     part.add(shapes.box(8, 15, high, 0.0), "iron", off(0, 0), (0, 0, yaw), tint=(0.02, 0.02, 0.03))
     part.add(shapes.box(8, 42, 13, 0.0), "iron", off(0, 8), (0, 0, yaw), tint=(0.02, 0.02, 0.03))
     for y, z, w, h in ((0, high / 2 + 13, 62, 24), (0, -high / 2 - 11, 62, 22), (-34, 34, 24, 26), (34, 38, 24, 26), (-34, -26, 22, 30), (34, -22, 22, 28)):
-        part.add(stone(17, w, h), "wall_trim", off(y, z), (0, 0, yaw))
+        growth.cut(part, (17, w, h), "wall_trim", off(y, z), (0, 0, yaw))
 
 
 def rubble_fan(part, at, reach, width, height, rng, count=90):
@@ -742,7 +761,7 @@ def fallen_wall(seed, length=230, height=150):
     river.turn(p, (rng.uniform(-10, 10), 58 + rng.uniform(-8, 8), 0), (-50, 0, 18))
     for _ in range(9):
         s = rng.uniform(0.6, 1.2)
-        p.add(stone(46 * s, 36 * s, 26 * s, 0.14), "wall_trim", (rng.uniform(-90, 110), rng.uniform(-length * 0.6, length * 0.6), 8), (rng.uniform(-22, 22), rng.uniform(-22, 22), rng.uniform(0, 360)))
+        growth.cut(p, (46 * s, 36 * s, 26 * s), "wall_trim", (rng.uniform(-90, 110), rng.uniform(-length * 0.6, length * 0.6), 8), (rng.uniform(-22, 22), rng.uniform(-22, 22), rng.uniform(0, 360)))
     return p
 
 
@@ -752,13 +771,13 @@ def portcullis(part, at, width, height, rng):
     count = round(width / 42)
     for i in range(count + 1):
         y, bent = y0 - width / 2 + width * i / count, 16 if i in (2, count - 3) else 0
-        part.add(shapes.box(13, 13, height, 0.12), "rusted_iron", (x, y, z0 + height / 2 + 24))
-        part.add(shapes.tube([(x, y, z0 + 30), (x - bent, y + bent * 0.5, z0 + 12), (x - bent * 1.4, y + bent, z0 - 22)], [9, 9, 0], 5), "rusted_iron")
+        growth.cut(part, (13, 13, height), "rusted_iron", (x, y, z0 + height / 2 + 24))
+        growth.turned(part, shapes.tube([(x, y, z0 + 30), (x - bent, y + bent * 0.5, z0 + 12), (x - bent * 1.4, y + bent, z0 - 22)], [9, 9, 0], 7), "rusted_iron")
     for k in range(round(height / 62)):
         z = z0 + 46 + k * 62
-        part.add(shapes.box(10, width, 12, 0.12), "rusted_iron", (x - 7, y0, z))
+        growth.cut(part, (10, width, 12), "rusted_iron", (x - 7, y0, z))
         for i in range(0, count + 1):
-            part.add(shapes.ball(4.5, 5, 5, 6, 4), "iron", (x - 14, y0 - width / 2 + width * i / count, z), tint=(0.34, 0.32, 0.36))
+            growth.turned(part, shapes.ball(4.5, 5, 5, 9, 4), "iron", (x - 14, y0 - width / 2 + width * i / count, z), tint=(0.34, 0.32, 0.36))
 
 
 GATE = {"half": 205, "spring": 330, "depth": 500, "radius": 215, "towers": 430, "wall": 720}
@@ -787,7 +806,7 @@ def gatehouse(part, at, rng):
         part.face(q[::side], [(v[0] / size, v[2] / size) for v in q][::side], "wall_brick", [(0.66,) * 3, (0.3,) * 3, (0.26,) * 3, (0.6,) * 3][::side])
         for k in range(9):
             z = 20 + k * 37
-            part.add(stone(70 if k % 2 else 54, 62 if k % 2 else 44, 35), "wall_trim", (x - 4, y + side * (half + 24), z), (0, 0, rng.uniform(-2, 2)))
+            growth.cut(part, (70 if k % 2 else 54, 62 if k % 2 else 44, 35), "wall_trim", (x - 4, y + side * (half + 24), z), (0, 0, rng.uniform(-2, 2)))
         round_wall(part, (x + 60, y + side * off), radius, high + 90, 18, (lambda a: 0.74 - 0.2 * math.sin(math.radians(a * 1.5 + 40))) if side < 0 else None)
         slit(part, (x + 62 - radius, y + side * off, 300), 0)
         slit(part, (x + 62 - radius, y + side * off, 540), 0, 80)
@@ -795,18 +814,18 @@ def gatehouse(part, at, rng):
     # A row of corbels and a gallery over the gate, from which they poured
     for k in range(9):
         t = -232 + 58 * k
-        part.add(stone(66, 30, 44, 0.08), "wall_trim", (x - 26, y + t, high - 128))
+        growth.cut(part, (66, 30, 44), "wall_trim", (x - 26, y + t, high - 128))
     for k in range(7):
-        part.add(stone(84, 78, 34), "wall_trim", (x - 32, y - 234 + 78 * k, high - 90), (0, 0, rng.uniform(-1, 1)))
+        growth.cut(part, (84, 78, 34), "wall_trim", (x - 32, y - 234 + 78 * k, high - 90), (0, 0, rng.uniform(-1, 1)))
     for k in range(7):
         if k not in (1, 4):
             for n in range(3 if k % 2 == 0 else 1):
-                part.add(stone(54, 74, 36), "wall_trim", (x - 46, y - 234 + 78 * k, high - 56 + n * 35), (0, 0, rng.uniform(-2, 2)))
+                growth.cut(part, (54, 74, 36), "wall_trim", (x - 46, y - 234 + 78 * k, high - 56 + n * 35), (0, 0, rng.uniform(-2, 2)))
     for k in range(8):
-        part.add(stone(70, 84, 32), "wall_trim", (x + 20, y - 280 + 80 * k, high + 12), (rng.uniform(-2, 2), 0, rng.uniform(-3, 3)))
+        growth.cut(part, (70, 84, 32), "wall_trim", (x + 20, y - 280 + 80 * k, high + 12), (rng.uniform(-2, 2), 0, rng.uniform(-3, 3)))
     # What was poured has run down the wall
     for t, long in ((-150, 150), (-96, 210), (118, 180), (164, 120)):
-        part.add(shapes.tube([(x - 3, y + t, high - 140), (x - 5, y + t + 5, high - 140 - long * 0.6), (x - 4, y + t + 2, high - 140 - long)], [11, 7, 1], 5), "flesh", tint=(0.34, 0.3, 0.32), smooth=True)
+        growth.turned(part, shapes.tube([(x - 3, y + t, high - 140), (x - 5, y + t + 5, high - 140 - long * 0.6), (x - 4, y + t + 2, high - 140 - long)], [11, 7, 1], 7), "flesh", tint=(0.34, 0.3, 0.32), smooth=True)
 
 
 # The keeper
@@ -832,52 +851,52 @@ def keeper(rng, wrists=((30, -232, 566), (30, 232, 580)), anchors=((360, -130, 5
     lump = lambda size, at, seed, tint=flesh, rough=0.08, material="skin", rot=(0, 0, 0): p.add(shapes.rock(*size, seed, rough, 13, 9), material, at, rot, tint=tint, smooth=True, shade=shade)
     for side in (-1, 1):
         limb(p, [(4, side * 46, 196), (-16, side * 58, 108), (4, side * 62, 22)], [47, 37, 27], 10, "tent_cloth", (0.44, 0.34, 0.34), 0.06, rng)
-        p.add(shapes.lathe([(33, 20), (40, 26), (43, 66), (38, 96), (33, 96)], 10), "rusted_iron", (0, side * 61, 0))
+        growth.turned(p, shapes.lathe([(33, 20), (40, 26), (43, 66), (38, 96), (33, 96)], 15), "rusted_iron", (0, side * 61, 0))
         lump((48, 31, 20), (-20, side * 64, 15), 3, (0.9, 0.8, 0.8), 0.1, "tent_cloth")
-        p.add(shapes.lathe([(28, 92), (46, 96), (46, 108), (28, 112)], 10), "iron", (-4, side * 60, 0), tint=(0.3, 0.27, 0.3))
+        growth.turned(p, shapes.lathe([(28, 92), (46, 96), (46, 108), (28, 112)], 15), "iron", (-4, side * 60, 0), tint=(0.3, 0.27, 0.3))
     lump((92, 104, 78), (4, 0, 224), 11)
     lump((86, 126, 88), (16, 0, 336), 12)
     lump((60, 92, 42), (22, 0, 404), 13, (0.84, 0.72, 0.7))
     # The open chest: a dark hollow with torn lips, ribs across it, and what is left behind them
-    p.add(shapes.ball(44, 66, 76, 12, 8), "flesh", (-44, 0, 320), tint=(0.34, 0.26, 0.28), smooth=True)
+    growth.turned(p, shapes.ball(44, 66, 76, 17, 8), "flesh", (-44, 0, 320), tint=(0.34, 0.26, 0.28), smooth=True)
     for i in range(12):
         a = math.tau * i / 12
         lump((17, 20, 19), (-66 + 10 * abs(math.cos(a)), math.sin(a) * 68, 320 + math.cos(a) * 78), 20 + i, (0.95, 0.8, 0.8), 0.3, "flesh")
-    p.add(shapes.ball(20, 24, 27, 9, 7), "crystal", (-66, 12, 330), tint=(0.8, 0.8, 0.8), smooth=True)
+    growth.turned(p, shapes.ball(20, 24, 27, 13, 7), "crystal", (-66, 12, 330), tint=(0.8, 0.8, 0.8), smooth=True)
     for i in range(5):
         z, reach = 272 + i * 25, 70 - abs(i - 2.2) * 6
         for side in (-1, 1):
             long = 0.5 if (i, side) in ((1, 1), (3, -1)) else 1.0
             path = [(-50, side * reach, z + 8), (-82, side * reach * 0.82, z + 6), (-102, side * reach * (0.82 - 0.38 * long), z + 2), (-106, side * reach * (0.82 - 0.68 * long), z - 3)]
-            p.add(shapes.tube(path, [8, 7.5, 6.5, 4], 7), "bone", tint=(1.1, 1.0, 0.92), smooth=True)
+            growth.turned(p, shapes.tube(path, [8, 7.5, 6.5, 4], 10), "bone", tint=(1.1, 1.0, 0.92), smooth=True)
     gut = [(-64 - 12 * math.sin(k * 0.9), 22 * math.sin(k * 1.5), 256 - k * 11) for k in range(9)]
-    p.add(shapes.tube(gut, [7] + [12, 10] * 3 + [9, 3], 8), "guts", smooth=True)
+    growth.turned(p, shapes.tube(gut, [7] + [12, 10] * 3 + [9, 3], 11), "guts", smooth=True)
     first = len(p.faces)
     for i, (y, z, size) in enumerate(((-52, 268, 74), (-30, 292, 58), (-10, 270, 88), (14, 292, 62), (34, 268, 80), (55, 290, 56), (-44, 318, 48), (40, 322, 50), (0, 318, 46))):
         x = -98 - 9 * (i % 2)
-        p.add(shapes.tube([(x + 4, y, z + 8), (x - 2, y, z - 2)], [2.4, 2.4], 4), "iron", tint=IRON)
+        growth.turned(p, shapes.tube([(x + 4, y, z + 8), (x - 2, y, z - 2)], [2.4, 2.4], 7), "iron", tint=IRON)
         key(p, (x - 3, y, z + 2), size, rng, ((0.85, 0.6, 0.3), (0.42, 0.42, 0.5), (0.7, 0.34, 0.24))[i % 3], (rng.uniform(-10, 10), 0, rng.uniform(-50, 50)))
     swing(p, first, 330)
     # Apron and belt
     forest.sheet(p, [(-84, -74, 236), (-84, 74, 236), (-92, 88, 54), (-92, -84, 44)], rng, 7, 6, 12, 0.03, (0.42, 0.2, 0.18), 34, 0.3)
-    p.add(shapes.tube([(4 + math.cos(k * math.tau / 16) * 90, math.sin(k * math.tau / 16) * 102, 236) for k in range(17)], [13] * 17, 6), "tent_cloth", tint=LEATHER)
-    p.add(shapes.box(14, 48, 40, 0.15), "rusted_iron", (-104, 0, 236))
+    growth.turned(p, shapes.tube([(4 + math.cos(k * math.tau / 16) * 90, math.sin(k * math.tau / 16) * 102, 236) for k in range(17)], [13] * 17, 8), "tent_cloth", tint=LEATHER)
+    growth.cut(p, (14, 48, 40), "rusted_iron", (-104, 0, 236))
     for y in (-58, 62):
         forest.severed_head(p, (-104, y, 186), rng, 1.25, rng.uniform(-20, 20), 8)
-        p.add(shapes.tube([(-98, y, 226), (-98, y, 244)], [2.4, 2.4], 4), "tent_cloth", tint=ROPE)
+        growth.turned(p, shapes.tube([(-98, y, 226), (-98, y, 244)], [2.4, 2.4], 7), "tent_cloth", tint=ROPE)
     # Arms, pulled up by the chains
     for side, wrist, anchor in zip((-1, 1), wrists, anchors):
         shoulder, elbow = (16, side * 124, 398), (-8, side * 212, 438)
         lump((50, 52, 48), shoulder, 30 + side)
-        p.add(shapes.tube([shoulder, tuple((a + b) / 2 + c for a, b, c in zip(shoulder, elbow, (-4, 0, 7))), elbow], [42, 45, 31], 10), "skin", tint=flesh, smooth=True)
-        p.add(shapes.tube([elbow, tuple((a + b) / 2 + c for a, b, c in zip(elbow, wrist, (-6, side * 9, 0))), wrist], [31, 35, 21], 10), "skin", tint=flesh, smooth=True)
+        growth.turned(p, shapes.tube([shoulder, tuple((a + b) / 2 + c for a, b, c in zip(shoulder, elbow, (-4, 0, 7))), elbow], [42, 45, 31], 14), "skin", tint=flesh, smooth=True)
+        growth.turned(p, shapes.tube([elbow, tuple((a + b) / 2 + c for a, b, c in zip(elbow, wrist, (-6, side * 9, 0))), wrist], [31, 35, 21], 14), "skin", tint=flesh, smooth=True)
         up = shapes._normal(shapes._sub(wrist, elbow))
         fist = tuple(a + b * 32 for a, b in zip(wrist, up))
         lump((27, 31, 28), fist, 40, (0.84, 0.68, 0.66), 0.12)
         for f in range(4):
-            p.add(shapes.ball(13, 9, 9, 7, 5), "skin", (fist[0] - 21, fist[1] - 22 + f * 15, fist[2] + 7), tint=(0.76, 0.6, 0.58), smooth=True)
+            growth.turned(p, shapes.ball(13, 9, 9, 10, 5), "skin", (fist[0] - 21, fist[1] - 22 + f * 15, fist[2] + 7), tint=(0.76, 0.6, 0.58), smooth=True)
         for t in (-12, 8):
-            p.add(shapes.tube([tuple(a + b * (t - 8) for a, b in zip(wrist, up)), tuple(a + b * (t + 8) for a, b in zip(wrist, up))], [30, 30], 10), "rusted_iron")
+            growth.turned(p, shapes.tube([tuple(a + b * (t - 8) for a, b in zip(wrist, up)), tuple(a + b * (t + 8) for a, b in zip(wrist, up))], [30, 30], 14), "rusted_iron")
         chain(p, tuple(a + b for a, b in zip(wrist, (8, 0, 0))), anchor, 12, 17, (0.28, 0.25, 0.28))
         chain(p, (-4 + 30, side * 100, 102), (150, side * 190, 4), 20, 13, (0.28, 0.25, 0.28))
     for i, (x, y, z) in enumerate(((-54, -98, 372), (-58, 96, 300), (-76, -62, 236), (-20, -176, 424), (-30, 190, 428), (-26, 226, 500), (-24, -222, 486))):
@@ -885,21 +904,21 @@ def keeper(rng, wrists=((30, -232, 566), (30, 232, 580)), anchors=((360, -130, 5
         arrow(p, (x - 4, y + 8, z), -rng.uniform(60, 86), rng.uniform(-40, 40), 54)
     for i in range(3):
         a = -0.6 + i * 0.6
-        p.add(shapes.tube([(16 - 18 * math.cos(a), 140 + 26 * math.sin(a) + 10, 434), (10 - 34 * math.cos(a), 158 + 50 * math.sin(a), 494)], [12, 0], 6), "rusted_iron")
-    p.add(shapes.dome(60, 62, 50, 11, 4), "rusted_iron", (16, 134, 406), (-28, 0, 0))
+        growth.turned(p, shapes.tube([(16 - 18 * math.cos(a), 140 + 26 * math.sin(a) + 10, 434), (10 - 34 * math.cos(a), 158 + 50 * math.sin(a), 494)], [12, 0], 8), "rusted_iron")
+    growth.turned(p, shapes.dome(60, 62, 50, 15, 4), "rusted_iron", (16, 134, 406), (-28, 0, 0))
     chain(p, (-74, -108, 410), (-104, 74, 262), 6, 12, (0.3, 0.27, 0.3))
     # The hood, sunk on his chest, and the noose that did not hold him
-    p.add(shapes.lathe([(0, -48), (38, -44), (50, -18), (47, 12), (33, 40), (17, 62), (0, 86)], 12), "cloth", (-34, 0, 456), (0, -20, 0), tint=(0.3, 0.3, 0.34), shade=lambda z: 0.7 + 0.5 * min(1, max(0, (z + 40) / 90)), smooth=True)
-    p.add(shapes.lathe([(40, -56), (70, -50), (76, -30), (46, -14)], 12), "cloth", (-12, 0, 458), (0, -14, 0), tint=(0.24, 0.24, 0.28))
+    growth.turned(p, shapes.lathe([(0, -48), (38, -44), (50, -18), (47, 12), (33, 40), (17, 62), (0, 86)], 18), "cloth", (-34, 0, 456), (0, -20, 0), tint=(0.3, 0.3, 0.34), shade=lambda z: 0.7 + 0.5 * min(1, max(0, (z + 40) / 90)), smooth=True)
+    growth.turned(p, shapes.lathe([(40, -56), (70, -50), (76, -30), (46, -14)], 18), "cloth", (-12, 0, 458), (0, -14, 0), tint=(0.24, 0.24, 0.28))
     for y in (-18, 18):
-        p.add(shapes.ball(6, 12, 9, 8, 5), "iron", (-80, y, 446), tint=(0.02, 0.01, 0.02), smooth=True)
-        p.add(shapes.ball(4, 5, 4.4, 7, 5), "crystal", (-85, y, 445), smooth=True)
+        growth.turned(p, shapes.ball(6, 12, 9, 11, 5), "iron", (-80, y, 446), tint=(0.02, 0.01, 0.02), smooth=True)
+        growth.turned(p, shapes.ball(4, 5, 4.4, 10, 5), "crystal", (-85, y, 445), smooth=True)
     for k in range(4):
-        p.add(shapes.tube([(-78, -12 + k * 8, 426), (-78, -12 + k * 8 + 1, 408)], [1.8, 1.8], 4), "tent_cloth", tint=ROPE)
+        growth.turned(p, shapes.tube([(-78, -12 + k * 8, 426), (-78, -12 + k * 8 + 1, 408)], [1.8, 1.8], 7), "tent_cloth", tint=ROPE)
     ring = [(-12 + math.cos(a) * 66, math.sin(a) * 66, 416 + 9 * math.cos(a + 2)) for a in (math.tau * i / 14 for i in range(15))]
-    p.add(shapes.tube(ring, [9] * 15, 6), "tent_cloth", tint=ROPE)
+    growth.turned(p, shapes.tube(ring, [9] * 15, 8), "tent_cloth", tint=ROPE)
     first = len(p.faces)
-    p.add(shapes.tube([(-74, 20, 414), (-96, 30, 390), (-100, 34, 330), (-98, 38, 282)], [9, 8, 8, 6], 6), "tent_cloth", tint=ROPE)
+    growth.turned(p, shapes.tube([(-74, 20, 414), (-96, 30, 390), (-100, 34, 330), (-98, 38, 282)], [9, 8, 8, 6], 8), "tent_cloth", tint=ROPE)
     swing(p, first, 414)
     return p
 
@@ -908,7 +927,7 @@ def great_axe():
     """The Gatekeeper's axe, 430 long, sunk into a block. The block is at the origin."""
     p, rng = Part("GreatAxe"), random.Random(2660)
     limb(p, [(0, 0, -12), (0, 0, 34), (4, 2, 78)], [84, 72, 66], 12, rough=0.1, rng=rng)
-    p.add(shapes.cylinder(62, 5, 60, 12), "wood_planks", (4, 2, 76), tint=(0.9, 0.6, 0.55))
+    growth.turned(p, shapes.cylinder(62, 5, 60, 18), "wood_planks", (4, 2, 76), tint=(0.9, 0.6, 0.55))
     p.add(shapes.rock(50, 56, 7, 5, 0.3, 10, 5), "flesh", (-4, 0, 80), smooth=True)
     tilt = (30, 0, 12)
     put = lambda shape, material, offset, tint=(1, 1, 1): p.add(([tuple(a + b for a, b in zip(v, offset)) for v in shape[0]], shape[1]), material, (0, 0, 84), tilt, tint=tint)

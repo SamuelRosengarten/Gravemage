@@ -1,0 +1,5 @@
+# After worldend: the next night. The player wakes up at the first fire, all seals hold again, and what was found stays found.
+6 shot showui filename="@OUT@/1-next-night.png"
+7 rpg.Key M
+9 shot showui filename="@OUT@/2-map.png"
+10 quit

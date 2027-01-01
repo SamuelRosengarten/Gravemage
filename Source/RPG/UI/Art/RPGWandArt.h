@@ -5,7 +5,7 @@
 #include "UI/Art/RPGArtPainter.h"
 
 /**
- * Wands, drawn with FRPGArtPainter wherever they appear: the toolbar, the bag, tooltips and the crafting table.
+ * Wands, drawn with FRPGArtPainter wherever they appear: the bag, tooltips and the crafting table.
  *
  *     const FRPGWandLook Look = FRPGWandLook::FromItem(ItemRow, SpellRow, Data); // any wand, merged ones too
  *     RPGWandArt::DrawWand(Painter, Look, X, Y, 40);                             // any size of 16 or more
@@ -41,29 +41,6 @@ struct FRPGWandLook
 	static FRPGWandLook FromItem(const FRPGItemRow& Row, const FRPGSpellRow* Spell = nullptr, const URPGDataSubsystem* Data = nullptr);
 };
 
-/** One slot of the toolbar, as the gameplay describes it. */
-struct FRPGWandSlotView
-{
-	bool bLocked = false;
-	/** Shown on a locked slot. */
-	int32 UnlockLevel = 0;
-	/** False for an open slot without a wand. */
-	bool bHasWand = false;
-	FName ItemId;
-	FRPGWandLook Look;
-	/** The attack. Only read while drawing. */
-	const FRPGSpellRow* Spell = nullptr;
-	/** False also for a blow that would be plain. */
-	bool bEnoughMana = true;
-	/** Without enough the blow is plain instead of refused. */
-	bool bPlainBlows = false;
-	/** What the attack costs, and of what. 0 shows nothing. */
-	int32 Cost = 0;
-	FLinearColor CostColor = FLinearColor::White;
-	float CooldownRemaining = 0.f;
-	float CooldownTotal = 0.f;
-};
-
 /** Everything a tooltip says about a wand. */
 struct FRPGWandCard
 {
@@ -91,8 +68,6 @@ struct FRPGTableLayout
 
 namespace RPGWandArt
 {
-	/** A toolbar slot with its frame. The picture of 40 starts at 5. */
-	constexpr int32 SlotSize = 50;
 	constexpr int32 CardWidth = 204;
 	constexpr int32 TableWidth = 364;
 	constexpr int32 TableHeight = 134;
@@ -106,11 +81,6 @@ namespace RPGWandArt
 	 */
 	void DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, int32 X, int32 Y, int32 Size, float Glow = 1.f,
 		const FLinearColor& Tint = FLinearColor::White);
-
-	/** Time makes the head breathe. SinceReady is how long ago the cooldown ended, in seconds, for the flare. */
-	void DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 X, int32 Y, float Time, float SinceReady);
-	/** The cost of an attack, or that it would be plain, against a right edge. */
-	void DrawPrice(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 Right, int32 Y);
 
 	/** Height of the tooltip. Its width is CardWidth. */
 	int32 MeasureCard(const FRPGWandCard& Card);

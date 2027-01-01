@@ -116,6 +116,12 @@ namespace RPGSavePrivate
 			Save->ClassId = RPGClasses::GetDefaultClass();
 			Save->SaveVersion = 5;
 		}
+		if (Save->SaveVersion == 5)
+		{
+			// The areas have become the places of one world. Everyone begins at its camp, and the dead bosses stay dead.
+			Save->LastZone = NAME_None;
+			Save->SaveVersion = 6;
+		}
 		return Save;
 	}
 
