@@ -340,5 +340,13 @@
 		"Twist": "ThermalShock",
 		"DamageScale": 1,
 		"ManaScale": 1
-	}
+	},
+	{"Id": "Needlework", "DisplayName": "Fine Needlework", "Description": "The threads may come back to the same enemy, again and again.", "Ingredients": ["CatsCradle", "NailSpray"], "Twist": "ChainReturns", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "HangingQueue", "DisplayName": "Queue for the Gallows", "Description": "The arm goes through the whole queue.", "Ingredients": ["HelpingHand", "ShortDrop"], "Twist": "Pierce", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "WrappedForLater", "DisplayName": "Wrapped for Later", "Description": "Enemies that are already slowed crack open and take 60% more.", "Ingredients": ["Gravestone", "SilkSpindle"], "Twist": "ThermalShock", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "LongWayDown", "DisplayName": "The Long Way Down", "Description": "The ground breaks a second time.", "Ingredients": ["DropIn", "SplitTheRoad"], "Twist": "Aftershock", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "StickyEnd", "DisplayName": "A Sticky End", "Description": "Enemies that are already slowed crack open and take 60% more.", "Ingredients": ["BurstSac", "FirmRefusal"], "Twist": "ThermalShock", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "FullHouse", "DisplayName": "Full House at the Gallows", "Description": "Every piece of timber hits twice.", "Ingredients": ["FallingGallows", "HeadOnAPlatter"], "Twist": "Aftershock", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "LittleOnes", "DisplayName": "Feeding the Little Ones", "Description": "Enemies that burn, bleed or rot take half as much again.", "Ingredients": ["ApothecarysDose", "WidowsPounce"], "Twist": "Hemorrhage", "DamageScale": 1, "ManaScale": 1},
+	{"Id": "NoFarewells", "DisplayName": "No Time for Farewells", "Description": "Every kill takes three seconds off its cooldown.", "Ingredients": ["EarlyObituary", "Trapdoor"], "Twist": "RefundOnKill", "DamageScale": 1, "ManaScale": 1}
 ]

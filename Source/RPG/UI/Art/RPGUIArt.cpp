@@ -195,6 +195,80 @@ FString FRPGUIArt::GetReferencerName() const
 	return TEXT("FRPGUIArt");
 }
 
+FRPGHudArt& FRPGHudArt::Get(int32 PixelScale)
+{
+	// Never deleted, like FRPGUIArt.
+	static FRPGHudArt* Instances[3] = {};
+	// Whole steps only: 4K shows the pixels of 1080p as squares of two.
+	const int32 Wanted = PixelScale % 3 == 0 ? 3 : PixelScale % 2 == 0 ? 2 : 1;
+	FRPGHudArt*& Instance = Instances[Wanted - 1];
+	if (!Instance)
+	{
+		Instance = new FRPGHudArt(Wanted);
+	}
+	return *Instance;
+}
+
+FRPGHudArt::FRPGHudArt(int32 InDetail)
+	: Detail(InDetail)
+{
+	Load();
+	FCoreDelegates::OnEnginePreExit.AddRaw(this, &FRPGHudArt::Release);
+}
+
+void FRPGHudArt::Load()
+{
+	using namespace RPGUIArtPrivate;
+
+	const FString Folder = FPaths::ProjectContentDir() / TEXT("UI");
+	const FString Key = FString::Printf(TEXT("x%d"), Detail);
+	FString Text;
+	TSharedPtr<FJsonObject> Root;
+	const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+	UTexture2D* Loaded = nullptr;
+	if (FFileHelper::LoadFileToString(Text, *(Folder / TEXT("hud.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root)
+		&& Root.IsValid() && Root->TryGetArrayField(Key, Rows))
+	{
+		Loaded = LoadPicture(Folder / FString::Printf(TEXT("hud_%s.png"), *Key));
+	}
+	if (!Loaded)
+	{
+		UE_LOG(LogRPG, Warning, TEXT("HUD art missing or damaged in %s. Run Tools/UI/make_hud.py."), *Folder);
+		return;
+	}
+	for (const TSharedPtr<FJsonValue>& Value : *Rows)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Row = nullptr;
+		if (Value.IsValid() && Value->TryGetArray(Row) && Row->Num() == 7)
+		{
+			Sprites.Add(FName(*(*Row)[0]->AsString()), ReadSprite(*Row, 1));
+		}
+	}
+	Texture = Loaded;
+	TextureSize = FVector2f(static_cast<float>(Loaded->GetSizeX()), static_cast<float>(Loaded->GetSizeY()));
+	ShowInBrush(Brush, Loaded, TextureSize);
+	bReady = Sprites.Num() > 0;
+}
+
+void FRPGHudArt::Release()
+{
+	bReady = false;
+	Sprites.Empty();
+	Brush.SetResourceObject(nullptr);
+	Texture = nullptr;
+	UnregisterGCObject();
+}
+
+void FRPGHudArt::AddReferencedObjects(FReferenceCollector& Collector)
+{
+	Collector.AddReferencedObject(Texture);
+}
+
+FString FRPGHudArt::GetReferencerName() const
+{
+	return TEXT("FRPGHudArt");
+}
+
 FRPGUIPicture::FRPGUIPicture(const FString& FileName)
 {
 	const FString Path = FPaths::ProjectContentDir() / TEXT("UI") / FileName;

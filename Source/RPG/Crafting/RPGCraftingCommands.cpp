@@ -3,6 +3,7 @@
 #if !UE_BUILD_SHIPPING
 
 #include "Core/RPGDataSubsystem.h"
+#include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGStatsComponent.h"
 #include "Crafting/RPGSpellFusion.h"
@@ -12,7 +13,9 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Loot/RPGInventoryComponent.h"
+#include "Magic/RPGSpellCombat.h"
 #include "Magic/RPGWandBeltComponent.h"
+#include "Oaths/RPGOathComponent.h"
 #include "RPG.h"
 
 namespace RPGCraftingDev
@@ -27,6 +30,56 @@ namespace RPGCraftingDev
 	{
 		const APawn* Player = GetPlayerPawn(World);
 		return Player ? Player->FindComponentByClass<URPGInventoryComponent>() : nullptr;
+	}
+
+	URPGOathComponent* GetOaths(const UWorld* World)
+	{
+		const APawn* Player = GetPlayerPawn(World);
+		return Player ? Player->FindComponentByClass<URPGOathComponent>() : nullptr;
+	}
+
+	/** In a fight the sworn weapon stays on its key. Scripts do not wait for the end of it. */
+	void StopFight(const UWorld* World)
+	{
+		if (URPGOathComponent* Oaths = GetOaths(World))
+		{
+			Oaths->EndFight(false);
+		}
+	}
+
+	/** Changes the sworn weapon and logs what it has become. */
+	void EditSworn(const UWorld* World, TFunctionRef<void(const URPGDataSubsystem&, FRPGItemRow&)> Edit)
+	{
+		URPGInventoryComponent* Inventory = GetInventory(World);
+		const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+		const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
+		if (Data && Sworn)
+		{
+			Inventory->EditWand(Sworn->Id, [Data, &Edit](FRPGItemRow& Row) { Edit(*Data, Row); });
+		}
+	}
+
+	FString JoinIds(const TArray<FName>& Ids)
+	{
+		return FString::JoinBy(Ids, TEXT(" "), [](const FName& Id) { return Id.ToString(); });
+	}
+
+	void LogOath(const UWorld* World)
+	{
+		const URPGInventoryComponent* Inventory = GetInventory(World);
+		const URPGOathComponent* Oaths = GetOaths(World);
+		const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
+		if (!Oaths || !Sworn)
+		{
+			return;
+		}
+		const FRPGOathView View = Oaths->GetOath();
+		const FRPGWandProps& Wand = Sworn->Wand;
+		UE_LOG(LogRPG, Display, TEXT("Oath: %s | %s, %s | fervour %d and %d%%, danger %d%% | kept %d, broken %d of %d | %s"), *Sworn->DisplayName, *View.OathId.ToString(),
+			*StaticEnum<ERPGOathState>()->GetNameStringByValue(static_cast<int64>(View.State)), View.Fervour, FMath::RoundToInt(View.FervourProgress * 100.f),
+			FMath::RoundToInt(View.Danger * 100.f), View.KeptFights, View.BrokenFights, View.FightsNeeded, Oaths->IsInFight() ? TEXT("in a fight") : TEXT("no fight"));
+		UE_LOG(LogRPG, Display, TEXT("Oath: generation %d%s | honours [%s] redeemed [%s] shames [%s] | asleep [%s] [%s]"), Wand.Generation, Wand.bProven ? TEXT(", proven") : TEXT(""),
+			*JoinIds(Wand.Honours), *JoinIds(Wand.Redeemed), *JoinIds(Wand.Shames), *JoinIds(Wand.SleepingHonours), *JoinIds(Wand.SleepingAttacks));
 	}
 
 	/** Full mana and no cooldowns, so that a script can fire at once. */
@@ -92,6 +145,7 @@ namespace RPGCraftingDev
 			{
 				return;
 			}
+			StopFight(World);
 			const FName WandId = GiveBase(*Inventory, *Data, Args[0]);
 			if (!WandId.IsNone() && Args.IsValidIndex(1))
 			{
@@ -112,6 +166,7 @@ namespace RPGCraftingDev
 				return;
 			}
 
+			StopFight(World);
 			TArray<FName> Wands;
 			if (Args.Num() >= 3)
 			{
@@ -157,6 +212,7 @@ namespace RPGCraftingDev
 	FAutoConsoleCommandWithWorldAndArgs TakeApartCommand(TEXT("rpg.TakeApart"), TEXT("rpg.TakeApart <Slot 1-6>. Splits the merged wand on this key"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
+			StopFight(World);
 			URPGInventoryComponent* Inventory = GetInventory(World);
 			const bool bDone = Inventory && Inventory->TakeApart(Inventory->GetBeltWandId(ParseSlot(Args, 0)));
 			UE_LOG(LogRPG, Display, TEXT("rpg.TakeApart: %s"), bDone ? TEXT("both wands are back") : TEXT("nothing to take apart"));
@@ -165,6 +221,7 @@ namespace RPGCraftingDev
 	FAutoConsoleCommandWithWorldAndArgs ResetWandsCommand(TEXT("rpg.ResetWands"), TEXT("Throws all wands away and gives the two of a new game"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
+			StopFight(World);
 			if (URPGInventoryComponent* Inventory = GetInventory(World))
 			{
 				Inventory->ResetWands();
@@ -189,6 +246,157 @@ namespace RPGCraftingDev
 				}
 			}
 			if (Args.IsEmpty() || !Inventory->IsCraftingOpen())
+			{
+				Inventory->ToggleCrafting();
+			}
+		}));
+
+	// Oaths. All of them mean the sworn weapon, the one on the first key
+
+	FAutoConsoleCommandWithWorldAndArgs OathCommand(TEXT("rpg.Oath"), TEXT("Logs the oath, the fight and the family of the sworn weapon"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World) { LogOath(World); }));
+
+	FAutoConsoleCommandWithWorldAndArgs SwearCommand(TEXT("rpg.Swear"), TEXT("rpg.Swear <OathId|none>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			StopFight(World);
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
+			if (Sworn && Args.Num() == 1 && !Inventory->SwearOath(Sworn->Id, Args[0] == TEXT("none") ? FName() : FName(*Args[0])))
+			{
+				UE_LOG(LogRPG, Warning, TEXT("rpg.Swear: '%s' cannot swear '%s', or has done so"), *Sworn->DisplayName, *Args[0]);
+			}
+			LogOath(World);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs OathFightsCommand(TEXT("rpg.OathFights"), TEXT("rpg.OathFights <Kept> <Broken>. Counts so many fights, and gives the honours and shames that come of them"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			EditSworn(World, [&Args](const URPGDataSubsystem& Data, FRPGItemRow& Row)
+			{
+				for (int32 Kind = 0; Kind < 2; ++Kind)
+				{
+					const int32 Number = Args.IsValidIndex(Kind) ? FMath::Clamp(FCString::Atoi(*Args[Kind]), 0, 30) : 0;
+					for (int32 Index = 0; Index < Number; ++Index)
+					{
+						RPGWandCraft::CountFight(Data, Row, Kind == 0);
+					}
+				}
+			});
+			LogOath(World);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs DeedCommand(TEXT("rpg.Deed"), TEXT("rpg.Deed <honour|shame|redeemed|clear> [OathId]. Gives it at once"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const FString Kind = Args.Num() > 0 ? Args[0] : FString();
+			const FName OathId = Args.Num() > 1 ? FName(*Args[1]) : FName();
+			EditSworn(World, [&Kind, OathId](const URPGDataSubsystem& Data, FRPGItemRow& Row)
+			{
+				FRPGWandProps& Wand = Row.Wand;
+				for (TArray<FName>* Ids : { &Wand.Honours, &Wand.Shames, &Wand.Redeemed })
+				{
+					if (Kind == TEXT("clear"))
+					{
+						Ids->Reset();
+					}
+					else
+					{
+						Ids->Remove(OathId);
+					}
+				}
+				if (Kind == TEXT("honour"))
+				{
+					Wand.Honours.Add(OathId);
+				}
+				else if (Kind == TEXT("shame"))
+				{
+					Wand.Shames.Add(OathId);
+				}
+				else if (Kind == TEXT("redeemed"))
+				{
+					Wand.Redeemed.Add(OathId);
+				}
+			});
+			LogOath(World);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs FervourCommand(TEXT("rpg.Fervour"), TEXT("rpg.Fervour <0-3>. Begins a fight and goes to this step"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (URPGOathComponent* Oaths = GetOaths(World))
+			{
+				Oaths->ForceFervour(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 3) : 3);
+			}
+			MakeReady(World);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs BreakOathCommand(TEXT("rpg.BreakOath"), TEXT("Breaks the oath in this fight"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (URPGOathComponent* Oaths = GetOaths(World))
+			{
+				Oaths->BreakOath();
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs ForgeHeirCommand(TEXT("rpg.ForgeHeir"), TEXT("rpg.ForgeHeir <Slot> <Slot>. The weapons of these two keys have an heir"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			StopFight(World);
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+			if (Inventory && Data)
+			{
+				LogWand(*Data, Inventory->MergeWands(Inventory->GetBeltWandId(ParseSlot(Args, 0)), Inventory->GetBeltWandId(ParseSlot(Args, 1))));
+				LogOath(World);
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs WoundCommand(TEXT("rpg.Wound"), TEXT("rpg.Wound <Share>. The nearest enemy wounds the player down to this share of health, even through rpg.God"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			APawn* Player = GetPlayerPawn(World);
+			URPGHealthComponent* Health = URPGHealthComponent::Find(Player);
+			if (!Health)
+			{
+				return;
+			}
+			const float Share = Args.Num() > 0 ? FMath::Clamp(FCString::Atof(*Args[0]), 0.05f, 1.f) : 0.9f;
+			FRPGDamageInfo Info;
+			Info.Amount = FMath::Max(1.f, Health->GetHealth() - Health->GetMaxHealth() * Share) * (100.f + FMath::Max(0.f, Health->Armor)) / 100.f;
+			Info.SourceTeam = ERPGTeam::Enemy;
+			Info.SourceId = TEXT("Console");
+			Info.HitLocation = Player->GetActorLocation();
+			if (AActor* Attacker = RPGSpellCombat::FindNearest(World, Player->GetActorLocation(), 900.f, TArray<const AActor*>()))
+			{
+				Info.Instigator = Attacker;
+				Info.Knockback = (Player->GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D() * 500.0;
+			}
+			const TMap<ERPGElement, float> Resistances = Health->Resistances;
+			const bool bProtected = Health->IsInvulnerable();
+			Health->Resistances.Reset();
+			Health->SetInvulnerable(false);
+			Health->ApplyDamage(Info);
+			Health->SetInvulnerable(bProtected);
+			Health->Resistances = Resistances;
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs AnvilCommand(TEXT("rpg.Anvil"), TEXT("rpg.Anvil <oath|heir|family> [Slot] [Slot]. Opens this page of the anvil, with the weapons of these keys on it"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			if (!Inventory || Args.IsEmpty())
+			{
+				return;
+			}
+			StopFight(World);
+			Inventory->SetAnvilPage(Args[0] == TEXT("heir") ? 1 : Args[0] == TEXT("family") ? 2 : 0);
+			for (int32 Index = 0; Index < 2 && Args.Num() > 1; ++Index)
+			{
+				Inventory->SetCraftSocket(Index, Inventory->GetBeltWandId(ParseSlot(Args, Index + 1)));
+			}
+			if (!Inventory->IsCraftingOpen())
 			{
 				Inventory->ToggleCrafting();
 			}

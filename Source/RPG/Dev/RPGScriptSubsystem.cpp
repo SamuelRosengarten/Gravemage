@@ -1,13 +1,16 @@
 #include "Dev/RPGScriptSubsystem.h"
 
+#include "Containers/Ticker.h"
 #include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGZoomComponent.h"
 #include "Dev/RPGAutoplay.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -157,6 +160,17 @@ namespace RPGDev
 			}
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs ZoomCommand(TEXT("rpg.Zoom"), TEXT("rpg.Zoom <0.75 to 1.8>, 1.35 is the usual view"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const APawn* Player = FindPlayer(World);
+			URPGZoomComponent* Zoom = Player ? Player->FindComponentByClass<URPGZoomComponent>() : nullptr;
+			if (Zoom && Args.Num() == 1)
+			{
+				Zoom->SetZoom(FCString::Atof(*Args[0]), false);
+			}
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs KillCommand(TEXT("rpg.Kill"), TEXT("rpg.Kill <Player|Enemies>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
@@ -181,6 +195,31 @@ namespace RPGDev
 				if (IsValid(Health))
 				{
 					Health->ApplyDamage(Info);
+				}
+			}
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs KeyCommand(TEXT("rpg.Key"), TEXT("rpg.Key <Key> [Seconds]. Presses a key or a mouse button the way a key is pressed, so that menus and the game hear it. Seconds: held that long"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			const FKey Key(Args.Num() > 0 ? FName(*Args[0]) : NAME_None);
+			if (Key.IsValid() && FSlateApplication::IsInitialized())
+			{
+				const FKeyEvent Event(Key, FModifierKeysState(), static_cast<int32>(0), false, 0u, 0u);
+				FSlateApplication::Get().ProcessKeyDownEvent(Event);
+				const float Hold = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 0.f;
+				if (Hold > 0.f)
+				{
+					// The core ticker, because the game may be paused.
+					FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Event](float)
+					{
+						FSlateApplication::Get().ProcessKeyUpEvent(Event);
+						return false;
+					}), Hold);
+				}
+				else
+				{
+					FSlateApplication::Get().ProcessKeyUpEvent(Event);
 				}
 			}
 		}));

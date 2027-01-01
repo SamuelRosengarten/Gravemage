@@ -1,9 +1,11 @@
 #include "UI/RPGHUD.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Crafting/SRPGCraftingPanel.h"
@@ -37,6 +39,8 @@ namespace RPGHudPrivate
 	constexpr float XPSpeed = 1.6f;
 	/** Quicker wands would flare all the time. */
 	constexpr float MinFlareCooldown = 0.6f;
+	/** What enemies lost drains from their bars, as a share per second. */
+	constexpr float FoeTrailSpeed = 0.6f;
 
 	template <typename InterfaceType>
 	const InterfaceType* FindOnPawn(const APawn* Pawn)
@@ -189,6 +193,11 @@ const IRPGProgressSource* ARPGHUD::GetProgressSource() const
 	return RPGHudPrivate::FindOnPawn<IRPGProgressSource>(GetOwningPawn());
 }
 
+const IRPGOathSource* ARPGHUD::GetOathSource() const
+{
+	return RPGHudPrivate::FindOnPawn<IRPGOathSource>(GetOwningPawn());
+}
+
 void ARPGHUD::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -201,6 +210,8 @@ void ARPGHUD::Tick(float DeltaSeconds)
 	TrackWandCooldowns();
 	TrackManaNeeded();
 	TrackExperience(RealDelta);
+	TrackOath(RealDelta);
+	TrackFoes(RealDelta);
 
 	if (const URPGHealthComponent* Health = GetPlayerHealth())
 	{
@@ -225,7 +236,16 @@ void ARPGHUD::Tick(float DeltaSeconds)
 	if (const URPGStatsComponent* Stats = GetPlayerStats())
 	{
 		State.Mana = FMath::FInterpTo(State.Mana, Stats->GetMana() / FMath::Max(1.f, Stats->GetMaxMana()), RealDelta, 12.f);
-		ShowRestored(Stats->GetMana(), Stats->GetMaxMana(), LastMana, LastMaxMana, ERPGNumberStyle::Mana);
+		const float Change = Stats->GetMana() - LastMana;
+		if (Change < -0.5f && !Stats->AllowsPlainBlows())
+		{
+			State.ManaSpentTime = Now;
+		}
+		else if (Change > 2.f && Stats->AllowsPlainBlows())
+		{
+			State.ManaGainedTime = Now;
+		}
+		ShowRestored(Stats->GetMana(), Stats->GetMaxMana(), LastMana, LastMaxMana, ERPGNumberStyle::Resource);
 	}
 	if (State.bDead)
 	{
@@ -248,6 +268,22 @@ void ARPGHUD::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, floa
 	if (bOnPlayer)
 	{
 		State.PlayerHitTime = GetRealTime();
+	}
+
+	const URPGHealthComponent* VictimHealth = bOnPlayer ? nullptr : URPGHealthComponent::Find(Victim);
+	if (VictimHealth && VictimHealth->Team == ERPGTeam::Enemy && State.Boss != Victim)
+	{
+		FRPGHudState::FFoeBar* Bar = State.Foes.FindByPredicate([Victim](const FRPGHudState::FFoeBar& Each) { return Each.Actor == Victim; });
+		if (!Bar && State.Foes.Num() < FRPGHudState::MaxFoeBars)
+		{
+			Bar = &State.Foes.AddDefaulted_GetRef();
+			Bar->Actor = Victim;
+			Bar->Trail = FMath::Min(1.f, VictimHealth->GetHealthFraction() + Applied / FMath::Max(1.f, VictimHealth->GetMaxHealth()));
+		}
+		if (Bar)
+		{
+			Bar->Time = GetRealTime();
+		}
 	}
 
 	const bool bHasLocation = !Info.HitLocation.IsNearlyZero();
@@ -275,21 +311,25 @@ void ARPGHUD::ShowRestored(float Value, float MaxValue, float& LastValue, float&
 	LastValue = Value;
 	LastMax = MaxValue;
 	const APawn* Pawn = GetOwningPawn();
-	if (bComparable && Pawn && Gained >= RPGHudPrivate::MinRestored)
+	const URPGStatsComponent* Stats = GetPlayerStats();
+	const ERPGResource Resource = Stats ? Stats->GetResource() : ERPGResource::Mana;
+	// Every blow of a fight gives fury or resolve. Only potions give this much.
+	const bool bFromFights = Style == ERPGNumberStyle::Resource && Stats && Stats->AllowsPlainBlows();
+	if (bComparable && Pawn && Gained >= (bFromFights ? URPGStatsComponent::PotionJump : RPGHudPrivate::MinRestored))
 	{
 		if (Style == ERPGNumberStyle::Healing)
 		{
 			State.HealTime = GetRealTime();
 		}
 		const FString Amount = FString::Printf(TEXT("+%d"), FMath::RoundToInt(Gained));
-		AddNumber(Pawn->GetActorLocation() + FVector(0.0, 0.0, 100.0), Style == ERPGNumberStyle::Mana ? Amount + TEXT(" MP") : Amount, Style);
+		AddNumber(Pawn->GetActorLocation() + FVector(0.0, 0.0, 100.0), Style == ERPGNumberStyle::Resource ? Amount + TEXT(" ") + RPGClasses::GetResourceName(Resource) : Amount, Style);
 	}
 }
 
 void ARPGHUD::TrackWandCooldowns()
 {
 	const IRPGSpellSource* Source = GetSpellSource();
-	const int32 Count = Source ? FMath::Min(Source->GetSpellSlotCount(), RPGWandBelt::SlotCount) : 0;
+	const int32 Count = Source ? FMath::Min(Source->GetSpellSlotCount(), RPGWandBelt::AttackCount) : 0;
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const FRPGSpellSlotView View = Source->GetSpellSlot(Index);
@@ -304,27 +344,12 @@ void ARPGHUD::TrackWandCooldowns()
 
 void ARPGHUD::TrackManaNeeded()
 {
-	/** As in RPGWandBeltComponent.cpp. */
-	struct FSlotKeys
-	{
-		FKey Key;
-		FKey GamepadKey;
-	};
-	static const FSlotKeys Keys[RPGWandBelt::SlotCount] =
-	{
-		{ EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger },
-		{ EKeys::RightMouseButton, EKeys::Gamepad_RightShoulder },
-		{ EKeys::Q, EKeys::Gamepad_FaceButton_Left },
-		{ EKeys::E, EKeys::Gamepad_FaceButton_Right },
-		{ EKeys::R, EKeys::Gamepad_LeftShoulder },
-		{ EKeys::F, EKeys::Gamepad_LeftTrigger }
-	};
-
 	const IRPGSpellSource* Source = GetSpellSource();
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const APlayerController* PC = GetOwningPlayerController();
 	const URPGStatsComponent* Stats = GetPlayerStats();
-	if (!Source || !Data || !PC || !Stats)
+	// Fury and resolve refuse nothing: the blow is plain, which the toolbar shows.
+	if (!Source || !Data || !PC || !Stats || Stats->AllowsPlainBlows())
 	{
 		State.ManaNeeded = 0.f;
 		return;
@@ -334,10 +359,11 @@ void ARPGHUD::TrackManaNeeded()
 	const double Now = GetRealTime();
 	const bool bRefused = Now - State.ManaRefusedTime < RPGHudPrivate::RefusedTime;
 	float Needed = bRefused && State.ManaNeeded > Stats->GetMana() ? State.ManaNeeded : 0.f;
-	const int32 Count = FMath::Min(Source->GetSpellSlotCount(), RPGWandBelt::SlotCount);
+	const int32 Count = FMath::Min(Source->GetSpellSlotCount(), RPGWandBelt::AttackCount);
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		const bool bPressed = PC->IsInputKeyDown(Keys[Index].Key) || PC->IsInputKeyDown(Keys[Index].GamepadKey);
+		const ERPGAction Action = RPGKeys::GetWeapon(Index);
+		const bool bPressed = PC->IsInputKeyDown(RPGKeys::GetKey(Action)) || PC->IsInputKeyDown(RPGKeys::GetPad(Action));
 		if (!bPressed && (Index > 0 || Needed > 0.f))
 		{
 			continue;
@@ -350,7 +376,7 @@ void ARPGHUD::TrackManaNeeded()
 		{
 			continue;
 		}
-		Needed = RPGWandCraft::GetNumbers(*Wand, *Spell).Mana;
+		Needed = Stats->GetPrice(RPGWandCraft::GetNumbers(*Wand, *Spell).Mana);
 		if (bPressed)
 		{
 			State.ManaRefusedTime = Now;
@@ -358,6 +384,49 @@ void ARPGHUD::TrackManaNeeded()
 		}
 	}
 	State.ManaNeeded = Needed;
+}
+
+void ARPGHUD::TrackOath(float RealDelta)
+{
+	const IRPGOathSource* Source = GetOathSource();
+	const FRPGOathView View = Source ? Source->GetOath() : FRPGOathView();
+	const FRPGOathView& Last = State.Oath;
+	const double Now = GetRealTime();
+	const bool bSame = View.OathId == Last.OathId && View.WeaponId == Last.WeaponId;
+	// Waiting is not news, unless the oath is new.
+	if (!View.OathId.IsNone() && (!bSame || View.Fervour > Last.Fervour || View.KeptFights != Last.KeptFights
+		|| (View.State != Last.State && View.State != ERPGOathState::Waiting)))
+	{
+		State.OathWordsTime = Now;
+	}
+	if (bSame && View.Fervour > Last.Fervour)
+	{
+		State.OathStepTime = Now;
+	}
+	if (bSame && View.State == ERPGOathState::Broken && Last.State != ERPGOathState::Broken)
+	{
+		State.OathBrokenTime = Now;
+	}
+	const bool bAlive = View.State == ERPGOathState::Kept || View.State == ERPGOathState::Warning;
+	const float Wanted = bAlive ? FMath::Min(3.f, View.Fervour + (View.Fervour < 3 ? FMath::Clamp(View.FervourProgress, 0.f, 1.f) : 0.f)) : 0.f;
+	// It grows visibly and is gone at once.
+	State.Fervour = bSame && Wanted > State.Fervour ? FMath::FInterpTo(State.Fervour, Wanted, RealDelta, 7.f) : Wanted;
+	State.Oath = View;
+}
+
+void ARPGHUD::TrackFoes(float RealDelta)
+{
+	const double Now = GetRealTime();
+	for (auto It = State.Foes.CreateIterator(); It; ++It)
+	{
+		const URPGHealthComponent* Health = URPGHealthComponent::Find(It->Actor.Get());
+		if (!Health || !Health->IsAlive() || Now - It->Time > FRPGHudState::FoeBarLife || State.Boss == It->Actor)
+		{
+			It.RemoveCurrent();
+			continue;
+		}
+		It->Trail = FMath::Max(Health->GetHealthFraction(), It->Trail - RPGHudPrivate::FoeTrailSpeed * RealDelta);
+	}
 }
 
 void ARPGHUD::TrackExperience(float RealDelta)

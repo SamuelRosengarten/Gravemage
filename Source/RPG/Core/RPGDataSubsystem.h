@@ -28,6 +28,9 @@ public:
 	const FRPGItemRow* FindItem(FName Id) const;
 	const FRPGClassRow* FindClass(FName Id) const;
 	const FRPGUpgradeRow* FindUpgrade(FName Id) const;
+	const FRPGOathRow* FindOath(FName Id) const { return Oaths.Find(Id); }
+	/** In the order of the file, for all families. */
+	const TArray<FName>& GetOathIds() const { return OathIds; }
 	/** In the order of the files. Upgrades of all classes: compare ClassId. */
 	const TArray<FName>& GetClassIds() const { return ClassIds; }
 	const TArray<FName>& GetUpgradeIds() const { return UpgradeIds; }
@@ -72,6 +75,8 @@ private:
 	UPROPERTY() TMap<FName, FRPGWandDropRow> WandDrops;
 	UPROPERTY() TMap<FName, FRPGClassRow> Classes;
 	UPROPERTY() TMap<FName, FRPGUpgradeRow> Upgrades;
+	UPROPERTY() TMap<FName, FRPGOathRow> Oaths;
+	TArray<FName> OathIds;
 	TArray<FName> ClassIds;
 	TArray<FName> UpgradeIds;
 

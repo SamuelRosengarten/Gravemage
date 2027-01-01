@@ -10,6 +10,7 @@
 class ARPGMageCharacter;
 class UInputAction;
 class URPGMeleeComponent;
+class URPGOathComponent;
 struct FRPGDamageInfo;
 struct FRPGEnemyKilledEvent;
 
@@ -62,6 +63,8 @@ private:
 		float Power = 1.f;
 		int32 Slot = INDEX_NONE;
 		bool bRepeats = false;
+		/** Could not be paid for: a weak blow with nothing extra. Only for fury and resolve. */
+		bool bPlain = false;
 	};
 
 	void OnSlotPressed(int32 SlotIndex);
@@ -76,8 +79,8 @@ private:
 	void QueueCast(int32 SlotIndex, float Delay);
 	void CastQueued();
 	bool CanPay(float Mana, bool bBlood) const;
-	/** Takes the mana, or the blood. Returns false and takes nothing when there is not enough. */
-	bool PayForCast(float Mana, bool bBlood, bool bExplain);
+	/** Takes the mana, or the blood. Without enough it takes nothing, and returns false unless the class may strike a plain blow. */
+	bool PayForCast(float Mana, bool bBlood, bool bExplain, bool& bOutPlain);
 	void ReleasePendingCast();
 	void Release(const FCastOrder& Order);
 	void ReleaseShape(const FRPGSpellCast& Spell, int32 Copies, float Spread, int32 CopyIndex);
@@ -95,8 +98,12 @@ private:
 	ARPGMageCharacter* GetMage() const;
 	int32 GetPlayerLevel() const;
 	const FRPGItemRow* GetBeltWand(int32 SlotIndex) const;
+	/** Null while there is none. */
+	URPGOathComponent* GetOaths() const;
 	/** The attack of a wand, or null. */
-	const FRPGSpellRow* FindAttack(const FRPGItemRow* Wand) const;
+	const FRPGSpellRow* FindAttack(const FRPGItemRow* Wand, int32 Attack) const;
+	/** What the cooldown of an attack is remembered by. */
+	static FName GetStateId(const FRPGItemRow& Wand, int32 Attack);
 	FRPGSpellCast MakeCast(const FCastOrder& Order, const FRPGSpellRow& Row) const;
 	/** Where attacks leave the wand. */
 	FVector GetMuzzle() const;
@@ -105,6 +112,9 @@ private:
 	/** Made together with the belt, on the same player. */
 	UPROPERTY(Transient) TObjectPtr<URPGMeleeComponent> Melee;
 	/** In slot order. */
+	/** Maps the slots to the chosen keys, now and after every change. */
+	void RemapKeys();
+
 	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> SlotActions;
 	UPROPERTY(Transient) TWeakObjectPtr<UInputMappingContext> MappedContext;
 
@@ -112,6 +122,8 @@ private:
 	mutable TWeakObjectPtr<UActorComponent> WandSource;
 
 	TMap<FName, FWandState> WandStates;
+	/** The strike twice over, for weapons that have nothing else. */
+	mutable FName GreatStrike;
 	FTimerHandle CastTimer;
 	FTimerHandle QueueTimer;
 	FCastOrder PendingCast;

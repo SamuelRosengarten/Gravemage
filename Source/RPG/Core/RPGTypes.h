@@ -87,6 +87,46 @@ enum class ERPGWeaponFamily : uint8
 	Flask
 };
 
+/** What a class pays its attacks with. All of them are the pool of URPGStatsComponent, see docs/OATHS.md */
+UENUM(BlueprintType)
+enum class ERPGResource : uint8
+{
+	/** Grows back by itself. Without enough there is no cast. */
+	Mana,
+	/** Grows by hitting and being hit, fades out of a fight. Without enough the blow is plain. */
+	Fury,
+	/** Grows by blocking, fades out of a fight. Without enough the blow is plain. */
+	Resolve,
+	/** Runs out fast and grows back fast. */
+	Energy
+};
+
+/** How an oath is kept and broken. The code of each is in Oaths/. */
+UENUM(BlueprintType)
+enum class ERPGOathRule : uint8
+{
+	NoRetreat,
+	StrongestFirst,
+	NoHealing,
+	NoRest,
+	TrueAim,
+	ThreeWounds
+};
+
+UENUM(BlueprintType)
+enum class ERPGOathState : uint8
+{
+	/** No sworn weapon, or it has no oath. */
+	None,
+	/** Sworn, but there is no fight. */
+	Waiting,
+	Kept,
+	/** Kept, but about to be broken. */
+	Warning,
+	/** Until the next fight. */
+	Broken
+};
+
 /** One hit. Everything that hurts anything goes through URPGHealthComponent::ApplyDamage with one of these. */
 USTRUCT(BlueprintType)
 struct RPG_API FRPGDamageInfo

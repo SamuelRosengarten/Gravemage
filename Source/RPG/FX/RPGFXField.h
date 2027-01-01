@@ -56,6 +56,8 @@ public:
 	int32 AddAmbient(const FRPGFXAmbientArea& Area);
 	void RemoveAmbient(int32 Id);
 	void ClearAmbient();
+	/** Every crow that sits in this area flies up. */
+	void Startle(const FBox2D& Where);
 
 	/** 1 is a strong hit. Quick repeats are merged, so storms do not become unreadable. */
 	void Shake(float Scale);
@@ -129,11 +131,22 @@ private:
 		bool bAttached = false;
 	};
 
+	struct FCrow
+	{
+		FRPGFXHandle Sprite;
+		FVector Place = FVector::ZeroVector;
+		/** Seconds until it flies up. Negative while nothing has scared it. */
+		float FlyIn = -1.f;
+	};
+
 	struct FAmbient
 	{
 		FRPGFXAmbientArea Area;
 		int32 Id = 0;
 		float Owed = 0.f;
+		/** Around the view it can only be filled once the camera is known. */
+		bool bFilled = false;
+		TArray<FCrow> Crows;
 	};
 
 	int32 AcquireSlot(ERPGFXImportance Importance);
@@ -150,6 +163,11 @@ private:
 	void PuffBody(FBody& Body, float Size);
 	void TickAmbient(float DeltaSeconds);
 	void SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay);
+	void SpawnDrip(const FRPGFXSprite& Base, const FRPGFXAmbientArea& Area);
+	void PlaceCrows(FAmbient& Ambient);
+	void TickCrows(FAmbient& Ambient, float DeltaSeconds);
+	void FlyUp(const FCrow& Crow);
+	void ReleaseCrows(FAmbient& Ambient);
 
 	int32 AcquireLight(bool bForAttachment);
 	void StartLight(int32 Index, const FVector& Location, const FLinearColor& Color, float Candelas, float Radius);
@@ -178,6 +196,8 @@ private:
 	FVector ScreenRight = FVector::RightVector;
 	FVector ScreenUp = FVector::UpVector;
 	FVector TowardsCamera = FVector::BackwardVector;
+	/** Far away while there is no player. */
+	FVector PlayerLocation = FVector(0.f, 0.f, -100000.f);
 
 	double NextShakeTime = 0.0;
 	float LastShakeScale = 0.f;

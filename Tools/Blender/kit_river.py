@@ -8,6 +8,7 @@ Z = 0 and reaches down into the water. Reeds, webs and nets are cards that face 
 import math
 import random
 
+import deadkit
 import kit
 import kit_forest as forest
 import rpg_mesh as shapes
@@ -162,12 +163,7 @@ def reaching(seed):
     for i in range(3):
         x, y, lean = rng.uniform(-40, 40), (i - 1) * 52 + rng.uniform(-10, 10), rng.uniform(-22, 22)
         top = rng.uniform(-18, 14)
-        elbow, wrist = (x - 4, y, WATER_Z + 24), (x - 14, y + lean, top)
-        p.add(shapes.tube([(x, y, WATER_Z - 20), elbow, wrist], [6.4, 5.8, 4.2], 7), "skin", tint=(0.7, 0.86, 0.84), smooth=True)
-        p.add(shapes.box(6, 10, 12, 0.25), "skin", (wrist[0] - 1, wrist[1], wrist[2] + 6), (0, -14, 0), tint=(0.7, 0.86, 0.84), smooth=True)
-        for f in range(4):
-            y0 = wrist[1] - 5 + f * 3.4
-            p.add(shapes.tube([(wrist[0] - 2, y0, top + 11), (wrist[0] - 6, y0 + (f - 1.5) * 1.6, top + 19), (wrist[0] - 13, y0 + (f - 1.5) * 2, top + 20)], [1.7, 1.5, 0.8], 5), "skin", tint=(0.7, 0.86, 0.84), smooth=True)
+        deadkit.arm(p, (x, y, WATER_Z - 14), (x - 4, y, WATER_Z + 32), (x - 14, y + lean, top), (1, 0, 1)[i])
         p.add(shapes.lathe([(0, 0), (15, 0), (17, 1.4), (0, 1.4)], 10), "blood_water", (x, y, WATER_Z + 1))
     return p
 
@@ -219,9 +215,9 @@ def boat(seed, state="afloat", length=430, width=140):
             board(p, (0, y, 38), width * 0.9, 27, 6, (rng.uniform(-3, 3), 0, 90 + rng.uniform(-5, 5)), SWOLLEN, rng)
     if state == "afloat":
         # Its last passengers, and an oar that nobody holds
-        forest.corpse_into(p, (0, length * 0.26, 14), rng, 90 + rng.uniform(-14, 14), lost=("handL",))
+        forest.corpse_into(p, (0, length * 0.26, 14), rng, 90 + rng.uniform(-6, 6), lost=("handL",), narrow=True)
         if seed % 2:
-            forest.corpse_into(p, (0, -length * 0.3, 14), rng, -90 + rng.uniform(-14, 14), head=False)
+            forest.corpse_into(p, (0, -length * 0.3, 14), rng, -90 + rng.uniform(-6, 6), head=False, narrow=True)
         limb(p, [(-width * 0.55, -70, 66), (width * 0.7, 40, 52)], [4, 3.6], 6, tint=OLD_WOOD, rng=rng)
         p.add(shapes.box(54, 17, 4, 0.2), "wet_planks", (width * 0.86, 55, 49), (0, 5, 41), tint=SWOLLEN)
     return p
@@ -408,7 +404,7 @@ def net_catch(seed, height=330):
     forest.corpse_into(p, (top[0] + 14, top[1], low + 4), rng, 30, seat=True)
     forest.corpse_into(p, (top[0] - 2, top[1] - 6, low + 26), rng, 200, seat=True, lost=("handL",))
     for i, (x, y) in enumerate(((-52, -22), (-48, 26))):
-        p.add(shapes.tube([(top[0] + x * 0.7, top[1] + y, low + 60), (top[0] + x * 1.25, top[1] + y * 1.2, low + 40), (top[0] + x * 1.35, top[1] + y * 1.25, low - 2)], [5, 4.6, 3.6], 7), "skin", tint=(0.76, 0.84, 0.84), smooth=True)
+        deadkit.arm(p, (top[0] + x * 0.7, top[1] + y, low + 52), (top[0] + x * 1.15, top[1] + y * 1.2, low + 36), (top[0] + x * 1.3, top[1] + y * 1.25, low + 4), i)
     forest.guts(p, (top[0] - 20, top[1] + 8, low - 10), 70, rng)
     return p
 
@@ -471,7 +467,7 @@ def menhir(seed, height=400, width=150, victim=None):
         # Tied to it with rope, opened, and left for what comes out of the river
         z = height * 0.3
         at = lambda x, y, d: (front + x, y + lean * 0.4 + rng.uniform(-3, 3), z + d)
-        forest.body(p, {"head": at(-22, 10, 82), "neck": at(-15, 0, 70), "hip": at(-15, 0, 4), "elbowL": at(-6, -44, 78), "elbowR": at(-6, 44, 80), "handL": at(6, -70, 108), "handR": at(6, 68, 112), "kneeL": at(-20, -13, -34), "kneeR": at(-18, 13, -36), "footL": at(-10, -11, -76), "footR": at(-10, 12, -78)}, rng, (0.5, 0.5, 0.6), wounds=2)
+        forest.body(p, {"head": at(-22, 10, 82), "neck": at(-15, 0, 70), "hip": at(-15, 0, 4), "elbowL": at(-6, -44, 78), "elbowR": at(-6, 44, 80), "handL": at(6, -70, 108), "handR": at(6, 68, 112), "kneeL": at(-20, -13, -34), "kneeR": at(-18, 13, -36), "footL": at(-10, -11, -76), "footR": at(-10, 12, -78)}, rng, (0.5, 0.5, 0.6), kind=(seed // 3) % 2, droop=45)
         forest.guts(p, (front - 24, lean * 0.4, z + 12), 92, rng)
         for d in (-14, 52):
             p.add(shapes.box(thick + 40, width * 1.12, 6, 0.1), "tent_cloth", (-8, lean * 0.4, z + d), (0, 0, 0), tint=(0.6, 0.5, 0.4))

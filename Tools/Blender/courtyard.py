@@ -9,6 +9,7 @@ import math
 import random
 
 import kit
+import kit_ground
 import rpg_mesh as shapes
 
 RIVER_WEST, RIVER_EAST, RIVER_Z = -430, 520, -340
@@ -18,7 +19,12 @@ TERRACE_Z = 175
 STAIRS_Y, STAIRS_HALF = 1560, 190
 RITUAL = (30, 1900)
 # How the game looks at this area. Lower and wider than elsewhere, with the player below the middle, so that the castle shows.
-CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 300}
+CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 110}
+
+# FRPGStageLook in Source/RPG/World/RPGStage.h explains the values.
+LOOK = {"Life": [{"Kind": "Mist", "Count": 14}, {"Kind": "Ash", "Count": 26, "Opacity": 0.8}, {"Kind": "Leaves", "Count": 11}, {"Kind": "Drips", "Count": 3},
+                 {"Kind": "Fireflies", "Count": 12, "Area": [-700, -1600, 700, -380]}]}
+
 
 def _wave(text, at_once, **groups):
     """at_once is how many may be alive together. The rest waits behind the gates."""
@@ -382,9 +388,38 @@ def cruelty(s):
         s.put(trees[i % 2], (x, y, z), i * 77, scale)
 
 
+def growth(s):
+    """Nobody has weeded here for years: moss along the walls, a wild meadow before the bridge and on the terrace, ivy over every edge."""
+    box = lambda x, y, x0, x1, y0, y1: max(x0 - x, x - x1, y0 - y, y - y1)
+    court = lambda x, y: box(x, y, COURT_SOUTH + 40, COURT_NORTH - 45, COURT_WEST + 25, COURT_EAST - 15)
+    bridge = lambda x, y: box(x, y, -BRIDGE_HALF + 30, BRIDGE_HALF - 30, RIVER_WEST - 40, COURT_WEST + 30)
+    way = lambda x, y: box(x, y, -190, 190, -1000, RIVER_WEST)
+    edge = lambda x, y: min(court(x, y), bridge(x, y), way(x, y))
+
+    def ground(x, y):
+        if y < RIVER_WEST - 45:
+            return 0.0 if abs(x) < 610 and y > -1490 else None
+        if x > COURT_NORTH + 90 and 440 < y < COURT_EAST:
+            return TERRACE_Z + (0.0 if x < COURT_NORTH + 370 and 620 < y < 2090 else -4.0)
+        return 0.0 if min(court(x, y), bridge(x, y)) < 35 else None
+
+    meadow, yard = ("lily", "umbel", "thistle", "aster", "fern", "nightshade"), ("aster", "toad", "fern", "ghost", "lily")
+
+    def mood(x, y):
+        if y < RIVER_WEST - 45:
+            return kit_ground.Mood(ash=0.8, wine=0.9, murk=0.6, accents=meadow, tone=1.0, trodden=0.35 * (abs(x) < 170))
+        if x > COURT_NORTH + 60:
+            return kit_ground.Mood(ash=0.6, wine=0.8, murk=0.8, accents=meadow, tone=0.9)
+        # Between the flagstones only at the foot of the walls
+        return kit_ground.Mood(ash=0.35, wine=0.35, murk=1.0, accents=yard, tone=0.85, trodden=0.62 + 0.38 * kit_ground.smooth(60, 260, -min(court(x, y), bridge(x, y))))
+
+    kit_ground.strew(s, 47, (-900, -1500, 1900, 2800), edge, ground, mood, grid=30.0)
+
+
 def build():
     random.seed(41)
     s = Stage()
     for step in (floors, river, bridge, court_walls, castle, wilderness, dressing, cruelty):
         step(s)
+    growth(s)
     return s

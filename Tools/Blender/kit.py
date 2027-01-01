@@ -7,6 +7,7 @@ coordinates come from the local shape before it is turned, so that courses of st
 import math
 import random
 
+import deadkit
 import rpg_mesh as shapes
 
 # Size in cm that one repeat of each painting covers. Chosen so that a texel is about one pixel of the game's grid.
@@ -341,7 +342,6 @@ def bone_stick(part, at, length, rot):
 def gibbet():
     """A post with an arm, and a cage in which somebody was forgotten."""
     p = Part("Gibbet")
-    rng = random.Random(31)
     p.add(shapes.box(22, 22, 330, 0.05), "wood_planks", (0, 0, 165), (0, 1.5, 0), tint=OLD_WOOD)
     p.add(shapes.box(18, 150, 18, 0.05), "wood_planks", (6, 58, 318), tint=OLD_WOOD)
     p.add(shapes.box(13, 86, 13, 0.05), "wood_planks", (5, 34, 284), (42, 0, 0), tint=OLD_WOOD)
@@ -357,20 +357,20 @@ def gibbet():
         a = math.tau * i / 9
         path = [(x + math.cos(a) * r, y + math.sin(a) * r, z) for r, z in ((8, top), (27, top - 22), (30, top - 66), (29, top - 112), (20, top - 128))]
         p.add(shapes.tube(path, [1.5] * 5, 4), "iron", tint=IRON)
-    skull(p, (x - 4, y + 4, top - 92), 1.0, 14, 24)
-    for i in range(6):
-        bone_stick(p, (x + rng.uniform(-10, 10), y + rng.uniform(-12, 12), top - 120 + i * 4), rng.uniform(26, 40), (rng.uniform(60, 120), rng.uniform(-30, 30), rng.uniform(0, 180)))
-    bone_stick(p, (x - 27, y - 8, top - 92), 44, (12, 34, 0))
+    # His legs went through the bars, and then he went
+    at = lambda a, b, c: (x + a, y + b, top - 126 + c)
+    deadkit.lay(p, {"head": at(-13, 8, 80), "neck": at(-4, 2, 66), "hip": at(6, 0, 10), "elbowL": at(-10, -23, 40), "elbowR": at(-2, 24, 40), "handL": at(-34, -20, 30), "handR": at(-18, 20, 12),
+                    "kneeL": at(-34, -12, 15), "kneeR": at(-33, 13, 20), "footL": at(-38, -13, -24), "footR": at(-41, 15, -18)}, 2, deadkit.HEAP, (0.5, 0.42, 0.42), yaw=12, droop=40)
     return p
 
 
 def spike(seed):
-    """A sharpened stake with a skull on it, and what dripped down."""
+    """A sharpened stake with a head on it, and what dripped down."""
     p = Part(f"Spike{seed}")
     rng = random.Random(seed)
     height = rng.uniform(120, 175)
     p.add(shapes.cylinder(5.5, height, 2.5, 7), "wood_planks", (0, 0, 0), tint=(0.5, 0.36, 0.36))
-    skull(p, (0, 0, height - 14), 1.05, rng.uniform(-25, 25), rng.uniform(-6, 14))
+    deadkit.head(p, seed, (0, 0, height - 12), rng.uniform(-25, 25), rng.uniform(-6, 14), 1.05)
     p.add(shapes.cylinder(6.4, height * 0.4, 5.5, 7), "cloth", (0, 0, height * 0.5), tint=(0.5, 0.35, 0.35))
     for i in range(5):
         p.add(stone(18, 15, 10, 0.12), "wall_trim", (rng.uniform(-16, 16), rng.uniform(-16, 16), 4), (0, 0, rng.uniform(0, 90)))
@@ -398,11 +398,10 @@ def wheel():
         a = math.tau * i / 8
         put(shapes.box(82, 8, 8, 0.05), "wood_planks", (math.cos(a) * 44, math.sin(a) * 44, 0), (0, 0, math.degrees(a)))
     put(shapes.cylinder(15, 26, 15, 10), "iron", (0, 0, -11), tint=IRON)
-    for i, (a, r, length) in enumerate(((0.4, 44, 52), (1.9, 40, 46), (3.3, 48, 54), (4.8, 42, 44))):
-        at = shapes.rotate((math.cos(a) * r, math.sin(a) * r, 13), tilt)
-        bone_stick(p, tuple(x + y for x, y in zip(at, centre)), length, (90, 0, math.degrees(a) + 90))
-    at = shapes.rotate((0, 0, 14), tilt)
-    skull(p, tuple(x + y for x, y in zip(at, centre)), 1.05, 0, 10)
+    # Every limb was broken first, and then braided through the spokes
+    at = lambda *q: tuple(a + b for a, b in zip(shapes.rotate(q, tilt), centre))
+    deadkit.lay(p, {"head": at(56, 9, 22), "neck": at(42, 0, 21), "hip": at(-16, 0, 20), "elbowL": at(44, -46, 13), "elbowR": at(22, 47, 14), "handL": at(70, -62, -8), "handR": at(46, 74, -6),
+                    "kneeL": at(-38, -34, 20), "kneeR": at(-50, 26, 19), "footL": at(-66, -62, -4), "footR": at(-88, 40, -2)}, 1, tint=(0.56, 0.4, 0.38), lost=("handL",), yaw=-15, lean=-10)
     return p
 
 

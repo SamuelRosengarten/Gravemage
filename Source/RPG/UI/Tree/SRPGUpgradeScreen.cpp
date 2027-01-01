@@ -1,8 +1,10 @@
 #include "UI/Tree/SRPGUpgradeScreen.h"
 
 #include "Components/ActorComponent.h"
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
 #include "Crafting/RPGPanelSkin.h"
 #include "Crafting/RPGStatText.h"
@@ -581,7 +583,7 @@ FReply SRPGUpgradeScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent
 	// Keys zoom around the chosen node.
 	const FIntPoint Anchor = Nodes.IsValidIndex(Chosen) && Zoom > 0 ? GetPoint(Layout, Nodes[Chosen]) : Middle;
 
-	if (Key == EKeys::U)
+	if (RPGKeys::Matches(ERPGAction::Upgrades, Key) && !RPGKeys::IsMenuKey(Key))
 	{
 		if (!InKeyEvent.IsRepeat())
 		{
@@ -797,13 +799,14 @@ void SRPGUpgradeScreen::DrawHeader(FRPGPanelCanvas& Canvas, int32 Width) const
 	Write(Canvas, ClassName, 14 + Measure(Title, RPGPanelSkin::EText::Title) + 12, 15, RPGPanelSkin::EText::Heading, ClassColor);
 
 	const RPGPanelSkin::FHint Hints[] = { { TEXT("LMB"), TEXT("Buy") }, { TEXT("Drag"), TEXT("Move") }, { TEXT("Wheel"), TEXT("Zoom") },
-		{ TEXT("Arrows"), TEXT("Choose") }, { TEXT("R"), TEXT("Reset") }, { TEXT("U"), TEXT("Close") } };
+		{ TEXT("Arrows"), TEXT("Choose") }, { TEXT("R"), TEXT("Reset") },
+		{ RPGKeys::GetKeyLabel(ERPGAction::Upgrades), TEXT("Close") } };
 	// As wide as Hints makes them, to end at the right edge.
 	int32 Total = 0;
 	for (const RPGPanelSkin::FHint& Hint : Hints)
 	{
 		const FString Key(Hint.Key);
-		const int32 KeyWidth = Key == TEXT("LMB") ? 11 : Key.Len() == 1 ? 15 : Measure(Key, RPGPanelSkin::EText::Small);
+		const int32 KeyWidth = Key == TEXT("LMB") || Key == TEXT("RMB") ? 11 : Key.Len() == 1 ? 15 : Measure(Key, RPGPanelSkin::EText::Small);
 		Total += KeyWidth + 5 + Measure(Hint.What, RPGPanelSkin::EText::Small) + 16;
 	}
 	RPGPanelSkin::Hints(Canvas, Hints, static_cast<float>(Width - Total), 12.f);
@@ -852,7 +855,7 @@ void SRPGUpgradeScreen::DrawPanel(FRPGPanelCanvas& Canvas, const FLayout& Layout
 			const FLinearColor Tone = RPGPanelSkin::GetToneColor(Stat.Value > 0.f ? ETone::Good : ETone::Bad);
 			OutIcons.Emplace(static_cast<int32>(Stat.Key), FIntPoint(X + 6, Y + 6));
 			Write(Canvas, FString::Printf(TEXT("%s %s"), *RPGStatText::FormatValue(Stat.Value, bPercent, true),
-				*RPGTreeArt::GetStatName(Stat.Key)), X + 18, Y + 2, EText::Body, Tone);
+				*RPGClasses::NameResource(RPGTreeArt::GetStatName(Stat.Key), Stats ? Stats->GetResource() : ERPGResource::Mana)), X + 18, Y + 2, EText::Body, Tone);
 			if (Stats)
 			{
 				const float Now = Stats->GetStat(Stat.Key);

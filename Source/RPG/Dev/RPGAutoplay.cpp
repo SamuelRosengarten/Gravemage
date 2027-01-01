@@ -11,6 +11,7 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
 #include "Enemies/RPGEnemyCharacter.h"
 #include "Enemies/RPGEnemyCombat.h"
@@ -28,6 +29,7 @@
 #include "InputMappingContext.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGPickup.h"
+#include "Oaths/RPGOathComponent.h"
 #include "Player/RPGMageCharacter.h"
 #include "RPG.h"
 #include "World/RPGPathEncounterComponent.h"
@@ -50,6 +52,8 @@ namespace RPGAutoplayTuning
 	constexpr double GuardSeconds = 0.9;
 	constexpr double DashCooldown = 0.95;
 	constexpr double PotionPause = 1.7;
+	/** Share of its health below which it forgets its oath. */
+	constexpr float Desperate = 0.18f;
 	constexpr double LootReach = 2200.0;
 	constexpr double ErrandPatience = 6.0;
 	/** Without a wound on any enemy for this long, it says who is left and where. */
@@ -66,13 +70,6 @@ namespace RPGAutoplayTuning
 	constexpr double RouteInterval = 1.5;
 	/** After looking everywhere in vain, which is slow. */
 	constexpr double RouteRest = 5.0;
-
-	/** In the order of the toolbar. */
-	const TArray<FKey>& GetSlotKeys()
-	{
-		static const TArray<FKey> Keys = { EKeys::LeftMouseButton, EKeys::RightMouseButton, EKeys::Q, EKeys::E, EKeys::R, EKeys::F };
-		return Keys;
-	}
 
 	template <typename InterfaceType>
 	const InterfaceType* FindOn(const AActor* Actor)
@@ -388,6 +385,8 @@ void FRPGAutoplay::Look(ARPGMageCharacter& Mage)
 	Foes.Reset();
 	double Best = TNumericLimits<double>::Max();
 	const ARPGEnemyCharacter* Previous = Target.Get();
+	const URPGOathComponent* Oaths = KeepsOath(Mage, ERPGOathRule::StrongestFirst) ? Mage.FindComponentByClass<URPGOathComponent>() : nullptr;
+	const ARPGEnemyCharacter* Marked = Oaths ? Oaths->GetStrongest() : nullptr;
 	Target.Reset();
 	for (TActorIterator<ARPGEnemyCharacter> It(World.Get()); It; ++It)
 	{
@@ -401,6 +400,7 @@ void FRPGAutoplay::Look(ARPGMageCharacter& Mage)
 		double Score = FVector::Dist2D(Me, Foe->GetActorLocation());
 		Score -= Foe->GetRow().Behavior == ERPGEnemyBehavior::Ranged ? 200.0 : 0.0;
 		Score -= Foe == Previous ? 150.0 : 0.0;
+		Score -= Foe == Marked ? 900.0 : 0.0;
 		Score += CanSee(Me, Foe) ? 0.0 : 1500.0;
 		if (Score < Best)
 		{
@@ -517,6 +517,15 @@ FVector FRPGAutoplay::FindWayOut(const FVector& Me)
 		}
 		if (!It->IsDangerous())
 		{
+			continue;
+		}
+		if (It->IsLane())
+		{
+			double Along = 0.0;
+			if (Notices(*It) && LeaveLane(It->GetActorLocation(), It->GetLaneDirection(), It->GetRadius() + Body + 30.0, Along))
+			{
+				bWantsDash |= It->GetTimeLeft() < 0.35f;
+			}
 			continue;
 		}
 		const FVector Away = (Me - It->GetActorLocation()) * FVector(1.0, 1.0, 0.0);
@@ -780,7 +789,7 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 		const URPGEnemySpawnSubsystem* Paths = World->GetSubsystem<URPGEnemySpawnSubsystem>();
 		const bool bInCourt = Encounter && Paths && (!IsOnPath() || Encounter->IsFightRunning()) && Paths->SharesFloor(Me, FVector(Encounter->GetMiddle(), 0.0));
 		Walk = Steer(Me, bDodges ? WayOut : ChooseWalk(Me), bInCourt);
-		if (bDodges && bWantsDash && Now() >= NextDash && Mage.IsDashReady())
+		if (bDodges && bWantsDash && Now() >= NextDash && Mage.IsDashReady() && MayDash(Mage))
 		{
 			// The dash follows the direction that is already held.
 			NextDash = Now() + RPGAutoplayTuning::DashCooldown;
@@ -800,18 +809,21 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 		NextProgress = Now() + 1.0;
 	}
 
-	const URPGInventoryComponent* Inventory = Mage.FindComponentByClass<URPGInventoryComponent>();
+	URPGInventoryComponent* Inventory = Mage.FindComponentByClass<URPGInventoryComponent>();
 	const URPGStatsComponent* Stats = Mage.GetStats();
+	ChooseOath(Mage, Inventory);
 	if (Inventory && Target.IsValid() && Now() >= NextPotion)
 	{
-		const bool bHeal = Health->GetHealthFraction() < Skill.Drink && Inventory->CountPotions(true) > 0;
-		const bool bMana = !bHeal && Stats->GetMana() < Stats->GetMaxMana() * 0.12f && Inventory->CountPotions(false) > 0;
+		// An oath is not worth dying for. The game asks for a second press then, which comes after the usual pause.
+		const float Drink = KeepsOath(Mage, ERPGOathRule::NoHealing) ? RPGAutoplayTuning::Desperate : Skill.Drink;
+		const bool bHeal = Health->GetHealthFraction() < Drink && Inventory->CountPotions(true) > 0;
+		const bool bMana = !bHeal && Stats->GetResource() == ERPGResource::Mana && Stats->GetMana() < Stats->GetMaxMana() * 0.12f && Inventory->CountPotions(false) > 0;
 		if (bHeal || bMana)
 		{
 			NextPotion = Now() + RPGAutoplayTuning::PotionPause;
 			++Stage.Potions;
 			++Total.Potions;
-			Inject(Mage, bHeal ? EKeys::H : EKeys::G, FInputActionValue(true));
+			Inject(Mage, RPGKeys::GetKey(bHeal ? ERPGAction::HealthPotion : ERPGAction::ManaPotion), FInputActionValue(true));
 		}
 	}
 
@@ -824,6 +836,57 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 	{
 		ChooseWand(Mage);
 	}
+}
+
+// --- Oaths -----------------------------------------------------------------------------------------------------------
+
+void FRPGAutoplay::ChooseOath(const ARPGMageCharacter& Mage, URPGInventoryComponent* Inventory)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
+	const IRPGOathSource* Oaths = RPGAutoplayTuning::FindOn<IRPGOathSource>(&Mage);
+	const FRPGItemRow* Sworn = Inventory ? Inventory->GetSwornWeapon() : nullptr;
+	if (!Data || !Oaths || !Sworn || Oaths->IsInFight() || Now() < NextOath)
+	{
+		return;
+	}
+	NextOath = Now() + 1.0;
+	const FRPGWandProps& Wand = Sworn->Wand;
+	const auto IsDone = [&Wand](const FName& Id) { return Wand.HasHonour(Id) || Wand.HasShame(Id) || Wand.HasRedeemed(Id) || Wand.SleepingHonours.Contains(Id); };
+	if (!Wand.OathId.IsNone() && !IsDone(Wand.OathId))
+	{
+		return;
+	}
+	// One after the other, as somebody would who wants to see them all.
+	for (const FName& Id : Data->GetOathIds())
+	{
+		const FRPGOathRow* Oath = Data->FindOath(Id);
+		if (Oath && Oath->Families.Contains(Wand.Family) && !IsDone(Id) && Inventory->SwearOath(Sworn->Id, Id))
+		{
+			UE_LOG(LogRPG, Display, TEXT("Autoplay: swears \"%s\""), *Oath->Words);
+			return;
+		}
+	}
+}
+
+bool FRPGAutoplay::KeepsOath(const ARPGMageCharacter& Mage, ERPGOathRule Rule) const
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
+	const IRPGOathSource* Oaths = RPGAutoplayTuning::FindOn<IRPGOathSource>(&Mage);
+	const FRPGOathView View = Oaths ? Oaths->GetOath() : FRPGOathView();
+	const FRPGOathRow* Oath = Data && View.State != ERPGOathState::Broken ? Data->FindOath(View.OathId) : nullptr;
+	return Oath && Oath->Rule == Rule;
+}
+
+bool FRPGAutoplay::MayDash(const ARPGMageCharacter& Mage) const
+{
+	if (!KeepsOath(Mage, ERPGOathRule::NoRetreat) || Mage.GetHealth()->GetHealthFraction() < RPGAutoplayTuning::Desperate)
+	{
+		return true;
+	}
+	const URPGOathComponent* Oaths = Mage.FindComponentByClass<URPGOathComponent>();
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
+	const FRPGOathRow* Oath = Oaths && Data ? Data->FindOath(Oaths->GetOath().OathId) : nullptr;
+	return !Oath || !Oaths->IsRetreat(Walk.GetSafeNormal2D(), Oath->Limit * 100.0);
 }
 
 bool FRPGAutoplay::IsMelee() const
@@ -865,11 +928,14 @@ void FRPGAutoplay::ChooseWand(const ARPGMageCharacter& Mage)
 	bool bChosenQuick = false;
 	bool bChosenBlink = false;
 	bool bChosenGuard = false;
-	for (int32 Slot = 0; Slot < FMath::Min(Belt->GetSpellSlotCount(), RPGAutoplayTuning::GetSlotKeys().Num()); ++Slot)
+	for (int32 Slot = 0; Slot < FMath::Min(Belt->GetSpellSlotCount(), RPGWandBelt::AttackCount); ++Slot)
 	{
 		const FRPGSpellSlotView View = Belt->GetSpellSlot(Slot);
-		const FRPGSpellRow* Row = View.bUnlocked && !View.bEmpty && View.bEnoughMana && View.CooldownRemaining <= 0.f ? Data->FindSpell(View.SpellId) : nullptr;
-		if (!Row || Row->ManaCost <= ChosenCost)
+		const bool bPlain = !View.bEnoughMana && Mage.GetStats()->AllowsPlainBlows();
+		const FRPGSpellRow* Row = View.bUnlocked && !View.bEmpty && (View.bEnoughMana || bPlain) && View.CooldownRemaining <= 0.f ? Data->FindSpell(View.SpellId) : nullptr;
+		// A plain blow is better than none, and worse than any other.
+		const float Cost = !Row || bPlain ? -0.5f : Slot == RPGWandBelt::Strike ? 0.f : Row->ManaCost + 1.f;
+		if (!Row || Cost <= ChosenCost)
 		{
 			continue;
 		}
@@ -913,7 +979,7 @@ void FRPGAutoplay::ChooseWand(const ARPGMageCharacter& Mage)
 		if (bUseful)
 		{
 			Chosen = Slot;
-			ChosenCost = Row->ManaCost;
+			ChosenCost = Cost;
 			bChosenQuick = View.CooldownTotal > 0.f ? View.CooldownTotal < 0.6f : Row->Cooldown < 0.6f;
 			bChosenBlink = Row->Shape == ERPGSpellShape::Blink;
 			bChosenGuard = Row->Shape == ERPGSpellShape::Guard;
@@ -941,12 +1007,12 @@ void FRPGAutoplay::PressKeys(ARPGMageCharacter& Mage)
 	if (!Walk.IsNearlyZero())
 	{
 		// Right and up on the screen are world Y and X.
-		Inject(Mage, EKeys::W, FInputActionValue(FVector2D(Walk.Y, Walk.X)));
+		Inject(Mage, RPGKeys::GetKey(ERPGAction::MoveUp), FInputActionValue(FVector2D(Walk.Y, Walk.X)));
 	}
 	if (DashAt > 0.0 && Now() >= DashAt)
 	{
 		DashAt = 0.0;
-		Inject(Mage, EKeys::SpaceBar, FInputActionValue(true));
+		Inject(Mage, RPGKeys::GetKey(ERPGAction::Dash), FInputActionValue(true));
 	}
 
 	if (const ARPGEnemyCharacter* Prey = Target.Get())
@@ -966,10 +1032,9 @@ void FRPGAutoplay::PressKeys(ARPGMageCharacter& Mage)
 		Inject(Mage, EKeys::Gamepad_Right2D, FInputActionValue(FVector2D(Aim.Y, Aim.X)));
 	}
 
-	const TArray<FKey>& Keys = RPGAutoplayTuning::GetSlotKeys();
-	if (Keys.IsValidIndex(HeldSlot) && Now() >= HoldFrom && Now() < HoldUntil)
+	if (HeldSlot >= 0 && HeldSlot < RPGWandBelt::AttackCount && Now() >= HoldFrom && Now() < HoldUntil)
 	{
-		Inject(Mage, Keys[HeldSlot], FInputActionValue(true));
+		Inject(Mage, RPGKeys::GetKey(RPGKeys::GetWeapon(HeldSlot)), FInputActionValue(true));
 	}
 }
 

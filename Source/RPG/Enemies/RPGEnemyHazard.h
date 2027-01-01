@@ -7,6 +7,7 @@
 #include "RPGEnemyHazard.generated.h"
 
 class ARPGFXField;
+class URPGEnemyRopeComponent;
 class URPGEnemyTelegraphComponent;
 class URPGVisualComponent;
 
@@ -23,7 +24,15 @@ enum class ERPGEnemyHazardStyle : uint8
 	/** A body flies in from afar and bursts on a marked circle. */
 	Thrown,
 	/** A ring of thorns that closes and stays. Hurts whoever is outside of it. */
-	Thorns
+	Thorns,
+	/** Spat silk. Spreads over a marked circle, stays for a while and slows whoever walks through it. A dash tears free. */
+	Web,
+	/** A lane that a heavy blade comes down on. The ground splits along it. */
+	Cleave,
+	/** A lane along which a chain flies out and back. */
+	Hook,
+	/** A lane that a gallows falls over. It rises at the start of the lane first. */
+	Gallows
 };
 
 /** Boss attack that lives on its own: draws its warning, hurts the player once at most, then removes itself. */
@@ -50,6 +59,17 @@ public:
 	static ARPGEnemyHazard* SpawnThrown(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
 		float InRadius, float InDelay, FName InVisualId);
 
+	/** Lands after Delay seconds and stays for Seconds. */
+	static ARPGEnemyHazard* SpawnWeb(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
+		float InRadius, float InDelay, float Seconds);
+
+	/**
+	 * Cleave, Hook or Gallows: strikes the strip from Location along Direction after Delay seconds. Strips that share Contact hurt once at
+	 * most. Caught becomes true when the player was really hurt and not only in the way.
+	 */
+	static ARPGEnemyHazard* SpawnLane(UWorld* World, ERPGEnemyHazardStyle InStyle, const FRPGEnemyAttack& InAttack, const FVector& Location,
+		const FVector& InDirection, float InLength, float InHalfWidth, float InDelay, const TSharedRef<bool>& Contact, const TSharedPtr<bool>& InCaught = nullptr);
+
 	/** Closes from StartRadius to EndRadius within Seconds, then stays until it is destroyed. */
 	static ARPGEnemyHazard* SpawnThorns(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location,
 		float InStartRadius, float EndRadius, float Seconds);
@@ -62,6 +82,10 @@ public:
 	bool IsShockwave() const { return Style == ERPGEnemyHazardStyle::Shockwave; }
 	/** Only the inside of its radius is safe. */
 	bool IsThorns() const { return Style == ERPGEnemyHazardStyle::Thorns; }
+	/** A strip from its location along GetLaneDirection. GetRadius is half of its width. */
+	bool IsLane() const { return Style == ERPGEnemyHazardStyle::Cleave || Style == ERPGEnemyHazardStyle::Hook || Style == ERPGEnemyHazardStyle::Gallows; }
+	const FVector& GetLaneDirection() const { return LaneDirection; }
+	float GetLaneLength() const { return LaneLength; }
 	/** It can still hurt the player inside its circle or on its ring. Never true for thorns. */
 	bool IsDangerous() const { return !bStruck && !bContactUsed && !IsThorns() && !(SharedContact && *SharedContact); }
 	/** Of the marked circle, or of the ring at this moment. */
@@ -77,6 +101,12 @@ private:
 	void TickShockwave(float DeltaSeconds);
 	void TickThorns(float DeltaSeconds);
 	void TickThrown();
+	void TickWeb();
+	void TickLane();
+	void StrikeLane();
+	/** Stands up at the start of the lane, leans, and comes down. */
+	void TickGallows();
+	void SpreadWeb();
 	void PlaceRing();
 
 	/** The shared sprite field, or null while its art is missing. */
@@ -102,7 +132,13 @@ private:
 	FVector Origin = FVector::ZeroVector;
 	FName VisualId;
 	TSharedPtr<bool> SharedContact;
+	TSharedPtr<bool> Caught;
+	FVector LaneDirection = FVector::ForwardVector;
+	float LaneLength = 0.f;
+	UPROPERTY(Transient) TObjectPtr<URPGEnemyRopeComponent> Chain;
 	float ThornsFrom = 0.f;
+	/** Seconds that a web stays. */
+	float StayTime = 0.f;
 	/** Seconds the player has been in the thorns. */
 	float TimeOutside = 0.f;
 	int32 Sprouts = 0;

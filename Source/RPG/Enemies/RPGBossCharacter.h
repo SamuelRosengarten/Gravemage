@@ -4,6 +4,7 @@
 #include "Enemies/RPGEnemyCharacter.h"
 #include "RPGBossCharacter.generated.h"
 
+class URPGVisualComponent;
 struct FRPGBossMove;
 struct FRPGBossProfile;
 
@@ -72,6 +73,40 @@ private:
 	void StepSummon();
 	void StepBomb(int32 Step);
 	void StepThorns();
+	void StepWeb(int32 Step);
+	void StepEggs();
+	void StepScream(int32 Step);
+	void StepGallows(int32 Step);
+
+	/** Marks the lanes of an axe that comes down when the windup ends. */
+	void PlaceCleave();
+	/** The same for chains. HookCaught says later whether one of them found the player. */
+	void PlaceHooks();
+	/** After the chains flew: drags whoever was caught under the axe, which is already on its way. */
+	void TickHooks();
+	void EndDrag();
+
+	/** A body on a chain goes round and round. Every place it passes is marked before. */
+	void BeginWhirl();
+	void PlaceWhirlRound(int32 Round);
+	void TickWhirl(float DeltaSeconds);
+	void EndWhirl();
+	/** Distance from the boss at which the body flies in that round. */
+	float GetWhirlRadius(int32 Round) const;
+
+	/** Marks where the leap will end, as soon as the aim is fixed. */
+	void PlaceLeap();
+	void BeginLeap();
+	void TickLeap();
+	/** Back on the ground, wherever it is. */
+	void EndLeap();
+	/** A free place for its body near Wanted, inside of the arena. */
+	FVector FindLanding(const FVector& Wanted) const;
+
+	void TickEggs();
+	void Hatch(const FVector& Ground);
+	/** The sacs on its back that belong to phases up to UpTo are open wounds from now on, the others whole again. */
+	void ShowSacs(int32 UpTo, bool bBurst);
 	/** A dead tree topples and shakes the ground. */
 	void TickFallingTree();
 
@@ -91,6 +126,16 @@ private:
 	/** Projectiles and hazards in flight, removed when the fight ends. */
 	TArray<TWeakObjectPtr<AActor>> Effects;
 	TArray<TWeakObjectPtr<ARPGEnemyCharacter>> Minions;
+	struct FEgg
+	{
+		TWeakObjectPtr<ARPGEnemyCharacter> Shell;
+		FVector Ground = FVector::ZeroVector;
+		float HatchAt = 0.f;
+		int32 Brood = 2;
+		bool bStirs = false;
+	};
+	TArray<FEgg> Eggs;
+
 	/** The ring that closes the arena, while it stands. */
 	TWeakObjectPtr<AActor> Thorns;
 
@@ -111,4 +156,23 @@ private:
 	/** On the enemy clock. Negative while the player is in the arena. */
 	float PlayerLeftAt = -1.f;
 	bool bFightActive = false;
+	bool bAirborne = false;
+	bool bLeapMarked = false;
+	FVector LeapFrom = FVector::ZeroVector;
+	FVector LeapTo = FVector::ZeroVector;
+	TSharedPtr<bool> HookCaught;
+	bool bDragging = false;
+	/** In seconds of the attack: until when it hauls, and when the axe is down. */
+	float DragUntil = 0.f;
+	float DragEnds = 0.f;
+
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> Whirler;
+	UPROPERTY(Transient) TObjectPtr<URPGVisualComponent> WhirledBody;
+	FVector WhirlCenter = FVector::ZeroVector;
+	/** In degrees. Where the body is when the first mark is struck. */
+	float WhirlYaw = 0.f;
+	int32 WhirlRounds = 0;
+
+	/** Direction of the hole in a scream, in degrees from the aim. */
+	float ScreamGap = 0.f;
 };

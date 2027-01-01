@@ -1,7 +1,7 @@
 """The enemies and bosses of the older lands and of the Blackwood. Original designs: menacing first, chibi second.
 
-Everyone in the Red Courtyard, the mage included, is sculpted in courtiers.py and acts in acting.py. Those of the Blackwood
-are sculpted the same way, at the end of this file. The rest are simpler shapes that wait for their land.
+Everyone in the Red Courtyard is sculpted in courtiers.py and acts in acting.py. Those of the Blackwood
+are sculpted the same way, at the end of this file, and the player's classes in heroes.py. The rest are simpler shapes that wait for their land.
 
 On screen a character is about 45 pixels tall and a boss 100 to 150, so one pixel is about 3 cm. Everything here is meant to
 read at that size: ragged silhouettes, dark bodies, one accent colour and glowing eyes at least two pixels wide.
@@ -12,10 +12,17 @@ import random
 
 import numpy as np
 
+import blackwood_folk
+import brood
 import courtiers
+import gallows_folk
+import gravefolk
+import heroes
+import oathbound
 from acting import frame, unit
 from figures import Figure, along, hoop, limb, loft, mix, sheet, skirt, slab, spike
 from rpg_mesh import Model, ball, blade, box, cloth, cone, cylinder, dome, gem, lathe, ragged, rock, sword, times, tube
+from sculpted import BAKED, Sculpted
 
 INK = (0.008, 0.006, 0.012)
 BONE = (0.46, 0.37, 0.22)
@@ -1175,11 +1182,55 @@ FIGURES = {
     "SporeShroom": (spore_shroom, "shroom", 93.5, 92, 9.5),
 }
 
-CHARACTERS.update({name: (builder, rig) for name, (builder, rig, *_) in {**FIGURES, **courtiers.COURTIERS}.items()})
+# The standard since the Red Ford, see sculpted.py. Id: (builder, rig in animations.py, height in the game, triangles, texels per side
+# of its textures, size of the finest form that is sculpted, in cm).
+SCULPTED = {
+    "Drowned": (brood.drowned, "drowned", 137, 17000, 1024, 0.42),
+    "Broodling": (brood.broodling, "broodling", 50, 10000, 512, 0.24),
+    "Broodmother": (brood.broodmother, "broodmother", 363, 52000, 2048, 0.95),
+    # He stood here before, and his visual is borrowed by the Oathbroken and the Straggler of Enemies.json
+    "CursedKnight": (oathbound.oathbroken, "oathbound", 137.5, 19500, 1024, 0.36),
+    "BroodEgg": (brood.brood_egg, "egg", 66, 9000, 512, 0.36),
+    "Hangman": (gallows_folk.hangman, "hangman", 148, 19500, 1024, 0.40),
+    "CrowSwarm": (gallows_folk.crow_swarm, "flock", 150, 5900, 1024, 0.50),
+    "Gatekeeper": (gallows_folk.gatekeeper, "gatekeeper", 475, 59000, 2048, 1.25),
+    # The first enemies, rebuilt
+    "CryptArcher": (gravefolk.grave_archer, "bowman", 110, 19500, 1024, 0.34),
+    "CarrionHound": (gravefolk.carrion_hound, "hound", 104.5, 19500, 1024, 0.36),
+    "OathKnightVeteran": (gravefolk.veteran, "sergeant", 154, 19800, 1024, 0.42),
+    "OathKnightCaptain": (gravefolk.captain, "commander", 181.5, 19800, 1024, 0.56),
+    "IronRevenant": (gravefolk.malgrave, "lord", 264, 59000, 2048, 0.85),
+    "HollowGrandfather": (blackwood_folk.hollow_grandfather, "oak", 396, 59000, 2048, 1.25),
+    "HangedMan": (blackwood_folk.hanged_man, "limp", 110, 9000, 512, 0.42),
+    "Slime": (blackwood_folk.blood_slime, "gore", 82, 19500, 1024, 0.46),
+    "ThornWolf": (blackwood_folk.thorn_wolf, "bramble", 104.5, 19500, 1024, 0.42),
+    "SporeShroom": (blackwood_folk.spore_shroom, "shroom", 93.5, 19500, 1024, 0.42),
+    # The players
+    "Mage": (heroes.mage, "hero_mage", 140, 19500, 1024, 0.36),
+    "Warrior": (heroes.warrior, "hero_warrior", 140, 19500, 1024, 0.36),
+    "Guardian": (heroes.guardian, "hero_guardian", 140, 19500, 1024, 0.36),
+    "Assassin": (heroes.assassin, "hero_assassin", 140, 19500, 1024, 0.36),
+}
+
+CHARACTERS.update({name: (builder, rig) for name, (builder, rig, *_) in {**FIGURES, **courtiers.COURTIERS}.items() if name not in SCULPTED})
+# build_all.py knows nothing of textures. build_characters.py exports these.
+
+
+def sculpture(name):
+    """What sculpt.py needs: the cages, and how finely to work them."""
+    builder, _, _, triangles, texels, finest = SCULPTED[name]
+    figure = Sculpted(name)
+    builder(figure)
+    return figure, triangles, texels, finest
 
 
 def build(name):
     """Finished model and its rig. Uses the finest painting that stays within the triangle budget."""
+    if name in SCULPTED:
+        figure = sculpture(name)[0]
+        figure.load()
+        figure.validate()
+        return figure, SCULPTED[name][1]
     if name in courtiers.COURTIERS:
         return courtiers.build(name)
     if name in FIGURES:

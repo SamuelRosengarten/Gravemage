@@ -1,8 +1,10 @@
 #include "Magic/RPGWandBeltComponent.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
 #include "Core/RPGVisualComponent.h"
 #include "Crafting/RPGSpellFusion.h"
@@ -10,6 +12,7 @@
 #include "Crafting/RPGWandFX.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
+#include "EnhancedInputLibrary.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
@@ -18,6 +21,7 @@
 #include "Magic/RPGSpellGroundArea.h"
 #include "Magic/RPGSpellProjectile.h"
 #include "Magic/RPGSpellShield.h"
+#include "Oaths/RPGOathComponent.h"
 #include "Player/RPGHeldWeaponComponent.h"
 #include "Player/RPGMageCharacter.h"
 #include "RPG.h"
@@ -25,32 +29,20 @@
 
 namespace RPGWandBeltTuning
 {
-	struct FKeys
-	{
-		FKey Key;
-		FKey GamepadKey;
-	};
-
-	/** Built on first use, once the engine's keys exist. The core uses the sticks and the bottom face button; the D-pad is left to the UI. */
-	static const TArray<FKeys>& GetKeys()
-	{
-		static const TArray<FKeys> Keys = {
-			{ EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger },
-			{ EKeys::RightMouseButton, EKeys::Gamepad_RightShoulder },
-			{ EKeys::Q, EKeys::Gamepad_FaceButton_Left },
-			{ EKeys::E, EKeys::Gamepad_FaceButton_Right },
-			{ EKeys::R, EKeys::Gamepad_LeftShoulder },
-			{ EKeys::F, EKeys::Gamepad_LeftTrigger },
-		};
-		return Keys;
-	}
-
 	constexpr float MaxCooldownReduction = 0.6f;
 	/** Used while no progression component exists, so that every slot can be tested. */
 	constexpr int32 LevelWithoutProgression = 10;
 	constexpr double NotifyInterval = 0.8;
 
 	constexpr float MinBlinkDistance = 200.f;
+
+	/** Of the damage, for a blow that could not be paid for. */
+	constexpr float PlainPower = 2.f / 3.f;
+	/** One weapon does the work of a whole toolbar. */
+	constexpr float StrikePower = 1.2f;
+	constexpr float SkillRecharge = 0.7f;
+	constexpr float GreatStrikeCost = 12.f;
+	constexpr float GreatStrikeCooldown = 2.4f;
 
 	constexpr float CopyInterval = 0.2f;
 	constexpr float CopyOffset = 260.f;
@@ -136,14 +128,11 @@ void URPGWandBeltComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void URPGWandBeltComponent::SetupPlayerInput(UEnhancedInputComponent& Input, UInputMappingContext& Context)
 {
-	const TArray<RPGWandBeltTuning::FKeys>& Keys = RPGWandBeltTuning::GetKeys();
-	static_assert(RPGWandBelt::SlotCount == 6, "Every slot needs its keys");
-
 	if (SlotActions.IsEmpty())
 	{
-		for (int32 Index = 0; Index < Keys.Num(); ++Index)
+		for (int32 Index = 0; Index < RPGWandBelt::AttackCount; ++Index)
 		{
-			UInputAction* Action = NewObject<UInputAction>(this, FName(*FString::Printf(TEXT("IA_Wand_%s"), RPGWandBelt::GetKeyLabel(Index))));
+			UInputAction* Action = NewObject<UInputAction>(this, FName(*FString::Printf(TEXT("IA_Wand_%d"), Index + 1)));
 			Action->ValueType = EInputActionValueType::Boolean;
 			SlotActions.Add(Action);
 		}
@@ -153,19 +142,39 @@ void URPGWandBeltComponent::SetupPlayerInput(UEnhancedInputComponent& Input, UIn
 	if (MappedContext.Get() != &Context)
 	{
 		MappedContext = &Context;
-		for (int32 Index = 0; Index < Keys.Num(); ++Index)
-		{
-			Context.MapKey(SlotActions[Index], Keys[Index].Key);
-			Context.MapKey(SlotActions[Index], Keys[Index].GamepadKey);
-		}
+		RemapKeys();
+		RPGKeys::OnChanged().RemoveAll(this);
+		RPGKeys::OnChanged().AddUObject(this, &URPGWandBeltComponent::RemapKeys);
 	}
 
-	for (int32 Index = 0; Index < Keys.Num(); ++Index)
+	for (int32 Index = 0; Index < SlotActions.Num(); ++Index)
 	{
 		// Any wand can be on any key, so every key casts again for as long as it is held.
 		Input.BindAction(SlotActions[Index].Get(), ETriggerEvent::Started, this, &URPGWandBeltComponent::OnSlotPressed, Index);
 		Input.BindAction(SlotActions[Index].Get(), ETriggerEvent::Triggered, this, &URPGWandBeltComponent::OnSlotHeld, Index);
 	}
+}
+
+void URPGWandBeltComponent::RemapKeys()
+{
+	UInputMappingContext* Context = MappedContext.Get();
+	if (!Context)
+	{
+		return;
+	}
+	for (int32 Index = 0; Index < SlotActions.Num(); ++Index)
+	{
+		Context->UnmapAllKeysFromAction(SlotActions[Index]);
+		const ERPGAction Action = RPGKeys::GetWeapon(Index);
+		for (const FKey& Key : { RPGKeys::GetKey(Action), RPGKeys::GetPad(Action) })
+		{
+			if (Key.IsValid())
+			{
+				Context->MapKey(SlotActions[Index], Key);
+			}
+		}
+	}
+	UEnhancedInputLibrary::RequestRebuildControlMappingsUsingContext(Context);
 }
 
 void URPGWandBeltComponent::OnSlotPressed(int32 SlotIndex)
@@ -184,22 +193,21 @@ void URPGWandBeltComponent::OnSlotHeld(int32 SlotIndex)
 
 int32 URPGWandBeltComponent::GetSpellSlotCount() const
 {
-	return RPGWandBelt::SlotCount;
+	return RPGWandBelt::AttackCount;
 }
 
 FRPGSpellSlotView URPGWandBeltComponent::GetSpellSlot(int32 Index) const
 {
 	FRPGSpellSlotView View;
 	const UWorld* World = GetWorld();
-	if (!World || Index < 0 || Index >= RPGWandBelt::SlotCount)
+	if (!World || Index < 0 || Index >= RPGWandBelt::AttackCount)
 	{
 		return View;
 	}
 
-	View.UnlockLevel = RPGWandBelt::GetUnlockLevel(Index);
-	View.bUnlocked = GetPlayerLevel() >= View.UnlockLevel;
-	const FRPGItemRow* Wand = GetBeltWand(Index);
-	const FRPGSpellRow* Attack = FindAttack(Wand);
+	View.bUnlocked = true;
+	const FRPGItemRow* Wand = GetBeltWand(0);
+	const FRPGSpellRow* Attack = FindAttack(Wand, Index);
 	if (!Attack)
 	{
 		return View;
@@ -213,12 +221,12 @@ FRPGSpellSlotView URPGWandBeltComponent::GetSpellSlot(int32 Index) const
 	View.PrimaryElement = Attack->Element;
 	View.SecondaryElement = RPGSpellFusion::GetSecondElement(*Attack);
 	View.Color = Attack->Color;
-	if (const FWandState* State = WandStates.Find(Wand->Id))
+	if (const FWandState* State = WandStates.Find(GetStateId(*Wand, Index)))
 	{
 		View.CooldownRemaining = FMath::Max(0.f, static_cast<float>(State->ReadyTime - World->GetTimeSeconds()));
 		View.CooldownTotal = State->CooldownTotal;
 	}
-	View.bEnoughMana = CanPay(RPGWandCraft::GetNumbers(*Wand, *Attack).Mana, Wand->Wand.Has(ERPGWandTrait::Blood));
+	View.bEnoughMana = Index == RPGWandBelt::Strike || CanPay(RPGWandCraft::GetNumbers(*Wand, *Attack).Mana, Wand->Wand.Has(ERPGWandTrait::Blood));
 	return View;
 }
 
@@ -239,10 +247,50 @@ const FRPGItemRow* URPGWandBeltComponent::GetBeltWand(int32 SlotIndex) const
 	return Source ? Source->GetBeltWand(SlotIndex) : nullptr;
 }
 
-const FRPGSpellRow* URPGWandBeltComponent::FindAttack(const FRPGItemRow* Wand) const
+URPGOathComponent* URPGWandBeltComponent::GetOaths() const
+{
+	return GetOwner() ? GetOwner()->FindComponentByClass<URPGOathComponent>() : nullptr;
+}
+
+FName URPGWandBeltComponent::GetStateId(const FRPGItemRow& Wand, int32 Attack)
+{
+	static const FName StrikeId(TEXT("Strike"));
+	return Attack == RPGWandBelt::Strike ? StrikeId : Wand.Id;
+}
+
+const FRPGSpellRow* URPGWandBeltComponent::FindAttack(const FRPGItemRow* Wand, int32 Attack) const
 {
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	return Data && Wand ? Data->FindSpell(Wand->Wand.SpellId) : nullptr;
+	if (!Data || !Wand)
+	{
+		return nullptr;
+	}
+	// The strike of a class is the attack of the first weapon it ever had.
+	const FRPGClassRow* Class = RPGClasses::FindRow(GetOwner());
+	const FRPGItemRow* First = Class && Class->StartWeapons.Num() > 0 ? Data->FindItem(Class->StartWeapons[0]) : nullptr;
+	const FName StrikeId = First ? First->Wand.SpellId : Wand->Wand.SpellId;
+	if (Attack == RPGWandBelt::Strike)
+	{
+		return Data->FindSpell(StrikeId);
+	}
+	if (Wand->Wand.SpellId != StrikeId)
+	{
+		return Data->FindSpell(Wand->Wand.SpellId);
+	}
+	// A weapon that knows nothing but the strike does it in a big way.
+	if (GreatStrike.IsNone())
+	{
+		FRPGSpellRow Great;
+		URPGDataSubsystem* Mutable = URPGDataSubsystem::GetMutable(this);
+		if (!Mutable || !RPGSpellFusion::Combine(*Data, StrikeId, StrikeId, Great))
+		{
+			return Data->FindSpell(StrikeId);
+		}
+		Great.ManaCost = FMath::Max(Great.ManaCost, RPGWandBeltTuning::GreatStrikeCost);
+		Great.Cooldown = FMath::Max(Great.Cooldown, RPGWandBeltTuning::GreatStrikeCooldown);
+		GreatStrike = Mutable->RegisterSpell(Great)->Id;
+	}
+	return Data->FindSpell(GreatStrike);
 }
 
 int32 URPGWandBeltComponent::GetPlayerLevel() const
@@ -354,27 +402,30 @@ bool URPGWandBeltComponent::CanPay(float Mana, bool bBlood) const
 	}
 	if (!bBlood)
 	{
-		return Mage->GetStats()->GetMana() >= Mana;
+		return Mage->GetStats()->GetMana() >= Mage->GetStats()->GetPrice(Mana);
 	}
 	// The wand never kills its owner.
 	const URPGHealthComponent* Health = Mage->GetHealth();
 	return Mana <= 0.f || Health->GetHealth() + Health->GetShield() > Mana * RPGWandBeltTuning::HealthPerMana + 1.f;
 }
 
-bool URPGWandBeltComponent::PayForCast(float Mana, bool bBlood, bool bExplain)
+bool URPGWandBeltComponent::PayForCast(float Mana, bool bBlood, bool bExplain, bool& bOutPlain)
 {
+	const ARPGMageCharacter* Mage = GetMage();
+	bOutPlain = false;
 	if (!CanPay(Mana, bBlood))
 	{
-		if (bExplain)
+		bOutPlain = Mage && Mage->GetStats()->AllowsPlainBlows();
+		if (!bOutPlain && bExplain)
 		{
-			Notify(bBlood ? NSLOCTEXT("RPGWandBelt", "NoBlood", "Not enough blood left") : NSLOCTEXT("RPGWandBelt", "NoMana", "Not enough mana"));
+			Notify(bBlood ? NSLOCTEXT("RPGWandBelt", "NoBlood", "Not enough blood left")
+				: FText::FromString(RPGClasses::NameResource(NSLOCTEXT("RPGWandBelt", "NoMana", "Not enough mana").ToString(), Mage ? Mage->GetStats()->GetResource() : ERPGResource::Mana)));
 		}
-		return false;
+		return bOutPlain;
 	}
-	const ARPGMageCharacter* Mage = GetMage();
 	if (!bBlood)
 	{
-		return Mage->GetStats()->TrySpendMana(Mana);
+		return Mage->GetStats()->TrySpendMana(Mage->GetStats()->GetPrice(Mana));
 	}
 	if (Mana <= 0.f)
 	{
@@ -428,22 +479,21 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 		return;
 	}
 
-	const int32 UnlockLevel = RPGWandBelt::GetUnlockLevel(SlotIndex);
-	const FRPGItemRow* Wand = GetBeltWand(SlotIndex);
-	const FRPGSpellRow* Row = FindAttack(Wand);
-	if (!Row || GetPlayerLevel() < UnlockLevel)
+	const bool bStrike = SlotIndex == RPGWandBelt::Strike;
+	const FRPGItemRow* Wand = GetBeltWand(0);
+	const FRPGSpellRow* Row = FindAttack(Wand, SlotIndex);
+	if (!Row)
 	{
 		if (bExplain)
 		{
-			Notify(GetPlayerLevel() < UnlockLevel
-				? FText::Format(NSLOCTEXT("RPGWandBelt", "Locked", "[{0}] opens at level {1}"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex)), UnlockLevel)
-				: FText::Format(NSLOCTEXT("RPGWandBelt", "Empty", "Nothing on [{0}]. Open your bag with I"), FText::FromString(RPGWandBelt::GetKeyLabel(SlotIndex))));
+			Notify(FText::Format(NSLOCTEXT("RPGWandBelt", "Empty", "Your hands are empty. Open your bag with [{0}]"), FText::FromString(RPGKeys::GetKeyLabel(ERPGAction::Bag))));
 		}
 		return;
 	}
 
 	const double Now = World->GetTimeSeconds();
-	const FWandState* Known = WandStates.Find(Wand->Id);
+	const FName StateId = GetStateId(*Wand, SlotIndex);
+	const FWandState* Known = WandStates.Find(StateId);
 	if (Known && Now < Known->ReadyTime)
 	{
 		return;
@@ -465,17 +515,28 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 		return;
 	}
 
+	if (URPGOathComponent* Oaths = GetOaths(); Oaths && !Oaths->AllowAttack(Wand->Id, bExplain))
+	{
+		return;
+	}
+
 	FCastOrder Order;
 	Order.WandId = Wand->Id;
 	Order.SpellId = Row->Id;
 	Order.Slot = SlotIndex;
 	Order.Wand = Wand->Wand;
 	Order.WandStats = Wand->Stats;
+	if (bStrike)
+	{
+		// Quick, plain and free: what is special about a weapon is in its own attack.
+		Order.Wand.Traits.Reset();
+		Order.Wand.SpellsPerCast = 1;
+	}
 	const FRPGWandProps& Props = Order.Wand;
 	const RPGWandCraft::FAttackNumbers Numbers = RPGWandCraft::GetNumbers(*Wand, *Row);
 
 	const bool bFree = Props.Has(ERPGWandTrait::ThirdFree) && Known && Known->Casts % 3 == 2;
-	if (!PayForCast(bFree ? 0.f : Numbers.Mana, Props.Has(ERPGWandTrait::Blood), bExplain))
+	if (!PayForCast(bFree || bStrike ? 0.f : Numbers.Mana, Props.Has(ERPGWandTrait::Blood), bExplain, Order.bPlain))
 	{
 		return;
 	}
@@ -487,18 +548,24 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain)
 	FrenzyStacks = Pause < RPGWandBeltTuning::FrenzyPause ? FMath::Min(FrenzyStacks + 1, RPGWandBeltTuning::MaxFrenzyStacks) : 0;
 	const float Haste = Props.Has(ERPGWandTrait::Frenzy) ? 1.f - RPGWandBeltTuning::FrenzyPerStack * FrenzyStacks : 1.f;
 	const bool bOvercharged = Props.Has(ERPGWandTrait::Overcharge) && Pause >= RPGWandBeltTuning::OverchargePause;
-	Order.Power = bOvercharged ? RPGWandBeltTuning::OverchargePower : 1.f;
+	Order.Power = (bOvercharged ? RPGWandBeltTuning::OverchargePower : 1.f) * (bStrike ? RPGWandBeltTuning::StrikePower : 1.f);
 	Order.bRepeats = Props.Has(ERPGWandTrait::Echoing) && FMath::FRand() < RPGWandBeltTuning::EchoChance;
 	LastCastTime = Now;
+	if (Order.bPlain)
+	{
+		Order.Power *= RPGWandBeltTuning::PlainPower;
+		Order.bRepeats = false;
+		Order.Wand.SpellsPerCast = 1;
+	}
 
 	const float Reduction = FMath::Clamp(Mage->GetStats()->GetStat(ERPGStat::CooldownReduction), 0.f, RPGWandBeltTuning::MaxCooldownReduction);
 	const float Swiftness = 1.f / FMath::Max(RPGWandBeltTuning::MinSwiftness, 1.f + Mage->GetStats()->GetStat(ERPGStat::AttackSpeed));
 	const float CastTime = FMath::Max(0.f, Row->CastTime) * Swiftness;
-	FWandState& State = WandStates.FindOrAdd(Order.WandId);
-	State.CooldownTotal = Numbers.Cooldown * Haste * (1.f - Reduction) * (Row->Cooldown <= RPGWandBeltTuning::QuickCooldown ? Swiftness : 1.f);
+	FWandState& State = WandStates.FindOrAdd(StateId);
+	State.CooldownTotal = Numbers.Cooldown * (bStrike ? 1.f : RPGWandBeltTuning::SkillRecharge) * Haste * (1.f - Reduction) * (Row->Cooldown <= RPGWandBeltTuning::QuickCooldown ? Swiftness : 1.f);
 	State.MomentumLeft = Row->Twist == ERPGSpellTwist::Momentum ? State.CooldownTotal * RPGWandBeltTuning::MomentumShare : 0.f;
 	State.ReadyTime = Now + State.CooldownTotal;
-	++State.Casts;
+	State.Casts += Order.bPlain ? 0 : 1;
 	NextCastTime = Now + CastTime + Props.CastDelay * Haste * Swiftness;
 
 	// Held wands keep facing the cursor until the next shot, or the body would swing back between two bolts.
@@ -551,7 +618,17 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 
 	const int32 Copies = RPGWandCraft::GetCopies(Order.Wand, *Row);
 	FRPGSpellCast Spell = MakeCast(Order, *Row);
+	if (Order.bPlain)
+	{
+		Spell.Payloads.Reset();
+	}
 	Spell.SpellPower *= RPGWandCraft::GetCopyPower(Copies);
+	// A plain blow has nothing extra, not from the oath either.
+	URPGOathComponent* Oaths = Order.bPlain ? nullptr : GetOaths();
+	if (Oaths)
+	{
+		Oaths->ShapeBlow(Spell);
+	}
 
 	RPGSpellCombat::RememberLook(Spell, GetWorld());
 	if (Row->Shape != ERPGSpellShape::Guard && Row->Shape != ERPGSpellShape::Shelter && Melee->TakeAmbush())
@@ -576,6 +653,10 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 	}
 
 	ReleaseShape(Spell, Copies, Order.Wand.Spread, 0);
+	if (Oaths)
+	{
+		Oaths->FollowBlow(Spell);
+	}
 	// Projectiles leave as a fan, everything else follows one after the other.
 	const bool bFan = Row->Shape == ERPGSpellShape::Projectile;
 	int32 Later = 0;
@@ -652,7 +733,7 @@ void URPGWandBeltComponent::OnEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	// Damage names the wand that dealt it.
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const FRPGItemRow* Wand = Data ? Data->FindItem(Event.KillingBlow.SourceId) : nullptr;
-	const FRPGSpellRow* Row = FindAttack(Wand);
+	const FRPGSpellRow* Row = FindAttack(Wand, RPGWandBelt::Skill);
 	const UWorld* World = GetWorld();
 	if (!Row || !World || !GetMage())
 	{

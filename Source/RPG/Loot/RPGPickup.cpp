@@ -1,15 +1,18 @@
 #include "Loot/RPGPickup.h"
 
+#include "Core/RPGFocus.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGClasses.h"
 #include "Core/RPGHealthComponent.h"
 #include "Crafting/RPGWeaponModel.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGLootStyle.h"
 #include "Loot/RPGLootSubsystem.h"
@@ -99,6 +102,7 @@ namespace RPGPickupPrivate
 
 ARPGPickup::ARPGPickup()
 {
+	Tags.Add(RPGFocus::LootTag);
 	PrimaryActorTick.bCanEverTick = true;
 
 	SceneRoot = CreateDefaultSubobject<USceneComponent>(TEXT("SceneRoot"));
@@ -187,6 +191,7 @@ void ARPGPickup::BuildModel(const FRPGItemRow& Row)
 	Model->SetCanEverAffectNavigation(false);
 	// Dozens of turning things would redraw the shadow maps every frame
 	Model->SetCastShadow(false);
+	RPGFocus::Mark(*Model);
 	Model->RegisterComponent();
 	RestHeight = -Mesh->GetBoundingBox().Min.Z;
 }
@@ -317,6 +322,7 @@ UStaticMeshComponent* ARPGPickup::AddShape(USceneComponent* Parent, UStaticMesh*
 	Shape->SetRelativeLocationAndRotation(Location, Rotation);
 	Shape->SetRelativeScale3D(Scale);
 	Shape->SetMaterial(0, Material);
+	RPGFocus::Mark(*Shape);
 	Shape->RegisterComponent();
 	if (UMaterialInstanceDynamic* Dynamic = Shape->CreateDynamicMaterialInstance(0))
 	{
@@ -344,7 +350,10 @@ void ARPGPickup::BuildShapes()
 		break;
 	case ERPGItemType::Potion:
 	{
-		const FLinearColor Liquid = bManaPotion ? FLinearColor(0.04f, 0.15f, 1.f) : FLinearColor(0.8f, 0.01f, 0.02f);
+		const ERPGResource Resource = RPGClasses::GetResource(UGameplayStatics::GetPlayerPawn(this, 0));
+		// Mana keeps its deep blue. The others shine in the colour of their bar.
+		const FLinearColor Other = Resource == ERPGResource::Mana ? FLinearColor(0.04f, 0.15f, 1.f) : RPGClasses::GetResourceColor(Resource);
+		const FLinearColor Liquid = bManaPotion ? Other : FLinearColor(0.8f, 0.01f, 0.02f);
 		AddShape(Body, Sphere(), Solid, FVector::ZeroVector, FVector(0.28f), Liquid);
 		AddShape(Body, Cylinder(), Solid, FVector(0, 0, 16), FVector(0.1f, 0.1f, 0.12f), Liquid * 0.6f);
 		AddShape(Body, Cylinder(), Solid, FVector(0, 0, 23), FVector(0.13f, 0.13f, 0.05f), Wood);

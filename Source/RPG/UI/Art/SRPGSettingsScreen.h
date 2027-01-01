@@ -8,8 +8,11 @@
 class UWorld;
 
 /**
- * Four pages of settings. Everything works at once and is saved when it changes, except for the window mode and the
+ * Five pages of settings. Everything works at once and is saved when it changes, except for the window mode and the
  * resolution, which wait for Apply. Up and Down choose a row, Left and Right change it, Tab or the shoulder buttons turn the page.
+ *
+ * The last page, Controls, lists the actions of Core/RPGKeys.h in two columns. A chosen action waits for a key, mouse button or
+ * gamepad button: Escape or the menu button cancels, Delete clears what the game can do without.
  */
 class SRPGSettingsScreen : public SRPGMenuScreen
 {
@@ -30,8 +33,12 @@ public:
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 
-	/** 0 to 3, for the console. */
+	/** 0 to 4, for the console. */
 	void ShowPage(int32 Index);
+
+	/** While true, the shell hands the next press here before anything else sees it. */
+	bool IsWaitingForKey() const { return bWaiting; }
+	void CaptureKey(const FKey& Key);
 
 protected:
 	virtual TArray<FRPGArtRect> GetButtonAreas(const FIntPoint& Screen) const override;
@@ -56,6 +63,14 @@ private:
 	};
 
 	void BuildPages();
+	/** The buttons below, whose first one resets what the page shows. */
+	void SetupButtons();
+	bool IsControlsPage() const { return Page == Pages.Num() - 1; }
+	/** Rows of the page, or actions on the Controls page. */
+	int32 GetRowCount() const;
+	FRPGArtRect GetActionArea(const FIntPoint& Screen, int32 Index) const;
+	void DrawControls(FRPGArtPainter& Painter) const;
+	void StartWaiting(int32 Index);
 	/** Value goes from Min to Max in steps. */
 	static FRow MakeSlider(const FText& Label, float& Value, float Min, float Max, TFunction<void()> Apply);
 	static FRow MakeChoice(const FText& Label, TFunction<FText()> GetText, TFunction<void(int32)> Change);
@@ -76,6 +91,11 @@ private:
 
 	TWeakObjectPtr<UWorld> World;
 	FSimpleDelegate OnHintsReset;
+	FSimpleDelegate OnBack;
+	/** The action of the chosen row waits for its key. */
+	bool bWaiting = false;
+	/** What the last change on the Controls page did. */
+	FText Message;
 	TArray<FPage> Pages;
 	int32 Page = 0;
 	/** INDEX_NONE while one of the buttons below is selected. */

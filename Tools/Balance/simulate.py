@@ -3,7 +3,9 @@
     python Tools/Balance/simulate.py                    the files as they are now
     python Tools/Balance/simulate.py --ref 2a36962      the files of an older commit, for "before" figures
     python Tools/Balance/simulate.py --runs 200 --seed 3
+    python Tools/Balance/simulate.py --class Warrior    or Guardian, Assassin: their weapons and their resource. The Mage without it
     python Tools/Balance/simulate.py --area Blackwood   an area with fights along a path, from a new game
+    python Tools/Balance/simulate.py --area RedFord     (or GallowsGate) the areas before it are played first, and their levels, wands and potions kept
 
 An area with a path is read from Content/Data/<Id>.json. While that file does not exist, the waves in PLANNED stand in for it.
 Whoever dies there starts the whole fight over, but keeps experience and loot.
@@ -18,6 +20,9 @@ Mirrored formulas:
   damage dealt     Damage * SpellPower * (1 + power of the wand) * crit * (1 - resistance)
   damage taken     Damage * 100 / (100 + Armor), after the shield
   mana             regeneration per second, price per cast, no cast without it
+  fury, resolve    gained by blows, wounds and blocks after RPGResourceTuning in RPGStatsComponent.cpp, fading out of a fight. Without
+                   enough the blow is plain: two thirds of the damage and no payloads
+  energy           stands still after an attack and then grows fast
   cooldowns        Cooldown * Recharge per wand, plus cast time and cast delay between any two casts
   enemies          approach, distance bands, attack slots, wind-up, recovery, interval, stagger and knockback
   boss             three phases, move choice, wind-up, steps, pauses, summons, what it keeps when the player dies
@@ -32,6 +37,8 @@ Assumptions, none of them measured on a person:
     player two, the weak player one in every other pause. Merged attacks follow the rules of RPGSpellFusion and RPGWandCraft for damage, mana,
     cooldown and size. What a carried attack does is simplified: it hits up to three enemies around the impact.
     Special effects of the named fusions, other than their damage and mana, and the traits of wands are left out.
+  * The melee classes walk up to their target and stay there. A guard goes up when somebody near winds up, catches four blows in
+    five, and comes down after 1.2 seconds. Backstabs, traits and the steps of a lunge are left out.
   * Nobody changes hats, robes or rings, which make every player a little stronger than shown.
   * Attacks that only the boss drops are not used.
 """
@@ -101,6 +108,8 @@ class Source:
         return {row["Id"]: row for row in json.loads(self.text(path))}
 
     def wand_text(self, path):
+        if self.ref and git_show(self.ref, "Content/Data/WandDrops.json"):
+            return self.text(path)
         merged = (ROOT / "Content/Data/WandDrops.json").exists()
         found = (ROOT / path).read_text(encoding="utf-8-sig") if merged else git_show(self.wands, path)
         if found is None:
@@ -142,12 +151,21 @@ def boss_profile(text, row):
     if not moves:
         sys.exit(f"Could not read the moves of {row['Id']}")
     minion = re.search(r"MinionId = TEXT\(\"(\w+)\"\)", body)
-    return dict(minion=minion and minion.group(1), pause=pause, moves=moves)
+    egg = re.search(r"EggId = TEXT\(\"(\w+)\"\)", body)
+    return dict(minion=minion and minion.group(1), egg=egg and egg.group(1), pause=pause, moves=moves)
 
 
 class Game:
-    def __init__(self, ref, wands, area="Courtyard"):
+    def __init__(self, ref, wands, area="Courtyard", hero="Mage"):
         source = Source(ref, wands)
+        self.hero = source.rows("Content/Data/Classes.json")[hero]
+        self.family = self.hero.get("Family", "Wand")
+        where = "Source/RPG/Core/RPGStatsComponent.cpp"
+        text = source.text(where)
+        # Before these rules existed, every class paid with mana.
+        self.resource = self.hero.get("Resource", "Mana") if "FuryPerBlow" in text else "Mana"
+        self.pool = {name: constant(text, name, where) for name in ("EnergyPause", "EnergyPauseShare", "EnergySeconds", "FuryPerBlow", "ResolvePerBlow", "ResolvePerBlock", "ResolvePerParry",
+            "ExtraHitShare", "MaxExtraHits", "BlowInterval", "FuryPerWound", "MinWoundFury", "MaxWoundFury", "FadeAfter", "FadeSeconds")} if self.resource != "Mana" else {}
         self.enemies = source.rows("Content/Data/Enemies.json")
         zones = source.rows("Content/Data/Zones.json")
         if area not in zones:
@@ -245,6 +263,9 @@ class Foe:
         self.state, self.until = "chase", 0.0
         self.next_attack = random.uniform(0.2, 0.7)
         self.next_stagger = 0.0
+        self.next_vomit = 0.0
+        # Of an egg
+        self.hatches, self.brood = None, 0
         self.slow_until = 0.0
         self.ailment = (0.0, 0.0)
         self.home = at
@@ -262,8 +283,9 @@ class Wand:
 
 
 # How a second copy makes an attack grow: damage and size. RPGSpellFusion::Grow
-GROWTH = {"Projectile": (1.6, 0.45), "Nova": (1.5, 0.35), "GroundArea": (1.3, 0.35), "Chain": (1.2, 0.2), "Beam": (1.4, 0.7), "Blink": (2.0, 0.4), "Shield": (1.2, 0.25)}
-CARRIERS = ["Blink", "Shield", "GroundArea", "Projectile", "Beam", "Chain", "Nova"]
+GROWTH = {"Projectile": (1.6, 0.45), "Nova": (1.5, 0.35), "GroundArea": (1.3, 0.35), "Chain": (1.2, 0.2), "Beam": (1.4, 0.7), "Blink": (2.0, 0.4), "Shield": (1.2, 0.25),
+          "Swing": (1.5, 0.0), "Slam": (1.5, 0.32), "Whirl": (1.2, 0.28), "Lunge": (1.6, 0.35), "Leap": (1.5, 0.32), "Guard": (1.4, 0.0), "Shelter": (1.2, 0.25), "Mark": (1.4, 0.35)}
+CARRIERS = ["Blink", "Shield", "Guard", "Leap", "Lunge", "Shelter", "GroundArea", "Mark", "Whirl", "Slam", "Swing", "Projectile", "Beam", "Chain", "Nova"]
 
 
 def fuse(game, first, second):
@@ -290,7 +312,7 @@ def fuse(game, first, second):
     row["Infusions"] = [e for s in parts for e in [s["Element"]] + s.get("Infusions", [])]
     row["ManaCost"] = min(sum(game.spells[n]["ManaCost"] for n in names) * rule["ManaDiscount"] * twist.get("ManaScale", 1), rule["MaxManaCost"])
     stream = row["Shape"] == "Beam" and row["Duration"] > 0
-    row["CastTime"] = 0 if stream or row["Shape"] in ("Blink", "Shield") else max([rule["MinCastTime"]] + [s.get("CastTime", 0) for s in parts])
+    row["CastTime"] = 0 if stream or row["Shape"] in ("Blink", "Shield", "Guard", "Lunge", "Shelter") else max([rule["MinCastTime"]] + [s.get("CastTime", 0) for s in parts])
     row["Payloads"] = []
     if len(parts) == 1:
         row["Cooldown"] = slowest * (1 + rule["GiantCooldown"] * extras)
@@ -331,28 +353,63 @@ class Run:
         self.potions = {"HealAmount": [], "ManaAmount": []}
         self.potion_ready = 0.0
         self.belt, self.bag = [None] * 6, []
-        self.belt[0] = self.make("StaffTwig")
-        self.belt[1] = self.make("WandCandle")
+        self.melee = game.family != "Wand"
+        self.belt[0], self.belt[1] = [self.make(name) for name in game.hero["StartWeapons"]]
+        self.quiet, self.pause, self.last_blow, self.extra, self.casts, self.plains = 99.0, 0.0, -99.0, 0, 0, 0
+        self.guard, self.ward, self.ward_until = None, 0.0, 0.0
         self.kills_left, self.seen = {}, set()
         self.next_cast, self.mercy_until, self.blink_until = 0.0, 0.0, 0.0
+        self.next_hold, self.held_until, self.webbed_until = 0.0, 0.0, 0.0
         self.enter(game.fights[0]["place"])
         self.x, self.y = (self.x, self.y) if game.path else (0.0, 900.0)
         self.foes, self.areas = [], []
         self.gate = 0
         self.wand_kills = []
         self.kills = 0
-        self.hp, self.mana = self.stat("MaxHealth"), self.stat("MaxMana")
+        self.refill()
+        self.reset_log()
+
+    def travel(self, game):
+        """On to the next area with everything that was won. The way there heals."""
+        self.g = game
+        self.enter(game.fights[0]["place"])
+        self.foes, self.areas, self.gate = [], [], 0
+        self.refill()
         self.reset_log()
 
     def enter(self, place):
         self.court, self.middle, self.start = place
         self.x, self.y = self.start
 
+    def refill(self):
+        self.hp = self.stat("MaxHealth")
+        self.mana = 0.0 if self.g.resource in ("Fury", "Resolve") else self.stat("MaxMana")
+
+    def build(self, amount):
+        self.quiet = 0.0
+        self.mana = min(self.stat("MaxMana"), self.mana + amount)
+
+    def landed(self, hits, seconds=0.0):
+        """Blows that hit, after URPGStatsComponent::Gain. Seconds is how long a whirl goes on."""
+        rule = self.g.pool
+        if self.g.resource not in ("Fury", "Resolve") or hits <= 0:
+            return
+        whole = self.stat("ManaRegen") * rule["FuryPerBlow" if self.g.resource == "Fury" else "ResolvePerBlow"]
+        for _ in range(max(1, int(seconds / rule["BlowInterval"]))):
+            if seconds or self.t - self.last_blow >= rule["BlowInterval"]:
+                self.last_blow, self.extra, spare = self.t, rule["MaxExtraHits"], hits - 1
+                self.build(whole)
+            else:
+                spare = hits
+            more = min(spare, self.extra)
+            self.extra -= more
+            self.build(whole * rule["ExtraHitShare"] * more)
+
     def reset_log(self):
         self.log = dict(taken=0.0, dealt=0.0, healed=0.0, low=1.0, deaths=0, kills=0, potions=0)
 
     def stat(self, name):
-        return self.g.base[name] + self.g.per_level.get(name, 0.0) * (self.level - 1)
+        return self.g.base[name] + self.g.per_level.get(name, 0.0) * (self.level - 1) + self.g.hero.get("Stats", {}).get(name, 0.0)
 
     def make(self, item_id, rarity=0):
         item = self.g.items[item_id]
@@ -412,7 +469,10 @@ class Run:
         left = self.kills_left.get(drop["Id"], drop["FirstKills"]) - 1
         if left <= 0:
             left = random.randint(drop["MinKills"], drop["MaxKills"])
-            allowed = [w for w in drop["WandIds"] if self.g.items[w]["Wand"].get("DropLevel", 1) <= self.level]
+            own = lambda d: [w for w in d.get("WandIds", []) if self.g.items[w]["Wand"].get("Family", "Wand") == self.g.family]
+            listed = own(drop) + [w for d in self.g.drops.values() if d.get("AddTo") == drop["Id"] for w in own(d)] \
+                or [w for d in self.g.drops.values() if d.get("bPool") for w in own(d)]
+            allowed = [w for w in listed if self.g.items[w]["Wand"].get("DropLevel", 1) <= self.level]
             fresh = [w for w in allowed if w not in self.seen] or allowed
             if fresh and random.random() < self.p["loot"] + 0.2:
                 pick = random.choice(fresh)
@@ -432,7 +492,21 @@ class Run:
         """One enemy attack that was not dodged."""
         if self.t < self.mercy_until or self.hp <= 0:
             return
+        if self.guard and random.random() < 0.8:
+            parry = self.t - self.guard["since"] <= 0.25
+            self.guard["stored"] = min(self.guard["stored"] + amount * (2 if parry else 1), self.guard["most"])
+            if self.g.resource == "Resolve":
+                self.build(self.stat("ManaRegen") * self.g.pool["ResolvePerParry" if parry else "ResolvePerBlock"])
+            elif parry:
+                self.mana = min(self.stat("MaxMana"), self.mana + 12)
+            return
+        amount *= 1 - (self.ward if self.t < self.ward_until else 0)
+        if amount <= 0:
+            return
         applied = amount * 100 / (100 + self.stat("Armor"))
+        if self.g.resource == "Fury":
+            rule = self.g.pool
+            self.build(self.stat("MaxMana") * min(rule["MaxWoundFury"], max(rule["MinWoundFury"], applied / self.stat("MaxHealth") * rule["FuryPerWound"])))
         absorbed = min(self.shield, applied) if self.t < self.shield_until else 0.0
         self.shield -= absorbed
         self.hp -= applied - absorbed
@@ -507,8 +581,10 @@ class Run:
     # The player
 
     def play(self, dt):
-        self.mana = min(self.stat("MaxMana"), self.mana + self.stat("ManaRegen") * dt)
+        self.grow(dt)
         self.drink()
+        if self.guard and self.t >= self.guard["until"]:
+            self.answer()
         alive = [f for f in self.foes if f.health > 0]
         if not alive:
             return
@@ -520,18 +596,108 @@ class Run:
                 px, py = px + dx * (620 - d), py + dy * (620 - d)
         px += (self.middle[0] - self.x) * 0.25
         py += (self.middle[1] - self.y) * 0.25
+        if self.melee:
+            # Up to the one they want to hit, and no further.
+            prey = self.prey(alive)
+            dx, dy, d = self.towards(prey)
+            px, py = (prey.x - self.x, prey.y - self.y) if d - prey.radius > 110 else (0.0, 0.0)
+            speed = self.stat("MoveSpeed") * 0.85 * dt * (0.5 if self.guard else 0.0 if self.t < self.held_until else 0.42 if self.t < self.webbed_until else 1.0)
+            if d > 1 and (px or py):
+                self.x, self.y = self.inside(self.x + px / d * min(speed, d), self.y + py / d * min(speed, d))
+            px = py = 0.0
         size = math.hypot(px, py)
         if size > 1:
-            speed = self.stat("MoveSpeed") * self.p["kite"] * dt
+            speed = self.stat("MoveSpeed") * self.p["kite"] * dt * (0.0 if self.t < self.held_until else 0.42 if self.t < self.webbed_until else 1.0)
             self.x, self.y = self.inside(self.x + px / size * speed, self.y + py / size * speed)
         if self.t >= self.next_cast:
             self.cast(alive)
+
+    def grow(self, dt):
+        self.quiet += dt
+        kind, rule, most = self.g.resource, self.g.pool, self.stat("MaxMana")
+        if kind == "Mana":
+            self.mana = min(most, self.mana + self.stat("ManaRegen") * dt)
+        elif kind == "Energy":
+            if self.quiet > self.pause:
+                self.mana = min(most, self.mana + (most / rule["EnergySeconds"] + self.stat("ManaRegen")) * dt)
+        elif self.quiet > rule["FadeAfter"]:
+            self.mana = max(0.0, self.mana - most / rule["FadeSeconds"] * dt)
+
+    def prey(self, alive):
+        return min(alive, key=lambda f: self.towards(f)[2] + (-400 if f.hatches else 0 if f.row["Behavior"] == "Ranged" and not self.melee else 150))
+
+    def front(self, target, reach, arc):
+        """Enemies in a cut towards the target."""
+        facing = math.atan2(target.y - self.y, target.x - self.x)
+        turn = lambda f: abs((math.atan2(f.y - self.y, f.x - self.x) - facing + math.pi) % (2 * math.pi) - math.pi)
+        return [f for f in self.near(self.x, self.y, reach) if f is target or math.degrees(turn(f)) <= arc / 2]
+
+    def answer(self):
+        """The guard comes down and gives back what it took."""
+        guard, self.guard = self.guard, None
+        wand = guard["wand"]
+        alive = [f for f in self.foes if f.health > 0]
+        if alive:
+            hit = self.front(self.prey(alive), wand.spell["Range"], wand.spell["Arc"])
+            base = wand.spell["Damage"] * (self.stat("SpellPower") + wand.power - 1)
+            for foe in hit:
+                self.strike(wand, foe, guard["scale"] + guard["stored"] * 2.5 / base)
+            self.landed(len(hit))
+            if guard["scale"] >= 1:
+                self.release_payloads(wand, hit[0]) if hit else None
+
+    def swing(self, wand, target, distance, scale):
+        """The attacks of the melee classes. Scale is two thirds for a plain blow."""
+        spell, shape = wand.spell, wand.spell["Shape"]
+        sure = min(0.97, self.p["aim"] + 0.2)
+        seconds, hit = 0.0, []
+        if shape == "Swing":
+            hit = [f for f in self.front(target, spell["Range"], spell["Arc"]) if random.random() < sure]
+            for foe in hit:
+                for _ in range(int(spell["Count"])):
+                    self.strike(wand, foe, scale)
+        elif shape == "Whirl":
+            seconds = spell["Duration"]
+            hit = self.near(self.x, self.y, spell["Radius"])
+            for _ in range(int(seconds / spell["TickInterval"])):
+                for foe in hit:
+                    if random.random() < 0.8:
+                        self.strike(wand, foe, scale)
+        elif shape in ("Slam", "Leap", "Lunge"):
+            if shape != "Slam":
+                dx, dy, d = self.towards(target)
+                self.x, self.y = self.inside(target.x + dx * 60, target.y + dy * 60)
+            if random.random() < sure:
+                hit = self.near(target.x, target.y, spell["Radius"])
+            for foe in hit:
+                self.strike(wand, foe, scale * (1 + spell.get("Execute", 0) * (1 - max(0, foe.health) / foe.row["MaxHealth"])))
+            if spell.get("Wave", 0) > 1 and hit:
+                for foe in self.near(target.x, target.y, spell["Radius"] * spell["Wave"]):
+                    if foe not in hit:
+                        self.strike(wand, foe, scale * 0.5)
+        elif shape == "Guard":
+            base = spell["Damage"] * (self.stat("SpellPower") + wand.power - 1) * scale
+            self.guard = dict(wand=wand, since=self.t, until=self.t + 1.2, stored=0.0, most=base * 5, scale=scale)
+            self.next_cast = max(self.next_cast, self.t + 1.25)
+            return
+        elif shape == "Shelter":
+            self.ward, self.ward_until = spell.get("Ward", 0), self.t + spell["Duration"]
+            self.areas.append(dict(wand=wand, x=self.x, y=self.y, until=self.ward_until, next=self.t, drops=1))
+            return
+        elif shape == "Mark":
+            for foe in self.near(target.x, target.y, spell["Radius"]):
+                self.strike(wand, foe, scale)
+        self.landed(len(hit), seconds)
+        if hit and scale >= 1:
+            self.release_payloads(wand, target)
 
     def drink(self):
         if self.t < self.potion_ready:
             return
         for kind, value, top, below in (("HealAmount", self.hp, self.stat("MaxHealth"), self.p["drink"]), ("ManaAmount", self.mana, self.stat("MaxMana"), 0.15)):
             stock = self.potions[kind]
+            if kind == "ManaAmount" and self.g.resource == "Energy":
+                continue
             if stock and value < top * below:
                 missing = top - value
                 enough = [a for a in stock if a >= missing]
@@ -548,19 +714,33 @@ class Run:
 
     def cast(self, alive):
         """The dearest attack that is ready and worth it, else the bolt."""
-        target = min(alive, key=lambda f: self.towards(f)[2] + (0 if f.row["Behavior"] == "Ranged" else 150))
+        target = self.prey(alive)
         distance = self.towards(target)[2]
         choice = None
-        for wand in sorted((w for w in self.belt if w), key=lambda w: -w.spell["ManaCost"]):
+        plain = self.g.resource in ("Fury", "Resolve")
+        price = lambda w: min(w.mana, self.stat("MaxMana"))
+        short = lambda w: self.mana < price(w)
+        # What can be paid first, the dearest of it, and only then plain blows.
+        for wand in sorted((w for w in self.belt if w), key=lambda w: (short(w), -w.spell["ManaCost"])):
             spell = wand.spell
-            lazy = self.p["react"] if spell["Cooldown"] > 0.5 else 0.0
-            if self.t < wand.ready + lazy or self.mana < wand.mana:
+            lazy = self.p["react"] if spell["Cooldown"] > 0.75 else 0.0
+            if self.t < wand.ready + lazy or short(wand) and not plain:
                 continue
             reach = spell["Radius"] if spell["Shape"] == "Nova" else spell["Range"]
             if spell["Shape"] == "Shield":
                 usable = self.hp < self.stat("MaxHealth") * 0.8 and self.shield <= 0
             elif spell["Shape"] == "Blink":
                 usable = distance < 260
+            elif spell["Shape"] == "Guard":
+                usable = not self.guard and any(f.state == "windup" and self.towards(f)[2] < 420 for f in alive) or target.row["Behavior"] == "Boss" and distance < 500
+            elif spell["Shape"] == "Shelter":
+                usable = self.hp < self.stat("MaxHealth") * 0.75 and distance < spell["Radius"]
+            elif spell["Shape"] == "Whirl":
+                usable = len(self.near(self.x, self.y, spell["Radius"])) >= (1 if target.row["Behavior"] == "Boss" else 2)
+            elif spell["Shape"] == "Slam":
+                usable = distance - target.radius <= spell["Range"] + spell["Radius"] * 0.6
+            elif spell["Shape"] == "Swing":
+                usable = distance - target.radius <= spell["Range"]
             else:
                 usable = distance <= reach
             if spell["Shape"] in ("Nova", "GroundArea") and not target.row["Behavior"] == "Boss":
@@ -571,13 +751,26 @@ class Run:
         if not choice:
             self.next_cast = self.t + 0.1
             return
-        self.mana -= choice.mana
+        weak = short(choice)
+        self.casts, self.plains = self.casts + 1, self.plains + weak
+        if not weak and choice.mana > 0:
+            self.mana -= price(choice)
+            self.quiet = 0.0
+            if self.g.resource == "Energy":
+                self.pause = self.g.pool["EnergyPause"] * min(1, price(choice) / (self.stat("MaxMana") * self.g.pool["EnergyPauseShare"]))
         choice.ready = self.t + choice.cooldown
         busy = choice.delay + min(choice.cooldown, 0.3)
         self.next_cast = self.t + busy + busy * (1 / self.p["uptime"] - 1)
-        self.release(choice, target, distance)
+        if choice.spell["Shape"] in ("Swing", "Slam", "Whirl", "Leap", "Lunge", "Guard", "Shelter", "Mark"):
+            self.swing(choice, target, distance, 2 / 3 if weak else 1.0)
+        else:
+            before = self.log["dealt"]
+            self.release(choice, target, distance, weak)
+            self.landed(1 if self.log["dealt"] > before else 0)
 
-    def release(self, wand, target, distance):
+    def release(self, wand, target, distance, weak=False):
+        if weak:
+            wand = Wand(dict(wand.spell, Damage=wand.spell["Damage"] * 2 / 3, Payloads=[]), wand.stats, wand.props, wand.rarity)
         spell, shape = wand.spell, wand.spell["Shape"]
         big = target.row["Behavior"] == "Boss"
         aim = min(0.97, self.p["aim"] + (0.2 if big else 0.0))
@@ -690,6 +883,12 @@ class Run:
         if foe.slow_until > self.t:
             slow = 0.75 if row["MaxHealth"] >= 400 else 0.45
             dt *= slow
+        if foe.hatches and self.t >= foe.hatches:
+            foe.health = 0
+            self.foes += [Foe(self.g.enemies[self.g.boss["minion"]], (foe.x + 30 * k, foe.y), True) for k in range(foe.brood)]
+            for young in self.foes[-foe.brood:]:
+                young.next_attack += self.t
+            return
         dx, dy, d = self.towards(foe)
         gap = max(0.0, d - foe.radius - PLAYER_RADIUS)
         if foe.state in ("stagger", "recover", "windup", "charge") and self.t < foe.until:
@@ -701,10 +900,19 @@ class Run:
         if self.t < foe.until:
             return
         behavior, reach = row["Behavior"], row["AttackRange"]
+        if row["MoveSpeed"] <= 0:
+            return
         ready = self.t >= foe.next_attack
+        if row["Id"] == "Drowned" and ready and 130 < gap < 360 and self.t >= foe.next_vomit and self.t >= self.held_until:
+            foe.next_vomit = self.t + 6.5
+            foe.state, foe.until = "recover", self.t + row["AttackWindup"] + 0.7
+            foe.next_attack = foe.until + row["AttackInterval"]
+            if random.random() >= self.p["ranged"] + 0.1:
+                self.hurt(row["Damage"] * 0.85)
+            return
         if ready and gap <= reach * (0.75 if behavior == "Melee" else 0.9):
             busy = sum(1 for f in self.foes if f.health > 0 and f.row["Behavior"] != "Boss" and f.state in ("windup", "charge"))
-            if busy < self.g.slots:
+            if busy < self.g.slots and self.t >= self.held_until:
                 foe.state, foe.until = "windup", self.t + row["AttackWindup"] / slow
                 return
             foe.next_attack = self.t + random.uniform(0.2, 0.5)
@@ -721,9 +929,19 @@ class Run:
         row, behavior = foe.row, foe.row["Behavior"]
         if behavior == "Melee":
             # The circle lies in front of the body. Whoever has left it is safe.
-            if gap <= row["AttackRange"] + 40 and random.random() >= self.p["melee"]:
+            hit = gap <= row["AttackRange"] + 40 and random.random() >= self.p["melee"]
+            if hit:
                 self.hurt(row["Damage"])
             recover = 0.4
+            if row["Id"] == "Drowned":
+                # Its arms close. Whoever does not dash out of them is bitten as well. The others wait, and take no hold for a while.
+                if hit and self.t >= self.next_hold:
+                    self.next_hold = self.t + 0.95 + 5.0
+                    self.held_until = self.t + 0.95
+                    self.mercy_until = self.t
+                    if random.random() >= self.p["melee"]:
+                        self.hurt(row["Damage"] * 0.6)
+                recover = 0.8
         elif behavior == "Charger":
             if gap <= row["AttackRange"] * 1.35 and random.random() >= self.p["melee"]:
                 self.hurt(row["Damage"])
@@ -734,6 +952,22 @@ class Run:
         else:
             shots = {"Nature": 3, "Lightning": 2}.get(row["Element"], 1)
             chance = (1 - self.p["ranged"]) * (1.25 if shots > 1 else 1.0)
+            if row["Id"] == "Hangman":
+                # A noose that catches drags its victim in. Whoever does not dash out of it is strangled as well. The others wait.
+                caught = gap <= row["AttackRange"] * 1.12 and random.random() >= self.p["ranged"]
+                if caught:
+                    self.hurt(row["Damage"])
+                if caught and self.t >= self.next_hold:
+                    haul = min(1.5, max(0.45, gap / 520 + 0.15))
+                    self.next_hold, self.held_until = self.t + haul + 5.0, self.t + haul
+                    self.mercy_until = self.t
+                    if random.random() >= self.p["melee"]:
+                        dx, dy, _ = self.towards(foe)
+                        self.x, self.y = self.inside(foe.x + dx * 110, foe.y + dy * 110)
+                        self.hurt(row["Damage"] * 0.7)
+                foe.state, foe.until = "recover", self.t + (1.5 if caught else 0.6)
+                foe.next_attack = self.t + row["AttackInterval"] * random.uniform(0.85, 1.2)
+                return
             if gap <= row["AttackRange"] * 1.6 and random.random() < chance:
                 self.hurt(row["Damage"])
             recover = 0.35
@@ -748,7 +982,8 @@ class Run:
         self.areas.clear()
         self.t += 3.0 + 4.0
         self.x, self.y = self.start
-        self.hp, self.mana = self.stat("MaxHealth"), self.stat("MaxMana")
+        self.refill()
+        self.guard, self.ward_until = None, 0.0
         for foe in self.foes:
             foe.state, foe.until, foe.next_attack = "chase", self.t, self.t + random.uniform(0.2, 0.7)
             if foe.health > 0 and foe.row["Behavior"] != "Boss":
@@ -761,7 +996,7 @@ class Run:
         self.t += STEP
         self.play(STEP)
         self.burn_areas()
-        for foe in self.foes:
+        for foe in list(self.foes):
             if foe.health > 0 and foe.row["Behavior"] != "Boss":
                 self.act(foe, STEP)
         self.foes = [f for f in self.foes if f.health > 0]
@@ -839,7 +1074,8 @@ class Run:
                         continue
                     pattern = entry["Pattern"]
                     if pattern == "Slam" and gap >= entry["Size"] or pattern == "Charge" and gap <= 150 or pattern == "Summon" and minions + entry["Count"] > self.g.max_minions \
-                            or pattern == "Sweep" and gap >= entry["Size"] * 1.8 or pattern == "Thorns" and self.thorns:
+                            or pattern == "Eggs" and minions > 1 or pattern == "Sweep" and gap >= entry["Size"] * 1.8 or pattern == "Thorns" and self.thorns \
+                            or pattern == "Cleave" and gap >= 546 or pattern == "Hooks" and not 180 < gap < 920 or pattern == "Whirl" and gap >= 650:
                         continue
                     usable.append(key)
                 if len(usable) > 1 and last in usable:
@@ -860,7 +1096,8 @@ class Run:
         """Performs one step and returns the move until its last one is done."""
         pattern, step = move["Pattern"], move["step"]
         damage = boss.row["Damage"] * move["Damage"]
-        miss = self.p["boss"]
+        # It is harder to get out of the way with silk around the feet.
+        miss = self.p["boss"] - (0.15 if self.t < self.webbed_until else 0.0)
         steps = move["Count"]
         wait = move["Interval"]
         if pattern == "Slam":
@@ -897,6 +1134,55 @@ class Run:
         elif pattern == "Bombs":
             if random.random() < (1 - miss) * (0.7 if step % 2 == 0 else 0.25):
                 self.hurt(damage)
+        elif pattern == "Webs":
+            if random.random() < (1 - miss) * (0.8 if step == 0 else 0.35):
+                self.webbed_until = self.t + 2.5
+        elif pattern == "Leap":
+            # In the air, then the circle, then its ring
+            steps, wait = move["Repeat"], move["Interval"] + move["Delay"]
+            dx, dy, d = self.towards(boss)
+            run = min(1100.0, max(0.0, d - 120))
+            boss.x, boss.y = self.inside(boss.x + dx * run, boss.y + dy * run)
+            if random.random() >= miss:
+                self.hurt(damage)
+            elif random.random() >= miss + 0.12:
+                self.hurt(damage * 0.45)
+        elif pattern == "Eggs":
+            steps = 1
+            for index in range(int(move["Count"])):
+                angle = random.uniform(0, 2 * math.pi)
+                egg = Foe(self.g.enemies[self.g.boss["egg"]], self.inside(boss.x + math.cos(angle) * 400, boss.y + math.sin(angle) * 400), True)
+                egg.hatches, egg.brood = self.t + move["Delay"] + 1.2 * index, int(move["Repeat"])
+                self.foes.append(egg)
+        elif pattern == "Scream":
+            steps = move["Repeat"]
+            if random.random() < (1 - miss) * 0.55:
+                self.hurt(damage)
+        elif pattern == "Cleave":
+            # Out of the lane to the side. Three lanes next to each other are harder to leave than one.
+            steps, wait = move["Repeat"], move["Delay"] + move["Interval"]
+            if random.random() >= miss - (0.08 if move["Count"] > 1 else 0.0):
+                self.hurt(damage)
+        elif pattern == "Hooks":
+            steps = 1
+            if random.random() < (1 - miss) * (1.0 if move["Count"] > 1 else 0.85):
+                self.hurt(damage)
+                # Dragged under the axe. There is time to get out again, or to dash on the way.
+                haul = min(1.5, max(0.3, gap / 605)) + 0.6
+                self.held_until = self.t + haul
+                self.mercy_until = self.t
+                wait = haul + 0.35
+                if random.random() >= miss:
+                    self.hurt(boss.row["Damage"] * 1.6)
+        elif pattern == "Whirl":
+            steps, wait = move["Repeat"], move["Interval"] + (move["Delay"] if step == 0 else 0)
+            # Near to him and far away is safe, and every other round that changes.
+            if random.random() < (1 - miss) * (0.6 if step == 0 else 0.8):
+                self.hurt(damage)
+        elif pattern == "Gallows":
+            # In a row there is always a gap next to the player.
+            if random.random() < (1 - miss) * (0.9 if move["Repeat"] > 1 else 0.7 if step % 2 == 0 else 0.45):
+                self.hurt(damage)
         elif pattern == "Thorns":
             steps, self.thorns = 1, damage
         elif pattern == "Eruptions":
@@ -913,6 +1199,8 @@ class Run:
                 foe = Foe(row, self.inside(boss.x + random.choice((-250, 250)), boss.y + random.choice((-250, 250))), True)
                 foe.next_attack += self.t
                 self.foes.append(foe)
+        else:
+            sys.exit(f"simulate.py does not know the boss pattern {pattern}")
         move["step"] = step + 1
         move["at"] = self.t + wait
         return move if move["step"] < steps else None
@@ -921,8 +1209,19 @@ class Run:
 # --- Report -----------------------------------------------------------------------------------------------------------
 
 def play(game, skill):
-    run = Run(game, skill)
-    stages = []
+    """The area itself, after the ones that come before it. Only the last one is reported."""
+    run = None
+    for area in [*game.before, game]:
+        if run:
+            run.travel(area)
+        else:
+            run = Run(area, skill)
+        result = play_area(area, run, skill)
+    return result
+
+
+def play_area(game, run, skill):
+    stages, arrived, killed = [], run.t, run.kills
 
     def record(name, start, level, done):
         entry = dict(run.log, name=name, time=run.t - start, level=level, end_level=run.level, done=done, health=run.stat("MaxHealth"),
@@ -952,17 +1251,34 @@ def play(game, skill):
             rest = max(game.rise if last and number == len(game.fights) else game.pause, skill["rest"])
             run.t += rest
             run.craft()
-            run.mana = min(run.stat("MaxMana"), run.mana + run.stat("ManaRegen") * rest)
+            run.grow(rest)
     start, level = run.t, run.level
     record("boss", start, level, run.boss())
-    return stages, run.t, run.wand_kills
+    game.plain_share = run.plains / max(1, run.casts)
+    return stages, run.t - arrived, [kill - killed for kill in run.wand_kills if kill > killed]
+
+
+def journey(ref, wands, area, hero="Mage"):
+    """An area, and in `before` those that have to be cleared to get there. Areas that nobody has built yet are skipped."""
+    zones = Source(ref, wands).rows("Content/Data/Zones.json")
+    path, last = [], area
+    # The courtyard keeps its figures for a new game until the two areas in front of it exist.
+    while area != "Courtyard" and zones[last].get("OpensAfter"):
+        last = zones[last]["OpensAfter"][0]
+        path.insert(0, last)
+    game = Game(ref, wands, area, hero)
+    game.before = [Game(ref, wands, name, hero) for name in path if zones[name].get("BossId") in game.enemies]
+    return game
 
 
 def play_all(job):
-    ref, wands, name, runs, seed, area = job
+    ref, wands, name, runs, seed, area, hero = job
     random.seed(seed)
-    game = Game(ref, wands, area)
-    return [play(game, PLAYERS[name]) for _ in range(runs)]
+    game = journey(ref, wands, area, hero)
+    results = []
+    for _ in range(runs):
+        results.append((*play(game, PLAYERS[name]), game.plain_share))
+    return results
 
 
 def main():
@@ -970,21 +1286,22 @@ def main():
     parser.add_argument("--ref", default="", help="commit to read the enemies, waves and code from. Empty for the files as they are.")
     parser.add_argument("--wands", default="feature/wandcrafting", help="where the wand data is until it is merged")
     parser.add_argument("--area", default="Courtyard", help="id of a composed area in Zones.json")
+    parser.add_argument("--class", dest="hero", default="Mage", help="id of a playable class in Classes.json")
     parser.add_argument("--runs", type=int, default=60)
     parser.add_argument("--seed", type=int, default=1)
     args = parser.parse_args()
 
-    game = Game(args.ref, args.wands, args.area)
+    game = Game(args.ref, args.wands, args.area, args.hero)
     waves = [wave for fight in game.fights for wave in fight["waves"]]
     if game.planned:
         print(f"Content/Data/{args.area}.json does not exist yet: planned waves.")
-    print(f"{args.area}, {args.ref or 'files as they are'}, {args.runs} runs per player. Times in seconds, medians unless noted.")
+    print(f"{args.hero} ({game.resource}), {args.area}, {args.ref or 'files as they are'}, {args.runs} runs per player. Times in seconds, medians unless noted.")
     health = [sum(game.enemies[g['enemy']]["MaxHealth"] * g["count"] for g in wave["groups"]) for wave in waves]
     count = [sum(g["count"] for g in wave["groups"]) for wave in waves]
     print(f"Enemies per wave {count}, their health {health}, boss {game.enemies[game.boss_id]['MaxHealth']}, "
           f"{game.slots} may attack at once, boss minions {game.boss['minion']}\n")
 
-    jobs = [(args.ref, args.wands, name, args.runs, args.seed, args.area) for name in PLAYERS]
+    jobs = [(args.ref, args.wands, name, args.runs, args.seed, args.area, args.hero) for name in PLAYERS]
     with multiprocessing.Pool(len(jobs)) as pool:
         results = pool.map(play_all, jobs)
     for name, runs in zip(PLAYERS, results):
@@ -999,13 +1316,14 @@ def main():
             print(f"  {stage[0]['name']:<8} {mid('level'):.0f} > {mid('end_level'):.0f} {mid('kills'):6.0f} {time:12.0f} {statistics.median(s['dealt'] / max(1, s['time']) for s in stage):10.0f}"
                   f" {mid('taken'):7.0f} {mid('healed'):7.0f} {mid('potions'):8.0f} {100 * mid('low'):13.0f}% {deaths:11.2f} {100 * died:7.0f}%"
                   + ("" if all(s["done"] for s in stage) else f"   NOT FINISHED in {sum(not s['done'] for s in stage)} runs"))
-        total = [time for _, time, _ in runs]
+        total = [time for _, time, *_ in runs]
         deaths = [sum(s["deaths"] for s in stages) for stages, *_ in runs]
         ordered = sorted(total)
         print(f"  whole run {statistics.median(total) / 60:.1f} min (shortest tenth {ordered[len(ordered) // 10] / 60:.1f}, longest tenth {ordered[-1 - len(ordered) // 10] / 60:.1f}),"
               f" {statistics.mean(deaths):.1f} deaths, {100 * sum(1 for d in deaths if d == 0) / len(deaths):.0f}% without dying")
-        first = [kills[0] if kills else 999 for *_, kills in runs]
-        print(f"  first wand picked up after {statistics.median(first):.0f} kills (at most {max(first)}), {statistics.median(len(kills) for *_, kills in runs):.0f} wands found\n")
+        first = [kills[0] if kills else 999 for *_, kills, _ in runs]
+        print(f"  first wand picked up after {statistics.median(first):.0f} kills (at most {max(first)}), {statistics.median(len(kills) for *_, kills, _ in runs):.0f} wands found"
+              + (f", {100 * statistics.mean(share for *_, share in runs):.0f}% of all blows were plain" if game.resource in ("Fury", "Resolve") else "") + "\n")
 
 
 if __name__ == "__main__":

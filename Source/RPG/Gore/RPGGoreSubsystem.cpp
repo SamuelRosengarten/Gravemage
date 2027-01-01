@@ -117,7 +117,10 @@ void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 			// The corpse actor stays alive for its own cleanup. Only its body disappears.
 			Enemy->SetActorHiddenInGame(true);
 		}
-		Field->Dismember(Event.Location, Direction, Event.KillingBlow.Element, Event.bBoss ? 3.f : 1.f);
+		// Beasts have no arms and no human skull to lose.
+		static const FName Beasts[] = { TEXT("CrowSwarm"), TEXT("Broodling"), TEXT("BroodEgg"), TEXT("CarrionHound") };
+		const bool bHuman = !MakeArrayView(Beasts).Contains(Event.EnemyId);
+		Field->Dismember(Event.Location, Direction, Event.KillingBlow.Element, Event.bBoss ? 3.f : bHuman ? 1.f : 0.55f, bHuman);
 	}
 	else
 	{

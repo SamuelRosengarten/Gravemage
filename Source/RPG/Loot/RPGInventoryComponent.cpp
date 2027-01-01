@@ -4,14 +4,17 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Engine/World.h"
 #include "EnhancedInputComponent.h"
+#include "EnhancedInputLibrary.h"
 #include "GameFramework/Actor.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
+#include "Oaths/RPGOathComponent.h"
 #include "RPG.h"
 
 namespace RPGInventoryPrivate
@@ -46,7 +49,6 @@ void URPGInventoryComponent::BeginPlay()
 	Super::BeginPlay();
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
-		Events->OnLevelUp.AddUObject(this, &URPGInventoryComponent::OnLevelUp);
 	}
 }
 
@@ -54,7 +56,6 @@ void URPGInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
-		Events->OnLevelUp.RemoveAll(this);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -75,23 +76,54 @@ void URPGInventoryComponent::SetupPlayerInput(UEnhancedInputComponent& Input, UI
 {
 	if (!InventoryAction)
 	{
-		const auto CreateButton = [this, &Context](const TCHAR* ActionName, const FKey& Key)
+		const auto CreateButton = [this](const TCHAR* ActionName)
 		{
 			UInputAction* Action = NewObject<UInputAction>(this, ActionName);
 			Action->ValueType = EInputActionValueType::Boolean;
-			Context.MapKey(Action, Key);
 			return Action;
 		};
-		InventoryAction = CreateButton(TEXT("IA_Inventory"), EKeys::I);
-		CraftingAction = CreateButton(TEXT("IA_Crafting"), EKeys::K);
-		HealthPotionAction = CreateButton(TEXT("IA_HealthPotion"), EKeys::H);
-		ManaPotionAction = CreateButton(TEXT("IA_ManaPotion"), EKeys::G);
+		InventoryAction = CreateButton(TEXT("IA_Inventory"));
+		CraftingAction = CreateButton(TEXT("IA_Crafting"));
+		HealthPotionAction = CreateButton(TEXT("IA_HealthPotion"));
+		ManaPotionAction = CreateButton(TEXT("IA_ManaPotion"));
+	}
+	// The context keeps its keys between possessions.
+	if (MappedContext.Get() != &Context)
+	{
+		MappedContext = &Context;
+		RemapKeys();
+		RPGKeys::OnChanged().RemoveAll(this);
+		RPGKeys::OnChanged().AddUObject(this, &URPGInventoryComponent::RemapKeys);
 	}
 
 	Input.BindAction(InventoryAction, ETriggerEvent::Started, this, &URPGInventoryComponent::ToggleInventory);
 	Input.BindAction(CraftingAction, ETriggerEvent::Started, this, &URPGInventoryComponent::ToggleCrafting);
 	Input.BindAction(HealthPotionAction, ETriggerEvent::Started, this, &URPGInventoryComponent::DrinkHealthPotion);
 	Input.BindAction(ManaPotionAction, ETriggerEvent::Started, this, &URPGInventoryComponent::DrinkManaPotion);
+}
+
+void URPGInventoryComponent::RemapKeys()
+{
+	UInputMappingContext* Context = MappedContext.Get();
+	if (!Context)
+	{
+		return;
+	}
+	const TPair<UInputAction*, ERPGAction> Buttons[] = {
+		{ InventoryAction.Get(), ERPGAction::Bag }, { CraftingAction.Get(), ERPGAction::Anvil },
+		{ HealthPotionAction.Get(), ERPGAction::HealthPotion }, { ManaPotionAction.Get(), ERPGAction::ManaPotion } };
+	for (const TPair<UInputAction*, ERPGAction>& Button : Buttons)
+	{
+		Context->UnmapAllKeysFromAction(Button.Key);
+		for (const FKey& Key : { RPGKeys::GetKey(Button.Value), RPGKeys::GetPad(Button.Value) })
+		{
+			if (Key.IsValid())
+			{
+				Context->MapKey(Button.Key, Key);
+			}
+		}
+	}
+	UEnhancedInputLibrary::RequestRebuildControlMappingsUsingContext(Context);
 }
 
 void URPGInventoryComponent::ToggleInventory()
@@ -217,35 +249,6 @@ bool URPGInventoryComponent::IsBeltSlotOpen(int32 SlotIndex) const
 	return Belt.IsValidIndex(SlotIndex) && GetPlayerLevel() >= RPGWandBelt::GetUnlockLevel(SlotIndex);
 }
 
-void URPGInventoryComponent::OnLevelUp(int32 NewLevel)
-{
-	for (int32 SlotIndex = 0; SlotIndex < Belt.Num(); ++SlotIndex)
-	{
-		if (RPGWandBelt::GetUnlockLevel(SlotIndex) != NewLevel)
-		{
-			continue;
-		}
-		// A wand that was waiting in the bag moves up at once, so that the new key does something.
-		const FString Key = RPGWandBelt::GetKeyLabel(SlotIndex);
-		const FRPGItemRow* Waiting = nullptr;
-		for (const FRPGItemStack& Stack : Slots)
-		{
-			const FRPGItemRow* Row = Stack.IsEmpty() ? nullptr : FindRow(Stack.ItemId);
-			if (Row && CanUse(*Row) && (!Waiting || Row->Rarity > Waiting->Rarity))
-			{
-				Waiting = Row;
-			}
-		}
-		if (Waiting && Belt[SlotIndex].IsNone() && PlaceOnBelt(Waiting->Id, SlotIndex))
-		{
-			Notify(FString::Printf(TEXT("Key %s opens for %s"), *Key, *Waiting->DisplayName));
-		}
-		else
-		{
-			Notify(FString::Printf(TEXT("Key %s opens. It wants a %s."), *Key, GetNoun()));
-		}
-	}
-}
 
 const FRPGItemRow* URPGInventoryComponent::GetBeltWand(int32 SlotIndex) const
 {
@@ -357,7 +360,7 @@ int32 URPGInventoryComponent::AddWands(const FRPGItemRow& Row, int32 Count)
 		{
 			// The pickup line only has room for the name. The attack is what matters.
 			Notify(FString::Printf(TEXT("%s: %s [%s]"), *Wand->DisplayName, *Attack->DisplayName,
-				BeltSlot != INDEX_NONE ? RPGWandBelt::GetKeyLabel(BeltSlot) : TEXT("bag")));
+				BeltSlot != INDEX_NONE ? TEXT("in your hand") : TEXT("bag")));
 		}
 		BroadcastWandsChanged();
 	}
@@ -373,6 +376,10 @@ bool URPGInventoryComponent::PlaceOnBelt(FName WandId, int32 SlotIndex)
 	}
 	const int32 FromBelt = Belt.Find(WandId);
 	const int32 FromBag = FindBagSlot(WandId);
+	if ((SlotIndex == 0 || FromBelt == 0) && !CanChangeWands(true))
+	{
+		return false;
+	}
 	if (FromBelt != INDEX_NONE)
 	{
 		Belt.Swap(FromBelt, SlotIndex);
@@ -392,35 +399,93 @@ bool URPGInventoryComponent::PlaceOnBelt(FName WandId, int32 SlotIndex)
 
 bool URPGInventoryComponent::TakeOffBelt(int32 SlotIndex)
 {
-	if (GetBeltWandId(SlotIndex).IsNone())
+	if (GetBeltWandId(SlotIndex).IsNone() || (SlotIndex == 0 && !CanChangeWands(true)))
 	{
 		return false;
 	}
-	const int32 BagSlot = FindFreeBagSlot();
-	if (BagSlot == INDEX_NONE)
+	Notify(TEXT("You need something in your hand. Pick another weapon instead."));
+	return false;
+}
+
+URPGOathComponent* URPGInventoryComponent::FindOaths() const
+{
+	return GetOwner() ? GetOwner()->FindComponentByClass<URPGOathComponent>() : nullptr;
+}
+
+bool URPGInventoryComponent::CanChangeWands(bool bExplain) const
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const URPGOathComponent* Oaths = FindOaths();
+	if (!Data || !Oaths || !Oaths->IsInFight() || !RPGWandCraft::HasOaths(*Data, RPGClasses::GetFamily(GetOwner())))
 	{
-		Notify(TEXT("No room in the bag."));
+		return true;
+	}
+	if (bExplain)
+	{
+		Notify(TEXT("Not in a fight."));
+	}
+	return false;
+}
+
+bool URPGInventoryComponent::EditWand(FName WandId, TFunctionRef<void(FRPGItemRow&)> Edit)
+{
+	URPGDataSubsystem* Data = URPGDataSubsystem::GetMutable(this);
+	const FRPGItemRow* Row = FindRow(WandId);
+	if (!Data || !Row || !Row->Wand.bInstance || !GetWands().Contains(WandId))
+	{
 		return false;
 	}
-	PutInBag(BagSlot, Belt[SlotIndex]);
-	Belt[SlotIndex] = NAME_None;
+	FRPGItemRow Changed = *Row;
+	Edit(Changed);
+	Changed.Id = WandId;
+	RPGWandCraft::Sanitize(Changed);
+	RPGWandCraft::SanitizeOaths(*Data, Changed);
+	// In place, so that everyone who holds the row sees the change.
+	Data->RegisterItem(Changed);
 	BroadcastWandsChanged();
 	return true;
 }
 
-FName URPGInventoryComponent::MergeWands(FName First, FName Second)
+bool URPGInventoryComponent::SwearOath(FName WandId, FName OathId)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGItemRow* Row = FindRow(WandId);
+	const FRPGOathRow* Oath = Data ? Data->FindOath(OathId) : nullptr;
+	if (!Row || Row->Wand.OathId == OathId || !CanChangeWands(true) || (!OathId.IsNone() && (!Oath || !Oath->Families.Contains(Row->Wand.Family))))
+	{
+		return false;
+	}
+	return EditWand(WandId, [OathId](FRPGItemRow& Wand)
+	{
+		Wand.Wand.OathId = OathId;
+		Wand.Wand.KeptFights = 0;
+		Wand.Wand.BrokenFights = 0;
+	});
+}
+
+bool URPGInventoryComponent::RenameWand(FName WandId, const FString& Name)
+{
+	const FString Clean = Name.TrimStartAndEnd();
+	return !Clean.IsEmpty() && CanChangeWands(true) && EditWand(WandId, [&Clean](FRPGItemRow& Wand) { Wand.DisplayName = Clean; });
+}
+
+FName URPGInventoryComponent::MergeWands(FName First, FName Second, const RPGWandCraft::FHeirPlan* Plan)
 {
 	URPGDataSubsystem* Data = URPGDataSubsystem::GetMutable(this);
 	const TArray<FName> Owned = GetWands();
 	const FRPGItemRow* FirstRow = FindRow(First);
 	const FRPGItemRow* SecondRow = FindRow(Second);
-	if (!Data || First == Second || !FirstRow || !SecondRow || !Owned.Contains(First) || !Owned.Contains(Second))
+	if (!Data || First == Second || !FirstRow || !SecondRow || !Owned.Contains(First) || !Owned.Contains(Second) || !CanChangeWands(true))
 	{
 		return FName();
 	}
 	FRPGItemRow Result;
 	FRPGSpellRow Attack;
-	if (!RPGWandCraft::Merge(*Data, *FirstRow, *SecondRow, Result, Attack))
+	RPGWandCraft::FHeir Heir;
+	const bool bMade = RPGWandCraft::HasOaths(*Data, FirstRow->Wand.Family)
+		? RPGWandCraft::MakeHeir(*Data, *FirstRow, *SecondRow, Plan ? *Plan : RPGWandCraft::FHeirPlan(), true, Result, Attack, Heir)
+		: RPGWandCraft::Merge(*Data, *FirstRow, *SecondRow, Result, Attack);
+	if (!bMade)
 	{
 		return FName();
 	}
@@ -459,6 +524,12 @@ FName URPGInventoryComponent::MergeWands(FName First, FName Second)
 		PutInBag(FirstBag, Merged->Id);
 	}
 	BroadcastWandsChanged();
+	if (!Heir.Woken.IsNone())
+	{
+		const FRPGOathRow* Oath = Data->FindOath(Heir.Woken);
+		const FRPGSpellRow* Sleeper = Data->FindSpell(Heir.Woken);
+		Notify(FString::Printf(TEXT("Blood comes back: %s"), Oath ? *Oath->HonourName : Sleeper ? *Sleeper->DisplayName : TEXT("something")));
+	}
 	return Merged->Id;
 }
 
@@ -468,6 +539,19 @@ bool URPGInventoryComponent::TakeApart(FName WandId)
 	if (!Row || !Row->Wand.IsMerged() || !GetWands().Contains(WandId) || !FindRow(Row->Wand.Parents[0]) || !FindRow(Row->Wand.Parents[1]))
 	{
 		return false;
+	}
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	if (Data && RPGWandCraft::HasOaths(*Data, Row->Wand.Family))
+	{
+		if (Row->Wand.bProven)
+		{
+			Notify(TEXT("It has made a name for itself. Its parents rest for good."));
+			return false;
+		}
+		if (!CanChangeWands(true))
+		{
+			return false;
+		}
 	}
 	const FName First = Row->Wand.Parents[0];
 	const FName Second = Row->Wand.Parents[1];
@@ -508,13 +592,18 @@ void URPGInventoryComponent::GiveStarterWands()
 	}
 	const FRPGClassRow* Class = RPGClasses::FindRow(GetOwner());
 	const TArray<FName> Starters = Class ? Class->StartWeapons : TArray<FName>{ RPGInventoryPrivate::PlainWand };
-	for (int32 Index = 0; Index < FMath::Min(Starters.Num(), Belt.Num()); ++Index)
+	// The last one is the first with an attack of its own. The others wait in the bag to be forged into it.
+	for (int32 Index = Starters.Num() - 1; Index >= 0; --Index)
 	{
 		const FRPGItemRow* Base = FindRow(Starters[Index]);
 		const FRPGItemRow* Wand = Base ? RegisterWand(RPGWandCraft::Make(*Base)) : nullptr;
-		if (Wand)
+		if (Wand && Belt[0].IsNone())
 		{
-			Belt[Index] = Wand->Id;
+			Belt[0] = Wand->Id;
+		}
+		else if (const int32 BagSlot = Wand ? FindFreeBagSlot() : INDEX_NONE; BagSlot != INDEX_NONE)
+		{
+			PutInBag(BagSlot, Wand->Id);
 		}
 	}
 	BroadcastWandsChanged();
@@ -735,7 +824,9 @@ void URPGInventoryComponent::DrinkBest(bool bHealth)
 	}
 	else
 	{
-		Notify(bHealth ? TEXT("No health potions. Try bleeding less.") : TEXT("No mana potions. Try thinking harder."));
+		Notify(bHealth ? FString(TEXT("No health potions. Try bleeding less."))
+			: Stats->GetResource() == ERPGResource::Mana ? FString(TEXT("No mana potions. Try thinking harder."))
+			: RPGClasses::NameResource(TEXT("No mana potions. Try hitting harder."), Stats->GetResource()));
 	}
 }
 
@@ -755,8 +846,14 @@ bool URPGInventoryComponent::DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row)
 	{
 		return false;
 	}
+	// An oath may ask for a second press before it is broken, and a shame spoils the taste.
+	URPGOathComponent* Oaths = FindOaths();
+	if (Oaths && Row.HealAmount > 0.f && !Oaths->AllowPotion())
+	{
+		return false;
+	}
 
-	Health->Heal(Row.HealAmount * GetPotionPower());
+	Health->Heal(Row.HealAmount * GetPotionPower() * (Oaths ? Oaths->GetHealingScale() : 1.f));
 	Stats->RestoreMana(Row.ManaAmount * GetPotionPower());
 	PotionReadyTime = World->GetTimeSeconds() + PotionCooldown;
 	RemoveFromSlot(SlotIndex, 1);
@@ -835,6 +932,7 @@ bool URPGInventoryComponent::RepairWand(FRPGItemRow& Wand) const
 		Wand.Wand.Family = Look->Wand.Family;
 		Wand.Wand.Parents.Reset();
 	}
+	RPGWandCraft::SanitizeOaths(*Data, Wand);
 	return true;
 }
 
@@ -876,17 +974,56 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 	for (TPair<FName, FRPGItemRow>& Entry : Loaded)
 	{
 		TArray<FName>& Parents = Entry.Value.Wand.Parents;
+		const bool bHeir = Data && RPGWandCraft::HasOaths(*Data, Entry.Value.Wand.Family);
 		int32 Parts = 0;
+		bool bKnown = true;
 		for (const FName& Parent : Parents)
 		{
 			const FRPGItemRow* Original = Loaded.Find(Parent);
+			bKnown &= Original != nullptr;
 			Parts += Original && Data ? RPGSpellFusion::GetIngredients(*Data, Original->Wand.SpellId).Num() : 100;
 		}
-		// Originals always hold less than what was made from them, so this also rules out circles.
-		if (Parents.Num() != 2 || Parents[0] == Parents[1] || !Data || Parts != RPGSpellFusion::GetIngredients(*Data, Entry.Value.Wand.SpellId).Num())
+		// Originals always hold less than what was made from them, which rules out circles. Not so those of heirs, whose attacks may
+		// sleep: they are looked at below.
+		if (Parents.Num() != 2 || Parents[0] == Parents[1] || !Data || !bKnown
+			|| (!bHeir && Parts != RPGSpellFusion::GetIngredients(*Data, Entry.Value.Wand.SpellId).Num()))
 		{
 			Parents.Reset();
 		}
+	}
+	// Generations are counted anew every time, because weapons that were merged before there were heirs have none. 0 is a wand that is
+	// being counted right now, so whoever meets one has found a circle.
+	TMap<FName, int32> Generations;
+	TFunction<int32(FName)> CountGeneration = [&Loaded, &Generations, &CountGeneration](FName WandId)
+	{
+		if (const int32* Known = Generations.Find(WandId))
+		{
+			return *Known;
+		}
+		Generations.Add(WandId, 0);
+		FRPGWandProps& Wand = Loaded.FindChecked(WandId).Wand;
+		int32 Generation = 1;
+		if (Wand.Parents.Num() == 2)
+		{
+			const int32 First = CountGeneration(Wand.Parents[0]);
+			const int32 Second = CountGeneration(Wand.Parents[1]);
+			if (First == 0 || Second == 0)
+			{
+				Wand.Parents.Reset();
+			}
+			else
+			{
+				Generation = FMath::Max(First, Second) + 1;
+			}
+		}
+		Wand.Generation = Generation;
+		Generations.Add(WandId, Generation);
+		return Generation;
+	};
+	for (TPair<FName, FRPGItemRow>& Entry : Loaded)
+	{
+		CountGeneration(Entry.Key);
+		const TArray<FName>& Parents = Entry.Value.Wand.Parents;
 		// Whatever is tied into another wand cannot lie in the bag at the same time.
 		SeenWands.Append(Parents);
 		if (Data)
@@ -906,6 +1043,16 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 			Belt[Index] = Row->Id;
 		}
 	}
+	TArray<FName> Spare;
+	for (int32 Index = Belt.Num(); Index < Save.Belt.Num(); ++Index)
+	{
+		// From the time of the toolbar
+		const FRPGItemRow* Row = Save.Belt[Index].IsNone() ? nullptr : ImportItem(Save.Belt[Index], SeenWands);
+		if (Row && RPGWandCraft::IsWand(*Row))
+		{
+			Spare.Add(Row->Id);
+		}
+	}
 	for (int32 Index = 0; Index < FMath::Min(Save.Items.Num(), Slots.Num()); ++Index)
 	{
 		const FRPGItemStack& Saved = Save.Items[Index];
@@ -914,6 +1061,19 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 		{
 			Slots[Index].ItemId = Row->Id;
 			Slots[Index].Count = FMath::Min(Saved.Count, RPGInventoryPrivate::GetMaxStack(*Row));
+		}
+	}
+
+	for (const FName& WandId : Spare)
+	{
+		const int32 BagSlot = FindFreeBagSlot();
+		if (Belt[0].IsNone())
+		{
+			Belt[0] = WandId;
+		}
+		else if (BagSlot != INDEX_NONE)
+		{
+			PutInBag(BagSlot, WandId);
 		}
 	}
 

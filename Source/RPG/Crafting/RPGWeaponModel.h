@@ -27,6 +27,11 @@ namespace RPGWeaponModel
 	/** The part that a class throws. Plain ones are a single shape, for the splinters of merged attacks. */
 	void AddThrown(AActor& Host, USceneComponent& Parent, FName LookId, ERPGWeaponFamily Family, bool bPlain);
 
+	/** Light along the edges of everything that hangs on Parent, over its own material. 0 takes it away. Does nothing without the effect art. */
+	void SetGlow(USceneComponent& Parent, const FLinearColor& Color, float Strength);
+	/** Leaves nothing but that light: a weapon that is not there. */
+	void MakeGhost(USceneComponent& Parent, const FLinearColor& Color, float Strength);
+
 	/** A flag on a pole, standing on Parent. */
 	void AddBanner(AActor& Host, USceneComponent& Parent, const FLinearColor& Color);
 }

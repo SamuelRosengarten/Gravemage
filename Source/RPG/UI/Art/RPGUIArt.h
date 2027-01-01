@@ -107,6 +107,41 @@ private:
 	FFont Fonts[static_cast<int32>(ERPGPixelFont::Count)];
 };
 
+/**
+ * The forged parts of the HUD, painted once for each scale of the interface, so that they are as fine as the screen.
+ * Tools/UI/make_hud.py draws Content/UI/hud_x1.png to hud_x3.png and hud.json. Draw with FRPGArtPainter::Forged. Only for the game thread.
+ */
+class FRPGHudArt final : public FGCObject
+{
+public:
+	/** The art for this many screen pixels per art pixel, loaded the first time it is needed. */
+	static FRPGHudArt& Get(int32 PixelScale);
+
+	bool IsReady() const { return bReady; }
+	/** Places, sizes and offsets are pixels of the picture, GetDetail of them for each art pixel. */
+	const FRPGUIArt::FSprite* Find(FName Name) const { return Sprites.Find(Name); }
+	int32 GetDetail() const { return Detail; }
+	const FSlateBrush& GetBrush() const { return Brush; }
+	FVector2f GetTextureSize() const { return TextureSize; }
+
+	// FGCObject
+	virtual void AddReferencedObjects(FReferenceCollector& Collector) override;
+	virtual FString GetReferencerName() const override;
+
+private:
+	explicit FRPGHudArt(int32 InDetail);
+
+	void Load();
+	void Release();
+
+	TObjectPtr<UTexture2D> Texture;
+	bool bReady = false;
+	int32 Detail = 1;
+	FSlateBrush Brush;
+	FVector2f TextureSize = FVector2f(1.f, 1.f);
+	TMap<FName, FRPGUIArt::FSprite> Sprites;
+};
+
 /** One full-screen picture from Content/UI, for menus. Loaded when it is made, dropped with its owner. */
 class FRPGUIPicture final : public FGCObject
 {

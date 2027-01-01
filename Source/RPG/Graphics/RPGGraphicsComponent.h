@@ -9,7 +9,7 @@ class UInputAction;
 class UMaterialInstanceDynamic;
 
 /**
- * F5 cycles quality presets, F6 toggles the path traced photo mode, F7 cycles the gore level, F8 cycles upscalers, F9 the pixel look.
+ * F5 cycles quality presets, F6 toggles the path traced photo mode, F7 cycles the gore level, F8 cycles upscalers.
  * The choices themselves live in URPGSettings, which the settings screen changes too.
  */
 UCLASS(ClassGroup = (RPG))
@@ -31,7 +31,6 @@ private:
 	void TogglePhotoMode() { SetPhotoMode(!bPhotoMode); }
 	void NextGoreLevel();
 	void NextUpscaler();
-	void NextPixelLook();
 	/** Reads the chosen look from the settings. */
 	void ApplyPixelLook();
 	void SetPathTracing(bool bEnabled);
@@ -42,7 +41,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> PhotoAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> GoreAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> UpscalerAction;
-	UPROPERTY(Transient) TObjectPtr<UInputAction> PixelAction;
 	/** Null until Tools/Unreal/create_materials.py has been run. */
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> PixelMaterial;
 

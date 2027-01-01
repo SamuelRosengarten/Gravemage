@@ -44,6 +44,10 @@ public:
 	/** Escape, or the menu or back button of the gamepad. Closes the topmost thing, or opens the pause menu. False when it has no use for the key. */
 	bool HandleBack(bool bFromMenuButton);
 	void NoteDevice(bool bGamepad);
+	/** True when the Controls page was waiting for a key and took this one. */
+	bool CaptureKey(const FKey& Key, bool bRepeat);
+	/** The keys that work over menus as well: map and upgrades, which they also close. True when used. */
+	bool HandleActionKey(const FKey& Key);
 	/** False while the console is open or another window is in front. */
 	bool WantsInput() const;
 

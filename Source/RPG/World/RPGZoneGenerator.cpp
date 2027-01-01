@@ -14,6 +14,7 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGZoomComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -870,20 +871,13 @@ void ARPGZoneGenerator::SetCamera(const FRPGStageCamera* Look)
 	{
 		return;
 	}
-	if (!UsualCamera)
-	{
-		FRPGStageCamera Usual;
-		Usual.Pitch = -Boom->GetRelativeRotation().Pitch;
-		Usual.Fov = Camera->FieldOfView;
-		Usual.Arm = Boom->TargetArmLength;
-		Usual.Ahead = Boom->TargetOffset.X;
-		UsualCamera = Usual;
-	}
-	const FRPGStageCamera& Chosen = Look ? *Look : *UsualCamera;
-	Boom->SetRelativeRotation(FRotator(-Chosen.Pitch, 0.f, 0.f));
-	Boom->TargetArmLength = Chosen.Arm;
+	const FRPGStageCamera Chosen = Look ? *Look : FRPGStageCamera();
 	Boom->TargetOffset = FVector(Chosen.Ahead, 0.f, 0.f);
 	Camera->SetFieldOfView(Chosen.Fov);
+	if (URPGZoomComponent* Zoom = Pawn->FindComponentByClass<URPGZoomComponent>())
+	{
+		Zoom->SetBase(Chosen.Arm, Chosen.Pitch);
+	}
 }
 
 void ARPGZoneGenerator::BuildGround()

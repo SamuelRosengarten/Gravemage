@@ -51,7 +51,6 @@ namespace RPGMeleeTuning
 	constexpr double GuardRelease = 0.1;
 	constexpr double ParryWindow = 0.25;
 	constexpr float ParryShare = 2.f;
-	constexpr float ParryMana = 12.f;
 	constexpr float ParryDamage = 0.5f;
 	constexpr float ParryKnockback = 900.f;
 	/** Share of the stored damage that goes back: enemies have several times the life of the player. And the most that fits in, in its own damage. */
@@ -201,7 +200,6 @@ void URPGMeleeComponent::Swing(const FRPGSpellCast& Spell)
 	Flurry.Spell = Spell;
 	Flurry.CutsLeft = FMath::Clamp(Spell.Row.Count, 1, 6);
 	Flurry.bHeavy = Combo % RPGMeleeTuning::ComboLength == 0;
-	URPGEventSubsystem::PlayCue(this, TEXT("KnightSwing"));
 	Cut(Flurry);
 	if (Flurry.CutsLeft > 0)
 	{
@@ -424,7 +422,6 @@ void URPGMeleeComponent::Lunge(const FRPGSpellCast& Spell)
 	const float Distance = RPGMeleeCombat::FindClearWay(*Player, Direction, Spell.Row.Range, true);
 	const float Speed = Spell.Row.Speed > 0.f ? Spell.Row.Speed : RPGMeleeTuning::DefaultLungeSpeed;
 	Player->FaceTowards(Direction, 0.4f);
-	URPGEventSubsystem::PlayCue(this, TEXT("KnightSwing"));
 	BeginMotion(Spell, Player->GetActorLocation() + Direction * Distance, FMath::Max(0.08f, Distance / Speed), false);
 }
 
@@ -632,12 +629,12 @@ void URPGMeleeComponent::HandleFilter(const FRPGDamageInfo& Info, float& Amount)
 	{
 		Player->GetHealth()->Heal(Info.Amount * Guard.Spell.Row.LifeSteal);
 	}
+	Player->GetStats()->Gain(bParry ? ERPGResourceGain::Parry : ERPGResourceGain::Block);
 	if (!bParry)
 	{
 		return;
 	}
 	RPGMeleeCombat::HitStop(GetWorld(), 0.06f);
-	Player->GetStats()->RestoreMana(RPGMeleeTuning::ParryMana);
 	// The attacker is still in the middle of its blow, so it is thrown back in the next frame.
 	FRPGSpellCast Answer = Guard.Spell;
 	Answer.Payloads.Reset();

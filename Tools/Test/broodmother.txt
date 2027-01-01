@@ -1,0 +1,27 @@
+# The boss of the Red Ford in her phases, then her creatures and the new Oathbroken from close by.
+1.5 rpg.God
+2 rpg.Zone RedFord
+7 rpg.SkipToBoss
+10 shot showui filename="@OUT@/01-wakes.png"
+13 shot showui filename="@OUT@/02.png"
+16 shot showui filename="@OUT@/03.png"
+19 shot showui filename="@OUT@/04.png"
+22 shot showui filename="@OUT@/05.png"
+25 shot showui filename="@OUT@/06.png"
+26 stat unit
+27 shot showui filename="@OUT@/07-frametime.png"
+27.5 rpg.Kill Enemies
+30 shot showui filename="@OUT@/08-dead.png"
+31 rpg.Peace 1
+31.5 rpg.Zone RedFord
+37 rpg.Teleport 1000 2000
+38 rpg.Spawn Drowned 3 750
+38.8 shot showui filename="@OUT@/09-drowned.png"
+40 rpg.Kill Enemies
+42 rpg.Spawn Broodling 7 700
+42.5 shot showui filename="@OUT@/10-broodlings.png"
+44 rpg.Kill Enemies
+46 rpg.Spawn Oathbroken 3 750
+46.8 shot showui filename="@OUT@/11-oathbroken.png"
+47.6 shot showui filename="@OUT@/12-oathbroken-near.png"
+49 quit

@@ -1,4 +1,4 @@
-"""Imports the output of Tools/Blender/build_all.py into the asset paths of docs/CONTRACTS.md. Safe to run again.
+"""Imports the output of Tools/Blender/build_all.py and build_characters.py into the asset paths of docs/CONTRACTS.md. Safe to run again.
 
 In the editor's Python console, or headless:
 
@@ -14,9 +14,22 @@ from pathlib import Path
 
 import unreal
 
+sys.path.insert(0, str(Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())) / "Tools" / "Unreal"))
+sys.dont_write_bytecode = True
+
+from graph import Graph, Output
+
 MATERIALS = "/Game/Materials"
 MASTER = f"{MATERIALS}/M_RPG_Master"
 OUTLINE = f"{MATERIALS}/M_RPG_Outline"
+# Of the sculpted characters, see Tools/Blender/sculpted.py
+PAINTED = "M_RPG_CharacterPainted"
+# Ending of the file: (sRGB, compression, group, sampler)
+MAPS = {
+    "D": (True, unreal.TextureCompressionSettings.TC_BC7, unreal.TextureGroup.TEXTUREGROUP_CHARACTER, unreal.MaterialSamplerType.SAMPLERTYPE_COLOR),
+    "N": (False, unreal.TextureCompressionSettings.TC_NORMALMAP, unreal.TextureGroup.TEXTUREGROUP_CHARACTER_NORMAL_MAP, unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),
+    "M": (False, unreal.TextureCompressionSettings.TC_MASKS, unreal.TextureGroup.TEXTUREGROUP_CHARACTER, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS),
+}
 
 # Name: (roughness, emissive strength, normal strength). A normal strength of 0 also compiles the surface detail out.
 INSTANCES = {
@@ -139,6 +152,86 @@ def build_master():
     return finish_material(material, usages.MATUSAGE_SKELETAL_MESH, usages.MATUSAGE_INSTANCED_STATIC_MESHES, usages.MATUSAGE_STATIC_MESH, usages.MATUSAGE_NANITE)
 
 
+def build_painted(textures):
+    """Characters with textures: metal mirrors the fires, wet flesh shines, thin skin lets light through, and a cold light from
+    behind and above lifts the figure off the ground.
+
+    The alpha of the colour says how thin a place is (up to a half) or how much it glows by itself (from there on).
+    URPGVisualComponent flashes characters with Tint. What it has above 1 is also added as light, or dark paint would not show it.
+    """
+    g = Graph(PAINTED, MATERIALS)
+    g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE)
+    sampled = {kind: g.node("TextureSampleParameter2D", parameter_name=kind, texture=textures[kind], sampler_type=MAPS[kind][3]) for kind in MAPS}
+    picture, bumps, special = (sampled["D"], "RGB"), (sampled["N"], "RGB"), (sampled["D"], "A")
+    tint = g.node("VectorParameter", parameter_name="Tint", default_value=unreal.LinearColor(1, 1, 1, 1))
+    base = g.times(picture, tint)
+    occlusion = (sampled["M"], "R")
+
+    glow = g.node("Saturate", {"": g.plus(g.times(special, 2.0), -1.0)})
+    thin = g.node("Saturate", {"": g.times(special, 2.0)})
+    shine = g.times(g.times(base, glow), g.scalar("EmissiveStrength", 5.0))
+    over = g.node("Max", {"A": g.plus(tint, -1.0), "B": g.node("Constant", r=0.0)})
+    flash = g.times(g.times(g.plus(picture, 0.12), over), g.scalar("FlashStrength", 0.35))
+    # The camera never turns: away from it is always +X
+    behind = g.node("Saturate", {"": g.node("DotProduct", {"A": g.node("PixelNormalWS"), "B": g.node("Constant3Vector", constant=unreal.LinearColor(0.60, 0.0, 0.80, 0.0))})})
+    edge = g.times(g.times(g.node("Fresnel", exponent=3.0, base_reflect_fraction=0.0), behind), occlusion)
+    rim = g.times(g.times(edge, g.scalar("RimStrength", 0.55)), g.node("VectorParameter", parameter_name="RimColor", default_value=unreal.LinearColor(0.42, 0.62, 1.0, 1.0)))
+
+    strength = g.scalar("NormalStrength", 1.0)
+    flat = g.times(g.node("ComponentMask", {"": bumps}, r=True, g=True, b=False, a=False), strength)
+    up = g.node("ComponentMask", {"": bumps}, r=False, g=False, b=True, a=False)
+    through = g.node("VectorParameter", parameter_name="ThroughColor", default_value=unreal.LinearColor(1.0, 0.34, 0.24, 1.0))
+    # finish() knows only static meshes, and -game does not add a missing flag
+    materials.set_base_material_usage(g.material, unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH, True)
+    g.finish({
+        Output.MP_BASE_COLOR: base,
+        Output.MP_METALLIC: (sampled["M"], "B"),
+        Output.MP_ROUGHNESS: g.node("Saturate", {"": g.times((sampled["M"], "G"), g.scalar("Roughness", 1.0))}),
+        Output.MP_SPECULAR: g.scalar("Specular", 0.5),
+        Output.MP_AMBIENT_OCCLUSION: occlusion,
+        Output.MP_NORMAL: g.node("Normalize", {"VectorInput": g.node("AppendVector", {"A": flat, "B": up})}),
+        Output.MP_SUBSURFACE_COLOR: g.times(g.times(picture, thin), through),
+        Output.MP_OPACITY: g.node("OneMinus", {"": g.times(thin, 0.65)}),
+        Output.MP_EMISSIVE_COLOR: g.plus(g.plus(shine, flash), rim),
+    }, meshes=False)
+    return g.material
+
+
+def import_texture(path, folder):
+    require(path.is_file(), f"Missing file {path}")
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(path)), ("destination_path", folder), ("destination_name", path.stem), ("automated", True), ("replace_existing", True), ("save", False)):
+        task.set_editor_property(key, value)
+    tools.import_asset_tasks([task])
+    texture = assets.load_asset(f"{folder}/{path.stem}") if assets.does_asset_exist(f"{folder}/{path.stem}") else None
+    require(isinstance(texture, unreal.Texture2D), f"{path.name} did not become a texture at {folder}")
+    srgb, compression, group, _ = MAPS[path.stem.rsplit("_", 1)[1]]
+    texture.set_editor_property("srgb", srgb)
+    texture.set_editor_property("compression_settings", compression)
+    texture.set_editor_property("lod_group", group)
+    # Normals are written with green pointing down, as the engine wants them
+    texture.set_editor_property("flip_green_channel", False)
+    require(assets.save_loaded_asset(texture, False), f"Cannot save {path.stem}")
+    return texture
+
+
+def painted_instance(name, entry, source, instances):
+    """Textures and the material instance of one sculpted character. The first one also makes the material itself."""
+    folder = f"/Game/Characters/{name}"
+    textures = {kind: import_texture(source / path, folder) for kind, path in entry["textures"].items()}
+    if "Painted" not in instances:
+        instances["Painted"] = build_painted(textures)
+    path = f"{folder}/MI_{name}"
+    instance = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(f"MI_{name}", folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    require(instance, f"Cannot create {path}")
+    materials.set_material_instance_parent(instance, instances["Painted"])
+    for kind, texture in textures.items():
+        materials.set_material_instance_texture_parameter_value(instance, kind, texture)
+    materials.update_material_instance(instance)
+    require(assets.save_loaded_asset(instance, False), f"Cannot save {path}")
+    return instance
+
+
 def build_instances(master):
     result = {}
     for name, (roughness, emissive, normal) in INSTANCES.items():
@@ -245,13 +338,14 @@ def collision_count(mesh):
 def import_character(name, entry, source, instances):
     folder = f"/Game/Characters/{name}"
     mesh = import_file(source / entry["mesh"], folder, import_options(unreal.FBXImportType.FBXIT_SKELETAL_MESH), unreal.SkeletalMesh)
+    painted = painted_instance(name, entry, source, instances) if entry.get("textures") else None
     slots = mesh.get_editor_property("materials")
     for index in range(len(slots)):
         # Array items are copies, so each one is written back.
         slot = slots[index]
         slot_name = str(slot.get_editor_property("material_slot_name")).lower()
         kind = "Outline" if "outline" in slot_name else "MI_CharacterGlow" if "glow" in slot_name else "MI_Character"
-        slot.set_editor_property("material_interface", instances[kind])
+        slot.set_editor_property("material_interface", painted or instances[kind])
         slots[index] = slot
     mesh.set_editor_property("materials", slots)
     skeleton = mesh.get_editor_property("skeleton")
@@ -263,6 +357,34 @@ def import_character(name, entry, source, instances):
         require(assets.save_loaded_asset(sequence, False), f"Cannot save {path}")
     # Importing animations can add to the skeleton.
     assets.save_loaded_asset(skeleton)
+
+
+def painted_for_statics(textures):
+    """The material of the sculpted characters, allowed on things without bones and on hundreds of them at once: -game adds no missing flag."""
+    path = f"{MATERIALS}/{PAINTED}"
+    material = assets.load_asset(path) if assets.does_asset_exist(path) else build_painted(textures)
+    usages = (unreal.MaterialUsage.MATUSAGE_STATIC_MESH, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    return material if all(materials.has_material_usage(material, usage) for usage in usages) else finish_material(material, *usages)
+
+
+def import_set(name, entry, source, instances):
+    """Things without bones that share one painted texture, made by Tools/Blender/armoury.py: weapons and gore."""
+    folder = entry["folder"]
+    textures = {kind: import_texture(source / path, folder) for kind, path in entry["textures"].items()}
+    path = f"{folder}/MI_{name}"
+    instance = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset(f"MI_{name}", folder, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    require(instance, f"Cannot create {path}")
+    materials.set_material_instance_parent(instance, painted_for_statics(textures))
+    for kind, texture in textures.items():
+        materials.set_material_instance_texture_parameter_value(instance, kind, texture)
+    materials.update_material_instance(instance)
+    require(assets.save_loaded_asset(instance, False), f"Cannot save {path}")
+    for file in entry["meshes"]:
+        mesh = import_file(source / file, folder, import_options(unreal.FBXImportType.FBXIT_STATIC_MESH), unreal.StaticMesh)
+        # A mesh that was there before keeps its old slots, and the new one may be any of them
+        for index in range(len(mesh.get_editor_property("static_materials"))):
+            mesh.set_material(index, instance)
+        require(assets.save_loaded_asset(mesh, False), f"Cannot save {mesh.get_name()}")
 
 
 def main():
@@ -279,6 +401,7 @@ def main():
     wanted = {name.strip().lower() for name in args.only.split(",") if name.strip()}
     jobs = [(import_character, n, e) for n, e in manifest["characters"].items() if not wanted or n.lower() in wanted]
     jobs += [(import_prop, n, e) for n, e in manifest["props"].items() if not wanted or n.lower() in wanted or n.split("_")[0].lower() in wanted]
+    jobs += [(import_set, n, e) for n, e in manifest.get("sets", {}).items() if not wanted or n.lower() in wanted]
     require(jobs, "Nothing to import. Check --only and the manifest.")
 
     # These options belong to the classic FBX importer. Interchange would ignore some of them.
