@@ -1,14 +1,18 @@
 #include "UI/SRPGHudOverlay.h"
 
+#include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Crafting/RPGWandCraft.h"
 #include "Graphics/RPGSettings.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Math/RandomStream.h"
 #include "UI/Art/RPGArtPainter.h"
+#include "UI/Art/RPGHudPaint.h"
 #include "UI/Art/RPGWandArt.h"
 #include "UI/RPGHUD.h"
 #include "UI/Shell/RPGShellComponent.h"
@@ -16,30 +20,18 @@
 /** Everything here is in art pixels, see RPGArtPainter.h. */
 namespace RPGOverlayPrivate
 {
-	constexpr int32 WandCount = RPGWandBelt::SlotCount;
-	/** The slots on a gamepad, as in RPGWandBeltComponent.cpp. */
-	const TCHAR* const WandPadKeys[WandCount] = { TEXT("PadRT"), TEXT("PadRB"), TEXT("PadX"), TEXT("PadB"), TEXT("PadLB"), TEXT("PadLT") };
-	constexpr int32 WandStep = RPGWandArt::SlotSize + 3;
-	/** Smaller than the wands, and apart from them. */
-	constexpr int32 PotionSlot = FRPGArtPainter::CellSize;
-	/** Between the wands and the potion on either side. */
-	constexpr int32 PotionGap = 14;
-	constexpr int32 WandsWidth = WandCount * WandStep - 3;
-	/** From the bottom of the screen to the top of the wands. The key plates stick out below. */
-	constexpr int32 ToolbarHeight = 62;
-	/** Key plates start this much above the lower edge of their slot. */
-	constexpr int32 KeyPlateOverlap = 8;
+	/** One weapon in its seal, and the potions beside it. */
+	constexpr int32 PotionGap = 12;
+	constexpr int32 PotionStep = RPGHudPaint::PotionSize + 4;
+	constexpr int32 PotionsLeft = RPGHudPaint::SealSize + PotionGap;
+	constexpr int32 ToolbarWidth = PotionsLeft + PotionStep + RPGHudPaint::PotionSize;
+	/** From the bottom of the screen to the top of the seal. The key plates stick out below. */
+	constexpr int32 ToolbarHeight = 90;
+	/** The lower edges of all places are on one line, and the key plates on another. */
+	constexpr int32 PotionsTop = 40;
+	constexpr int32 KeysTop = 68;
 
-	/** The player's block in the top left corner. Painted in Tools/UI/player.py, which has the same numbers. */
-	constexpr FRPGArtRect HealthCell = { 50, 8, 178, 16 };
-	constexpr FRPGArtRect ManaCell = { 50, 30, 124, 10 };
-	/** The hollow of the medallion. Experience rises in it. */
-	constexpr FRPGArtRect XPCell = { 10, 10, 33, 33 };
 	constexpr int32 PlayerMargin = 8;
-	/** How far the light sticks out of the block on each side. */
-	constexpr int32 PlayerGlow = 4;
-
-	constexpr float LowHealth = 0.35f;
 
 	/** Lines of text at the top of the screen, whatever happens. */
 	constexpr int32 MaxNoticeLines = 3;
@@ -70,15 +62,10 @@ namespace RPGOverlayPrivate
 		return static_cast<float>(FMath::Clamp(FMath::Min(Age / In, (Life - Age) / Out), 0.0, 1.0));
 	}
 
-	/** Of the wands, which are in the middle of the screen. */
+	/** The corner of the seal. The toolbar is in the middle of the screen. */
 	FIntPoint GetToolbarOrigin(const FIntPoint& Screen)
 	{
-		return FIntPoint(Screen.X / 2 - WandsWidth / 2, Screen.Y - ToolbarHeight);
-	}
-
-	FIntPoint GetPlayerOrigin(const FIntPoint& Screen)
-	{
-		return FIntPoint(PlayerMargin, PlayerMargin);
+		return FIntPoint(Screen.X / 2 - ToolbarWidth / 2, Screen.Y - ToolbarHeight);
 	}
 
 	/** 0 to 1. The bar and the edges of the screen beat together when the player is nearly dead. */
@@ -115,7 +102,9 @@ int32 SRPGHudOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedG
 	}
 
 	FRPGArtPainter Painter(OutDrawElements, AllottedGeometry, LayerId);
+	Painter.SetResource(RPGClasses::GetResource(Hud->GetOwningPawn()));
 	DrawVignette(Painter, *Hud);
+	DrawFoes(Painter, *Hud);
 	DrawNumbers(Painter, *Hud);
 	DrawPlayer(Painter, *Hud);
 	DrawWands(Painter, *Hud);
@@ -136,7 +125,7 @@ void SRPGHudOverlay::DrawVignette(FRPGArtPainter& Painter, const ARPGHUD& Hud) c
 		return;
 	}
 	const double Now = Hud.GetRealTime();
-	const float Danger = FMath::Clamp(1.f - Health->GetHealthFraction() / RPGOverlayPrivate::LowHealth, 0.f, 1.f);
+	const float Danger = FMath::Clamp(1.f - Health->GetHealthFraction() / RPGHudPaint::LowHealth, 0.f, 1.f);
 	const float Pulse = 0.56f + 0.44f * RPGOverlayPrivate::GetPulse(Now);
 	const float Hit = RPGOverlayPrivate::FadeInOut(Now - Hud.GetState().PlayerHitTime, 0.35, 0.02, 0.33);
 	const float Strength = FMath::Clamp((Danger > 0.f ? 0.35f + 0.6f * Danger : 0.f) * Pulse + 0.4f * Hit, 0.f, 1.f);
@@ -157,6 +146,39 @@ void SRPGHudOverlay::DrawVignette(FRPGArtPainter& Painter, const ARPGHUD& Hud) c
 	Painter.Tile(TEXT("vignette_b"), Corner.X, Size.Y - Depth, Size.X - Corner.X * 2, Depth, Tint);
 	Painter.Tile(TEXT("vignette_l"), 0, Corner.Y, Depth, Size.Y - Corner.Y * 2, Tint);
 	Painter.Tile(TEXT("vignette_r"), Size.X - Depth, Corner.Y, Depth, Size.Y - Corner.Y * 2, Tint);
+}
+
+void SRPGHudOverlay::DrawFoes(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
+{
+	/** Enemies with at least this much health have a longer bar. */
+	constexpr float EliteHealth = 400.f;
+	const APlayerController* PC = Hud.GetOwningPlayerController();
+	int32 ViewportX = 0;
+	int32 ViewportY = 0;
+	if (PC)
+	{
+		PC->GetViewportSize(ViewportX, ViewportY);
+	}
+	if (ViewportX <= 0 || ViewportY <= 0)
+	{
+		return;
+	}
+	const FIntPoint Size = Painter.GetSize();
+	const double Now = Hud.GetRealTime();
+	for (const FRPGHudState::FFoeBar& Bar : Hud.GetState().Foes)
+	{
+		const AActor* Foe = Bar.Actor.Get();
+		const URPGHealthComponent* Health = URPGHealthComponent::Find(Foe);
+		FVector2D Screen;
+		if (!Health || !PC->ProjectWorldLocationToScreen(Foe->GetActorLocation() + FVector(0.0, 0.0, Foe->GetSimpleCollisionHalfHeight() * 1.45), Screen))
+		{
+			continue;
+		}
+		Painter.SetOpacity(RPGOverlayPrivate::FadeInOut(Now - Bar.Time, FRPGHudState::FoeBarLife, 0.001, 0.4));
+		RPGHudPaint::DrawFoe(Painter, FMath::RoundToInt32(static_cast<float>(Screen.X) / ViewportX * Size.X), FMath::RoundToInt32(static_cast<float>(Screen.Y) / ViewportY * Size.Y),
+			Health->GetMaxHealth() >= EliteHealth, Health->GetHealthFraction(), Bar.Trail);
+	}
+	Painter.SetOpacity(1.f);
 }
 
 void SRPGHudOverlay::DrawNumbers(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
@@ -190,7 +212,7 @@ void SRPGHudOverlay::DrawNumbers(FRPGArtPainter& Painter, const ARPGHUD& Hud) co
 		}
 
 		const float Progress = static_cast<float>(Age / FRPGHudState::DamageNumberLife);
-		const bool bGain = Number.Style == ERPGNumberStyle::Healing || Number.Style == ERPGNumberStyle::Mana;
+		const bool bGain = Number.Style == ERPGNumberStyle::Healing || Number.Style == ERPGNumberStyle::Resource;
 		// Damage is thrown up and sideways, then pulled down like everything else that leaves an enemy. Gains float up.
 		const float Sideways = Number.Drift * (bGain ? 6.f : 23.f) * Progress;
 		const float Rise = bGain ? 26.f * Progress : 60.f * Progress - 40.f * Progress * Progress;
@@ -203,7 +225,7 @@ void SRPGHudOverlay::DrawNumbers(FRPGArtPainter& Painter, const ARPGHUD& Hud) co
 		case ERPGNumberStyle::Critical: Color = RPGArtColor::Gold; break;
 		case ERPGNumberStyle::OnPlayer: Color = RPGArtColor::Red; break;
 		case ERPGNumberStyle::Healing: Color = RPGArtColor::Green; break;
-		case ERPGNumberStyle::Mana: Color = RPGArtColor::Blue; break;
+		case ERPGNumberStyle::Resource: Color = RPGClasses::GetResourceColor(RPGClasses::GetResource(Hud.GetOwningPawn())); break;
 		default: break;
 		}
 		Color.A = FMath::Clamp((1.f - Progress) * 3.f, 0.f, 1.f);
@@ -234,127 +256,32 @@ void SRPGHudOverlay::DrawPlayer(FRPGArtPainter& Painter, const ARPGHUD& Hud) con
 
 	const FRPGHudState& State = Hud.GetState();
 	const double Now = Hud.GetRealTime();
-	const FIntPoint Origin = GetPlayerOrigin(Painter.GetSize());
-	const auto Strip = [&Painter, &Origin](FName Fill, const FRPGArtRect& Cell, float From, float To, float Strength = 1.f)
-	{
-		const int32 Start = FMath::RoundToInt32(Cell.W * FMath::Clamp(From, 0.f, 1.f));
-		const int32 End = FMath::RoundToInt32(Cell.W * FMath::Clamp(To, 0.f, 1.f));
-		if (End > Start && Strength > 0.01f)
-		{
-			Painter.SpriteStretched(Fill, Origin.X + Cell.X + Start, Origin.Y + Cell.Y, End - Start, Cell.H, Alpha(Strength));
-		}
-		return End;
-	};
-	const auto Light = [&Painter, &Origin](const FRPGArtRect& Cell, int32 From, int32 Width, const FLinearColor& Color)
-	{
-		if (Width > 0 && Color.A > 0.01f)
-		{
-			Painter.Rect(Origin.X + Cell.X + From, Origin.Y + Cell.Y, Width, Cell.H, Color);
-		}
-	};
-	// A bright line where the filled part ends.
-	const auto Edge = [&Light](const FRPGArtRect& Cell, int32 End)
-	{
-		if (End > 1 && End < Cell.W)
-		{
-			Light(Cell, End - 1, 1, RPGArtColor::Cream.CopyWithNewOpacity(0.65f));
-		}
-	};
+	const float MaxMana = Stats->GetMaxMana();
+	const URPGInventoryComponent* Inventory = Hud.GetPlayerInventory();
 
-	const float HealthNow = Health->GetHealthFraction();
-	const bool bLow = Health->IsAlive() && HealthNow < LowHealth;
-	const float Pulse = GetPulse(Now);
-	const float Hurt = FadeInOut(Now - State.PlayerHitTime, 0.25, 0.01, 0.22);
-	const float Healed = FadeInOut(Now - State.HealTime, 0.7, 0.04, 0.55);
-	const float Won = FadeInOut(Now - State.LevelFillTime, 1.8, 0.04, 1.2);
-
-	// The light around the frame says what is going on, even in the corner of the eye.
-	const FLinearColor Halo = Won > 0.f ? RPGArtColor::Gold.CopyWithNewOpacity(Won)
-		: Healed > 0.f ? RPGArtColor::Green.CopyWithNewOpacity(Healed)
-		: bLow ? RPGArtColor::Red.CopyWithNewOpacity(0.35f + 0.65f * Pulse) : FLinearColor::Transparent;
-	if (Halo.A > 0.01f)
-	{
-		Painter.Sprite(TEXT("player_glow"), Origin.X - PlayerGlow, Origin.Y - PlayerGlow, Halo);
-	}
-	Painter.Sprite(TEXT("player_back"), Origin.X, Origin.Y);
-
-	// Health: what was just lost, what is coming back, and what there is.
-	Strip(TEXT("player_trail"), HealthCell, State.Health, State.HealthTrail);
-	Strip(TEXT("player_gain"), HealthCell, State.Health, HealthNow);
-	const int32 HealthEnd = Strip(TEXT("player_health"), HealthCell, 0.f, State.Health);
-	if (bLow)
-	{
-		Strip(TEXT("player_health_low"), HealthCell, 0.f, State.Health, Pulse);
-	}
-	Light(HealthCell, 0, HealthEnd, FLinearColor(FColor(255, 226, 200)).CopyWithNewOpacity(FMath::Max(0.55f * Hurt, 0.15f * Healed)));
-	Edge(HealthCell, HealthEnd);
-	const bool bShield = Health->GetShield() >= 1.f;
-	if (bShield)
-	{
-		// Encloses as much health as it protects.
-		const int32 Width = FMath::Clamp(FMath::RoundToInt32(HealthCell.W * State.Shield), 4, HealthCell.W);
-		const int32 Left = Origin.X + HealthCell.X;
-		const int32 Top = Origin.Y + HealthCell.Y;
-		Painter.SpriteStretched(TEXT("player_shield"), Left, Top, Width, 2);
-		Painter.SpriteStretched(TEXT("player_shield"), Left, Top + HealthCell.H - 2, Width, 2);
-		Painter.Rect(Left + Width - 2, Top, 2, HealthCell.H, RPGArtColor::Frost);
-	}
-
-	// Mana, and in red how much of it the wand in hand is short of.
-	const float MaxMana = FMath::Max(1.f, Stats->GetMaxMana());
-	const bool bShort = State.ManaNeeded > Stats->GetMana();
-	if (bShort)
-	{
-		const float Refused = FadeOut(Now - State.ManaRefusedTime, 0.9);
-		const int32 Needed = Strip(TEXT("player_missing"), ManaCell, State.Mana, State.ManaNeeded / MaxMana, FMath::Min(1.f, 0.6f + 0.4f * Refused));
-		Light(ManaCell, FMath::Max(0, Needed - 2), 2, RPGArtColor::Cream.CopyWithNewOpacity(0.6f + 0.4f * Refused));
-		Light(ManaCell, 0, Needed, RPGArtColor::Red.CopyWithNewOpacity(0.45f * Refused));
-	}
-	Edge(ManaCell, Strip(TEXT("player_mana"), ManaCell, 0.f, State.Mana));
-
-	// Experience rises in the medallion. A won level fills it, flashes and sends a gleam over the health.
-	const int32 XPHeight = FMath::RoundToInt32(XPCell.H * FMath::Clamp(State.XP, 0.f, 1.f));
-	if (XPHeight > 0)
-	{
-		const int32 Top = Origin.Y + XPCell.Y + XPCell.H - XPHeight;
-		Painter.SpriteStretched(TEXT("player_xp"), Origin.X + XPCell.X, Top, XPCell.W, XPHeight);
-		Painter.Rect(Origin.X + XPCell.X, Top, XPCell.W, XPHeight, FLinearColor::White.CopyWithNewOpacity(0.5f * FadeOut(Now - State.XPGainTime, 0.6)));
-	}
-	Light(XPCell, 0, XPCell.W, RPGArtColor::Cream.CopyWithNewOpacity(0.7f * Won));
-	const float Run = static_cast<float>((Now - State.LevelFillTime) / 0.7);
-	if (Run >= 0.f && Run < 1.f)
-	{
-		const int32 X = HealthCell.X + FMath::RoundToInt32(Run * (HealthCell.W - Painter.GetSpriteSize(TEXT("player_sweep")).X));
-		Painter.Sprite(TEXT("player_sweep"), Origin.X + X, Origin.Y + HealthCell.Y, RPGArtColor::Cream.CopyWithNewOpacity(0.8f * FMath::Min(1.f, 4.f * FMath::Min(Run, 1.f - Run))));
-	}
-	Painter.Sprite(TEXT("player_frame"), Origin.X, Origin.Y);
-
-	// Letters lie over the frame.
-	const int32 Middle = Origin.X + HealthCell.X + HealthCell.W / 2;
-	const int32 HealthLine = Origin.Y + HealthCell.Y + 4;
-	const FString HealthText = FString::Printf(TEXT("%d / %d"), FMath::CeilToInt(Health->GetHealth()), FMath::RoundToInt(Health->GetMaxHealth()));
-	Painter.Text(HealthText, Middle, HealthLine, ERPGPixelFont::Bold, bLow ? FLinearColor(FColor(255, 176, 148)) : RPGArtColor::Cream, ERPGTextAlign::Center);
-	if (bShield)
-	{
-		Painter.Text(FString::Printf(TEXT("+%d"), FMath::RoundToInt(Health->GetShield())),
-			Middle + FRPGArtPainter::MeasureText(HealthText, ERPGPixelFont::Bold) / 2 + 7, HealthLine, ERPGPixelFont::Bold, RPGArtColor::Frost);
-	}
-	Painter.Text(FString::Printf(TEXT("%d / %d"), FMath::FloorToInt(Stats->GetMana()), FMath::RoundToInt(MaxMana)),
-		Origin.X + ManaCell.X + ManaCell.W / 2, Origin.Y + ManaCell.Y + 1,
-		ERPGPixelFont::Bold, FLinearColor(bShort ? FColor(255, 160, 140) : FColor(222, 236, 255)), ERPGTextAlign::Center);
-	Painter.Text(FString::FromInt(State.LevelShown), Origin.X + XPCell.X + XPCell.W / 2 + 1, Origin.Y + XPCell.Y + 9, ERPGPixelFont::Title,
-		FMath::Lerp(RPGArtColor::Cream, RPGArtColor::Gold, Won), ERPGTextAlign::Center);
-
-	if (const URPGInventoryComponent* Inventory = Hud.GetPlayerInventory())
-	{
-		const FString Gold = FText::AsNumber(Inventory->GetGold()).ToString();
-		// In the corner that the shorter mana bar leaves free.
-		const int32 Left = Origin.X + ManaCell.X + ManaCell.W + 18;
-		const int32 Top = Origin.Y + ManaCell.Y;
-		Painter.Rect(Left, Top + 1, 22 + FRPGArtPainter::MeasureText(Gold, ERPGPixelFont::Bold), 14, FLinearColor(FColor(12, 9, 16)).CopyWithNewOpacity(0.6f));
-		Painter.Sprite(TEXT("item_Gold_16"), Left, Top);
-		Painter.Text(Gold, Left + 18, Top + 4, ERPGPixelFont::Bold, FLinearColor(FColor(224, 184, 104)));
-	}
+	FRPGPlayerView View;
+	View.Resource = Stats->GetResource();
+	View.Time = static_cast<float>(FMath::Fmod(Now, 1000.0));
+	View.Health = FMath::Clamp(State.Health, 0.f, 1.f);
+	View.HealthGoal = Health->GetHealthFraction();
+	View.HealthTrail = State.HealthTrail;
+	View.Shield = State.Shield;
+	View.Pool = FMath::Clamp(State.Mana, 0.f, 1.f);
+	View.PoolNeeded = State.ManaNeeded > Stats->GetMana() ? State.ManaNeeded / MaxMana : 0.f;
+	View.XP = FMath::Clamp(State.XP, 0.f, 1.f);
+	View.HealthPoints = FMath::CeilToInt(Health->GetHealth());
+	View.MaxHealthPoints = FMath::RoundToInt(Health->GetMaxHealth());
+	View.ShieldPoints = Health->GetShield() >= 1.f ? FMath::RoundToInt(Health->GetShield()) : 0;
+	View.PoolPoints = FMath::FloorToInt(Stats->GetMana());
+	View.Level = State.LevelShown;
+	View.Gold = Inventory ? Inventory->GetGold() : 0;
+	View.Hurt = FadeInOut(Now - State.PlayerHitTime, 0.25, 0.01, 0.22);
+	View.Healed = FadeInOut(Now - State.HealTime, 0.7, 0.04, 0.55);
+	View.LevelWon = FadeInOut(Now - State.LevelFillTime, 1.8, 0.04, 1.2);
+	View.Refused = FadeOut(Now - State.ManaRefusedTime, 0.9);
+	View.Spent = FadeOut(Now - State.ManaSpentTime, 0.45);
+	View.Gained = FadeOut(Now - State.ManaGainedTime, 0.4);
+	RPGHudPaint::DrawPlayer(Painter, View, PlayerMargin, PlayerMargin);
 }
 
 FRPGWandSlotView SRPGHudOverlay::GetWandSlot(const ARPGHUD& Hud, int32 Index)
@@ -382,6 +309,14 @@ FRPGWandSlotView SRPGHudOverlay::GetWandSlot(const ARPGHUD& Hud, int32 Index)
 	Slot.Look = FRPGWandLook::FromItem(*Wand, nullptr, Data);
 	Slot.Look.SetElements(View.PrimaryElement, View.SecondaryElement);
 	Slot.bEnoughMana = View.bEnoughMana;
+	if (const URPGStatsComponent* Stats = Hud.GetPlayerStats())
+	{
+		Slot.bPlainBlows = Stats->AllowsPlainBlows();
+		// Thirsty weapons are paid in blood, whose price is no part of the pool.
+		const bool bBlood = Wand->Wand.Has(ERPGWandTrait::Blood);
+		Slot.Cost = Slot.Spell && !bBlood ? FMath::RoundToInt32(Stats->GetPrice(RPGWandCraft::GetNumbers(*Wand, *Slot.Spell).Mana)) : 0;
+		Slot.CostColor = RPGClasses::GetResourceColor(Stats->GetResource());
+	}
 	Slot.CooldownRemaining = View.CooldownRemaining;
 	Slot.CooldownTotal = View.CooldownTotal;
 	return Slot;
@@ -396,14 +331,24 @@ void SRPGHudOverlay::DrawWands(FRPGArtPainter& Painter, const ARPGHUD& Hud) cons
 	const float Time = static_cast<float>(FMath::Fmod(Now, 1000.0));
 	const URPGShellComponent* Shell = Hud.GetShell();
 	const bool bGamepad = Shell && Shell->IsUsingGamepad();
-	for (int32 Index = 0; Index < WandCount; ++Index)
-	{
-		const int32 X = Origin.X + Index * WandStep;
-		const float SinceReady = static_cast<float>(Now - Hud.GetState().WandReadyTimes[Index]);
-		RPGWandArt::DrawSlot(Painter, GetWandSlot(Hud, Index), X, Origin.Y, Time, SinceReady);
-		Painter.KeyPlate(bGamepad ? WandPadKeys[Index] : RPGWandBelt::GetKeyLabel(Index), X + RPGWandArt::SlotSize / 2,
-			Origin.Y + RPGWandArt::SlotSize - KeyPlateOverlap);
-	}
+	const FRPGHudState& State = Hud.GetState();
+	const auto GetKey = [bGamepad](int32 Index) { const ERPGAction Action = RPGKeys::GetWeapon(Index); return FString(bGamepad ? RPGKeys::GetPadLabel(Action) : RPGKeys::GetCapLabel(Action)); };
+
+	FRPGSwornView Sworn;
+	Sworn.Slot = GetWandSlot(Hud, RPGWandBelt::Skill);
+	Sworn.Oath = State.Oath;
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(&Hud);
+	Sworn.Row = Data && !State.Oath.OathId.IsNone() ? Data->FindOath(State.Oath.OathId) : nullptr;
+	Sworn.Time = Time;
+	Sworn.Fervour = State.Fervour;
+	Sworn.SinceReady = static_cast<float>(Now - State.WandReadyTimes[RPGWandBelt::Skill]);
+	Sworn.SinceStep = static_cast<float>(Now - State.OathStepTime);
+	Sworn.SinceBroken = static_cast<float>(Now - State.OathBrokenTime);
+	// A warning stays for as long as it lasts.
+	Sworn.Words = State.Oath.State == ERPGOathState::Warning ? 1.f : FadeInOut(Now - State.OathWordsTime, FRPGHudState::WordsLife, 0.15, 0.8);
+	RPGHudPaint::DrawSworn(Painter, Sworn, Origin.X, Origin.Y);
+	Painter.KeyPlate(GetKey(RPGWandBelt::Skill), Origin.X + RPGHudPaint::SealSize / 2, Origin.Y + KeysTop + 2);
+
 }
 
 void SRPGHudOverlay::DrawPotions(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
@@ -416,29 +361,33 @@ void SRPGHudOverlay::DrawPotions(FRPGArtPainter& Painter, const ARPGHUD& Hud) co
 		return;
 	}
 	const FIntPoint Origin = GetToolbarOrigin(Painter.GetSize());
-	// The lower edges line up with the wands.
-	const int32 Y = Origin.Y + RPGWandArt::SlotSize - PotionSlot;
+	const int32 Y = Origin.Y + PotionsTop;
 	const float Cooldown = Inventory->GetPotionCooldownFraction();
 	constexpr int32 PotionCount = 2;
-	const int32 Lefts[PotionCount] = { Origin.X - PotionGap - PotionSlot, Origin.X + WandsWidth + PotionGap };
 	const int32 Counts[PotionCount] = { Inventory->CountPotions(true), Inventory->CountPotions(false) };
-	static const FName Pictures[PotionCount] = { TEXT("item_HealthPotion_32"), TEXT("item_ManaPotion_32") };
-	const TCHAR* const Keys[PotionCount] = { TEXT("H"), TEXT("G") };
+	const URPGShellComponent* Shell = Hud.GetShell();
+	const bool bGamepad = Shell && Shell->IsUsingGamepad();
+	static const ERPGAction Actions[PotionCount] = { ERPGAction::HealthPotion, ERPGAction::ManaPotion };
+	// In the order of ERPGResource.
+	static const FName Pictures[] = { TEXT("item_ManaPotion_32"), TEXT("item_FuryPotion_32"), TEXT("item_ResolvePotion_32"), TEXT("item_EnergyPotion_32") };
+	const int32 Resource = FMath::Clamp(static_cast<int32>(RPGClasses::GetResource(Hud.GetOwningPawn())), 0, static_cast<int32>(UE_ARRAY_COUNT(Pictures)) - 1);
 
 	for (int32 Index = 0; Index < PotionCount; ++Index)
 	{
-		const int32 X = Lefts[Index];
+		const int32 X = Origin.X + PotionsLeft + Index * PotionStep;
 		const bool bAny = Counts[Index] > 0;
 		Painter.Sprite(TEXT("slot_back"), X + 2, Y + 2);
-		Painter.Sprite(Pictures[Index], X + 2, Y + 2, Alpha(bAny ? 1.f : 0.3f));
+		Painter.Sprite(Index == 0 ? FName(TEXT("item_HealthPotion_32")) : Pictures[Resource], X + 2, Y + 2, Alpha(bAny ? 1.f : 0.3f));
 		if (bAny)
 		{
 			Painter.CooldownSweep(X + 2, Y + 2, Cooldown);
 		}
-		Painter.Sprite(bAny ? TEXT("cell_hover") : TEXT("cell"), X, Y);
-		Painter.Text(FString::Printf(TEXT("x%d"), Counts[Index]), X + PotionSlot - 3, Y + 17, ERPGPixelFont::Bold,
+		Painter.Forged(bAny ? TEXT("potion_on") : TEXT("potion_off"), static_cast<float>(X), static_cast<float>(Y));
+		Painter.Text(FString::Printf(TEXT("x%d"), Counts[Index]), X + RPGHudPaint::PotionSize - 3, Y + 17, ERPGPixelFont::Bold,
 			bAny ? RPGArtColor::Cream : RPGArtColor::Disabled, ERPGTextAlign::Right);
-		Painter.KeyPlate(Keys[Index], X + PotionSlot / 2, Y + PotionSlot - KeyPlateOverlap);
+		// Potions have no button unless the player gave them one.
+		const bool bButton = bGamepad && RPGKeys::GetPad(Actions[Index]).IsValid();
+		Painter.KeyPlate(bButton ? RPGKeys::GetPadLabel(Actions[Index]) : RPGKeys::GetCapLabel(Actions[Index]), X + RPGHudPaint::PotionSize / 2, Origin.Y + KeysTop);
 	}
 }
 
@@ -451,19 +400,16 @@ void SRPGHudOverlay::DrawBoss(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
 		return;
 	}
 
-	constexpr int32 Cap = 24;
 	const FIntPoint Size = Painter.GetSize();
 	const double Age = Hud.GetRealTime() - State.BossTime;
 	const float Slide = static_cast<float>(FMath::Clamp(Age / 0.5, 0.0, 1.0));
-	const int32 Top = FMath::RoundToInt32(-70.f * (1.f - Slide) * (1.f - Slide));
-	const int32 Length = FMath::Clamp((Size.X - 240) / 16, 6, 17) * 16;
-	const int32 Middle = Size.X / 2;
-
+	const int32 Top = FMath::RoundToInt32(-80.f * (1.f - Slide) * (1.f - Slide));
 	// The bar fills up during the entrance.
 	const float Shown = Health->GetHealthFraction() * static_cast<float>(FMath::Clamp((Age - 0.3) / 0.8, 0.0, 1.0));
-	Painter.BossBar(Middle - Length / 2 - Cap, Top + 31, Length, Shown, Age > 1.2 ? State.BossTrail : 0.f);
-	Painter.Sprite(TEXT("crest"), Middle - Painter.GetSpriteSize(TEXT("crest")).X / 2, Top + 3);
-	Painter.Text(State.BossName, Middle, Top + 52, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Center);
+	// Between the player's block on the left and the same room on the right.
+	const int32 Length = FMath::Min(272, Size.X - 2 * 320);
+	RPGHudPaint::DrawBoss(Painter, State.BossName, Size.X / 2, Top + 30, Length, Shown, Age > 1.2 ? State.BossTrail : 0.f,
+		static_cast<float>(FMath::Fmod(Hud.GetRealTime(), 1000.0)));
 }
 
 void SRPGHudOverlay::DrawFeed(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
@@ -474,6 +420,7 @@ void SRPGHudOverlay::DrawFeed(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
 		return;
 	}
 	constexpr int32 RowHeight = 20;
+	const ERPGResource Resource = RPGClasses::GetResource(Hud.GetOwningPawn());
 	const FIntPoint Size = Painter.GetSize();
 	const double Now = Hud.GetRealTime();
 	const TArray<FRPGHudState::FFeedEntry>& Feed = Hud.GetState().Feed;
@@ -487,7 +434,8 @@ void SRPGHudOverlay::DrawFeed(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
 		{
 			continue;
 		}
-		const FString Label = Entry.Count > 1 ? FString::Printf(TEXT("%s x%d"), *Row->DisplayName, Entry.Count) : Row->DisplayName;
+		const FString Name = RPGClasses::NameResource(Row->DisplayName, Resource);
+		const FString Label = Entry.Count > 1 ? FString::Printf(TEXT("%s x%d"), *Name, Entry.Count) : Name;
 		const FLinearColor Color = Row->Type == ERPGItemType::Gold ? RPGArtColor::Gold : RPGArtColor::Rarity(Row->Rarity);
 		const int32 TextWidth = FRPGArtPainter::MeasureText(Label);
 		const int32 Width = FMath::Max(150, TextWidth + 34);
@@ -523,7 +471,7 @@ void SRPGHudOverlay::DrawHint(FRPGArtPainter& Painter, const ARPGHUD& Hud) const
 
 	const FIntPoint Size = Painter.GetSize();
 	const int32 Width = KeysWidth + TextWidth;
-	const int32 Y = RPGOverlayPrivate::GetToolbarOrigin(Size).Y - 30;
+	const int32 Y = RPGOverlayPrivate::GetToolbarOrigin(Size).Y - 28;
 	int32 X = Size.X / 2 - Width / 2;
 	Painter.SetOpacity(Hint.Alpha);
 	Painter.SpriteStretched(TEXT("shade"), Size.X / 2 - 160, Y - 6, 320, 26);
@@ -592,7 +540,7 @@ void SRPGHudOverlay::DrawAnnouncements(FRPGArtPainter& Painter, const ARPGHUD& H
 		}
 	}
 	// At the upper edge, or below the name of a boss.
-	int32 Y = State.Boss.IsValid() ? 74 : 28;
+	int32 Y = State.Boss.IsValid() ? 78 : 28;
 	if ((ZoneAlpha > 0.f || LevelAlpha > 0.f) && Y + MaxNoticeLines * LineHeight > ZoneY)
 	{
 		Y = CardY;

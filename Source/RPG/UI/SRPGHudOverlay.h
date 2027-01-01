@@ -9,8 +9,8 @@ class FRPGArtPainter;
 struct FRPGWandSlotView;
 
 /**
- * The whole in-game HUD in one widget: portrait and bars at the top left, boss at the top, wands and potions at the bottom.
- * Draws only: it must never receive the mouse. Tools/UI/mockup.py shows the same layout without the engine.
+ * The whole in-game HUD in one widget: level and bars at the top left, boss at the top, the sworn weapon, the others and the potions at the
+ * bottom. Draws only: it must never receive the mouse. Tools/UI/hud_mockup.py shows the same layout without the engine.
  */
 class SRPGHudOverlay : public SLeafWidget
 {
@@ -30,8 +30,10 @@ private:
 	static FRPGWandSlotView GetWandSlot(const ARPGHUD& Hud, int32 Index);
 
 	void DrawVignette(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
+	/** The bars over enemies that were hurt a moment ago. */
+	void DrawFoes(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	void DrawNumbers(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
-	/** Health, mana, level and gold, above the wands. */
+	/** Health, the resource of the class, level and gold. */
 	void DrawPlayer(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	void DrawWands(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	void DrawPotions(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;

@@ -20,7 +20,8 @@ enum class ERPGNumberStyle : uint8
 	/** Damage that the player takes. */
 	OnPlayer,
 	Healing,
-	Mana
+	/** Mana, or whatever the class pays with. */
+	Resource
 };
 
 /** Everything the overlay draws that is not read directly from the player. Times are real seconds, unaffected by hit-stop. */
@@ -42,6 +43,14 @@ struct FRPGHudState
 		double Time = 0.0;
 	};
 
+	/** The bar over an enemy that was hurt a moment ago. */
+	struct FFoeBar
+	{
+		TWeakObjectPtr<AActor> Actor;
+		double Time = 0.0;
+		float Trail = 1.f;
+	};
+
 	struct FNotice
 	{
 		FString Text;
@@ -55,6 +64,10 @@ struct FRPGHudState
 	/** Few and short, because they appear during fights. */
 	static constexpr int32 MaxNotices = 2;
 	static constexpr double NoticeLife = 3.0;
+	static constexpr double FoeBarLife = 3.0;
+	static constexpr int32 MaxFoeBars = 24;
+	/** How long the words of the oath stand beside the seal after each change. */
+	static constexpr double WordsLife = 5.0;
 	static constexpr double ZoneCardLife = 4.5;
 	static constexpr double LevelUpLife = 2.8;
 
@@ -63,6 +76,7 @@ struct FRPGHudState
 	/** Oldest first. */
 	TArray<FFeedEntry> Feed;
 	TArray<FNotice> Notices;
+	TArray<FFoeBar> Foes;
 	/** When each message was last shown, so that a standing problem is not announced all the time. */
 	TMap<FString, double> NoticeTimes;
 
@@ -77,8 +91,8 @@ struct FRPGHudState
 	double LevelUpTime = -1000.0;
 
 	/** When each wand finished its cooldown, for the flare. */
-	double WandReadyTimes[RPGWandBelt::SlotCount] = { -1000.0, -1000.0, -1000.0, -1000.0, -1000.0, -1000.0 };
-	bool bWandCooling[RPGWandBelt::SlotCount] = {};
+	double WandReadyTimes[RPGWandBelt::AttackCount] = { -1000.0, -1000.0 };
+	bool bWandCooling[RPGWandBelt::AttackCount] = {};
 
 	bool bDead = false;
 	double DeathTime = 0.0;
@@ -97,6 +111,17 @@ struct FRPGHudState
 	float ManaNeeded = 0.f;
 	/** The last time a key was pressed without the mana for its wand. */
 	double ManaRefusedTime = -1000.0;
+	/** The last time an attack was paid for, and that a fight gave fury or resolve. */
+	double ManaSpentTime = -1000.0;
+	double ManaGainedTime = -1000.0;
+
+	/** As it was in the last frame. Everything in it stays empty while nothing implements IRPGOathSource. */
+	FRPGOathView Oath;
+	/** Smoothed, 0 to 3. */
+	float Fervour = 0.f;
+	double OathWordsTime = -1000.0;
+	double OathStepTime = -1000.0;
+	double OathBrokenTime = -1000.0;
 
 	/** The line of experience runs full before the next level appears. 0 before the first frame. */
 	int32 LevelShown = 0;
@@ -128,6 +153,7 @@ public:
 	URPGInventoryComponent* GetPlayerInventory() const;
 	const IRPGSpellSource* GetSpellSource() const;
 	const IRPGProgressSource* GetProgressSource() const;
+	const IRPGOathSource* GetOathSource() const;
 	/** Title, pause, settings, hints and the end of the demo. */
 	const URPGShellComponent* GetShell() const { return Shell; }
 	/** Celebrates the current level once more, for tests. The game's own level does not change. */
@@ -146,6 +172,8 @@ private:
 	void ShowRestored(float Value, float MaxValue, float& LastValue, float& LastMax, ERPGNumberStyle Style);
 	void TrackWandCooldowns();
 	void TrackManaNeeded();
+	void TrackOath(float RealDelta);
+	void TrackFoes(float RealDelta);
 	void TrackExperience(float RealDelta);
 	/** Aiming mark in the size of the interface pixels. */
 	void UpdateCursor();

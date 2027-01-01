@@ -169,6 +169,10 @@ void URPGClassComponent::Restore(FName InClassId, const TArray<FName>& SavedUpgr
 		UE_LOG(LogRPG, Log, TEXT("%d upgrades of the save fit nowhere and gave their points back"), Waiting.Num());
 	}
 	ApplyStats();
+	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
+	{
+		Stats->SetResource(RPGClasses::GetResource(GetOwner()));
+	}
 	OnClassChanged.Broadcast();
 	UpgradesChanged.Broadcast();
 }
@@ -222,9 +226,20 @@ void URPGClassComponent::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 
 void URPGClassComponent::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied)
 {
+	URPGStatsComponent* Pool = URPGStatsComponent::Find(GetOwner());
+	if (Victim == GetOwner() && Info.SourceTeam == ERPGTeam::Enemy && Pool)
+	{
+		const URPGHealthComponent* Own = URPGHealthComponent::Find(Victim);
+		Pool->Gain(ERPGResourceGain::Wound, Own ? Applied / FMath::Max(1.f, Own->GetMaxHealth()) : 0.f);
+	}
 	if (Victim == GetOwner() || Info.SourceTeam != ERPGTeam::Player || Info.Instigator != GetOwner())
 	{
 		return;
+	}
+	// Only blows push. Wounds that burn or bleed and clouds do not.
+	if (Pool && !Info.Knockback.IsNearlyZero())
+	{
+		Pool->Gain(ERPGResourceGain::Blow);
 	}
 	// Whatever dealt it: a blow, a wound that still bleeds, or a leap of lightning.
 	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());

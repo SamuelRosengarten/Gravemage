@@ -56,9 +56,6 @@ namespace RPGSettingsPrivate
 	constexpr int32 Tsr = 0;
 	constexpr int32 Dlss = 1;
 
-	/** Vertical resolution of the pixel grid. 0 switches the effect off. */
-	constexpr float PixelRows[] = { 1080.f, 540.f, 360.f, 0.f };
-	constexpr int32 PixelLookCount = UE_ARRAY_COUNT(PixelRows);
 	constexpr int32 GoreCount = 3;
 	constexpr int32 DamageNumberCount = 3;
 
@@ -84,7 +81,6 @@ void URPGSettings::SetDefaults()
 	EffectsVolume = 1.f;
 	Preset = RPGSettingsPrivate::DefaultPreset;
 	Upscaler = INDEX_NONE;
-	PixelLook = 0;
 	EffectBrightness = 1.f;
 	Gore = 2;
 	ScreenShake = 1.f;
@@ -113,6 +109,7 @@ URPGSettings& URPGSettings::Get()
 		if (IsScripted())
 		{
 			Settings->SetDefaults();
+			Settings->KeyBindings.Reset();
 		}
 	}
 	return *Settings;
@@ -136,11 +133,6 @@ TArray<FText> URPGSettings::GetUpscalerNames()
 		Names.Add(FText::FromString(Entry.Name));
 	}
 	return Names;
-}
-
-TArray<FText> URPGSettings::GetPixelLookNames()
-{
-	return { LOCTEXT("PixelDetailed", "Detailed"), LOCTEXT("PixelFine", "Fine pixels"), LOCTEXT("Pixel16", "16-bit"), LOCTEXT("PixelSmooth", "Smooth") };
 }
 
 TArray<FText> URPGSettings::GetGoreNames()
@@ -174,11 +166,6 @@ int32 URPGSettings::GetUpscaler() const
 	return IsRHIDeviceNVIDIA() && IsUpscalerAvailable(Dlss) ? Dlss : Tsr;
 }
 
-float URPGSettings::GetPixelRows() const
-{
-	return RPGSettingsPrivate::PixelRows[FMath::Clamp(PixelLook, 0, RPGSettingsPrivate::PixelLookCount - 1)];
-}
-
 void URPGSettings::ApplyAll(UWorld* World)
 {
 	using namespace RPGSettingsPrivate;
@@ -188,7 +175,6 @@ void URPGSettings::ApplyAll(UWorld* World)
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
 	EffectsVolume = FMath::Clamp(EffectsVolume, 0.f, 1.f);
 	Preset = FMath::Clamp(Preset, 0, PresetCount - 1);
-	PixelLook = FMath::Clamp(PixelLook, 0, PixelLookCount - 1);
 	EffectBrightness = FMath::Clamp(EffectBrightness, 0.3f, 1.5f);
 	Gore = FMath::Clamp(Gore, 0, GoreCount - 1);
 	ScreenShake = FMath::Clamp(ScreenShake, 0.f, 1.f);
@@ -197,7 +183,6 @@ void URPGSettings::ApplyAll(UWorld* World)
 	ApplySound();
 	ApplyPreset();
 	ApplyUpscaler();
-	ApplyPixelLook();
 	ApplyGame(World);
 }
 

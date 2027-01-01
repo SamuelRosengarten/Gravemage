@@ -1,0 +1,49 @@
+# The boss of the Gallows Gate asleep, awake and in his three phases, then the hangmen and the crows from close by.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone GallowsGate
+8 rpg.Teleport 2780 11300
+10.5 shot showui filename="@OUT@/01-sleeps.png"
+11 rpg.Peace 0
+11.5 rpg.SkipToBoss
+14 shot showui filename="@OUT@/02-wakes.png"
+17 shot showui filename="@OUT@/03-first-phase.png"
+19 shot showui filename="@OUT@/04-first-phase.png"
+21 shot showui filename="@OUT@/05-first-phase.png"
+23 shot showui filename="@OUT@/06-first-phase.png"
+25 shot showui filename="@OUT@/07-first-phase.png"
+26 rpg.BossPhase 2
+26.6 shot showui filename="@OUT@/08-bodies-torn-off.png"
+30 shot showui filename="@OUT@/09-second-phase.png"
+32 shot showui filename="@OUT@/10-second-phase.png"
+34 shot showui filename="@OUT@/11-second-phase.png"
+36 shot showui filename="@OUT@/12-second-phase.png"
+38 shot showui filename="@OUT@/13-second-phase.png"
+39 rpg.BossPhase 3
+43 shot showui filename="@OUT@/14-third-phase.png"
+45 shot showui filename="@OUT@/15-third-phase.png"
+47 shot showui filename="@OUT@/16-third-phase.png"
+49 shot showui filename="@OUT@/17-third-phase.png"
+51 shot showui filename="@OUT@/18-third-phase.png"
+52 stat unit
+53 shot showui filename="@OUT@/19-frametime.png"
+53.5 rpg.Kill Enemies
+54.4 shot showui filename="@OUT@/20-falls.png"
+57 shot showui filename="@OUT@/21-dead.png"
+58 rpg.Peace 1
+58.5 rpg.Zone GallowsGate
+64 rpg.Teleport 350 2000
+65 rpg.Spawn Hangman 2 600
+65.8 shot showui filename="@OUT@/22-hangmen.png"
+67 shot showui filename="@OUT@/23-noose.png"
+68 shot showui filename="@OUT@/24-noose.png"
+69 shot showui filename="@OUT@/25-noose.png"
+70 rpg.Kill Enemies
+72 rpg.Spawn CrowSwarm 3 600
+73 shot showui filename="@OUT@/26-crows.png"
+74 shot showui filename="@OUT@/27-crows.png"
+75 shot showui filename="@OUT@/28-crows.png"
+76 shot showui filename="@OUT@/29-frametime.png"
+76.5 rpg.Kill Enemies
+76.9 shot showui filename="@OUT@/30-feathers.png"
+78 quit

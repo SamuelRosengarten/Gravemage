@@ -11,6 +11,7 @@ class UInputMappingContext;
 class URPGHealthComponent;
 class URPGStatsComponent;
 class URPGVisualComponent;
+class URPGZoomComponent;
 class UPointLightComponent;
 class URPGClassComponent;
 class URPGHeldWeaponComponent;
@@ -60,6 +61,8 @@ public:
 
 private:
 	void BuildInput();
+	/** Maps walking and the dash to the chosen keys, now and after every change. */
+	void RemapKeys();
 	void Move(const FInputActionValue& Value);
 	void StickAim(const FInputActionValue& Value);
 	void Dash();
@@ -75,6 +78,7 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<USpringArmComponent> CameraBoom;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGZoomComponent> CameraZoom;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGHealthComponent> Health;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGStatsComponent> Stats;
 	UPROPERTY(VisibleAnywhere, Category = "Components") TObjectPtr<URPGVisualComponent> Visual;
@@ -112,4 +116,6 @@ private:
 	float NextDashTime = 0.f;
 	float NextPushTime = 0.f;
 	bool bUsingStick = false;
+	/** Whose model the player wears now. */
+	FName BodyId;
 };

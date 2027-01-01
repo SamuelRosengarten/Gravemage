@@ -140,8 +140,6 @@ private:
 	bool bStage = false;
 	FRPGEncounterData Encounter;
 	UPROPERTY(Transient) TObjectPtr<URPGEncounterComponent> EncounterComponent;
-	/** The player's own camera settings, stored before the first stage changes them. */
-	TOptional<FRPGStageCamera> UsualCamera;
 
 	RPGZone::FTheme Theme;
 	RPGZone::FLayout Layout;

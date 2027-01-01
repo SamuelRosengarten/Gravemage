@@ -1,0 +1,57 @@
+# The Controls page with real key presses: rebind a weapon and the map, use both, swap, reset.
+#   .\Tools\Test\run.ps1 keys -TimeoutSeconds 120
+# Without -RealStart nothing is written, so the keys of the player stay as they are.
+# On the page: Down and Up walk the list, Right jumps to the second column. The strike is five down, the map one right and one up of it.
+0 fresh
+5 rpg.God
+6 rpg.Settings 4
+7.5 shot showui filename="@OUT@/01-controls.png"
+8 rpg.Key Down
+8.2 rpg.Key Down
+8.4 rpg.Key Down
+8.6 rpg.Key Down
+8.8 rpg.Key Down
+9.2 rpg.Key Enter
+9.6 shot showui filename="@OUT@/02-waiting.png"
+10 rpg.Key T
+10.6 shot showui filename="@OUT@/03-weapon-on-t.png"
+11 rpg.Key Right
+11.2 rpg.Key Up
+11.5 rpg.Key Enter
+11.9 rpg.Key N
+12.5 shot showui filename="@OUT@/04-map-on-n.png"
+13 rpg.Key Enter
+13.4 rpg.Key Escape
+14 shot showui filename="@OUT@/05-escape-cancelled.png"
+14.4 rpg.Pause
+14.8 rpg.Pause
+16.5 shot showui filename="@OUT@/06-toolbar-with-t.png"
+17 rpg.Spawn Slime 2 500
+18 rpg.Key T 2.5
+19 shot showui filename="@OUT@/07-strike-with-t.png"
+21 rpg.Key N
+22.5 shot showui filename="@OUT@/08-map-with-n.png"
+23 rpg.Key N
+24 shot showui filename="@OUT@/09-map-closed.png"
+25 rpg.Settings 4
+26 rpg.Key Down
+26.2 rpg.Key Down
+26.4 rpg.Key Down
+26.6 rpg.Key Down
+26.8 rpg.Key Down
+27.2 rpg.Key Enter
+27.6 rpg.Key Q
+28.2 shot showui filename="@OUT@/10-swapped-with-weapon-3.png"
+28.6 rpg.Key Up
+28.8 rpg.Key Up
+29 rpg.Key Up
+29.2 rpg.Key Up
+29.4 rpg.Key Up
+29.6 rpg.Key Up
+30 rpg.Key Left
+30.4 rpg.Key Enter
+31 shot showui filename="@OUT@/11-reset-all.png"
+31.5 rpg.Pause
+31.9 rpg.Pause
+33.5 shot showui filename="@OUT@/12-toolbar-default.png"
+35 quit

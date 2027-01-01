@@ -236,6 +236,34 @@ def blood_water():
     return pixels(Image.fromarray(colors[np.clip((value * 6).astype(int), 0, 5)]), 4)
 
 
+def water_scum():
+    """What a slow river carries: rafts of leaves, twigs, clots and strings of froth. Tiles, and is empty in between."""
+    n, rng = 256, random.Random(61)
+    froth, drift = cloud_noise(n, 62, 2.9, 6), cloud_noise(n, 63, 2.2, 2)
+    image = np.zeros((n, n, 3), np.uint8) + np.array(KEY, np.uint8)
+    strings = (np.abs(froth - 0.5) < 0.02) & (drift > 0.5)
+    image[strings] = tones([(92, 26, 32), (122, 46, 46), (158, 80, 70), (196, 126, 106)], np.roll(froth, 2, 0) * 0.5 + drift * 0.5)[strings]
+    clots = (froth > 0.88) & (drift > 0.32)
+    image[clots] = tones([(30, 4, 12), (48, 6, 16), (74, 10, 20), (110, 20, 28)], (froth - 0.88) * 8)[clots]
+    image = Image.fromarray(image)
+    d = ImageDraw.Draw(image)
+    placed = 0
+    while placed < 150:
+        x, y = rng.uniform(0, n), rng.uniform(0, n)
+        if drift[int(y), int(x)] < 0.5 + rng.uniform(-0.1, 0.25):
+            continue
+        placed += 1
+        a, s, tone = rng.uniform(0, math.tau), rng.uniform(3, 5.5), rng.choice((2, 2, 3, 3, 4))
+        for q in wrapped(n, x, y, 10):
+            if placed % 9 == 0:
+                end = (q[0] + math.cos(a) * s * 3.4, q[1] + math.sin(a) * s * 3.4)
+                d.line([(q[0], q[1] + 1), (end[0], end[1] + 1)], fill=(22, 12, 18), width=2)
+                d.line([q, end], fill=(150, 128, 108) if placed % 2 else (214, 200, 176), width=1)
+            else:
+                leaf(d, *q, a, s, REDS[tone - 1], REDS[tone + 1], REDS[max(0, tone - 2)])
+    return pixels(image, 4)
+
+
 def foliage():
     n, rng = 256, random.Random(8)
     image = Image.new("RGB", (n, n), (8, 18, 24))
@@ -418,40 +446,69 @@ def leaf_spray():
     return pixels(image, 5)
 
 
+def pebble(d, x, y, r, tones, flat=0.72):
+    """A round stone: shadow on the lower right, a dark rim, and a light side on the upper left."""
+    low = r * flat
+    d.ellipse([x - r + 1, y - low + 2, x + r + 2, y + low + 2.5], fill=(17, 13, 21))
+    d.ellipse([x - r, y - low, x + r, y + low], fill=tones[0])
+    for k, (size, shift) in enumerate(((0.86, 0.06), (0.62, 0.2), (0.32, 0.36))):
+        if r * size >= 1:
+            cx, cy = x - r * shift, y - low * shift
+            d.ellipse([cx - r * size, cy - low * size, cx + r * size, cy + low * size], fill=tones[k + 1])
+
+
 def forest_floor():
-    """Black earth under fallen leaves, with twigs, pebbles and roots showing."""
-    n, rng = 384, random.Random(31)
-    wet, clods = cloud_noise(n, 12, 1.5, 2), cloud_noise(n, 13, 2.3, 10)
+    """Bare earth in three colours: wet and violet in the hollows, brown where it is trodden, and a grey crust with cracks.
+
+    Grass, leaves and bones are models that stand on it (Tools/Blender/kit_ground.py), so here are only stones, roots and soil.
+    One texel is one pixel of the screen.
+    """
+    n, rng = 512, random.Random(31)
+    low, soil, rough = cloud_noise(n, 12, 2.0, 5), cloud_noise(n, 17, 2.1, 5), cloud_noise(n, 13, 1.9, 12)
+    lit = np.clip((np.roll(rough, 2, (0, 1)) - np.roll(rough, -2, (0, 1))) * -0.9, -0.16, 0.16)
     grit = np.random.default_rng(4).random((n, n))
-    # Trodden clods, lit from the upper left
-    lit = np.clip((np.roll(clods, 1, (0, 1)) - np.roll(clods, -1, (0, 1))) * -1.1, -0.2, 0.2)
-    image = Image.fromarray(tones([(36, 30, 40), (50, 42, 50), (65, 55, 60), (82, 69, 69), (101, 86, 81), (122, 105, 95)], 0.14 + wet * 0.36 + clods * 0.26 + lit + (grit - 0.5) * 0.12))
+    value = 0.24 + 0.2 * low + 0.14 * rough + lit + 0.1 * (grit > 0.965) - 0.1 * (grit < 0.03)
+    ragged = soil + (rough - 0.5) * 0.22
+    image = tones([(34, 26, 34), (45, 35, 41), (57, 45, 48), (70, 56, 56), (86, 69, 65), (106, 86, 78)], value * 1.25)
+    wet = low + (rough - 0.5) * 0.2 < 0.24
+    image[wet] = tones([(25, 20, 31), (33, 27, 39), (42, 35, 47), (53, 45, 57)], value * 1.3)[wet]
+    crust = (ragged > 0.74) & ~wet
+    image[crust] = tones([(46, 40, 47), (60, 53, 58), (74, 66, 69), (90, 81, 80), (108, 98, 93)], value * 1.15)[crust]
+    # The crust has dried into plates
+    edge = cells(n // 2, 64, 19)[0].repeat(2, 0).repeat(2, 1)
+    crack = (edge + (rough - 0.5) * 5 < 1.3) & (ragged > 0.76) & ~wet
+    image[np.roll(crack, 1, 0) & ~crack & crust] = (116, 105, 99)
+    image[crack] = (22, 18, 27)
+    image = Image.fromarray(image)
     d = ImageDraw.Draw(image)
-    for _ in range(46):
-        x, y, r = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(3, 9)
-        flat = r * rng.uniform(0.6, 0.85)
-        for px, py in wrapped(n, x, y, 14):
-            d.ellipse([px - r, py - flat + 2, px + r, py + flat + 3], fill=(26, 21, 30))
-            d.ellipse([px - r, py - flat, px + r, py + flat], fill=(84, 85, 100))
-            d.ellipse([px - r * 0.8, py - flat * 0.9, px + r * 0.4, py + flat * 0.3], fill=(122, 125, 138))
-    for _ in range(40):
-        x, y, a, length = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.pi), rng.uniform(9, 30)
-        for px, py in wrapped(n, x, y, 34):
-            end = (px + math.cos(a) * length, py + math.sin(a) * length)
-            d.line([(px, py + 2), (end[0], end[1] + 2)], fill=(14, 11, 17), width=2)
-            d.line([(px, py), end], fill=(118, 97, 84), width=2)
-    # Leaves gather in drifts, where the ground is low
-    placed = 0
-    while placed < 150:
+    # Roots that surface and dive again
+    for _ in range(11):
+        x, y, a = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau)
+        for k in range(rng.randint(9, 20)):
+            a += rng.uniform(-0.35, 0.35)
+            end, wide = (x + math.cos(a) * 6, y + math.sin(a) * 6), 3 if k < 9 else 2
+            for px, py in wrapped(n, x, y, 10):
+                q = (px + end[0] - x, py + end[1] - y)
+                d.line([(px + 1, py + 2), (q[0] + 1, q[1] + 2)], fill=(18, 13, 20), width=wide)
+                d.line([(px, py), q], fill=(74, 55, 52), width=wide)
+                d.line([(px, py - 1), (q[0], q[1] - 1)], fill=(112, 88, 76), width=1)
+            x, y = end
+    stones = (((48, 46, 62), (74, 73, 90), (104, 104, 120), (144, 145, 156)), ((56, 46, 52), (86, 72, 74), (120, 104, 100), (164, 148, 136)), ((36, 32, 46), (54, 50, 66), (76, 72, 88), (104, 101, 116)))
+    gathered = cloud_noise(n, 21, 2.2, 4)
+    for _ in range(330):
         x, y = rng.uniform(0, n), rng.uniform(0, n)
-        if wet[int(y) % n, int(x) % n] > 0.62 + rng.uniform(-0.3, 0.2):
+        if gathered[int(y), int(x)] < rng.uniform(0.2, 0.75):
             continue
-        placed += 1
-        tone, a, s = rng.choice((0, 0, 1, 1, 1, 2, 2, 3)), rng.uniform(0, math.tau), rng.uniform(4.5, 8)
-        for px, py in wrapped(n, x, y, 12):
+        r, colours = min(13, 1.8 / rng.uniform(0.13, 1.0) ** 0.95), rng.choice(stones)
+        flat = rng.uniform(0.66, 0.9)
+        for q in wrapped(n, x, y, 20):
+            pebble(d, *q, r, colours, flat)
+    for _ in range(34):
+        x, y, a, s, tone = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau), rng.uniform(6, 9), rng.choice((0, 0, 1, 1, 2))
+        for px, py in wrapped(n, x, y, 14):
             leaf(d, px + 1, py + 2, a, s, (14, 9, 16), (14, 9, 16), (14, 9, 16))
             leaf(d, px, py, a, s, REDS[tone], REDS[tone + 1], REDS[max(0, tone - 1)])
-    return pixels(image, 3)
+    return pixels(image, 2)
 
 
 def forest_road():
@@ -730,13 +787,138 @@ def web():
     return pixels(image, 5)
 
 
+# The Gallows Gate
+
+def rusted_iron():
+    """Hammered plates, held by rivets and eaten by rust that runs down from every one of them. Lit from the upper left."""
+    n, rng = 256, random.Random(131)
+    soft, fine, grit = cloud_noise(n, 132, 2.0, 2), cloud_noise(n, 133, 1.6, 9), np.random.default_rng(134).random((n, n))
+    dents = np.clip((np.roll(fine, 2, (0, 1)) - np.roll(fine, -2, (0, 1))) * -1.0, -0.2, 0.2)
+    value = 0.36 + 0.24 * (soft - 0.5) + 0.2 * (fine - 0.5) + dents + 0.08 * (grit - 0.5)
+    y, x = np.mgrid[0:n, 0:n]
+    seam = np.minimum(y % 64, 64 - y % 64), np.minimum((x + 64 * (y // 64 % 2)) % 128, 128 - (x + 64 * (y // 64 % 2)) % 128)
+    near = np.minimum(*seam)
+    value[near == 2] += 0.2
+    image = tones([(17, 16, 24), (29, 28, 38), (43, 43, 55), (60, 60, 73), (82, 82, 95), (112, 112, 122), (152, 150, 154)], value)
+    streaks = wave_noise(n, 135, ((2, 6, 1.0), (8, 17, 0.8)), 0.25)
+    rust = 0.55 * streaks + 0.45 * soft + 0.16 * (near < 9) + 0.12 * (fine - 0.5)
+    eaten = rust > 0.56
+    image[eaten] = tones([(34, 16, 18), (58, 25, 21), (88, 38, 26), (120, 56, 32), (156, 80, 42), (190, 112, 62)], value * 0.9 + (rust - 0.56) * 1.1)[eaten]
+    image[near < 2] = (11, 9, 15)
+    image = Image.fromarray(image)
+    d = ImageDraw.Draw(image)
+    for row in range(4):
+        for k in range(8):
+            px, py = (k * 32 + 16) % n, row * 64 + 9
+            d.line([(px + 1, py + 4), (px + 1, py + rng.randrange(12, 34))], fill=(74, 30, 24), width=3)
+            d.ellipse([px - 4, py - 3, px + 5, py + 6], fill=(13, 10, 16))
+            d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=(70, 64, 74))
+            d.ellipse([px - 3, py - 3, px + 1, py + 1], fill=(148, 138, 136))
+    return pixels(image, 4)
+
+
+def rutted_mud():
+    """Earth that an army has walked to mud: clods, drag marks, and the prints of hooves and boots. The water on it comes from the material."""
+    n, rng = 384, random.Random(161)
+    soft, clods, grit = cloud_noise(n, 162, 2.0, 2), cloud_noise(n, 163, 1.9, 10), np.random.default_rng(164).random((n, n))
+    drag = wave_noise(n, 165, ((2, 5, 1.0), (7, 13, 0.6)), 0.4)
+    ruts = np.abs(((drag * 6) % 1) - 0.5) * 2
+    lit = np.clip((np.roll(clods, 1, (0, 1)) - np.roll(clods, -1, (0, 1))) * -1.5, -0.24, 0.24)
+    image = Image.fromarray(tones([(19, 16, 23), (30, 24, 31), (43, 34, 38), (58, 46, 46), (76, 61, 56), (98, 80, 70)], 0.2 + 0.3 * soft + 0.26 * clods + 0.15 * (ruts - 0.5) + lit + (grit - 0.5) * 0.09))
+    d = ImageDraw.Draw(image)
+    for k in range(58):
+        x, y, a = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.tau)
+        c, s = math.cos(a), math.sin(a)
+        for px, py in wrapped(n, x, y, 20):
+            if k % 3:
+                # A horseshoe, open at the back, with a lit lip
+                for shift, color, wide in ((1.5, (104, 86, 74), 3), (0, (16, 13, 20), 3)):
+                    d.line([(px + math.cos(a + t) * 8 + shift, py + math.sin(a + t) * 8 + shift) for t in np.linspace(-2.3, 2.3, 12)], fill=color, width=wide)
+            else:
+                for along, r in ((-6, 4.2), (4, 5.4), (8, 4.6)):
+                    d.ellipse([px + c * along - r + 1.5, py + s * along - r + 1.5, px + c * along + r + 1.5, py + s * along + r + 1.5], fill=(98, 80, 70))
+                for along, r in ((-6, 4.2), (4, 5.4), (8, 4.6)):
+                    d.ellipse([px + c * along - r, py + s * along - r, px + c * along + r, py + s * along + r], fill=(17, 14, 21))
+    for _ in range(44):
+        x, y, r = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(2, 6)
+        for q in wrapped(n, x, y, 14):
+            pebble(d, *q, r, ((42, 38, 50), (66, 62, 76), (94, 90, 102), (126, 122, 130)))
+    for _ in range(30):
+        x, y, a, length = rng.uniform(0, n), rng.uniform(0, n), rng.uniform(0, math.pi), rng.uniform(8, 22)
+        for px, py in wrapped(n, x, y, 26):
+            d.line([(px, py + 1), (px + math.cos(a) * length, py + math.sin(a) * length + 1)], fill=(17, 14, 21), width=2)
+            d.line([(px, py), (px + math.cos(a) * length, py + math.sin(a) * length)], fill=(112, 98, 72), width=1)
+    return pixels(image, 3)
+
+
+def scorched_wood():
+    """Beams that burnt to scales of coal. In the deepest cracks the fire is not out. The grain runs along the picture's width, as in wood_planks."""
+    n = 256
+    edge, cell, dx, dy = cells(n, 190, 141)
+    soft, fine = cloud_noise(n, 142, 2.0, 2), cloud_noise(n, 143, 1.7, 10)
+    y = np.mgrid[0:n, 0:n][0]
+    board = np.minimum(y % 43, 42 - y % 43)
+    part = np.random.default_rng(144).random(190)[cell]
+    value = 0.3 + 0.22 * part - 0.016 * dx - 0.03 * dy + 0.3 * (fine - 0.5) + 0.2 * (soft - 0.5)
+    value[(np.roll(edge, 1, (0, 1)) < 1.8) & (edge >= 1.8)] += 0.24
+    image = tones([(9, 8, 13), (17, 15, 21), (28, 25, 32), (42, 38, 45), (62, 56, 62), (92, 84, 88), (132, 124, 124)], value)
+    brown = soft > 0.72
+    image[brown] = tones([(18, 12, 16), (34, 22, 24), (54, 35, 31), (78, 51, 41), (106, 72, 54)], value)[brown]
+    crack = edge < 1.8 + 1.2 * fine
+    image[crack] = (5, 4, 8)
+    hot = crack & (soft < 0.3)
+    image[hot] = tones([(96, 16, 10), (172, 42, 14), (232, 96, 24), (255, 176, 70)], np.clip((0.3 - soft) * 3.4 + 0.3 * fine, 0, 0.99))[hot]
+    image[board < 1] = (4, 3, 6)
+    return pixels(Image.fromarray(image), 4)
+
+
+def banner_cloth():
+    """Two banners side by side. Left the army that came, a pale sun on blue, right the castle's, an eye in a ring on red. Both were shot at and burnt."""
+    n, half, rng = 256, 128, random.Random(151)
+    y, x = np.mgrid[0:n, 0:n]
+    folds = np.sin(x / half * math.tau * 2.5 + 1.1 * np.sin(y / n * 7)) * 0.5 + 0.5
+    dirt, fine = cloud_noise(n, 152, 2.0, 2), cloud_noise(n, 153, 1.5, 9)
+    value = 0.34 + 0.26 * folds + 0.3 * (dirt - 0.5) + 0.05 * ((x + y) % 2) - 0.16 * y / n
+    image = np.where((x < half)[..., None], tones([(13, 19, 31), (22, 32, 50), (33, 48, 72), (47, 68, 97), (68, 94, 124), (100, 128, 152)], value),
+                     tones([(34, 7, 12), (58, 11, 17), (88, 17, 23), (122, 27, 30), (158, 44, 40), (192, 78, 62)], value))
+    pale = tones([(74, 62, 58), (112, 96, 82), (150, 132, 106), (188, 168, 134), (218, 200, 164)], value * 1.1 + 0.1)
+    for side in (0, 1):
+        u, v = x - (side * half + half / 2 - 0.5), y - 88
+        far, turn = np.hypot(u, v), np.arctan2(v, u)
+        if side:
+            lid = np.abs(v) < 17 * np.clip(1 - (u / 34) ** 2, 0, 1)
+            sign = ((far > 38) & (far < 45)) | (lid & ~(np.abs(v) < 13 * np.clip(1 - (u / 29) ** 2, 0, 1))) | (np.hypot(u * 2.1, v) < 11)
+        else:
+            sign = (far < 15) | ((far > 20) & (far < 22 + 25 * np.clip(np.cos(turn * 8), 0, 1) ** 3))
+            sign |= (np.abs(u) < 3.2) & (v > 20) & (v < 84) | (np.abs(v - 62) < 3) & (np.abs(u) < 15)
+        sign |= (np.abs(np.abs(u) - 53) < 2) | (np.abs(y - 9) < 2)
+        worn = sign & (x // half == side) & (fine < 0.8)
+        image[worn] = pale[worn]
+    stain = cloud_noise(n, 154, 2.1, 2) > 0.8
+    image[stain] = (image[stain] * np.array([0.62, 0.42, 0.42])).astype(np.uint8)
+    # Torn into strips below, with holes that have black rims
+    u = x % half
+    strips = np.array([rng.uniform(0.66, 0.99) for _ in range(half // 11 + 1)] + [rng.uniform(0.6, 0.97) for _ in range(half // 11 + 1)])
+    hem = strips[np.clip(u // 11 + (x // half) * (half // 11 + 1), 0, len(strips) - 1)] * n - 9 * np.abs(u % 11 - 5) / 5 + 10 * (fine - 0.5)
+    depth = np.minimum(hem - y, np.minimum(u - 3, half - 4 - u) * 1.0 - 3 * (fine - 0.3))
+    for _ in range(11):
+        cx, cy, r = rng.uniform(14, n - 14), rng.uniform(40, 215), rng.uniform(3, 10)
+        depth = np.minimum(depth, np.hypot(x - cx, (y - cy) * 0.8) - r * (0.7 + 0.7 * fine))
+    image[depth < 4] = (image[depth < 4] * 0.5).astype(np.uint8)
+    image[depth < 2] = (17, 11, 13)
+    image[depth <= 0] = KEY
+    return pixels(Image.fromarray(image.astype(np.uint8)), 4)
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     jobs = {"decal_rune_circle": rune_circle, "window_stained": stained_window, "door_wood": door, "decal_ivy": ivy,
+            "water_scum": water_scum,
             "blood_water": blood_water, "bark_leaves": foliage, "fx_flame": flame, "fx_smoke": smoke,
             "bark_dead": bark, "leaves_red": red_leaves, "leaf_spray": leaf_spray, "forest_floor": forest_floor, "forest_road": forest_road,
             "tent_cloth": tent_cloth, "decal_blood": blood_pool,
-            "swamp_mud": swamp_mud, "wet_planks": wet_planks, "thatch": thatch, "reeds": reeds, "egg_skin": egg_skin, "fish_net": fish_net, "web": web}
+            "swamp_mud": swamp_mud, "wet_planks": wet_planks, "thatch": thatch, "reeds": reeds, "egg_skin": egg_skin, "fish_net": fish_net, "web": web,
+            "rutted_mud": rutted_mud, "rusted_iron": rusted_iron, "scorched_wood": scorched_wood, "banner_cloth": banner_cloth}
     names = [a for a in sys.argv[1:] if not a.startswith("--")] or jobs
     for name in names:
         path = OUT / f"{name}.png"

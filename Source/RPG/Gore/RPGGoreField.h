@@ -46,7 +46,7 @@ public:
 	void ThrowChunks(const FVector& Location, const FVector& Direction, int32 Count, ERPGGoreChunk Kind, float Force, float Size = 1.f);
 
 	/** Bursts a whole body at ground Location into head, limbs, ribs and guts. */
-	void Dismember(const FVector& Location, const FVector& Direction, ERPGElement Element, float Size);
+	void Dismember(const FVector& Location, const FVector& Direction, ERPGElement Element, float Size, bool bHuman = true);
 
 	/** Pulsing arterial spray. */
 	void AddFountain(const FVector& Location, const FVector& Direction, float Duration);

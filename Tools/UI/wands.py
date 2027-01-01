@@ -15,7 +15,7 @@ import pixel as px
 from pixel import Art, box, circle, curve, ellipse, noise, polygon, polyline, segment
 
 ELEMENT_RAMP = {"Arcane": "arcane", "Fire": "fire", "Frost": "frost", "Lightning": "lightning", "Nature": "poison", "Void": "void", "Physical": "blood"}
-SIZES = (16, 32, 40, 80)
+SIZES = (16, 32, 40, 56, 80)
 # Angle, scale, and the point (picture) where a point of the axis lies: alone, or as the first and second of a merged wand.
 POSES = {"wand": (45, 0.9, (15.8, 16.2), 20.6), "wandA": (75, 0.72, (8.5, 23.5), 10), "wandB": (15, 0.72, (8.5, 23.5), 10)}
 
@@ -347,16 +347,47 @@ def straw(w):
     w.core(np.minimum(circle(w.x, w.y, 8.4, 30.2, 1.6), polygon(w.x, w.y, [(7.1, 30.8), (9.7, 30.8), (8.4, 34.2)])), 0.8)
 
 
+def distaff(w):
+    """The Broodmother's: a black leg of a spider, wound full of her silk."""
+    w.solid(w.rod(curve([(1.4, 0.8), (-2.2, 10), (1, 20), (0, 27)], 20), 1.6, 1.3), "dark", 1.6, 0.7, 0.9)
+    for x, y in ((-2.2, 10), (1, 20)):
+        w.solid(circle(w.x, w.y, x, y, 2.1), "dark", 1.8, 0.75, 0.9)
+    wool = ellipse(w.x, w.y, 0, 29, 5.4, 8.6)
+    w.solid(wool, "bone", 4, 0.56, 0.85, extra=0.24 * (noise(w.x * 2, w.y * 0.6, 70, 1.6) - 0.5))
+    for y in (23, 26.4, 29.8, 33.2):
+        w.mark(np.maximum(wool, segment(w.x, w.y, (-6, y - 1.6), (6, y + 2.2), 0.35)), "bone", 0.97)
+    for s, y in ((-1, 25), (1, 31)):  # the claws that hold it
+        w.solid(w.rod(curve([(0, 20), (s * 7.4, y - 3), (s * 5, y + 5)], 10), 1.0, 0.3), "dark", 1, 0.7)
+    w.mark(polyline(w.x, w.y, curve([(-4, 24), (-9, 18), (-7.4, 11), (-10, 6)]), 0.3), "bone", 0.9)
+    w.core(circle(w.x, w.y, 0, 30, 2.4), 0.94)
+    w.core(circle(w.x, w.y, -10, 6, 1.1), 0.7)
+
+
+def spare_rope(w):
+    """The Gatekeeper's: a stub of gallows timber and a noose that stands up out of it."""
+    w.solid(w.rod([(0, 0.8), (0, 14)], 2.2), "wood", 2, 0.48, extra=w.grain(71))
+    w.solid(w.band(13.4, 3.4, 1.3), "iron", 1.1, 0.58)
+    for y in np.arange(15.6, 24.2, 1.7):
+        w.solid(segment(w.x, w.y, (-2.2, y - 0.5), (2.2, y + 0.5), 1.0), "leather", 1, 0.78, line=0.45)
+    loop = np.abs(ellipse(w.x, w.y, 0, 31.6, 5.6, 7.4)) - 1.2
+    w.solid(loop, "leather", 1.2, 0.74)
+    for q in np.linspace(0, 6.2, 11):
+        w.mark(np.maximum(loop, circle(w.x, w.y, 5.6 * np.cos(q), 31.6 + 7.4 * np.sin(q), 0.55)), "leather", 0.3)
+    w.solid(w.rod(curve([(2, 17), (6.4, 15), (5.6, 9), (8, 5)], 10), 0.9, 0.6), "leather", 0.9, 0.72)
+    w.core(ellipse(w.x, w.y, 0, 31.6, 2.4, 3.6), 0.8)
+
+
 DESIGNS = {"StaffTwig": (twig, "Arcane"), "StaffBroom": (broom, "Arcane"), "WandCandle": (candle, "Fire"), "WandNail": (nail, "Physical"), "StaffButcher": (crook, "Physical"),
            "StaffIcicle": (drumstick, "Frost"), "WandSpade": (spade, "Void"), "StaffSpine": (spine, "Lightning"), "StaffLantern": (lantern, "Arcane"), "WandThurible": (thurible, "Fire"),
            "WandSceptre": (sceptre, "Lightning"), "WandThorn": (thorn, "Nature"), "StaffMeatHook": (meathook, "Physical"), "WandRedVow": (red_vow, "Physical"),
            "StaffRotroot": (rotroot, "Nature"), "StaffTyrantFemur": (femur, "Fire"),
+ "StaffCradle": (distaff, "Physical"), "StaffNoose": (spare_rope, "Physical"),
            "WandFlies": (jar, "Nature"), "WandFork": (fork, "Arcane"), "WandStraw": (straw, "Physical")}
 
 # NameFront and NameBack of the rows. A merged wand keeps one half of each parent, which tells what it was made of.
 NAMES = {"StaffTwig": ("Mildly Menacing", "Twig"), "StaffBroom": ("Sweeping", "Broom"), "StaffButcher": ("Butcher's", "Crook"), "StaffIcicle": ("Everfrozen", "Drumstick"),
          "StaffSpine": ("Borrowed", "Spine"), "StaffLantern": ("Overdue", "Lantern"), "StaffMeatHook": ("Smiling", "Hook"), "StaffRotroot": ("Weeping", "Bough"),
-         "StaffTyrantFemur": ("Tyrant's", "Femur"), "WandCandle": ("Guttering", "Candle"), "WandNail": ("Unburied", "Nail"), "WandSpade": ("Gravedigger's", "Spade"),
+         "StaffTyrantFemur": ("Tyrant's", "Femur"), "StaffCradle": ("Mother's", "Distaff"), "StaffNoose": ("Hanging", "Rope"), "WandCandle": ("Guttering", "Candle"), "WandNail": ("Unburied", "Nail"), "WandSpade": ("Gravedigger's", "Spade"),
          "WandThurible": ("Smouldering", "Thurible"), "WandRedVow": ("Red-Sworn", "Vow"), "WandSceptre": ("Crystalline", "Sceptre"), "WandThorn": ("Thorned", "Branch"),
          "WandFlies": ("Buzzing", "Jar"), "WandFork": ("Choirboy's", "Fork"), "WandStraw": ("Sexton's", "Straw")}
 
@@ -378,7 +409,7 @@ def trimmed(sprite):
 
 def render(name, size):
     """All sprites of one wand at one size: {sprite name: (pixels, offset x, offset y)}."""
-    px.SS = {80: 3, 40: 5}.get(size, 6)  # large sprites need fewer samples
+    px.SS = {80: 3, 56: 4, 40: 5}.get(size, 6)  # large sprites need fewer samples
     paint = DESIGNS[name][0]
     out = {}
     for pose in POSES:
@@ -412,7 +443,7 @@ def wire(size):
     return px.add_outline(a.resolve(0.2)) if size > 32 else a.resolve(0.2)
 
 
-GLOW = {16: 0, 32: 26, 40: 34, 80: 66}
+GLOW = {16: 0, 32: 26, 40: 34, 56: 47, 80: 66}
 
 
 def glow(element, size):

@@ -6,7 +6,7 @@
 namespace RPGWandArtPrivate
 {
 	/** The sizes that are painted, largest first. */
-	constexpr int32 PaintedSizes[] = { 80, 40, 32, 16 };
+	constexpr int32 PaintedSizes[] = { 80, 56, 40, 32, 16 };
 
 	/** How a wand lies: alone on the diagonal, or as the first or second part of a merged one. */
 	struct FPose
@@ -21,6 +21,8 @@ namespace RPGWandArtPrivate
 	constexpr float LongCooldown = 0.95f;
 	constexpr float CastFlash = 0.16f;
 	constexpr float FlareTime = 0.42f;
+	/** A weapon whose attack cannot be paid for. */
+	const FLinearColor WeakTint(FColor(150, 140, 146));
 
 	constexpr int32 CardPadding = 13;
 	constexpr int32 CardTextWidth = RPGWandArt::CardWidth - CardPadding * 2;
@@ -267,7 +269,7 @@ void RPGWandArt::DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View,
 	if (View.bLocked)
 	{
 		Painter.Sprite(TEXT("wandslot_lock"), X + Inset, Y + Inset);
-		Painter.Sprite(TEXT("wandslot_Locked"), X, Y);
+		Painter.Forged(TEXT("slot_Locked"), X, Y);
 		if (View.UnlockLevel > 0)
 		{
 			Painter.Text(FString::Printf(TEXT("Lv %d"), View.UnlockLevel), X + SlotSize / 2, Y + 33, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
@@ -277,7 +279,7 @@ void RPGWandArt::DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View,
 	if (!View.bHasWand)
 	{
 		Painter.Sprite(TEXT("wand_ghost"), X + Inset, Y + Inset);
-		Painter.Sprite(TEXT("wandslot_Empty"), X, Y);
+		Painter.Forged(TEXT("slot_Empty"), X, Y);
 		return;
 	}
 
@@ -287,14 +289,14 @@ void RPGWandArt::DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View,
 	// The head goes dark after the cast and comes back toward the end. Quick wands only dim.
 	const float Breath = 0.78f + 0.16f * FMath::Sin(Time * 2.2f + X * 0.05f);
 	const float Glow = !View.bEnoughMana ? 0.f : bCooling ? (View.CooldownTotal > LongCooldown ? 0.3f * FMath::Square(1.f - Remaining) : 0.5f) : bFlare ? 1.f : Breath;
-	const FLinearColor Tint = View.bEnoughMana ? FLinearColor::White : FLinearColor(FColor(118, 142, 214));
+	const FLinearColor Tint = View.bEnoughMana ? FLinearColor::White : WeakTint;
 	DrawWand(Painter, View.Look, X + Inset, Y + Inset, PictureSize, Glow, Tint);
 	if (bCooling)
 	{
 		Painter.CooldownSweep(X + Inset, Y + Inset, Remaining, PictureSize);
 	}
 
-	Painter.Sprite(FName(*(TEXT("wandslot_") + NameOf(View.Look.Rarity))), X, Y);
+	Painter.Forged(FName(*(TEXT("slot_") + NameOf(View.Look.Rarity))), X, Y);
 	const FLinearColor ElementColor = GetElementColor(View.Look.Element);
 	if (bCooling && View.CooldownTotal - View.CooldownRemaining < CastFlash)
 	{
@@ -320,6 +322,19 @@ void RPGWandArt::DrawSlot(FRPGArtPainter& Painter, const FRPGWandSlotView& View,
 	{
 		Painter.Text(FString::FromInt(FMath::CeilToInt32(View.CooldownRemaining)), X + SlotSize / 2 + 1, Y + 17, ERPGPixelFont::Title,
 			RPGArtColor::Cream, ERPGTextAlign::Center);
+	}
+	DrawPrice(Painter, View, X + 44, Y + 32);
+}
+
+void RPGWandArt::DrawPrice(FRPGArtPainter& Painter, const FRPGWandSlotView& View, int32 Right, int32 Y)
+{
+	if (!View.bEnoughMana && View.bPlainBlows)
+	{
+		Painter.Text(TEXT("plain"), Right, Y, ERPGPixelFont::Text, FLinearColor(FColor(214, 190, 172)), ERPGTextAlign::Right);
+	}
+	else if (View.Cost > 0)
+	{
+		Painter.Text(FString::FromInt(View.Cost), Right, Y, ERPGPixelFont::Bold, View.bEnoughMana ? View.CostColor : RPGArtColor::Red, ERPGTextAlign::Right);
 	}
 }
 

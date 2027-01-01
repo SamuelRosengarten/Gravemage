@@ -1,0 +1,31 @@
+# Every place of the Gallows Gate, without fights.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone GallowsGate
+9 rpg.Teleport 10 -120
+11.4 shot showui filename="@OUT@/01-start.png"
+12 rpg.Teleport 350 2000
+14.4 shot showui filename="@OUT@/02-hill.png"
+15 rpg.Teleport 1650 4900
+17.4 shot showui filename="@OUT@/03-camp.png"
+18 rpg.Teleport 1950 7300
+20.4 shot showui filename="@OUT@/04-moat.png"
+21 rpg.Teleport 2000 8500
+23.4 shot showui filename="@OUT@/05-breach.png"
+24 rpg.Teleport 2750 10900
+26.4 shot showui filename="@OUT@/06-barbican.png"
+27 rpg.Teleport 2800 11500
+29.4 shot showui filename="@OUT@/07-boss.png"
+30 rpg.Teleport 350 2000
+31 stat unit
+33 shot showui filename="@OUT@/08-frametime.png"
+34 rpg.Zoom 1.8
+36 shot showui filename="@OUT@/09-far-hill.png"
+36.5 rpg.Teleport 1650 4900
+39 shot showui filename="@OUT@/10-far-camp.png"
+39.5 rpg.Teleport 2750 10900
+42 shot showui filename="@OUT@/11-far-barbican.png"
+42.5 rpg.Zoom 0.75
+45 shot showui filename="@OUT@/12-near.png"
+45.5 rpg.Zoom 1.35
+47 quit

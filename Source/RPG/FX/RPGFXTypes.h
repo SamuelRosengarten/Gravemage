@@ -36,6 +36,8 @@ enum class ERPGFXSheet : uint8
 	Aftermath,
 	Arrow,
 	Fog,
+	/** Leaves, moths, crows and drops, drawn by Tools/Textures/creatures.py. The only sheet that may be missing. */
+	Nature,
 	/** Not a texture: circles, lanes and shock fronts drawn in centimetres by M_FX_Telegraph. */
 	Telegraph,
 	Count
@@ -111,7 +113,23 @@ enum class ERPGFXAmbient : uint8
 	/** Tiny motes that hang in the light. */
 	Dust,
 	/** A soft disc of light around a flame or a lamp. Two of them overlap and breathe. */
-	Halo
+	Halo,
+	/** Leaves that swirl down, and lie for a while where they land. */
+	Leaves,
+	/** Grey flakes, and a few that still glow. */
+	Ash,
+	/** Lights that wander and go out. */
+	Fireflies,
+	/** Drops from above, each with a splash and a ring. */
+	Drips,
+	/** Small banks of mist close to the ground that part around the player. */
+	Mist,
+	/** What a lamp or a fire spits out now and then. */
+	Sparks,
+	/** Circle around a lamp. */
+	Moths,
+	/** Sit where they are put until somebody comes close or Startle is called. */
+	Crows
 };
 
 /** A box that keeps Count sprites alive. */
@@ -131,6 +149,10 @@ struct FRPGFXAmbientArea
 	float Opacity = 1.f;
 	/** Direction and speed of the air, in cm per second. */
 	FVector Wind = FVector(0.f, 18.f, 0.f);
+	/** The box moves with the view, and Center is its offset from the middle of what the player sees. Long areas need only one box. */
+	bool bAroundView = false;
+	/** When it is set, nothing appears outside of it. */
+	FBox2D Within = FBox2D(ForceInit);
 };
 
 /** What goes first when there is too much on screen. */
@@ -190,6 +212,16 @@ struct FRPGFXSprite
 	/** Ballistic motion, added to Travel. It stops at the ground when there is gravity. */
 	FVector Velocity = FVector::ZeroVector;
 	float Gravity = 0.f;
+	/** Without gravity as well, it stays where it reaches the ground. */
+	bool bLands = false;
+	/** Swings to and fro along Sway. Together with Orbit it goes round in an ellipse. */
+	FVector Sway = FVector::ZeroVector;
+	FVector Orbit = FVector::ZeroVector;
+	/** Radians per second. */
+	float SwayRate = 0.f;
+	float SwayPhase = 0.f;
+	/** Makes way for the player. */
+	bool bShy = false;
 
 	/** Full size in cm. */
 	FVector2f SizeStart = FVector2f(50.f);

@@ -1,18 +1,20 @@
 # Gravemage
 
-A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons that merge into bigger weapons, and very bloody combat. **For adults: the game is very gory.**
+A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons that keep oaths and have heirs, and very bloody combat. **For adults: the game is very gory.**
 
-The demo has two areas, the Blackwood and the Red Courtyard, and four classes: Mage, Warrior, Guardian and Assassin. The C++ module and the project file are still called `RPG`.
+It has four areas with a boss each, the Blackwood, the Red Ford, the Gallows Gate and the Red Courtyard, and four classes: Mage, Warrior, Guardian and Assassin. You fight with one weapon. At the anvil two weapons are forged into an heir that fights with the attacks of both. The Warrior's weapons also swear an oath: kept, it makes the blade stronger. The C++ module and the project file are still called `RPG`.
 
 ![The title screen](docs/pictures/title.jpg)
 
-![Meteors in the Red Courtyard](docs/pictures/courtyard.jpg)
+![The Red Courtyard](docs/pictures/courtyard.jpg)
 
 ![The Blackwood](docs/pictures/blackwood.jpg)
 
+![The siege camp at the Gallows Gate](docs/pictures/gallows.jpg)
+
 ## Get the demo
 
-Demo builds are published on the [Releases page](https://github.com/SamuelRosengarten/Gravemage/releases). They run on Windows only, with DirectX 12. The build is not signed, so Windows may warn about an unknown publisher.
+Demo builds are published on the [Releases page](https://github.com/SamuelRosengarten/Gravemage/releases). They run on Windows only, with DirectX 12. The newest one there, 0.2, is older than this code. The build is not signed, so Windows may warn about an unknown publisher.
 
 ## Controls
 
@@ -20,16 +22,19 @@ Demo builds are published on the [Releases page](https://github.com/SamuelRoseng
 | --- | --- |
 | Walk | W A S D |
 | Aim | Mouse |
-| Attack, one key per weapon | Left mouse, right mouse, Q, E, R, F |
+| Strike | Left mouse |
+| Attack of your weapon | Right mouse |
 | Dash | Space |
 | Zoom | Mouse wheel |
 | Bag | I |
-| Joining table (merge weapons) | K |
+| Anvil | K |
 | Upgrades | U |
 | Map | M |
-| Health potion, mana potion | H, G |
+| Health potion, potion of your class | H, G |
 | Pause (settings) | Esc |
-| Graphics preset, photo mode, gore level, upscaler, pixel look | F5, F6, F7, F8, F9 |
+| Graphics preset, photo mode, gore level, upscaler | F5, F6, F7, F8 |
+
+All keys but Esc, the wheel and the F keys can be changed in the settings.
 
 ## Build it yourself
 

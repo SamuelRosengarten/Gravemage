@@ -1,14 +1,18 @@
 #include "Enemies/RPGEnemyHazard.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGVisualComponent.h"
+#include "Enemies/RPGEnemyRopeComponent.h"
 #include "Enemies/RPGEnemyTelegraphComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "FX/RPGFXEffects.h"
 #include "FX/RPGFXField.h"
 #include "GameFramework/Pawn.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/PackageName.h"
 
 namespace RPGEnemyHazardTuning
 {
@@ -28,6 +32,28 @@ namespace RPGEnemyHazardTuning
 	/** Thorns bite this often, and for the first time only after this long. */
 	constexpr float ThornBite = 0.7f;
 	constexpr float SproutInterval = 0.07f;
+	constexpr float WebFlight = 0.7f;
+	constexpr float WebHeight = 260.f;
+	constexpr float WebFade = 0.6f;
+	/** Share of the walking speed that is left inside. */
+	constexpr float WebSpeed = 0.42f;
+	const FLinearColor Silk(0.75f, 0.72f, 0.82f);
+	constexpr int32 WebSpokes = 13;
+	constexpr int32 WebRings = 6;
+	constexpr float WebThread = 3.2f;
+	/** Above the ground, so that the grass does not swallow it. */
+	constexpr float WebLift = 15.f;
+	/** Of a falling gallows: share of its warning in which it rises, how long it falls, how long it lies there and how long it sinks. */
+	constexpr float GallowsRise = 0.4f;
+	constexpr float GallowsFall = 0.42f;
+	constexpr float GallowsLies = 1.6f;
+	constexpr float GallowsSinks = 0.6f;
+	/** The arm of the model reaches to one side. This brings its middle onto the lane. */
+	constexpr float GallowsAside = -58.f;
+	constexpr int32 GallowsKinds = 3;
+	/** A chain is out at once and takes longer to come back. */
+	constexpr float HookReturns = 0.4f;
+	constexpr float HookHeight = 55.f;
 }
 
 ARPGEnemyHazard::ARPGEnemyHazard()
@@ -117,6 +143,37 @@ ARPGEnemyHazard* ARPGEnemyHazard::SpawnThrown(UWorld* World, const FRPGEnemyAtta
 	return Hazard;
 }
 
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnWeb(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& InOrigin, const FVector& Location,
+	float InRadius, float InDelay, float Seconds)
+{
+	ARPGEnemyHazard* Hazard = SpawnCircle(World, ERPGEnemyHazardStyle::Web, InAttack, Location, InRadius, InDelay);
+	if (Hazard)
+	{
+		Hazard->Origin = InOrigin;
+		Hazard->StayTime = Seconds;
+	}
+	return Hazard;
+}
+
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnLane(UWorld* World, ERPGEnemyHazardStyle InStyle, const FRPGEnemyAttack& InAttack, const FVector& Location,
+	const FVector& InDirection, float InLength, float InHalfWidth, float InDelay, const TSharedRef<bool>& Contact, const TSharedPtr<bool>& InCaught)
+{
+	ARPGEnemyHazard* Hazard = SpawnHazard(World, Location);
+	if (Hazard)
+	{
+		Hazard->Style = InStyle;
+		Hazard->Attack = InAttack;
+		Hazard->LaneDirection = InDirection.GetSafeNormal2D();
+		Hazard->LaneLength = InLength;
+		Hazard->Radius = InHalfWidth;
+		Hazard->Delay = InDelay;
+		Hazard->SharedContact = Contact;
+		Hazard->Caught = InCaught;
+		Hazard->Telegraph->ShowLane(Location, Hazard->LaneDirection, InLength, InHalfWidth, InDelay, InAttack.Color);
+	}
+	return Hazard;
+}
+
 ARPGEnemyHazard* ARPGEnemyHazard::SpawnThorns(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location,
 	float InStartRadius, float EndRadius, float Seconds)
 {
@@ -160,6 +217,14 @@ void ARPGEnemyHazard::Tick(float DeltaSeconds)
 	else if (Style == ERPGEnemyHazardStyle::Thorns)
 	{
 		TickThorns(DeltaSeconds);
+	}
+	else if (Style == ERPGEnemyHazardStyle::Web)
+	{
+		TickWeb();
+	}
+	else if (IsLane())
+	{
+		TickLane();
 	}
 	else
 	{
@@ -307,6 +372,279 @@ void ARPGEnemyHazard::TickThrown()
 	FVector Offset = FMath::Lerp(Origin - GetActorLocation(), FVector(0.f, 0.f, Tuning::BodyHeight * 0.4f), Along);
 	Offset.Z += 4.f * Tuning::FlightHeight * Along * (1.f - Along);
 	Faller->SetRelativeLocationAndRotation(Offset, FRotator(-540.f * Along, static_cast<float>((GetActorLocation() - Origin).Rotation().Yaw), 0.f));
+}
+
+void ARPGEnemyHazard::StrikeLane()
+{
+	bStruck = true;
+
+	const FVector Start = GetActorLocation();
+	const FVector End = Start + LaneDirection * LaneLength;
+	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
+	if (Target.IsValidTarget() && !(SharedContact && *SharedContact)
+		&& RPGEnemyCombat::DistanceToSegment2D(Target.Pawn->GetActorLocation(), Start, End) <= Radius + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f)
+	{
+		if (SharedContact)
+		{
+			*SharedContact = true;
+		}
+		// Out of the lane by the shorter way, and a little along it.
+		const FVector Across(-LaneDirection.Y, LaneDirection.X, 0.0);
+		const double Side = FVector::DotProduct(Target.Pawn->GetActorLocation() - Start, Across) >= 0.0 ? 1.0 : -1.0;
+		const float Applied = RPGEnemyCombat::HitTarget(Target, Attack, LaneDirection * 0.6 + Across * Side);
+		if (Caught && Applied > 0.f)
+		{
+			*Caught = true;
+		}
+	}
+
+	ARPGFXField* Field = GetArt();
+	if (!Field || Style == ERPGEnemyHazardStyle::Hook)
+	{
+		return;
+	}
+	const int32 Steps = FMath::Max(2, FMath::RoundToInt32(LaneLength / (Radius * 1.7f)));
+	for (int32 Index = 0; Index < Steps; ++Index)
+	{
+		const FVector Spot = Start + LaneDirection * LaneLength * (Index + 0.5f) / Steps;
+		if (Style == ERPGEnemyHazardStyle::Cleave && Index == Steps / 2)
+		{
+			RPGFX::Slam(*Field, Spot, Radius * 1.25f, Attack.Element);
+			continue;
+		}
+		RPGFX::Smoke(*Field, Spot + FVector(0.f, 0.f, 25.f), Radius * 0.9f, 3, ERPGFXRamp::Smoke, 0.65f);
+		RPGFX::Debris(*Field, Spot, 5, 950.f, 19.f, Style == ERPGEnemyHazardStyle::Gallows ? ERPGFXRamp::Bark : ERPGFXRamp::Rock);
+		RPGFX::Debris(*Field, Spot, 3, 800.f, 13.f, ERPGFXRamp::Blood);
+	}
+	if (Style == ERPGEnemyHazardStyle::Gallows)
+	{
+		// The head of it lands hardest.
+		RPGFX::Crash(*Field, Start + LaneDirection * LaneLength * 0.85f, Radius * 0.9f, Attack.Element);
+	}
+}
+
+void ARPGEnemyHazard::TickLane()
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	if (!bStruck && Elapsed >= Delay)
+	{
+		StrikeLane();
+	}
+	const float Since = Elapsed - Delay;
+	if (Style == ERPGEnemyHazardStyle::Gallows)
+	{
+		TickGallows();
+		if (Since >= Tuning::GallowsLies + Tuning::GallowsSinks)
+		{
+			Destroy();
+		}
+		return;
+	}
+	if (Style == ERPGEnemyHazardStyle::Hook && bStruck)
+	{
+		// Whoever caught somebody draws the chain from now on.
+		const float Out = 1.f - Since / Tuning::HookReturns;
+		if (Out <= 0.f || (Caught && *Caught))
+		{
+			Destroy();
+			return;
+		}
+		if (!Chain)
+		{
+			Chain = NewObject<URPGEnemyRopeComponent>(this);
+			Chain->SetupAttachment(Root);
+			Chain->RegisterComponent();
+			Chain->SetChain(true);
+		}
+		const FVector Lift(0.f, 0.f, Tuning::HookHeight);
+		Chain->Draw(GetActorLocation() + Lift * 2.4f, GetActorLocation() + Lift * Out + LaneDirection * LaneLength * Out, 45.f * (1.f - Out));
+		return;
+	}
+	if (Since >= 0.5f)
+	{
+		Destroy();
+	}
+}
+
+void ARPGEnemyHazard::TickGallows()
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	if (!Faller)
+	{
+		Faller = NewObject<USceneComponent>(this);
+		Faller->SetupAttachment(Root);
+		Faller->RegisterComponent();
+		UStaticMeshComponent* Frame = RPGEnemyCombat::AddShape(this, Faller, ERPGEnemyShape::Cube, Attack.Color * 0.4f);
+		const FString Name = FString::Printf(TEXT("SM_GallowsGate_GallowsArm%d"), FMath::RandRange(1, Tuning::GallowsKinds));
+		const FString Package = TEXT("/Game/Environment/GallowsGate") / Name;
+		UStaticMesh* Model = FPackageName::DoesPackageExist(Package) ? LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name)) : nullptr;
+		if (Model)
+		{
+			Frame->SetStaticMesh(Model);
+			for (int32 Slot = 0; Slot < Model->GetStaticMaterials().Num(); ++Slot)
+			{
+				Frame->SetMaterial(Slot, Model->GetMaterial(Slot));
+			}
+			Frame->SetCastShadow(true);
+			const float Scale = LaneLength / FMath::Max(100.f, static_cast<float>(Model->GetBoundingBox().Max.Z));
+			Frame->SetRelativeScale3D(FVector(Scale));
+			Frame->SetRelativeLocation(FVector(0.f, Tuning::GallowsAside * Scale, 0.f));
+		}
+		else
+		{
+			Frame->SetRelativeScale3D(FVector(0.35f, Radius * 1.4f / 100.f, LaneLength / 100.f));
+			Frame->SetRelativeLocation(FVector(0.f, 0.f, LaneLength * 0.5f));
+		}
+		if (ARPGFXField* Field = GetArt())
+		{
+			RPGFX::Smoke(*Field, GetActorLocation() + FVector(0.f, 0.f, 20.f), 80.f, 4, ERPGFXRamp::Smoke, 0.6f);
+			RPGFX::Debris(*Field, GetActorLocation(), 7, 700.f, 17.f, ERPGFXRamp::Rock);
+		}
+	}
+
+	const float Fall = FMath::Min(Tuning::GallowsFall, Delay * 0.4f);
+	const float Rise = FMath::Clamp(Elapsed / FMath::Max(0.05f, Delay * Tuning::GallowsRise), 0.f, 1.f);
+	const float Down = FMath::Clamp((Elapsed - (Delay - Fall)) / Fall, 0.f, 1.f);
+	const float Since = Elapsed - Delay;
+	float Height = -LaneLength * FMath::Square(1.f - Rise);
+	// It creaks backwards before it goes. Once it is down it springs up again a little.
+	float Angle = 88.f * Down * Down - 5.f * FMath::Sin(Rise * UE_PI) * (1.f - Down);
+	if (Since > 0.f)
+	{
+		Angle -= 5.f * FMath::Max(0.f, 1.f - Since / 0.3f) * FMath::Abs(FMath::Sin(Since * 21.f));
+		Height = -160.f * FMath::Clamp((Since - Tuning::GallowsLies) / Tuning::GallowsSinks, 0.f, 1.f);
+	}
+	Faller->SetRelativeLocationAndRotation(FVector(0.f, 0.f, Height), FRotator(-Angle, LaneDirection.Rotation().Yaw, 0.f));
+}
+
+void ARPGEnemyHazard::TickWeb()
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	if (Elapsed < Delay)
+	{
+		const float Flight = FMath::Min(Tuning::WebFlight, Delay);
+		const float Alpha = (Elapsed - (Delay - Flight)) / Flight;
+		if (Alpha < 0.f)
+		{
+			return;
+		}
+		if (!Faller)
+		{
+			Faller = NewObject<USceneComponent>(this);
+			Faller->SetupAttachment(Root);
+			Faller->RegisterComponent();
+			// A ball of silk with loose threads around it
+			UMaterialInterface* Sheet = RPGEnemyCombat::LoadStageMaterial(TEXT("MI_web"));
+			for (int32 Index = 0; Index < (Sheet ? 2 : 1); ++Index)
+			{
+				UStaticMeshComponent* Ball = RPGEnemyCombat::AddShape(this, Faller, ERPGEnemyShape::Sphere, Tuning::Silk * 0.6f);
+				Ball->SetRelativeScale3D(FVector(1.25f, 1.f, 1.f) * Radius * (Index == 0 ? 0.3f : 0.42f) / 100.f);
+				if (Index == 1)
+				{
+					Ball->SetMaterial(0, Sheet);
+				}
+			}
+		}
+		Faller->SetRelativeRotation(FRotator(-720.f * Alpha, (GetActorLocation() - Origin).Rotation().Yaw, 0.f));
+		FVector Offset = FMath::Lerp(Origin - GetActorLocation(), FVector(0.f, 0.f, 20.f), Alpha);
+		Offset.Z += 4.f * Tuning::WebHeight * Alpha * (1.f - Alpha);
+		Faller->SetRelativeLocation(Offset);
+		return;
+	}
+	if (!bStruck)
+	{
+		bStruck = true;
+		SpreadWeb();
+	}
+
+	const float Left = Delay + StayTime - Elapsed;
+	if (Left <= 0.f)
+	{
+		Destroy();
+		return;
+	}
+	if (Left < Tuning::WebFade)
+	{
+		// Shrinks into itself
+		Root->SetWorldScale3D(FVector(FMath::Max(0.05f, Left / Tuning::WebFade), FMath::Max(0.05f, Left / Tuning::WebFade), 1.f));
+	}
+	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
+	if (Target.IsValidTarget() && FVector::Dist2D(Target.Pawn->GetActorLocation(), GetActorLocation()) < Radius * 0.92f)
+	{
+		RPGEnemyCombat::HoldBack(Target, Tuning::WebSpeed);
+	}
+}
+
+void ARPGEnemyHazard::SpreadWeb()
+{
+	if (Faller)
+	{
+		// Destroying the parent alone would leave the ball lying here
+		TArray<USceneComponent*> Parts;
+		Faller->GetChildrenComponents(true, Parts);
+		for (USceneComponent* Part : Parts)
+		{
+			Part->DestroyComponent();
+		}
+		Faller->DestroyComponent();
+		Faller = nullptr;
+	}
+	Telegraph->HideTelegraph();
+	if (ARPGFXField* Field = GetArt())
+	{
+		RPGFX::Smoke(*Field, GetActorLocation() + FVector(0.f, 0.f, 20.f), Radius * 0.7f, 5, ERPGFXRamp::White, 0.35f);
+	}
+	// Threads from a centre and rings that sag between them. No two webs are the same.
+	namespace Tuning = RPGEnemyHazardTuning;
+	UInstancedStaticMeshComponent* Web = NewObject<UInstancedStaticMeshComponent>(this);
+	Web->SetupAttachment(Root);
+	Web->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	Web->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Web->SetCastShadow(false);
+	Web->SetAffectDistanceFieldLighting(false);
+	Web->SetVisibleInRayTracing(false);
+	Web->RegisterComponent();
+	if (UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/MI_Prop.MI_Prop")))
+	{
+		UMaterialInstanceDynamic* Thread = UMaterialInstanceDynamic::Create(Paint, this);
+		Thread->SetVectorParameterValue(TEXT("Tint"), Tuning::Silk);
+		Web->SetMaterial(0, Thread);
+	}
+
+	const auto AddThread = [Web](const FVector& From, const FVector& To, float Width)
+	{
+		const FVector Way = To - From;
+		Web->AddInstance(FTransform(Way.Rotation(), (From + To) * 0.5f, FVector(Way.Size() + Width, Width, Width * 0.5f) / 100.f));
+	};
+	TArray<FVector, TInlineAllocator<Tuning::WebSpokes>> Ends;
+	const float Turn = FMath::FRandRange(0.f, 360.f);
+	for (int32 Spoke = 0; Spoke < Tuning::WebSpokes; ++Spoke)
+	{
+		const float Yaw = Turn + (Spoke + FMath::FRandRange(-0.25f, 0.25f)) * 360.f / Tuning::WebSpokes;
+		Ends.Add(FRotator(0.f, Yaw, 0.f).Vector() * Radius * FMath::FRandRange(0.88f, 1.1f));
+	}
+	const FVector Lift(0.f, 0.f, Tuning::WebLift);
+	for (int32 Spoke = 0; Spoke < Tuning::WebSpokes; ++Spoke)
+	{
+		const FVector& End = Ends[Spoke];
+		const FVector& Next = Ends[(Spoke + 1) % Tuning::WebSpokes];
+		AddThread(Lift, FVector(End.X, End.Y, 3.f), Tuning::WebThread);
+		for (int32 Ring = 1; Ring <= Tuning::WebRings; ++Ring)
+		{
+			// Some threads have torn
+			if (Ring > 2 && FMath::FRand() < 0.1f)
+			{
+				continue;
+			}
+			const float Out = 0.9f * Ring / Tuning::WebRings;
+			const FVector Middle = (End + Next) * 0.5f * Out * 0.9f + Lift;
+			AddThread(End * Out + Lift, Middle, Tuning::WebThread * 0.75f);
+			AddThread(Middle, Next * Out + Lift, Tuning::WebThread * 0.75f);
+		}
+	}
 }
 
 void ARPGEnemyHazard::TickCircle()

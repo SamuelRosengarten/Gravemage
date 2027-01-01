@@ -25,6 +25,12 @@ namespace RPGSpellFusion
 	/** The simple spells inside a spell: the spell itself, or everything a fusion was made from. Empty when any of them is unknown. */
 	TArray<FName> GetIngredients(const URPGDataSubsystem& Data, FName SpellId);
 
+	/** The same, in the order in which they carry each other: the first one leads the blow. */
+	TArray<FName> RankIngredients(const URPGDataSubsystem& Data, FName SpellId);
+
+	/** Builds the row of an attack with exactly these two or three simple spells in it, without registering it. */
+	bool CombineAll(const URPGDataSubsystem& Data, const TArray<FName>& Attacks, FRPGSpellRow& OutRow);
+
 	/** Builds the row of First + Second without registering it. Returns false and says why when they cannot be fused. */
 	bool Combine(const URPGDataSubsystem& Data, FName First, FName Second, FRPGSpellRow& OutRow, FString* OutProblem = nullptr);
 

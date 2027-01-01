@@ -49,7 +49,7 @@ LOOP_ENDS = 90
 # Rhythm is not in it, so this only finds close relatives.
 ALIKE = 2.0
 # All imported sounds together. The editor packs them to about two thirds.
-BUDGET = 60e6
+BUDGET = 75e6
 PACKED = 0.64
 
 

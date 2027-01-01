@@ -3,7 +3,9 @@
 #include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGInterfaces.h"
+#include "Crafting/RPGCraftingLayout.h"
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Framework/Application/SlateApplication.h"
@@ -14,87 +16,6 @@
 #include "Loot/RPGLootStyle.h"
 #include "UI/Art/RPGItemArt.h"
 #include "UI/RPGHUD.h"
-
-namespace RPGCraftingPanelPrivate
-{
-	using RPGPanelSkin::EText;
-	using RPGPanelSkin::ETone;
-
-	// Everything below is relative to the window, in pixels of the art: the screen is 540 high at 1080p.
-	constexpr float WindowWidth = 680.f;
-	constexpr float WindowHeight = 360.f;
-	/** First line below the title. */
-	constexpr float HeadY = 44.f;
-
-	// On the left, what the player has.
-	constexpr float LeftX = 20.f;
-	constexpr float LeftWidth = 236.f;
-	constexpr int32 Columns = 6;
-	constexpr int32 Rows = 4;
-	constexpr float Cell = RPGPanelSkin::CellSize;
-	constexpr float CellStep = 40.f;
-	constexpr float BeltY = HeadY + 13.f;
-	constexpr float GridY = 123.f;
-	constexpr float RecipesY = 288.f;
-	constexpr float SplitX = 276.f;
-
-	// On the right, the table: two wands and what they become, each above its own column of numbers.
-	constexpr float RightX = 296.f;
-	constexpr float RightWidth = 364.f;
-	constexpr float ColumnX[3] = { 442.f, 524.f, 612.f };
-	constexpr float SocketSize = RPGPanelSkin::SlotSize;
-	constexpr float SocketY = 85.f;
-	constexpr float NamesY = 141.f;
-	constexpr float NumbersY = 170.f;
-	constexpr float ButtonX = 548.f;
-	constexpr float ButtonY = 306.f;
-	constexpr float ButtonWidth = 112.f;
-	constexpr float ButtonHeight = 28.f;
-
-	constexpr float TooltipWidth = 212.f;
-	constexpr float DragDistance = 4.f;
-	/** Of the place that a dragged wand came from. */
-	constexpr float LiftedOpacity = 0.3f;
-	/** As long as the sound of the charge. */
-	constexpr double MergeSeconds = 0.7;
-
-	FVector2f GetGridCell(int32 Index)
-	{
-		return FVector2f(LeftX + (Index % Columns) * CellStep, GridY + (Index / Columns) * CellStep);
-	}
-
-	FVector2f GetSocket(int32 Index)
-	{
-		return FVector2f(ColumnX[Index] - SocketSize * 0.5f, SocketY);
-	}
-
-	/** Stands on the same line as the sockets. */
-	FVector2f GetResultCorner()
-	{
-		return FVector2f(ColumnX[2] - RPGPanelSkin::LargeSize * 0.5f, SocketY + SocketSize - RPGPanelSkin::LargeSize);
-	}
-
-	FVector2f GetBeltCell(int32 Index)
-	{
-		return FVector2f(LeftX + Index * CellStep, BeltY);
-	}
-
-	/** What the player's class calls its weapons. */
-	const TCHAR* GetNoun(const URPGInventoryComponent* Inventory, bool bPlural)
-	{
-		return RPGClasses::GetWeaponNoun(RPGClasses::GetFamily(Inventory ? Inventory->GetOwner() : nullptr), bPlural);
-	}
-
-	bool IsWithin(const FVector2f& Point, float X, float Y, float Width, float Height)
-	{
-		return Point.X >= X && Point.X < X + Width && Point.Y >= Y && Point.Y < Y + Height;
-	}
-
-	int32 GetMaxScroll(int32 WandCount)
-	{
-		return FMath::Max(0, FMath::DivideAndRoundUp(WandCount, Columns) - Rows);
-	}
-}
 
 void SRPGCraftingPanel::Construct(const FArguments& InArgs)
 {
@@ -131,6 +52,13 @@ bool SRPGCraftingPanel::BuildModel(FModel& OutModel) const
 	{
 		const FName Id = OutModel.Inventory->GetCraftSocket(Index);
 		OutModel.Sockets[Index] = OutModel.Wands.Contains(Id) ? Id : FName();
+	}
+
+	OutModel.bOaths = RPGWandCraft::HasOaths(*OutModel.Data, RPGClasses::GetFamily(OutModel.Inventory->GetOwner()));
+	if (OutModel.bOaths)
+	{
+		BuildAnvil(OutModel);
+		return true;
 	}
 
 	const FRPGItemRow* First = OutModel.Data->FindItem(OutModel.Sockets[0]);
@@ -187,7 +115,12 @@ SRPGCraftingPanel::FHit SRPGCraftingPanel::HitTest(const FModel& Model, const FV
 			return Hit;
 		}
 	}
-	for (int32 Index = 0; Index < 2; ++Index)
+	if (Model.bOaths && HitTestAnvil(Model, Local, Hit))
+	{
+		return Hit;
+	}
+	const bool bSockets = !Model.bOaths || Model.Page == HeirPage;
+	for (int32 Index = 0; bSockets && Index < 2; ++Index)
 	{
 		const FVector2f Corner = GetSocket(Index);
 		if (IsWithin(Local, Corner.X, Corner.Y, SocketSize, SocketSize))
@@ -197,7 +130,7 @@ SRPGCraftingPanel::FHit SRPGCraftingPanel::HitTest(const FModel& Model, const FV
 		}
 	}
 	const FVector2f Result = GetResultCorner();
-	if (Model.Action == EAction::Merge && IsWithin(Local, Result.X, Result.Y, RPGPanelSkin::LargeSize, RPGPanelSkin::LargeSize))
+	if (bSockets && Model.Action == EAction::Merge && IsWithin(Local, Result.X, Result.Y, RPGPanelSkin::LargeSize, RPGPanelSkin::LargeSize))
 	{
 		Set(EArea::Result, 0, FName());
 	}
@@ -269,6 +202,18 @@ void SRPGCraftingPanel::RunAction(const FModel& Model)
 			URPGEventSubsystem::PlayCue(Model.Inventory, TEXT("WandApart"));
 		}
 	}
+	else if (Model.Action == EAction::Swear)
+	{
+		const FRPGItemRow* Sworn = Model.Inventory->GetSwornWeapon();
+		if (Sworn && Model.Inventory->SwearOath(Sworn->Id, PickedOath))
+		{
+			URPGEventSubsystem::PlayCue(Model.Inventory, TEXT("MergeSuccess"));
+		}
+	}
+	else if (Model.Action == EAction::Rename)
+	{
+		BeginNaming(Model);
+	}
 	else
 	{
 		URPGEventSubsystem::PlayCue(Model.Inventory, TEXT("Click"));
@@ -298,7 +243,8 @@ void SRPGCraftingPanel::FinishMerge()
 	{
 		return;
 	}
-	const FName Result = Model.Inventory->MergeWands(Merging[0], Merging[1]);
+	const RPGWandCraft::FHeirPlan Plan = GetPlan(Model);
+	const FName Result = Model.Inventory->MergeWands(Merging[0], Merging[1], &Plan);
 	if (!Result.IsNone())
 	{
 		URPGEventSubsystem::PlayCue(Model.Inventory, TEXT("MergeSuccess"));
@@ -313,6 +259,18 @@ void SRPGCraftingPanel::Click(const FModel& Model, const FHit& Hit)
 	if (Hit.Area == EArea::Socket)
 	{
 		Model.Inventory->SetCraftSocket(Hit.Index, FName());
+	}
+	else if (Model.bOaths && Model.Page != RPGCraftingPanelPrivate::HeirPage && Model.Wands.Contains(Hit.Id))
+	{
+		// On the other pages a weapon is looked at, or takes the first key and with it the oath.
+		if (Model.Page == RPGCraftingPanelPrivate::FamilyPage)
+		{
+			FamilyRoot = Hit.Id;
+		}
+		else
+		{
+			Model.Inventory->PlaceOnBelt(Hit.Id, 0);
+		}
 	}
 	else if (Model.Wands.Contains(Hit.Id))
 	{
@@ -400,6 +358,12 @@ FReply SRPGCraftingPanel::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 	{
 		return FReply::Handled();
 	}
+	// A click anywhere ends the writing. On the button it is the same as the enter key.
+	if (bNaming)
+	{
+		EndNaming(true);
+		return FReply::Handled();
+	}
 
 	if (MouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
@@ -410,6 +374,10 @@ FReply SRPGCraftingPanel::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 		if (Hit.Area == EArea::Action)
 		{
 			RunAction(Model);
+		}
+		else if (IsOfAnvil(Hit.Area))
+		{
+			ClickAnvil(Model, Hit);
 		}
 		else if (!Hit.Id.IsNone())
 		{
@@ -497,7 +465,7 @@ void SRPGCraftingPanel::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostE
 // ---------------------------------------------------------------------------------------------------------------------
 // Text
 
-void SRPGCraftingPanel::AddDescription(TArray<FLine>& Lines, const FRPGItemRow& Wand, const FRPGSpellRow& Attack, float Width)
+void SRPGCraftingPanel::AddDescription(TArray<FLine>& Lines, ERPGResource Resource, const FRPGItemRow& Wand, const FRPGSpellRow& Attack, float Width)
 {
 	using namespace RPGCraftingPanelPrivate;
 
@@ -515,7 +483,7 @@ void SRPGCraftingPanel::AddDescription(TArray<FLine>& Lines, const FRPGItemRow& 
 	AddWrapped(FString::Join(RPGSpellFusion::GetEffectWords(Attack), TEXT(", ")), ETone::Good);
 	for (const ERPGWandTrait Trait : Wand.Wand.Traits)
 	{
-		AddWrapped(FString::Printf(TEXT("%s: %s"), RPGWandCraft::GetTraitName(Trait), RPGWandCraft::GetTraitText(Trait)), ETone::Accent);
+		AddWrapped(FString::Printf(TEXT("%s: %s"), RPGWandCraft::GetTraitName(Trait), *RPGClasses::NameResource(RPGWandCraft::GetTraitText(Trait), Resource)), ETone::Accent);
 	}
 }
 
@@ -569,25 +537,42 @@ int32 SRPGCraftingPanel::OnPaint(const FPaintArgs& Args, const FGeometry& Allott
 	const FVector2f Origin = RPGPanelSkin::GetWindowOrigin(Painter.GetSize(), WindowWidth, WindowHeight);
 	const FHit Hover = HitTest(Model, MousePoint, Painter.GetSize());
 
-	RPGPanelSkin::Window(Painter, Origin.X, Origin.Y, WindowWidth, WindowHeight, TEXT("The Joining Table"));
+	RPGPanelSkin::Window(Painter, Origin.X, Origin.Y, WindowWidth, WindowHeight, Model.bOaths ? TEXT("The Anvil") : TEXT("The Joining Table"));
 	RPGPanelSkin::Rule(Painter, Origin.X + SplitX, Origin.Y + HeadY, 1.f, 290.f);
 	DrawBelt(Painter, Model, Origin, Hover);
 	DrawWands(Painter, Model, Origin, Hover);
 	DrawRecipes(Painter, Model, Origin);
-	DrawMerge(Painter, Model, Origin, Hover);
-
-	static const RPGPanelSkin::FHint Hints[] =
+	if (Model.bOaths)
 	{
-		{ TEXT("LMB"), TEXT("Put on the table") }, { TEXT("Drag"), TEXT("Onto the table or a key") }, { TEXT("RMB"), TEXT("On or off your keys") }, { TEXT("K"), TEXT("Close") }
+		DrawAnvil(Painter, Model, Origin, Hover);
+	}
+	else
+	{
+		DrawMerge(Painter, Model, Origin, Hover);
+	}
+
+	const RPGPanelSkin::FHint Hints[] =
+	{
+		{ TEXT("LMB"), TEXT("Put on the table") }, { TEXT("Drag"), TEXT("Onto the table or your hand") }, { TEXT("RMB"), TEXT("Into your hand") },
+		{ RPGKeys::GetKeyLabel(ERPGAction::Anvil), TEXT("Close") }
 	};
-	RPGPanelSkin::Hints(Painter, Hints, Origin.X + LeftX, Origin.Y + WindowHeight - 20.f);
+	static const RPGPanelSkin::FHint OathHints[] =
+	{
+		{ TEXT("LMB"), TEXT("Make it the sworn one") }, { TEXT("Drag"), TEXT("Onto your hand") }, { TEXT("RMB"), TEXT("Into your hand") }, { TEXT("K"), TEXT("Close") }
+	};
+	static const RPGPanelSkin::FHint FamilyHints[] =
+	{
+		{ TEXT("LMB"), TEXT("Show its family") }, { TEXT("Drag"), TEXT("Onto your hand") }, { TEXT("RMB"), TEXT("Into your hand") }, { TEXT("K"), TEXT("Close") }
+	};
+	const TConstArrayView<RPGPanelSkin::FHint> Shown = !Model.bOaths || Model.Page == HeirPage ? MakeArrayView(Hints) : Model.Page == OathPage ? MakeArrayView(OathHints) : MakeArrayView(FamilyHints);
+	RPGPanelSkin::Hints(Painter, Shown, Origin.X + LeftX, Origin.Y + WindowHeight - 20.f);
 
 	if (IsDragging())
 	{
 		Painter.Raise();
 		DrawWand(Painter, *Model.Data, Model.Data->FindItem(Pressed.Id), MousePoint.X - Cell * 0.5f, MousePoint.Y - Cell * 0.5f, Cell);
 	}
-	else
+	else if (!DrawChoiceTooltip(Painter, Model, Hover))
 	{
 		DrawTooltip(Painter, Model, Hover);
 	}
@@ -607,7 +592,7 @@ void SRPGCraftingPanel::DrawBelt(RPGPanelSkin::FCanvas& Painter, const FModel& M
 {
 	using namespace RPGCraftingPanelPrivate;
 
-	RPGPanelSkin::Text(Painter, TEXT("On your keys"), Origin.X + LeftX, Origin.Y + HeadY, EText::Heading, ETone::Dim);
+	RPGPanelSkin::Text(Painter, TEXT("In your hand"), Origin.X + LeftX, Origin.Y + HeadY, EText::Heading, ETone::Dim);
 	for (int32 Index = 0; Index < RPGWandBelt::SlotCount; ++Index)
 	{
 		const FVector2f Corner = Origin + GetBeltCell(Index);
@@ -626,7 +611,7 @@ void SRPGCraftingPanel::DrawBelt(RPGPanelSkin::FCanvas& Painter, const FModel& M
 		{
 			DrawWand(Painter, *Model.Data, Wand, Corner.X, Corner.Y, Cell, IsDragging() && Wand && Pressed.Id == Wand->Id ? LiftedOpacity : 1.f);
 		}
-		RPGPanelSkin::KeyPlate(Painter, RPGWandBelt::GetKeyLabel(Index), Corner.X + Cell * 0.5f, Corner.Y + 29.f);
+		RPGPanelSkin::KeyPlate(Painter, RPGKeys::GetCapLabel(RPGKeys::GetWeapon(Index)), Corner.X + Cell * 0.5f, Corner.Y + 29.f);
 	}
 }
 
@@ -745,12 +730,18 @@ void SRPGCraftingPanel::DrawMerge(RPGPanelSkin::FCanvas& Painter, const FModel& 
 	// What to do, or why it does not work.
 	const bool bProblem = !Model.Problem.IsEmpty();
 	const FString Note = bProblem ? Model.Problem : bApart ? FString(TEXT("Gives both back as they were. Or add another one."))
-		: bPreview ? FString(TEXT("You can take it apart again for free.")) : FString::Printf(TEXT("Put in two %s. Their attacks become one."), GetNoun(Model.Inventory, true));
-	RPGPanelSkin::Text(Painter, TEXT("Two become one"), Origin.X + RightX, Origin.Y + HeadY, EText::Heading);
-	const TArray<FString> NoteLines = RPGPanelSkin::Wrap(Note, EText::Body, 104.f);
-	for (int32 Index = 0; Index < FMath::Min(NoteLines.Num(), 8); ++Index)
+		: bPreview ? FString(Model.bOaths ? TEXT("You can undo it for free until the heir has earned an honour or a shame.") : TEXT("You can take it apart again for free.")) : Model.bOaths
+			? FString::Printf(TEXT("Put in two %s. Their heir fights with the attacks of both."), GetNoun(Model.Inventory, true))
+			: FString::Printf(TEXT("Put in two %s. Their attacks become one."), GetNoun(Model.Inventory, true));
+	if (!Model.bOaths)
 	{
-		RPGPanelSkin::Text(Painter, NoteLines[Index], Origin.X + RightX, Origin.Y + HeadY + 16.f + Index * RPGPanelSkin::GetLineHeight(EText::Body),
+		RPGPanelSkin::Text(Painter, TEXT("Two become one"), Origin.X + RightX, Origin.Y + HeadY, EText::Heading);
+	}
+	const float NoteY = Origin.Y + (Model.bOaths ? PageY : HeadY + 16.f);
+	const TArray<FString> NoteLines = RPGPanelSkin::Wrap(Note, EText::Body, 104.f);
+	for (int32 Index = 0; Index < FMath::Min(NoteLines.Num(), Model.bOaths ? 7 : 8); ++Index)
+	{
+		RPGPanelSkin::Text(Painter, NoteLines[Index], Origin.X + RightX, NoteY + Index * RPGPanelSkin::GetLineHeight(EText::Body),
 			EText::Body, bProblem ? ETone::Bad : ETone::Dim);
 	}
 
@@ -813,10 +804,17 @@ void SRPGCraftingPanel::DrawMerge(RPGPanelSkin::FCanvas& Painter, const FModel& 
 		}
 	}
 
-	DrawNumbers(Painter, Model, Origin);
+	if (Model.bOaths)
+	{
+		DrawHeir(Painter, Model, Origin, Hover);
+	}
+	else
+	{
+		DrawNumbers(Painter, Model, Origin);
+	}
 
 	const bool bEnabled = Model.Action != EAction::None;
-	RPGPanelSkin::Button(Painter, Origin.X + ButtonX, Origin.Y + ButtonY, ButtonWidth, ButtonHeight, bApart ? TEXT("Take apart") : TEXT("Merge"),
+	RPGPanelSkin::Button(Painter, Origin.X + ButtonX, Origin.Y + ButtonY, ButtonWidth, ButtonHeight, Model.bOaths ? (Model.bFight ? TEXT("Not in a fight") : bApart ? TEXT("Undo") : TEXT("Forge")) : bApart ? TEXT("Take apart") : TEXT("Merge"),
 		!bEnabled ? RPGPanelSkin::EButton::Disabled : IsMerging() ? RPGPanelSkin::EButton::Pressed
 			: Hover.Area == EArea::Action ? RPGPanelSkin::EButton::Hovered : RPGPanelSkin::EButton::Ready);
 }
@@ -893,7 +891,7 @@ void SRPGCraftingPanel::DrawNumbers(RPGPanelSkin::FCanvas& Painter, const FModel
 		{
 			RPGPanelSkin::Band(Painter, X - 6.f, Y, RightWidth + 10.f, RowHeight);
 		}
-		RPGPanelSkin::Text(Painter, Names[Index].Label, X, Y + 4.f, EText::Body, ETone::Dim);
+		RPGPanelSkin::Text(Painter, RPGClasses::NameResource(Names[Index].Label, RPGClasses::GetResource(Model.Inventory->GetOwner())), X, Y + 4.f, EText::Body, ETone::Dim);
 		for (int32 Column = 0; Column < 2; ++Column)
 		{
 			if (Numbers[Column].IsValidIndex(Index))
@@ -1032,21 +1030,26 @@ void SRPGCraftingPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const FModel
 	AddWrapped(FString::Printf(TEXT("%s, %s"), *Wand->DisplayName, *FString(RPGLootStyle::RarityName(Wand->Rarity)).ToLower()), EText::Small, RPGPanelSkin::GetToneColor(ETone::Dim));
 	// A little room where something new begins.
 	constexpr float Gap = 5.f;
+	const int32 DeedsStart = Lines.Num();
+	if (Model.bOaths)
+	{
+		AddDeeds(Lines, *Model.Data, *Wand, Width);
+	}
 	const int32 DescriptionStart = Lines.Num();
-	AddDescription(Lines, *Wand, *Attack, Width);
+	AddDescription(Lines, RPGClasses::GetResource(Model.Inventory->GetOwner()), *Wand, *Attack, Width);
 	const int32 NumbersStart = Lines.Num();
 	for (const RPGWandCraft::FWandLine& Number : RPGWandCraft::ListNumbers(*Wand, *Attack))
 	{
 		if (IsWorthALine(Number))
 		{
 			FLine& Line = Lines.AddDefaulted_GetRef();
-			Line.Text = Number.Label;
+			Line.Text = RPGClasses::NameResource(Number.Label, RPGClasses::GetResource(Model.Inventory->GetOwner()));
 			Line.RightText = Number.Text;
 			Line.Tone = ETone::Dim;
 		}
 	}
 
-	for (const int32 Start : { DescriptionStart, NumbersStart })
+	for (const int32 Start : { DeedsStart, DescriptionStart, NumbersStart })
 	{
 		if (Lines.IsValidIndex(Start))
 		{

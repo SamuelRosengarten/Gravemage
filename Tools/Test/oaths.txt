@@ -1,0 +1,189 @@
+# The oaths of the Warrior: the power of each one, each honour, two of the redeemed ones and the three pages of the anvil.
+# Everything happens with the Doorstop on the right mouse button. Paths of screenshots are filled in by run.ps1.
+0 fresh
+0.5 rpg.Zone Courtyard
+3.5 rpg.Class Warrior
+4 rpg.God
+4 rpg.XP 3000
+4.8 Input.+key Gamepad_RightY 1
+# I will not step back: the ground breaks
+5.00 rpg.Kill Enemies
+5.05 rpg.Teleport 30 1300
+5.07 rpg.ResetWands
+5.10 rpg.GiveWand SwordDoorstop 1
+5.25 rpg.Spawn Oathbroken 7 210
+5.15 rpg.Swear NoRetreat
+5.85 rpg.Fervour 3
+5.90 rpg.Oath
+5.95 Input.+key RightMouseButton 1
+6.45 Input.-key RightMouseButton
+6.22 shot showui filename="@OUT@/01-power-NoRetreat.png"
+# The strongest first: a blade falls on the marked one
+7.40 rpg.Kill Enemies
+7.45 rpg.Teleport 30 1300
+7.47 rpg.ResetWands
+7.50 rpg.GiveWand SwordDoorstop 1
+7.65 rpg.Spawn Oathbroken 7 210
+7.55 rpg.Swear StrongestFirst
+8.25 rpg.Fervour 3
+8.30 rpg.Oath
+8.35 Input.+key RightMouseButton 1
+8.85 Input.-key RightMouseButton
+8.85 shot showui filename="@OUT@/02-power-StrongestFirst.png"
+# I will not heal: blood comes back to the blade, and the second blow is wider
+9.90 rpg.Kill Enemies
+9.95 rpg.Teleport 30 1300
+9.97 rpg.ResetWands
+10.00 rpg.GiveWand SwordDoorstop 1
+10.15 rpg.Spawn Oathbroken 7 210
+10.05 rpg.Swear NoHealing
+10.75 rpg.Fervour 3
+10.80 rpg.Oath
+10.85 Input.+key RightMouseButton 1
+11.95 Input.-key RightMouseButton
+11.80 shot showui filename="@OUT@/03-power-NoHealing.png"
+# I will not rest: ghost blades
+12.70 rpg.Kill Enemies
+12.75 rpg.Teleport 30 1300
+12.77 rpg.ResetWands
+12.80 rpg.GiveWand SwordDoorstop 1
+12.95 rpg.Spawn Oathbroken 7 210
+12.85 rpg.Swear NoRest
+13.55 rpg.Fervour 3
+13.60 rpg.Oath
+13.65 Input.+key RightMouseButton 1
+14.15 Input.-key RightMouseButton
+14.40 shot showui filename="@OUT@/04-power-NoRest.png"
+# No other blade: the ghost repeats the blow
+15.30 rpg.Kill Enemies
+15.35 rpg.Teleport 30 1300
+15.37 rpg.ResetWands
+15.40 rpg.GiveWand SwordDoorstop 1
+15.55 rpg.Spawn Oathbroken 7 210
+15.45 rpg.Swear TrueAim
+16.15 rpg.Fervour 3
+16.20 rpg.Oath
+16.25 Input.+key RightMouseButton 1
+16.75 Input.-key RightMouseButton
+16.79 shot showui filename="@OUT@/05-power-TrueAim.png"
+# No third wound: one cut through everyone
+17.80 rpg.Kill Enemies
+17.85 rpg.Teleport 30 1300
+17.87 rpg.ResetWands
+17.90 rpg.GiveWand SwordDoorstop 1
+18.05 rpg.Spawn Oathbroken 7 210
+17.95 rpg.Swear ThreeWounds
+18.65 rpg.Fervour 3
+18.70 rpg.Oath
+18.75 Input.+key RightMouseButton 1
+19.25 Input.-key RightMouseButton
+19.01 shot showui filename="@OUT@/06-power-ThreeWounds.png"
+# Unmoved: every third blow sends out a shock wave
+20.10 rpg.Kill Enemies
+20.15 rpg.Teleport 30 1300
+20.17 rpg.ResetWands
+20.20 rpg.GiveWand SwordDoorstop 1
+20.35 rpg.Spawn Oathbroken 7 210
+20.25 rpg.Deed honour NoRetreat
+21.05 Input.+key RightMouseButton 1
+22.93 Input.-key RightMouseButton
+22.83 shot showui filename="@OUT@/07-honour-NoRetreat.png"
+# Headhunter: the strongest is struck twice
+23.40 rpg.Kill Enemies
+23.45 rpg.Teleport 30 1300
+23.47 rpg.ResetWands
+23.50 rpg.GiveWand SwordDoorstop 1
+23.65 rpg.Spawn Oathbroken 7 210
+23.55 rpg.Deed honour StrongestFirst
+24.35 Input.+key RightMouseButton 1
+24.86 Input.-key RightMouseButton
+24.76 shot showui filename="@OUT@/08-honour-StrongestFirst.png"
+# Restless: every fourth blow strikes twice
+25.70 rpg.Kill Enemies
+25.75 rpg.Teleport 30 1300
+25.77 rpg.ResetWands
+25.80 rpg.GiveWand SwordDoorstop 1
+25.95 rpg.Spawn Oathbroken 7 210
+25.85 rpg.Deed honour NoRest
+26.65 Input.+key RightMouseButton 1
+29.29 Input.-key RightMouseButton
+29.19 shot showui filename="@OUT@/09-honour-NoRest.png"
+# Jealous: a ghost repeats every third blow
+29.70 rpg.Kill Enemies
+29.75 rpg.Teleport 30 1300
+29.77 rpg.ResetWands
+29.80 rpg.GiveWand SwordDoorstop 1
+29.95 rpg.Spawn Oathbroken 7 210
+29.85 rpg.Deed honour TrueAim
+30.65 Input.+key RightMouseButton 1
+32.78 Input.-key RightMouseButton
+32.68 shot showui filename="@OUT@/10-honour-TrueAim.png"
+# Untouched: critical after a while without a wound
+33.20 rpg.Kill Enemies
+33.25 rpg.Teleport 30 1300
+33.27 rpg.ResetWands
+33.30 rpg.GiveWand SwordDoorstop 1
+33.45 rpg.Spawn Oathbroken 7 210
+33.35 rpg.Deed honour ThreeWounds
+34.15 Input.+key RightMouseButton 1
+34.44 Input.-key RightMouseButton
+34.34 shot showui filename="@OUT@/11-honour-ThreeWounds.png"
+# Thick Blood: wider and bleeding below half health
+35.40 rpg.Kill Enemies
+35.45 rpg.Teleport 30 1300
+35.47 rpg.ResetWands
+35.50 rpg.GiveWand SwordDoorstop 1
+35.65 rpg.Spawn Oathbroken 7 210
+35.55 rpg.Deed honour NoHealing
+36.20 rpg.Wound 0.4
+36.35 Input.+key RightMouseButton 1
+36.65 Input.-key RightMouseButton
+36.55 shot showui filename="@OUT@/12-honour-NoHealing.png"
+# Redeemed, the Wall: who strikes you up close is thrown back
+37.70 rpg.Kill Enemies
+37.75 rpg.Teleport 30 1300
+37.77 rpg.ResetWands
+37.80 rpg.GiveWand SwordDoorstop 1
+37.95 rpg.Spawn Oathbroken 7 150
+37.85 rpg.Deed redeemed NoRetreat
+38.80 rpg.Wound 0.35
+38.90 shot showui filename="@OUT@/13-redeemed-NoRetreat.png"
+# Redeemed, the Ancestors: the attack of a parent joins the blow
+39.60 rpg.Kill Enemies
+39.65 rpg.Teleport 30 1300
+39.67 rpg.ResetWands
+39.70 rpg.GiveWand SwordDoorstop 1
+39.85 rpg.Spawn Oathbroken 7 210
+39.72 rpg.MergeWands SwordDoorstop SwordHeadstone 1
+39.78 rpg.Deed redeemed TrueAim
+40.55 Input.+key RightMouseButton 1
+40.85 Input.-key RightMouseButton
+41.42 shot showui filename="@OUT@/14-redeemed-TrueAim.png"
+# The anvil. One honour, one shame and an oath under way, then an heir of two, and its family
+42.00 rpg.Kill Enemies
+42.10 rpg.ResetWands
+42.15 rpg.GiveWand SwordDoorstop 1
+42.20 rpg.GiveWand SwordHeadsman 2
+42.30 rpg.Swear NoRetreat
+42.35 rpg.OathFights 3 0
+42.40 rpg.Swear StrongestFirst
+42.45 rpg.OathFights 0 3
+42.50 rpg.Swear NoHealing
+42.55 rpg.OathFights 2 1
+42.70 rpg.Anvil oath
+43.50 shot showui filename="@OUT@/15-anvil-oath.png"
+43.70 rpg.Anvil heir 1 2
+44.50 shot showui filename="@OUT@/16-anvil-heir.png"
+44.70 rpg.ForgeHeir 1 2
+44.80 rpg.Swear StrongestFirst
+44.90 rpg.Anvil family
+45.70 shot showui filename="@OUT@/17-anvil-family.png"
+# The heir redeems the shame of its parent and cannot be undone after that. Only to be read in the log
+45.90 rpg.TakeApart 1
+46.00 rpg.ForgeHeir 1 2
+46.10 rpg.Swear StrongestFirst
+46.20 rpg.OathFights 3 0
+46.30 rpg.TakeApart 1
+46.50 rpg.CraftTable
+46.70 rpg.Class Mage
+47.30 quit

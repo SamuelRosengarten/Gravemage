@@ -113,6 +113,7 @@ void URPGDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LoadRows(TEXT("WandDrops.json"), WandDrops);
 	LoadRows(TEXT("Classes.json"), Classes, &ClassIds);
 	LoadRows(TEXT("Upgrades.json"), Upgrades, &UpgradeIds);
+	LoadRows(TEXT("Oaths.json"), Oaths, &OathIds);
 }
 
 FString URPGDataSubsystem::FindStageFile(FName ZoneId)

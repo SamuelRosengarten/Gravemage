@@ -29,19 +29,25 @@ TILES = {
     "bark_leaves": (256, 32, 2.4, 0.8, 1.0),
     "bark_dead": (256, 32, 3.2, 0.7, 1.0),
     "leaves_red": (256, 32, 2.6, 0.6, 1.0),
-    "forest_floor": (384, 40, 2.4, 0.75, 1.0),
+    "forest_floor": (512, 48, 2.6, 0.7, 1.0),
     "forest_road": (384, 40, 3.0, 0.38, 0.9),
     "tent_cloth": (256, 32, 1.6, 0.85, 1.0),
     "swamp_mud": (384, 40, 2.4, 0.3, 0.85),
     "wet_planks": (256, 32, 2.4, 0.42, 0.95),
     "thatch": (256, 32, 2.8, 0.8, 1.0),
     "egg_skin": (256, 32, 1.8, 0.16, 0.5),
+    "rutted_mud": (384, 40, 2.6, 0.34, 0.9),
+    "rusted_iron": (256, 32, 2.6, 0.36, 0.9),
+    "scorched_wood": (256, 32, 3.0, 0.55, 1.0),
 }
+# name: (share of the colour that stays, colour of the rest). Brings a painting into the family of colours around it.
+GRADE = {"ground_grass": (0.42, (0.92, 0.98, 1.08))}
 # Drawn so that they repeat exactly. Cutting them would only make a seam.
-SEAMLESS = {"bark_dead", "leaves_red", "forest_floor", "forest_road", "tent_cloth", "swamp_mud", "wet_planks", "thatch", "egg_skin"}
+SEAMLESS = {"bark_dead", "leaves_red", "forest_floor", "forest_road", "tent_cloth", "swamp_mud", "wet_planks", "thatch", "egg_skin", "rutted_mud", "rusted_iron", "scorched_wood"}
 # name: (width in texels, colours)
 CUTOUTS = {"decal_rune_circle": (1024, 24), "decal_ivy": (384, 32), "window_stained": (192, 40), "door_wood": (256, 40), "leaf_spray": (192, 24), "decal_blood": (192, 16),
-           "reeds": (192, 24), "fish_net": (192, 16), "web": (192, 16)}
+           "reeds": (192, 24), "fish_net": (192, 16), "web": (192, 16), "banner_cloth": (256, 32)}
+CUTOUTS["water_scum"] = (256, 24)
 FLIPBOOKS = {"fx_flame": 1024, "fx_smoke": 1024}
 
 
@@ -128,6 +134,9 @@ def tile(name):
     if name not in SEAMLESS:
         rgb = to_array(to_image(crop_to_repeat(rgb)).resize((size * 2, size * 2), Image.LANCZOS))
     rgb = flatten_light(rgb)
+    if name in GRADE:
+        keep, tint = GRADE[name]
+        rgb = np.float32(rgb * keep + luminance(rgb)[..., None] * np.array(tint) * (1 - keep))
     small = to_image(rgb).resize((size, size), Image.BOX)
     colour = palette(small, colours).convert("RGB")
     colour.save(ROOT / "out" / f"T_{name}_D.png")
@@ -179,12 +188,29 @@ def flipbook(name):
     print(f"{name}: {size} px, 16 frames")
 
 
+def weather(name):
+    """Not a painting: three soft noises for the materials. Red says where water gathers, green breaks up its edges, blue shifts colours.
+
+    All are spread evenly from 0 to 1, so that a threshold of 0.8 covers exactly a fifth of the ground.
+    """
+    from draw import cloud_noise
+
+    def even(values):
+        order = np.empty(values.size, np.float32)
+        order[values.ravel().argsort()] = np.linspace(0, 1, values.size)
+        return order.reshape(values.shape)
+
+    n = 512
+    to_image(np.dstack([even(cloud_noise(n, 71, 2.4, 6)), even(cloud_noise(n, 72, 1.9, 3)), even(cloud_noise(n, 73, 2.2, 2))])).save(ROOT / "out" / f"T_{name}_M.png")
+    print(f"{name}: {n} px")
+
+
 def main():
     (ROOT / "out").mkdir(exist_ok=True)
-    jobs = {**dict.fromkeys(TILES, tile), **dict.fromkeys(CUTOUTS, cutout), **dict.fromkeys(FLIPBOOKS, flipbook)}
+    jobs = {"weather": weather, **dict.fromkeys(TILES, tile), **dict.fromkeys(CUTOUTS, cutout), **dict.fromkeys(FLIPBOOKS, flipbook)}
     missing = []
     for name in sys.argv[1:] or jobs:
-        if (ROOT / "source" / f"{name}.png").is_file():
+        if name == "weather" or (ROOT / "source" / f"{name}.png").is_file():
             jobs[name](name)
         else:
             missing.append(name)

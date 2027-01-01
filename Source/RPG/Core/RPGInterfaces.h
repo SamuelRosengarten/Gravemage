@@ -27,23 +27,28 @@ public:
 	virtual void SetupPlayerInput(UEnhancedInputComponent& Input, UInputMappingContext& Context) = 0;
 };
 
-/** The toolbar. Every slot holds one wand, and every wand has one attack. */
+/**
+ * The player fights with one weapon. It has two attacks: a quick strike that every weapon of the class has, and its own, which grows with
+ * every generation. All other weapons lie in the bag until they are forged into it.
+ */
 namespace RPGWandBelt
 {
-	constexpr int32 SlotCount = 6;
+	/** Weapons in the hand. */
+	constexpr int32 SlotCount = 1;
+
+	/** For IRPGSpellSource::GetSpellSlot and RPGKeys::GetWeapon. */
+	constexpr int32 AttackCount = 2;
+	constexpr int32 Strike = 0;
+	constexpr int32 Skill = 1;
 
 	/** The player's level that opens a slot. */
 	inline int32 GetUnlockLevel(int32 SlotIndex)
 	{
-		constexpr int32 Levels[SlotCount] = { 1, 1, 2, 3, 4, 5 };
-		return SlotIndex >= 0 && SlotIndex < SlotCount ? Levels[SlotIndex] : MAX_int32;
+		return SlotIndex >= 0 && SlotIndex < SlotCount ? 1 : MAX_int32;
 	}
 
-	inline const TCHAR* GetKeyLabel(int32 SlotIndex)
-	{
-		static const TCHAR* const Labels[SlotCount] = { TEXT("LMB"), TEXT("RMB"), TEXT("Q"), TEXT("E"), TEXT("R"), TEXT("F") };
-		return SlotIndex >= 0 && SlotIndex < SlotCount ? Labels[SlotIndex] : TEXT("");
-	}
+	/** The key the player chose for the weapon's own attack, see Core/RPGKeys.h. */
+	RPG_API const TCHAR* GetKeyLabel(int32 SlotIndex);
 }
 
 /** One toolbar slot, ready to be drawn. */
@@ -80,7 +85,7 @@ class URPGSpellSource : public UInterface
 	GENERATED_BODY()
 };
 
-/** Implemented by the wand belt, read by the HUD and by Audio. Index is the toolbar slot. */
+/** Implemented by the wand belt, read by the HUD and by Audio. Index is one of the two attacks. */
 class RPG_API IRPGSpellSource
 {
 	GENERATED_BODY()
@@ -175,4 +180,39 @@ public:
 	/** Gives all points back. */
 	virtual void ResetUpgrades() = 0;
 	virtual FSimpleMulticastDelegate& OnUpgradesChanged() = 0;
+};
+
+/** The oath of the sworn weapon, which is the one on the first key. */
+struct FRPGOathView
+{
+	/** For URPGDataSubsystem::FindItem and FindOath. */
+	FName WeaponId;
+	FName OathId;
+	ERPGOathState State = ERPGOathState::None;
+	/** 0 to 3, and how much of the next step is full, 0 to 1. */
+	int32 Fervour = 0;
+	float FervourProgress = 0.f;
+	/** How close the oath is to being broken, 0 to 1: the seconds that are running, or the wounds taken. */
+	float Danger = 0.f;
+	/** Of FightsNeeded. */
+	int32 KeptFights = 0;
+	int32 BrokenFights = 0;
+	int32 FightsNeeded = 3;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGOathSource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Implemented by a component of the player in Oaths/, read by the HUD, the anvil and the held weapon. */
+class RPG_API IRPGOathSource
+{
+	GENERATED_BODY()
+
+public:
+	virtual FRPGOathView GetOath() const = 0;
+	/** No oath can be changed and nothing forged meanwhile. */
+	virtual bool IsInFight() const = 0;
 };

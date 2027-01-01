@@ -68,4 +68,24 @@ namespace RPGEnemyCombat
 	 * Callers must treat the contact as used either way, so that a dodge stays a dodge.
 	 */
 	float HitTarget(const FRPGEnemyTarget& Target, const FRPGEnemyAttack& Attack, const FVector& Direction);
+
+	/**
+	 * Keeps the target from walking faster than Fraction of its own speed. Call it every frame: nothing has to be given back afterwards.
+	 * A dash or a knockback is far faster than any walk and gets through. Returns false then.
+	 */
+	bool HoldBack(const FRPGEnemyTarget& Target, float Fraction);
+
+	/**
+	 * Pulls the target along Direction with Fraction of its own speed, instead of letting it walk. Call it every frame.
+	 * A dash or a knockback tears it free. Returns false then.
+	 */
+	bool DragTarget(const FRPGEnemyTarget& Target, const FVector& Direction, float Fraction);
+
+	/** Place of a bone of the model that hangs on Body. Fallback while there is no such model. */
+	FVector GetBonePlace(const USceneComponent* Body, FName Bone, const FVector& Fallback);
+	/** Hides a bone with everything that hangs on it, or brings it back. */
+	void ShowBone(const USceneComponent* Body, FName Bone, bool bShow);
+
+	/** Art of a stage, or null while it has not been imported. */
+	UMaterialInterface* LoadStageMaterial(const TCHAR* Name);
 }

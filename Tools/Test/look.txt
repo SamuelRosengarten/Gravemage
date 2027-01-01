@@ -1,0 +1,28 @@
+# Can everything be told apart at the usual view? One fight floor of each area, with enemies and loot on it.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone Blackwood
+8 rpg.Teleport 2740 6800
+9 rpg.Spawn Straggler 3 650
+9.3 rpg.Spawn CarrionHound 2 750
+10.2 shot showui filename="@OUT@/01-blackwood.png"
+10.6 rpg.Kill Enemies
+12.5 shot showui filename="@OUT@/02-blackwood-loot.png"
+13 rpg.Zone RedFord
+19 rpg.Teleport 1400 6000
+20 rpg.Spawn Drowned 3 650
+20.3 rpg.Spawn Broodling 5 750
+21.2 shot showui filename="@OUT@/03-redford.png"
+21.6 rpg.Kill Enemies
+22 rpg.Zone GallowsGate
+28 rpg.Teleport 1650 4900
+29 rpg.Spawn OathVeteran 1 650
+29.3 rpg.Spawn GraveArcher 3 750
+30.2 shot showui filename="@OUT@/04-gallows.png"
+30.6 rpg.Kill Enemies
+31 rpg.Zone Courtyard
+37 rpg.Teleport -100 1500
+38 rpg.Spawn OathCaptain 1 650
+38.3 rpg.Spawn Oathbroken 4 750
+39.2 shot showui filename="@OUT@/05-courtyard.png"
+40 quit

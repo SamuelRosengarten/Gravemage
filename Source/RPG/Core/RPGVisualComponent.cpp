@@ -1,5 +1,6 @@
 #include "Core/RPGVisualComponent.h"
 
+#include "Core/RPGFocus.h"
 #include "Animation/AnimSequence.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -44,6 +45,20 @@ void URPGVisualComponent::InitVisual(FName VisualId, float Height, const FLinear
 {
 	const FString Id = VisualId.ToString();
 	const FString Folder = TEXT("/Game/Characters") / Id;
+	for (USceneComponent* Old : { static_cast<USceneComponent*>(Skeletal), static_cast<USceneComponent*>(Twin) })
+	{
+		if (Old)
+		{
+			Old->DestroyComponent();
+		}
+	}
+	Skeletal = nullptr;
+	Twin = nullptr;
+	Materials.Reset();
+	RestColors.Reset();
+	Animations.Reset();
+	CurrentLoop = NAME_None;
+	CurrentAction = NAME_None;
 
 	if (USkeletalMesh* Mesh = LoadOptional<USkeletalMesh>(Folder, TEXT("SK_") + Id))
 	{
@@ -92,6 +107,7 @@ USkeletalMeshComponent* URPGVisualComponent::AddBody(USkeletalMesh* Mesh)
 	Body->SetupAttachment(this);
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Body->SetSkeletalMesh(Mesh);
+	RPGFocus::Mark(*Body);
 	Body->RegisterComponent();
 	return Body;
 }
@@ -208,6 +224,11 @@ void URPGVisualComponent::PlayAction(FName Action, float Duration)
 	}
 	CurrentAction = Action;
 	ActionElapsed = 0.f;
+	if (Action == ActionDeath && Skeletal)
+	{
+		// The dead belong to the scenery.
+		RPGFocus::Clear(*Skeletal);
+	}
 	ActionDuration = FMath::Max(0.05f, Duration);
 
 	if (Skeletal)
@@ -227,6 +248,7 @@ void URPGVisualComponent::ResetActions()
 	if (Skeletal)
 	{
 		Skeletal->SetPlayRate(1.f);
+		RPGFocus::Mark(*Skeletal);
 	}
 }
 

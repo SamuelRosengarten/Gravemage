@@ -686,7 +686,7 @@ def _rest_on_ground(stage, worlds):
         if bone in solid:
             groups.setdefault(bone, []).append(p)
     for world in worlds:
-        low = min((((np.array(ps) - stage.rest[bone]) @ world[bone][0].T)[:, 2] + world[bone][1][2]).min() for bone, ps in groups.items())
+        low = min((((np.array(ps) - stage.rest[bone]) @ world[bone][0].T)[:, 2] + world[bone][1][2]).min() for bone, ps in groups.items()) if groups else 0.0
         lift = max(0.0, -4 * stage.model.unit - low)
         if lift:
             for bone, (turn, at) in list(world.items()):

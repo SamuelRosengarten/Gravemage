@@ -13,6 +13,8 @@
 namespace RPGEnemySpawning
 {
 	constexpr int32 MaxSimultaneousAttackers = 4;
+	/** Seconds after a grip during which the hands of the others only hit. */
+	constexpr float PauseBetweenHolds = 5.f;
 	/** Free space wanted between two bodies, in cm. */
 	constexpr float PersonalSpace = 60.f;
 	/** Passages between floors are entered this far before and left this far behind their middle. */
@@ -198,8 +200,22 @@ FVector URPGEnemySpawnSubsystem::GetWaypoint(const FVector& From, const FVector&
 	return To;
 }
 
+void URPGEnemySpawnSubsystem::ReportHold(float Seconds)
+{
+	HeldUntil = GetWorld()->GetTimeSeconds() + Seconds;
+}
+
+bool URPGEnemySpawnSubsystem::CanTakeHold() const
+{
+	return HeldUntil <= 0.0 || GetWorld()->GetTimeSeconds() > HeldUntil + RPGEnemySpawning::PauseBetweenHolds;
+}
+
 bool URPGEnemySpawnSubsystem::HasFreeAttackSlot() const
 {
+	if (GetWorld()->GetTimeSeconds() < HeldUntil)
+	{
+		return false;
+	}
 	int32 Attackers = 0;
 	for (const ARPGEnemyCharacter* Enemy : Enemies)
 	{

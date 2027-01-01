@@ -814,7 +814,9 @@ void URPGAudioSubsystem::WatchPlayer(double Now)
 	{
 		// Regeneration creeps, potions jump.
 		const bool bHealed = Fraction > LastHealthFraction + 0.05f && Now >= StolenUntil;
-		if (bHealed || Mana > LastMana + FMath::Max(28.f, Stats->GetMaxMana() * 0.12f))
+		// A fight gives fury and resolve in steps of their own.
+		const float Jump = Stats->AllowsPlainBlows() ? URPGStatsComponent::PotionJump : 28.f;
+		if (bHealed || Mana > LastMana + FMath::Max(Jump, Stats->GetMaxMana() * 0.12f))
 		{
 			Play(Cue("Potion"), Pawn->GetActorLocation());
 		}

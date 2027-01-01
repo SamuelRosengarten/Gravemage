@@ -1,0 +1,110 @@
+# The boss weapons of the Broodmother and the Gatekeeper that wands.txt has no room for: the two staffs, and the eight named recipes.
+# Paths of screenshots are filled in by run.ps1. The class goes back to Mage at the end.
+0 fresh
+0.5 rpg.Zone Courtyard
+4 rpg.God
+4 rpg.XP 3000
+4.5 rpg.ResetWands
+4.6 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+# The Mother's Distaff: CatsCradle
+5.50 rpg.Kill Enemies
+5.55 rpg.Teleport 30 1300
+5.57 rpg.ResetWands
+5.60 rpg.GiveWand StaffCradle 1
+5.70 rpg.Spawn Oathbroken 7 430
+6.40 Input.+key RightMouseButton 1
+6.55 shot showui filename="@OUT@/01-StaffCradle.png"
+6.80 Input.-key RightMouseButton
+7.70 shot showui filename="@OUT@/01-StaffCradle-later.png"
+# The Gatekeeper's Spare Rope: ShortDrop
+8.80 rpg.Kill Enemies
+8.85 rpg.Teleport 30 1300
+8.87 rpg.ResetWands
+8.90 rpg.GiveWand StaffNoose 1
+9.00 rpg.Spawn Oathbroken 7 430
+9.70 Input.+key RightMouseButton 1
+9.95 shot showui filename="@OUT@/02-StaffNoose.png"
+10.10 Input.-key RightMouseButton
+10.90 shot showui filename="@OUT@/02-StaffNoose-later.png"
+# Merged: fine needlework
+12.00 rpg.Kill Enemies
+12.05 rpg.Teleport 30 1300
+12.07 rpg.ResetWands
+12.10 rpg.MergeWands StaffCradle WandNail 1
+12.20 rpg.Spawn Oathbroken 7 430
+12.90 Input.+key RightMouseButton 1
+13.38 shot showui filename="@OUT@/03-StaffCradle-WandNail.png"
+13.50 Input.-key RightMouseButton
+# Merged: queue for the gallows
+14.70 rpg.Kill Enemies
+14.75 rpg.Teleport 30 1300
+14.77 rpg.ResetWands
+14.80 rpg.MergeWands StaffMeatHook StaffNoose 1
+14.90 rpg.Spawn Oathbroken 7 430
+15.60 Input.+key RightMouseButton 1
+16.08 shot showui filename="@OUT@/04-StaffMeatHook-StaffNoose.png"
+16.20 Input.-key RightMouseButton
+17.40 rpg.Class Warrior
+17.90 rpg.XP 3000
+# Merged: wrapped for later
+18.40 rpg.Kill Enemies
+18.45 rpg.Teleport 30 1300
+18.47 rpg.ResetWands
+18.50 rpg.MergeWands SwordForeleg SwordHeadstone 1
+18.60 rpg.Spawn Oathbroken 7 230
+19.30 Input.+key RightMouseButton 1
+20.10 shot showui filename="@OUT@/05-SwordForeleg-SwordHeadstone.png"
+20.30 Input.-key RightMouseButton
+# Merged: the long way down
+21.50 rpg.Kill Enemies
+21.55 rpg.Teleport 30 1300
+21.57 rpg.ResetWands
+21.60 rpg.MergeWands SwordPlough SwordToll 1
+21.70 rpg.Spawn Oathbroken 7 430
+22.40 Input.+key RightMouseButton 1
+22.96 shot showui filename="@OUT@/06-SwordPlough-SwordToll.png"
+23.10 Input.-key RightMouseButton
+24.30 rpg.Class Guardian
+24.80 rpg.XP 3000
+# Merged: a sticky end
+25.30 rpg.Kill Enemies
+25.35 rpg.Teleport 30 1300
+25.37 rpg.ResetWands
+25.40 rpg.MergeWands ShieldEggSac ShieldDoorman 1
+25.50 rpg.Spawn Oathbroken 7 300
+26.20 Input.+key RightMouseButton 1
+26.68 shot showui filename="@OUT@/07-ShieldEggSac-ShieldDoorman.png"
+26.80 Input.-key RightMouseButton
+# Merged: full house
+28.00 rpg.Kill Enemies
+28.05 rpg.Teleport 30 1300
+28.07 rpg.ResetWands
+28.10 rpg.MergeWands ShieldGallows ShieldPlatter 1
+28.20 rpg.Spawn Oathbroken 7 430
+28.90 Input.+key RightMouseButton 1
+29.86 shot showui filename="@OUT@/08-ShieldGallows-ShieldPlatter.png"
+30.10 Input.-key RightMouseButton
+31.30 rpg.Class Assassin
+31.80 rpg.XP 3000
+# Merged: feeding the little ones
+32.30 rpg.Kill Enemies
+32.35 rpg.Teleport 30 1300
+32.37 rpg.ResetWands
+32.40 rpg.MergeWands DaggerWidow DaggerRegret 1
+32.50 rpg.Spawn Oathbroken 7 430
+33.20 Input.+key RightMouseButton 1
+33.60 shot showui filename="@OUT@/09-DaggerWidow-DaggerRegret.png"
+33.70 Input.-key RightMouseButton
+# Merged: no time for farewells
+34.90 rpg.Kill Enemies
+34.95 rpg.Teleport 30 1300
+34.97 rpg.ResetWands
+35.00 rpg.MergeWands DaggerTrapdoor DaggerObituary 1
+35.10 rpg.Spawn Oathbroken 7 430
+35.80 Input.+key RightMouseButton 1
+36.20 shot showui filename="@OUT@/10-DaggerTrapdoor-DaggerObituary.png"
+36.30 Input.-key RightMouseButton
+37.50 rpg.ListAttacks
+37.70 rpg.Class Mage
+38.10 quit

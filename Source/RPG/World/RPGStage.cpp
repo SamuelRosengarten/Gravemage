@@ -1,15 +1,22 @@
 #include "World/RPGStage.h"
 
+#include "Algo/Find.h"
 #include "Components/BoxComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "FX/RPGFXField.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #include "JsonObjectConverter.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "RPG.h"
@@ -34,6 +41,72 @@ namespace RPGStage
 	{
 		const FString Package = Folder / Name;
 		return FPackageName::DoesPackageExist(Package) ? LoadObject<AssetType>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name)) : nullptr;
+	}
+
+	/** Plants bend away from the player's feet when they are closer than this, in cm. */
+	constexpr float PlantReach = 95.f;
+
+	/** Numbers for each model in FRPGStageInstance::Many. */
+	constexpr int32 ManyStride = 6;
+	/** In cm from the camera. Nobody can tell a tuft from the ground any more beyond this. */
+	constexpr int32 PlantDistance = 7500;
+
+	/** What crows like to sit on, how high that is, how many fit on it and how often somebody is there. */
+	struct FPerch
+	{
+		const TCHAR* Mesh;
+		double Height;
+		double Spread;
+		int32 Count;
+		float Chance;
+	};
+	const FPerch Perches[] =
+	{
+		{ TEXT("Corpse"), 24.0, 34.0, 2, 0.5f }, { TEXT("BodyHeap"), 66.0, 42.0, 3, 1.f }, { TEXT("Gibbet"), 328.0, 4.0, 1, 0.7f },
+		{ TEXT("Wheel"), 296.0, 20.0, 1, 0.6f }, { TEXT("Cairn"), 32.0, 20.0, 1, 0.6f }, { TEXT("Crate"), 80.0, 18.0, 1, 0.15f },
+		{ TEXT("Barrel"), 97.0, 8.0, 1, 0.15f }, { TEXT("Rubble"), 20.0, 30.0, 1, 0.4f }
+	};
+
+	UHierarchicalInstancedStaticMeshComponent* CreateMany(AActor& Owner, UStaticMesh& Mesh, const FRPGStageInstance& Instance)
+	{
+		UHierarchicalInstancedStaticMeshComponent* Component = NewObject<UHierarchicalInstancedStaticMeshComponent>(&Owner);
+		Component->SetStaticMesh(&Mesh);
+		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Component->SetCanEverAffectNavigation(false);
+		Component->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+		Component->SetCullDistances(PlantDistance - 1000, PlantDistance);
+		// The tone, which the material turns into a colour
+		Component->SetNumCustomDataFloats(1);
+		if (Instance.Mesh.StartsWith(TEXT("Plant")))
+		{
+			// Their pictures are dark at the root. Shadows and reflections of every blade would cost more than all the rest.
+			Component->SetCastShadow(false);
+			Component->SetVisibleInRayTracing(false);
+			Component->SetAffectDynamicIndirectLighting(false);
+			Component->bAffectDistanceFieldLighting = false;
+		}
+		return Component;
+	}
+
+	void FillMany(UHierarchicalInstancedStaticMeshComponent& Component, const TArray<float>& Many)
+	{
+		const int32 Count = Many.Num() / ManyStride;
+		TArray<FTransform> Transforms;
+		Transforms.Reserve(Count);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const float* Values = &Many[Index * ManyStride];
+			Transforms.Emplace(FRotator(0.0, Values[3], 0.0), FVector(Values[0], Values[1], Values[2]), FVector(Values[4]));
+		}
+		// The tree is built once, when everything is there.
+		Component.bAutoRebuildTreeOnInstanceChanges = false;
+		Component.AddInstances(Transforms, false, true, false);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			Component.SetCustomDataValue(Index, 0, Many[Index * ManyStride + 5], false);
+		}
+		Component.BuildTreeIfOutdated(true, true);
+		Component.MarkRenderStateDirty();
 	}
 
 	/** The engine's plane, standing up and facing the camera, which never turns. Its picture is upright. */
@@ -69,6 +142,8 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 	const FString Prefix = FString::Printf(TEXT("SM_%s_"), *ZoneId.ToString());
 	USceneComponent* Root = Owner.GetRootComponent();
 	Reset();
+	Zone = &Owner;
+	Values = LoadStageAsset<UMaterialParameterCollection>(SharedMaterials, TEXT("MPC_Stage"));
 
 	const auto Add = [&](USceneComponent* Component)
 	{
@@ -90,6 +165,12 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		Component->SetStaticMesh(Mesh);
 		Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Component->SetCanEverAffectNavigation(false);
+		Component->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
+		if (Part.StartsWith(TEXT("River")))
+		{
+			// The water asks for the closest surface to know where its shore is, and must not find itself.
+			Component->bAffectDistanceFieldLighting = false;
+		}
 		Add(Component);
 		Parts.Add(Part, Component);
 		if (Part == TEXT("Decals"))
@@ -99,8 +180,20 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 	}
 
 	TMap<FString, TArray<FTransform>> Props;
+	int32 Strewn = 0;
 	for (const FRPGStageInstance& Instance : Data.Instances)
 	{
+		if (Instance.Many.Num() >= ManyStride)
+		{
+			if (UStaticMesh* Mesh = LoadStageAsset<UStaticMesh>(Folder, Prefix + Instance.Mesh))
+			{
+				UHierarchicalInstancedStaticMeshComponent* Component = CreateMany(Owner, *Mesh, Instance);
+				Add(Component);
+				FillMany(*Component, Instance.Many);
+				Strewn += Instance.Many.Num() / ManyStride;
+			}
+			continue;
+		}
 		Props.FindOrAdd(Instance.Mesh).Emplace(FRotator(0.0, Instance.Yaw, 0.0), ToVector(Instance.At), FVector(Instance.Scale));
 	}
 	for (const TPair<FString, TArray<FTransform>>& Prop : Props)
@@ -111,6 +204,8 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 			Component->SetStaticMesh(Mesh);
 			Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Component->SetCanEverAffectNavigation(false);
+			// Without this the wind would draw every shadow of the stage anew in every frame.
+			Component->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 			Add(Component);
 			Component->AddInstances(Prop.Value, false, true);
 		}
@@ -205,6 +300,25 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		}
 	}
 
+	if (Field)
+	{
+		AddLife(*Field, Data);
+	}
+	if (Data.Encounter.IsPath())
+	{
+		for (int32 Index = 0; Index <= Data.Encounter.Fights.Num(); ++Index)
+		{
+			const FRPGFight& Fight = Data.Encounter.GetFight(Index);
+			Alarms.Add({ FRPGEncounterData::ToBox(Fight.Trigger), FRPGEncounterData::ToBox(Fight.Court).ExpandBy(500.0) });
+		}
+	}
+	else if (Data.Encounter.Waves.Num() > 0)
+	{
+		constexpr double Far = 100000.0;
+		const FBox2D Court(FVector2D(-Far, Data.Encounter.StartY), FVector2D(Far, Far));
+		Alarms.Add({ Court, Court });
+	}
+
 	int32 Seed = 0;
 	const auto AddCard = [&](UMaterialInterface* Material, const FVector& Bottom, double Width, double Height, const FLinearColor& Color, float Opacity)
 	{
@@ -273,7 +387,108 @@ void FRPGStageBuilder::Build(AActor& Owner, const FRPGStageData& Data, FName Zon
 		AddAmbient(ERPGFXAmbient::Fog, Middle + FVector(0.0, 0.0, 30.0), FVector(800.0, 1100.0, 12.0), 10, 1.f);
 		AddAmbient(ERPGFXAmbient::Dust, Middle + FVector(0.0, 0.0, 200.0), FVector(900.0, 1300.0, 200.0), 40, 1.f);
 	}
-	UE_LOG(LogRPG, Log, TEXT("Built stage %s: %d parts, %d kinds of props, %d lights"), *ZoneId.ToString(), Data.Parts.Num(), Props.Num(), Data.Lights.Num());
+	UE_LOG(LogRPG, Log, TEXT("Built stage %s: %d parts, %d kinds of props, %d plants, %d lights"), *ZoneId.ToString(), Data.Parts.Num(), Props.Num(), Strewn, Data.Lights.Num());
+}
+
+void FRPGStageBuilder::AddLife(ARPGFXField& Field, const FRPGStageData& Data)
+{
+	using namespace RPGStage;
+
+	const FRPGStageLook& Look = Data.Look;
+	const FVector Wind = ToVector(Look.Wind);
+
+	struct FKind
+	{
+		const TCHAR* Name;
+		ERPGFXAmbient Kind;
+		/** Between which heights they appear. */
+		double Low;
+		double High;
+	};
+	static const FKind Kinds[] =
+	{
+		{ TEXT("Leaves"), ERPGFXAmbient::Leaves, 120.0, 560.0 }, { TEXT("Ash"), ERPGFXAmbient::Ash, 60.0, 420.0 }, { TEXT("Fireflies"), ERPGFXAmbient::Fireflies, 30.0, 170.0 },
+		{ TEXT("Drips"), ERPGFXAmbient::Drips, 260.0, 460.0 }, { TEXT("Mist"), ERPGFXAmbient::Mist, 12.0, 34.0 }
+	};
+	for (const FRPGStageLife& Life : Look.Life)
+	{
+		const FKind* Kind = Algo::FindByPredicate(Kinds, [&Life](const FKind& Candidate) { return Life.Kind == Candidate.Name; });
+		if (!Kind)
+		{
+			UE_LOG(LogRPG, Warning, TEXT("Life of a stage knows no %s"), *Life.Kind);
+			continue;
+		}
+		FRPGFXAmbientArea Area;
+		Area.Kind = Kind->Kind;
+		Area.bAroundView = true;
+		Area.Center = FVector(150.0, 0.0, (Kind->Low + Kind->High) * 0.5);
+		Area.Extent = FVector(1350.0, 1250.0, (Kind->High - Kind->Low) * 0.5);
+		Area.Count = Life.Count;
+		Area.Scale = Life.Scale;
+		Area.Opacity = Life.Opacity;
+		Area.Tint = ToColor(Life.Color);
+		Area.Wind = Wind;
+		if (Life.Blood)
+		{
+			Area.bOwnRamp = true;
+			Area.Ramp = ERPGFXRamp::Blood;
+		}
+		if (Life.Area.Num() == 4)
+		{
+			Area.Within = FRPGEncounterData::ToBox(Life.Area);
+		}
+		Field.AddAmbient(Area);
+	}
+
+	// Lanterns: warm lights that flicker and have no open flame next to them
+	for (const FRPGStageLight& Light : Data.Lights)
+	{
+		const FVector At = ToVector(Light.At);
+		const FLinearColor Color = ToColor(Light.Color);
+		const bool bFire = Data.Effects.ContainsByPredicate([&At](const FRPGStageEffect& Effect)
+		{
+			return Effect.Kind == TEXT("flame") && FVector::DistSquared2D(ToVector(Effect.At), At) < FMath::Square(160.0);
+		});
+		if (bFire || Light.Flicker <= 0.f || Light.Candelas < 5.f || Color.R < Color.B * 2.f || Color.G < 0.3f)
+		{
+			continue;
+		}
+		FRPGFXAmbientArea Area;
+		Area.Center = At;
+		Area.Extent = FVector(6.0, 10.0, 22.0);
+		Area.Wind = FVector::ZeroVector;
+		Area.Kind = ERPGFXAmbient::Moths;
+		Area.Count = FMath::RoundToInt32(3.f * Look.Moths);
+		if (Area.Count > 0)
+		{
+			Field.AddAmbient(Area);
+		}
+		if (Look.Sparks > 0.f)
+		{
+			Area.Kind = ERPGFXAmbient::Sparks;
+			Area.Count = 1;
+			Area.Scale = 0.8f + 0.2f * Look.Sparks;
+			Area.Opacity = FMath::Min(1.f, Look.Sparks);
+			Field.AddAmbient(Area);
+		}
+	}
+
+	// The same crows every time, so that a picture can be repeated
+	FRandomStream Random(7);
+	for (const FRPGStageInstance& Instance : Data.Instances)
+	{
+		const FPerch* Perch = Instance.Many.IsEmpty() ? Algo::FindByPredicate(Perches, [&Instance](const FPerch& Candidate) { return Instance.Mesh.StartsWith(Candidate.Mesh); }) : nullptr;
+		if (!Perch || Random.FRand() >= Perch->Chance * Look.Crows)
+		{
+			continue;
+		}
+		FRPGFXAmbientArea Area;
+		Area.Kind = ERPGFXAmbient::Crows;
+		Area.Center = ToVector(Instance.At) + FVector(0.0, 0.0, Perch->Height * Instance.Scale);
+		Area.Extent = FVector(Perch->Spread, Perch->Spread, 0.0);
+		Area.Count = Random.RandRange(1, Perch->Count);
+		Field.AddAmbient(Area);
+	}
 }
 
 void FRPGStageBuilder::HidePart(const FString& Part)
@@ -290,10 +505,39 @@ void FRPGStageBuilder::Reset()
 	Parts.Reset();
 	Circle.Reset();
 	CircleLight.Reset();
+	Zone.Reset();
+	Values.Reset();
+	Alarms.Reset();
 }
 
 void FRPGStageBuilder::Tick(double Time)
 {
+	UWorld* World = Zone.IsValid() ? Zone->GetWorld() : nullptr;
+	const APlayerController* Controller = World ? World->GetFirstPlayerController() : nullptr;
+	const APawn* Player = Controller ? Controller->GetPawn() : nullptr;
+	if (Player)
+	{
+		const FVector2D Place(Player->GetActorLocation());
+		for (int32 Index = Alarms.Num() - 1; Index >= 0; --Index)
+		{
+			if (Alarms[Index].Trigger.bIsValid && Alarms[Index].Trigger.IsInsideOrOn(Place))
+			{
+				if (ARPGFXField* Field = ARPGFXField::Get(Player))
+				{
+					Field->Startle(Alarms[Index].Court);
+				}
+				Alarms.RemoveAt(Index);
+			}
+		}
+	}
+	if (Player && Values.IsValid())
+	{
+		if (UMaterialParameterCollectionInstance* Collection = World->GetParameterCollectionInstance(Values.Get()))
+		{
+			const FVector Place = Player->GetActorLocation();
+			Collection->SetVectorParameterValue(TEXT("Player"), FLinearColor(Place.X, Place.Y, Place.Z, RPGStage::PlantReach));
+		}
+	}
 	for (const FFlame& Flame : Flames)
 	{
 		if (UPointLightComponent* Light = Flame.Light.Get())

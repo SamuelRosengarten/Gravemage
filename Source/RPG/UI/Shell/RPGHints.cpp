@@ -2,6 +2,7 @@
 
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGKeys.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -220,36 +221,53 @@ FRPGHintView FRPGHints::GetView(bool bGamepad) const
 	FRPGHintView View;
 	View.Alpha = Shown == EHint::Count ? 0.f : Alpha;
 	View.bDone = Shown != EHint::Count && IsLearned(Shown);
+
+	// The key of an action, or its button when the player holds a gamepad and it has one. None when it has neither.
+	const auto KeysOf = [bGamepad](ERPGAction Action)
+	{
+		TArray<FString> Keys;
+		if (bGamepad && RPGKeys::GetPad(Action).IsValid())
+		{
+			Keys.Add(RPGKeys::GetPadLabel(Action));
+		}
+		else if (RPGKeys::GetKey(Action).IsValid())
+		{
+			Keys.Add(RPGKeys::GetKeyLabel(Action));
+		}
+		return Keys;
+	};
 	switch (Shown)
 	{
 	case EHint::Move:
-		View.Keys = bGamepad ? TArray<FString>{ TEXT("PadLS") } : TArray<FString>{ TEXT("W"), TEXT("A"), TEXT("S"), TEXT("D") };
+		View.Keys = bGamepad ? TArray<FString>{ TEXT("PadLS") } : TArray<FString>{ RPGKeys::GetKeyLabel(ERPGAction::MoveUp),
+			RPGKeys::GetKeyLabel(ERPGAction::MoveLeft), RPGKeys::GetKeyLabel(ERPGAction::MoveDown), RPGKeys::GetKeyLabel(ERPGAction::MoveRight) };
 		View.Text = LOCTEXT("Move", "Walk");
 		break;
 	case EHint::Attack:
-		View.Keys = bGamepad ? TArray<FString>{ TEXT("PadRS"), TEXT("PadRT") } : TArray<FString>{ TEXT("Mouse"), TEXT("LMB") };
-		View.Text = LOCTEXT("Attack", "Aim and cast");
+		View.Keys = { bGamepad ? TEXT("PadRS") : TEXT("Mouse") };
+		View.Keys.Append(KeysOf(ERPGAction::Weapon1));
+		View.Text = LOCTEXT("Attack", "Aim and attack");
 		break;
 	case EHint::Dash:
-		View.Keys = { bGamepad ? TEXT("PadA") : TEXT("Space") };
+		View.Keys = KeysOf(ERPGAction::Dash);
 		View.Text = LOCTEXT("Dash", "Dash through the blow");
 		break;
 	case EHint::PickUp:
 		View.Text = LOCTEXT("PickUp", "A wand! Walk to it");
 		break;
 	case EHint::Table:
-		View.Keys = { TEXT("K") };
-		View.Text = LOCTEXT("Table", "Open the joining table");
+		View.Keys = KeysOf(ERPGAction::Anvil);
+		View.Text = LOCTEXT("Table", "Open the anvil");
 		break;
 	case EHint::Merge:
-		View.Text = LOCTEXT("Merge", "Put in two wands and merge them");
+		View.Text = LOCTEXT("Merge", "Put in two weapons and forge one");
 		break;
 	case EHint::Equip:
-		View.Keys = { TEXT("I") };
+		View.Keys = KeysOf(ERPGAction::Bag);
 		View.Text = LOCTEXT("Equip", "Open the bag and drag a wand onto a key");
 		break;
 	case EHint::Drink:
-		View.Keys = { TEXT("H") };
+		View.Keys = KeysOf(ERPGAction::HealthPotion);
 		View.Text = LOCTEXT("Drink", "Drink");
 		break;
 	default:

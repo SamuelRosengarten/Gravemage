@@ -18,6 +18,33 @@
 		"WandIds": ["StaffRotroot"]
 	},
 	{
+		"Id": "RedFord",
+		"EnemyIds": ["Drowned"],
+		"FirstKills": 2,
+		"MinKills": 5,
+		"MaxKills": 7,
+		"RarityWeights": [58, 32, 9, 1, 0],
+		"WandIds": ["WandNail", "StaffButcher", "WandFlies", "StaffIcicle", "StaffBroom", "StaffSpine", "StaffLantern", "WandFork", "WandStraw", "WandSpade", "StaffMeatHook"]
+	},
+	{
+		"Id": "Broodmother",
+		"EnemyIds": ["Broodmother"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 100, 0],
+		"WandIds": ["StaffCradle"]
+	},
+	{
+		"Id": "Gatekeeper",
+		"EnemyIds": ["Gatekeeper"],
+		"FirstKills": 1,
+		"MinKills": 1,
+		"MaxKills": 1,
+		"RarityWeights": [0, 0, 0, 100, 0],
+		"WandIds": ["StaffNoose"]
+	},
+	{
 		"Id": "Courtyard",
 		"EnemyIds": ["Oathbroken", "GraveArcher", "OathVeteran", "CarrionHound"],
 		"FirstKills": 2,
@@ -113,5 +140,15 @@
 		"Id": "HollowGrandfatherWeapons",
 		"AddTo": "HollowGrandfather",
 		"WandIds": ["SwordGrandfather", "ShieldBark", "DaggerSplinters"]
+	},
+	{
+		"Id": "BroodmotherWeapons",
+		"AddTo": "Broodmother",
+		"WandIds": ["SwordForeleg", "ShieldEggSac", "DaggerWidow"]
+	},
+	{
+		"Id": "GatekeeperWeapons",
+		"AddTo": "Gatekeeper",
+		"WandIds": ["SwordToll", "ShieldGallows", "DaggerTrapdoor"]
 	}
 ]

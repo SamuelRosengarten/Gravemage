@@ -10,6 +10,10 @@ then Z: a positive Y leans forward or swings a hanging limb back. Offsets are fr
 import math
 
 import acting
+import brood_acting
+import gallows_acting
+import grave_acting
+import hero_acting
 from rpg_mesh import rotate
 
 FPS = 30
@@ -26,6 +30,8 @@ ACTIONS = {
 # Clips that only some rigs have.
 MORE_ACTIONS = {
     "oak": {"Sleep": (90, True), "Wake": (72, False)},
+    "broodmother": {"Sleep": (90, True), "Wake": (72, False)},
+    "gatekeeper": {"Sleep": (90, True), "Wake": (72, False)},
 }
 
 
@@ -472,7 +478,7 @@ class Shroom(acting.Actor):
                               jaw=(0, 8 + 8 * abs(step), 0), hand_r=(3 + 6 * step, 0, 8 + 5 * wave(t)), hand_l=(3 - 6 * step, 0, 8 - 5 * wave(t))), **feet}
 
 
-acting.ACTORS.update(oak=Oak, bramble=Bramble, shroom=Shroom)
+acting.ACTORS.update(oak=Oak, bramble=Bramble, shroom=Shroom, **brood_acting.ACTORS, **gallows_acting.ACTORS, **grave_acting.ACTORS, **hero_acting.ACTORS)
 
 
 def lowest_point(model, pose, height):

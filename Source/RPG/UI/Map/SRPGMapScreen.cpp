@@ -3,6 +3,7 @@
 #include "Components/ActorComponent.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGKeys.h"
 #include "Engine/World.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/Pawn.h"
@@ -398,7 +399,7 @@ FReply SRPGMapScreen::OnMouseButtonDoubleClick(const FGeometry& MyGeometry, cons
 
 FReply SRPGMapScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (InKeyEvent.GetKey() == EKeys::M)
+	if (RPGKeys::Matches(ERPGAction::Map, InKeyEvent.GetKey()) && !RPGKeys::IsMenuKey(InKeyEvent.GetKey()))
 	{
 		if (!InKeyEvent.IsRepeat())
 		{

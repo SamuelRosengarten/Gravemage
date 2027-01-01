@@ -38,7 +38,8 @@
 			"B": 0.12,
 			"A": 1
 		},
-		"VisualId": "Mage",
+		"Resource": "Fury",
+		"VisualId": "Warrior",
 		"bPlayable": true
 	},
 	{
@@ -61,7 +62,8 @@
 			"B": 0.35,
 			"A": 1
 		},
-		"VisualId": "Mage",
+		"Resource": "Resolve",
+		"VisualId": "Guardian",
 		"bPlayable": true
 	},
 	{
@@ -84,7 +86,8 @@
 			"B": 0.55,
 			"A": 1
 		},
-		"VisualId": "Mage",
+		"Resource": "Energy",
+		"VisualId": "Assassin",
 		"bPlayable": true
 	},
 	{
@@ -122,6 +125,7 @@
 			"B": 0.35,
 			"A": 1
 		},
+		"Resource": "Fury",
 		"VisualId": "Mage",
 		"bPlayable": false
 	},
@@ -141,6 +145,7 @@
 			"B": 0.3,
 			"A": 1
 		},
+		"Resource": "Energy",
 		"VisualId": "Mage",
 		"bPlayable": false
 	},

@@ -8,6 +8,11 @@
 #include "RPGInventoryComponent.generated.h"
 
 class UInputAction;
+class URPGOathComponent;
+namespace RPGWandCraft
+{
+	struct FHeirPlan;
+}
 
 DECLARE_MULTICAST_DELEGATE(FRPGOnInventoryChanged);
 DECLARE_MULTICAST_DELEGATE(FRPGOnEquipmentChanged);
@@ -68,10 +73,31 @@ public:
 	bool PlaceOnBelt(FName WandId, int32 SlotIndex);
 	/** Moves a wand from the toolbar to the bag. Fails when the bag is full. */
 	bool TakeOffBelt(int32 SlotIndex);
-	/** Uses both wands up and makes the one that RPGWandCraft::Merge shows. It takes the place of the first. Returns its id. */
-	FName MergeWands(FName First, FName Second);
-	/** Gives both originals of a merged wand back and removes it. Needs one free place. */
+	/**
+	 * Uses both wands up and makes the one that RPGWandCraft::Merge shows. It takes the place of the first. Returns its id.
+	 * Families with oaths forge an heir instead, by the plan if there is one. None in a fight, see docs/OATHS.md.
+	 */
+	FName MergeWands(FName First, FName Second, const RPGWandCraft::FHeirPlan* Plan = nullptr);
+	/** Gives both originals of a merged wand back and removes it. Needs one free place. Heirs that have earned something stay. */
 	bool TakeApart(FName WandId);
+
+	// Oaths, for families that have them
+
+	/** The weapon on the first key, or null. */
+	const FRPGItemRow* GetSwornWeapon() const { return GetBeltWand(0); }
+	/** Gives an owned weapon another oath, or none, and begins to count anew. Fails in a fight. */
+	bool SwearOath(FName WandId, FName OathId);
+	/** Fails for an empty name and in a fight. */
+	bool RenameWand(FName WandId, const FString& Name);
+	/** Changes an owned wand where it is and tells everyone, which also saves it. */
+	bool EditWand(FName WandId, TFunctionRef<void(FRPGItemRow&)> Edit);
+	/** False in a fight of a class with oaths, when nothing about the sworn weapon may change. bExplain says so to the player. */
+	bool CanChangeWands(bool bExplain) const;
+
+	/** The page of the anvil that is open: oath, heir, family. Kept here like the sockets. */
+	int32 GetAnvilPage() const { return AnvilPage; }
+	void SetAnvilPage(int32 Page) { AnvilPage = FMath::Clamp(Page, 0, 2); }
+
 	/** Throws all wands away and gives the two of a new game. For test scripts. */
 	void ResetWands();
 	/** The first weapons of the player's class, by Classes.json. Does nothing for someone who has a wand. */
@@ -112,8 +138,9 @@ public:
 	FRPGOnEquipmentChanged OnEquipmentChanged;
 
 private:
-	void OnLevelUp(int32 NewLevel);
 	int32 GetPlayerLevel() const;
+	/** Null before the player is complete. */
+	URPGOathComponent* FindOaths() const;
 
 	const FRPGItemRow* FindRow(FName ItemId) const;
 	/** What the player calls the weapons of the class. */
@@ -144,6 +171,10 @@ private:
 	UPROPERTY(Transient) TArray<FRPGItemStack> Slots;
 	UPROPERTY(Transient) TArray<FName> Equipped;
 	UPROPERTY(Transient) TArray<FName> Belt;
+	/** Maps the bag, the anvil and the potions to the chosen keys, now and after every change. */
+	void RemapKeys();
+
+	TWeakObjectPtr<UInputMappingContext> MappedContext;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> InventoryAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> CraftingAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> HealthPotionAction;
@@ -157,4 +188,5 @@ private:
 	bool bCraftingOpen = false;
 	FName FirstSocket;
 	FName SecondSocket;
+	int32 AnvilPage = 0;
 };

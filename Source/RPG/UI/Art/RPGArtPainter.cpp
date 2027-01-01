@@ -44,7 +44,13 @@ namespace RPGArtPainterPrivate
 			: FName(*FString::Printf(TEXT("generic_%s_%s_%d"), *EnumName(Row.Element), *EnumName(Row.Shape), IconSize));
 	}
 
-	FName GetItemSprite(const FRPGUIArt& Art, const FRPGItemRow& Row, int32 IconSize)
+	/** FuryPotion and so on, named like the resource. */
+	FString GetPotionName(ERPGResource Resource)
+	{
+		return EnumName(Resource) + TEXT("Potion");
+	}
+
+	FName GetItemSprite(const FRPGUIArt& Art, const FRPGItemRow& Row, int32 IconSize, ERPGResource Resource)
 	{
 		const auto Named = [IconSize](const FString& Name) { return FName(*FString::Printf(TEXT("item_%s_%d"), *Name, IconSize)); };
 		switch (Row.Type)
@@ -52,7 +58,7 @@ namespace RPGArtPainterPrivate
 		case ERPGItemType::Gold:
 			return Named(TEXT("Gold"));
 		case ERPGItemType::Potion:
-			return Named(Row.HealAmount >= Row.ManaAmount ? TEXT("HealthPotion") : TEXT("ManaPotion"));
+			return Named(Row.HealAmount >= Row.ManaAmount ? FString(TEXT("HealthPotion")) : GetPotionName(Resource));
 		case ERPGItemType::Material:
 		{
 			const FName Own = Named(Row.Id.ToString());
@@ -92,14 +98,16 @@ FLinearColor RPGArtColor::Rarity(ERPGRarity Value)
 FRPGArtPainter::FRPGArtPainter(FSlateWindowElementList& InElements, const FGeometry& AllottedGeometry, int32 InLayer)
 	: Elements(InElements)
 	, Art(FRPGUIArt::Get())
+	, HudArt(FRPGHudArt::Get(GetPixelScale(FVector2f(AllottedGeometry.GetLocalSize()) * FMath::Max(AllottedGeometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f))))
 	, Brush(Art.GetBrush())
+	, HudBrush(HudArt.GetBrush())
 	, Layer(InLayer)
 {
 	const float LayoutScale = FMath::Max(AllottedGeometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f);
 	const FVector2f DeviceSize = FVector2f(AllottedGeometry.GetLocalSize()) * LayoutScale;
-	const int32 PixelScale = GetPixelScale(DeviceSize);
+	ScreenScale = GetPixelScale(DeviceSize);
 	Size = GetArtSize(AllottedGeometry);
-	Geometry = AllottedGeometry.MakeChild(DeviceSize / static_cast<float>(PixelScale), FSlateLayoutTransform(PixelScale / LayoutScale));
+	Geometry = AllottedGeometry.MakeChild(DeviceSize / static_cast<float>(ScreenScale), FSlateLayoutTransform(ScreenScale / LayoutScale));
 }
 
 int32 FRPGArtPainter::GetPixelScale(const FVector2f& DeviceSize)
@@ -133,6 +141,11 @@ void FRPGArtPainter::Quad(int32 FromX, int32 FromY, int32 FromW, int32 FromH, in
 	if (!Art.IsReady() || FromW <= 0 || FromH <= 0 || Width <= 0 || Height <= 0)
 	{
 		return;
+	}
+	if (bForged)
+	{
+		bForged = false;
+		++Layer;
 	}
 	const FVector2f Texture = Art.GetTextureSize();
 	Brush.SetUVRegion(FBox2f(FVector2f(FromX / Texture.X, FromY / Texture.Y), FVector2f((FromX + FromW) / Texture.X, (FromY + FromH) / Texture.Y)));
@@ -301,6 +314,54 @@ void FRPGArtPainter::ThreeSlice(FName Name, int32 X, int32 Y, int32 Width, int32
 		Quad(Found->X, Found->Y, Cap, Found->H, X, Y, Cap, Found->H, FLinearColor::White);
 		Quad(Found->X + Found->W - Cap, Found->Y, Cap, Found->H, X + Width - Cap, Y, Cap, Found->H, FLinearColor::White);
 	}
+}
+
+// --- Forged parts ----------------------------------------------------------------------------------------------------
+
+bool FRPGArtPainter::HasForged() const
+{
+	return HudArt.IsReady();
+}
+
+void FRPGArtPainter::Forged(FName Name, float X, float Y, const FLinearColor& Tint, const FRPGForgedCut& Cut)
+{
+	const FRPGUIArt::FSprite* Found = HudArt.IsReady() && Tint.A * Opacity > 0.01f ? HudArt.Find(Name) : nullptr;
+	if (!Found)
+	{
+		return;
+	}
+	const int32 Detail = HudArt.GetDetail();
+	const int32 Left = FMath::Max(0, FMath::RoundToInt32(Cut.Left * Detail) - Found->OffsetX);
+	const int32 Right = FMath::Min(Found->W, FMath::RoundToInt32(Cut.Right * Detail) - Found->OffsetX);
+	const int32 Top = FMath::Max(0, FMath::RoundToInt32(Cut.Top * Detail) - Found->OffsetY);
+	const int32 Bottom = FMath::Min(Found->H, FMath::RoundToInt32(Cut.Bottom * Detail) - Found->OffsetY);
+	if (Right <= Left || Bottom <= Top)
+	{
+		return;
+	}
+	if (!bForged)
+	{
+		bForged = true;
+		++Layer;
+	}
+	const FVector2f Texture = HudArt.GetTextureSize();
+	HudBrush.SetUVRegion(FBox2f(FVector2f((Found->X + Left) / Texture.X, (Found->Y + Top) / Texture.Y), FVector2f((Found->X + Right) / Texture.X, (Found->Y + Bottom) / Texture.Y)));
+	// On whole pixels of the screen, or the picture would lose some of its own.
+	const float Pixel = 1.f / Detail;
+	const float PlaceX = static_cast<float>(FMath::RoundToInt32(X * ScreenScale)) / ScreenScale + (Found->OffsetX + Left) * Pixel;
+	const float PlaceY = static_cast<float>(FMath::RoundToInt32(Y * ScreenScale)) / ScreenScale + (Found->OffsetY + Top) * Pixel;
+	FSlateDrawElement::MakeBox(Elements, Layer,
+		Geometry.ToPaintGeometry(FVector2f((Right - Left) * Pixel, (Bottom - Top) * Pixel), FSlateLayoutTransform(FVector2f(PlaceX, PlaceY))),
+		&HudBrush, ESlateDrawEffect::None, RPGArtPainterPrivate::Fade(Tint, Opacity));
+}
+
+void FRPGArtPainter::ForgedLoop(FName Name, float X, float Y, float Time, float Rate, const FLinearColor& Tint, const FRPGForgedCut& Cut, int32 Count)
+{
+	const float At = FMath::Fmod(FMath::Max(0.f, Time * Rate), static_cast<float>(Count));
+	const int32 Now = FMath::Min(FMath::FloorToInt32(At), Count - 1);
+	// The number of a name is one more than what is written at its end.
+	Forged(FName(Name, Now + 1), X, Y, Tint, Cut);
+	Forged(FName(Name, (Now + 1) % Count + 1), X, Y, Tint.CopyWithNewOpacity(Tint.A * (At - Now)), Cut);
 }
 
 // --- Letters ---------------------------------------------------------------------------------------------------------
@@ -562,37 +623,6 @@ void FRPGArtPainter::KeyPlate(const FString& Key, int32 CenterX, int32 Y)
 	Text(Key, CenterX, Y + 3, ERPGPixelFont::Bold, RPGArtColor::Key, ERPGTextAlign::Center);
 }
 
-void FRPGArtPainter::BossBar(int32 X, int32 Y, int32 Length, float Fraction, float Trail)
-{
-	/** Width of the left cap. A tile and the right cap follow in the sprite. */
-	constexpr int32 Cap = 24;
-	constexpr int32 Step = 16;
-	constexpr int32 Height = 9;
-	const int32 Filled = FMath::RoundToInt32(Length * FMath::Clamp(Fraction, 0.f, 1.f));
-	const int32 Lost = FMath::RoundToInt32(Length * FMath::Clamp(Trail, 0.f, 1.f)) - Filled;
-	const int32 Left = X + Cap;
-	const int32 Top = Y + 4;
-
-	if (const FRPGUIArt::FSprite* Frame = Art.Find(TEXT("bar_boss")))
-	{
-		const int32 FromRight = Cap + Step;
-		TileQuad(Frame->X + Cap, Frame->Y, Step, Frame->H, Left, Y, Length, Frame->H, FLinearColor::White);
-		Quad(Frame->X, Frame->Y, Cap, Frame->H, X, Y, Cap, Frame->H, FLinearColor::White);
-		Quad(Frame->X + FromRight, Frame->Y, Frame->W - FromRight, Frame->H, Left + Length, Y, Frame->W - FromRight, Frame->H, FLinearColor::White);
-	}
-	else
-	{
-		Rect(Left - 1, Top - 1, Length + 2, Height + 2, RPGArtColor::Shadow);
-	}
-
-	Rect(Left + Filled, Top, Lost, Height, RPGArtColor::Trail);
-	SpriteStretched(TEXT("player_boss"), Left, Top, Filled, Height);
-	if (Filled > 1 && Filled < Length)
-	{
-		Rect(Left + Filled - 1, Top, 1, Height, RPGArtColor::Cream.CopyWithNewOpacity(0.85f));
-	}
-}
-
 // --- Items and spells ------------------------------------------------------------------------------------------------
 
 void FRPGArtPainter::Cell(int32 X, int32 Y, ERPGCellState State)
@@ -629,7 +659,7 @@ void FRPGArtPainter::ItemIcon(const FRPGItemRow& Row, int32 X, int32 Y, int32 Ic
 		RPGWandArt::DrawWand(*this, FRPGWandLook::FromItem(Row), X, Y, IconSize, 1.f, Tint);
 		return;
 	}
-	Sprite(RPGArtPainterPrivate::GetItemSprite(Art, Row, IconSize), X, Y, Tint);
+	Sprite(RPGArtPainterPrivate::GetItemSprite(Art, Row, IconSize, Resource), X, Y, Tint);
 }
 
 void FRPGArtPainter::SpellIcon(const FRPGSpellRow& Row, int32 X, int32 Y, int32 IconSize, const FLinearColor& Tint)

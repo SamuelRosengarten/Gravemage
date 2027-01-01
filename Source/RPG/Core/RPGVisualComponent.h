@@ -24,7 +24,7 @@ class RPG_API URPGVisualComponent : public USceneComponent
 public:
 	URPGVisualComponent();
 
-	/** Height is the full body height in cm and only shapes the placeholder. Color tints the placeholder. */
+	/** Height is the full body height in cm and only shapes the placeholder. Color tints the placeholder. A second call changes the body. */
 	void InitVisual(FName VisualId, float Height, const FLinearColor& Color, bool bWizardHat = false);
 
 	/** Where in the Attack and Cast animations the blow lands. Divide a windup by it to get the duration to play. */

@@ -21,6 +21,7 @@ class FSlateWindowElementList;
  *     Painter.Tooltip(FRPGArtPainter::PlaceTooltip(Painter.GetSize(), Mouse, 150, 90));  // last, over everything
  *     return Painter.GetLayer();
  *
+ * The vessels, bars and seals of the HUD are in RPGHudPaint.h.
  * Wands, their slots, tooltips and the crafting table are in RPGWandArt.h. Full-screen menus are in SRPGMenuScreens.h.
  *
  * Units are art pixels, always whole numbers. One is 2 screen pixels at 1080p, 3 at 1440p and 4 at 4K, so the art stays
@@ -60,6 +61,18 @@ struct FRPGPicturePlace
 	int32 Step = 1;
 
 	FIntPoint At(int32 X, int32 Y) const { return FIntPoint(Origin.X + X * Step, Origin.Y + Y * Step); }
+};
+
+/** What to show of a forged sprite, in art pixels of its full picture. */
+struct FRPGForgedCut
+{
+	float Left = 0.f;
+	float Right = 10000.f;
+	float Top = 0.f;
+	float Bottom = 10000.f;
+
+	static FRPGForgedCut Across(float From, float To) { return { From, To, 0.f, 10000.f }; }
+	static FRPGForgedCut Down(float From, float To) { return { 0.f, 10000.f, From, To }; }
 };
 
 enum class ERPGButtonState : uint8
@@ -144,6 +157,17 @@ public:
 	/** Left cap, repeated middle, right cap, at the sprite's own height. */
 	void ThreeSlice(FName Name, int32 X, int32 Y, int32 Width, int32 Cap);
 
+	// --- Forged parts, from FRPGHudArt. Finer than the rest, so that places may lie between art pixels. ----------------
+
+	bool HasForged() const;
+	void Forged(FName Name, float X, float Y, const FLinearColor& Tint = FLinearColor::White, const FRPGForgedCut& Cut = FRPGForgedCut());
+	/** <Name>_0 to <Name>_<Count - 1>, each blending into the next one. Rate is pictures per second. */
+	void ForgedLoop(FName Name, float X, float Y, float Time, float Rate, const FLinearColor& Tint = FLinearColor::White,
+		const FRPGForgedCut& Cut = FRPGForgedCut(), int32 Count = 8);
+
+	/** The potions and the feed show the colour of this. */
+	void SetResource(ERPGResource InResource) { Resource = InResource; }
+
 	// --- Letters -------------------------------------------------------------------------------------------------
 
 	/** X is the left edge, the centre or the right edge, depending on Align. Y is the top of the capitals. */
@@ -193,12 +217,6 @@ public:
 	static int32 MeasureKey(const FString& Key);
 	void KeyPlate(const FString& Key, int32 CenterX, int32 Y);
 
-	/**
-	 * The hollow of the frame starts 24 to the right of X and 4 below Y, and is Length wide. Trail draws lost health when it is
-	 * larger than Fraction.
-	 */
-	void BossBar(int32 X, int32 Y, int32 Length, float Fraction, float Trail = 0.f);
-
 	// --- Items and spells ----------------------------------------------------------------------------------------
 
 	static constexpr int32 CellSize = 36;
@@ -229,10 +247,17 @@ private:
 
 	FSlateWindowElementList& Elements;
 	const FRPGUIArt& Art;
+	const FRPGHudArt& HudArt;
 	/** A copy of the art's brush. Its UV region changes with every sprite. */
 	FSlateBrush Brush;
+	FSlateBrush HudBrush;
 	FGeometry Geometry;
 	FIntPoint Size;
 	int32 Layer;
+	/** Pixels of the screen per art pixel. */
+	int32 ScreenScale = 1;
+	/** The last thing drawn came from HudArt. Another texture needs a layer of its own. */
+	bool bForged = false;
+	ERPGResource Resource = ERPGResource::Mana;
 	float Opacity = 1.f;
 };

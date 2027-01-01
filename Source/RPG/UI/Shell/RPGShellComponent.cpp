@@ -5,6 +5,7 @@
 #include "Loot/RPGSaveGame.h"
 
 #include "Core/RPGDataSubsystem.h"
+#include "Core/RPGKeys.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
@@ -64,6 +65,11 @@ public:
 		}
 		const FKey Key = InKeyEvent.GetKey();
 		Target->NoteDevice(Key.IsGamepadKey());
+		// Before everything else, so that Escape and the back button can be heard while a key is chosen.
+		if (Target->CaptureKey(Key, InKeyEvent.IsRepeat()))
+		{
+			return true;
+		}
 		if (InKeyEvent.IsRepeat())
 		{
 			return false;
@@ -74,13 +80,9 @@ public:
 			const UWorld* World = Target->GetWorld();
 			return (Key != EKeys::Escape || World->WorldType == EWorldType::Game) && Target->HandleBack(true);
 		}
-		if (Key == EKeys::M)
+		if (Target->HandleActionKey(Key))
 		{
-			return Target->OpenMap();
-		}
-		if (Key == EKeys::U)
-		{
-			return Target->OpenTree();
+			return true;
 		}
 		return Key == EKeys::Gamepad_FaceButton_Right && Target->HandleBack(false);
 	}
@@ -108,16 +110,30 @@ public:
 
 	virtual bool HandleMouseButtonDownEvent(FSlateApplication& SlateApp, const FPointerEvent& MouseEvent) override
 	{
-		if (URPGShellComponent* Target = Shell.Get())
-		{
-			Target->NoteDevice(false);
-		}
-		return false;
+		return HandleMouseButton(MouseEvent);
+	}
+
+	/** A quick second click arrives as this. */
+	virtual bool HandleMouseButtonDoubleClickEvent(FSlateApplication& SlateApp, const FPointerEvent& MouseEvent) override
+	{
+		return HandleMouseButton(MouseEvent);
 	}
 
 	virtual const TCHAR* GetDebugName() const override { return TEXT("RPGShell"); }
 
 private:
+	bool HandleMouseButton(const FPointerEvent& MouseEvent)
+	{
+		URPGShellComponent* Target = Shell.Get();
+		if (!Target)
+		{
+			return false;
+		}
+		Target->NoteDevice(false);
+		const FKey Button = MouseEvent.GetEffectingButton();
+		return Target->WantsInput() && (Target->CaptureKey(Button, false) || Target->HandleActionKey(Button));
+	}
+
 	TWeakObjectPtr<URPGShellComponent> Shell;
 };
 
@@ -157,20 +173,20 @@ namespace RPGShellCommands
 			Run(World, [](URPGShellComponent& Shell) { Shell.HandleBack(true); });
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs SettingsCommand(TEXT("rpg.Settings"), TEXT("rpg.Settings [Page]. Opens the settings, page 0 to 3"),
+	FAutoConsoleCommandWithWorldAndArgs SettingsCommand(TEXT("rpg.Settings"), TEXT("rpg.Settings [Page]. Opens the settings, page 0 to 4"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			const int32 Page = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
 			Run(World, [Page](URPGShellComponent& Shell) { Shell.OpenPause(); Shell.OpenSettings(Page); });
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs MapCommand(TEXT("rpg.Map"), TEXT("The same as M"),
+	FAutoConsoleCommandWithWorldAndArgs MapCommand(TEXT("rpg.Map"), TEXT("The same as the map key"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			Run(World, [](URPGShellComponent& Shell) { Shell.OpenMap(); });
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs TreeCommand(TEXT("rpg.Tree"), TEXT("The same as U"),
+	FAutoConsoleCommandWithWorldAndArgs TreeCommand(TEXT("rpg.Tree"), TEXT("The same as the upgrades key"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			Run(World, [](URPGShellComponent& Shell) { Shell.OpenTree(); });
@@ -453,6 +469,44 @@ bool URPGShellComponent::WantsInput() const
 	const UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
 	const bool bConsole = Viewport && Viewport->ViewportConsole && Viewport->ViewportConsole->ConsoleActive();
 	return Viewport && !bConsole && FSlateApplication::Get().IsActive();
+}
+
+bool URPGShellComponent::CaptureKey(const FKey& Key, bool bRepeat)
+{
+	const TSharedPtr<SRPGSettingsScreen> Screen = Settings.Pin();
+	if (!Screen || Screens.IsEmpty() || &Screens.Last().Get() != Screen.Get() || !Screen->IsWaitingForKey())
+	{
+		return false;
+	}
+	// A held key, such as the Enter that started the wait, is swallowed.
+	if (!bRepeat)
+	{
+		Screen->CaptureKey(Key);
+	}
+	return true;
+}
+
+bool URPGShellComponent::HandleActionKey(const FKey& Key)
+{
+	// While a menu or a window is open, the keys that steer it are never anything else.
+	const URPGInventoryComponent* Inventory = GetInventory();
+	const bool bWindow = Screens.Num() > 0 || (Inventory && (Inventory->IsInventoryOpen() || Inventory->IsCraftingOpen()));
+	if (bWindow && RPGKeys::IsMenuKey(Key))
+	{
+		return false;
+	}
+	const bool bMap = RPGKeys::Matches(ERPGAction::Map, Key);
+	if (!bMap && !RPGKeys::Matches(ERPGAction::Upgrades, Key))
+	{
+		return false;
+	}
+	// The same key again closes the screen.
+	const TSharedPtr<SRPGMenuScreen> Own = bMap ? Map.Pin() : Tree.Pin();
+	if (Own && Screens.Num() > 0 && Screens.Last() == Own)
+	{
+		return HandleBack(true);
+	}
+	return bMap ? OpenMap() : OpenTree();
 }
 
 bool URPGShellComponent::HandleBack(bool bFromMenuButton)

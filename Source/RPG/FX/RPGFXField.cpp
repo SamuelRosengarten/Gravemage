@@ -9,6 +9,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -55,6 +56,9 @@ namespace RPGFXField
 	/** Keeps the feet of upright sprites out of the floor. */
 	constexpr float FloorGap = 2.f;
 	constexpr float MaxPull = 420.f;
+	/** Mist parts around the player within this distance, and is pushed out by this much at most. */
+	constexpr float ShyRadius = 270.f;
+	constexpr float ShyPush = 110.f;
 
 	/** Same order as ERPGFXSheet. */
 	const TCHAR* const SheetNames[] =
@@ -62,7 +66,7 @@ namespace RPGFXField
 		TEXT("Glow"), TEXT("Smoke"), TEXT("Flame"), TEXT("Comet"), TEXT("Explosion"), TEXT("Ember"), TEXT("Bolt"), TEXT("Arcs"),
 		TEXT("Beam"), TEXT("Ice"), TEXT("Frost"), TEXT("Shard"), TEXT("Sparkle"), TEXT("Arcane"), TEXT("Orb"), TEXT("Void"),
 		TEXT("Wisp"), TEXT("Slash"), TEXT("Ring"), TEXT("Impact"), TEXT("Skull"), TEXT("Roots"), TEXT("Boulder"), TEXT("Blob"),
-		TEXT("Runes"), TEXT("Aftermath"), TEXT("Arrow"), TEXT("Fog"), nullptr
+		TEXT("Runes"), TEXT("Aftermath"), TEXT("Arrow"), TEXT("Fog"), TEXT("Nature"), nullptr
 	};
 	static_assert(UE_ARRAY_COUNT(SheetNames) == SheetCount, "Every sheet needs a texture name");
 
@@ -108,6 +112,7 @@ namespace RPGFXField
 		case ERPGFXSheet::Skull:
 		case ERPGFXSheet::Arrow:
 		case ERPGFXSheet::Void:
+		case ERPGFXSheet::Nature:
 		case ERPGFXSheet::Orb: return 5;
 		case ERPGFXSheet::Explosion:
 		case ERPGFXSheet::Frost: return 6;
@@ -191,7 +196,7 @@ void ARPGFXField::PostInitializeComponents()
 		if (const TCHAR* SheetName = RPGFXField::SheetNames[Index])
 		{
 			SheetTextures[Index] = Cast<UTexture2D>(LoadArt(*FString::Printf(TEXT("Textures/T_FX_%s"), SheetName)));
-			bHasArt = SheetTextures[Index] != nullptr;
+			bHasArt = SheetTextures[Index] != nullptr || static_cast<ERPGFXSheet>(Index) == ERPGFXSheet::Nature;
 		}
 	}
 	if (!bHasArt)
@@ -277,6 +282,11 @@ FRPGFXHandle ARPGFXField::Spawn(const FRPGFXSprite& Sprite)
 		const float Height = FMath::Max(0.f, static_cast<float>(Sprite.Location.Z + Slot.Anchor.Z) - RPGFXField::FlatHeight);
 		Slot.LandTime = (Rise + FMath::Sqrt(Rise * Rise + 2.f * Sprite.Gravity * Height)) / Sprite.Gravity;
 	}
+	else if (Sprite.bLands && Sprite.Velocity.Z < 0.0)
+	{
+		const double Height = FMath::Max(0.0, Sprite.Location.Z + Slot.Anchor.Z - RPGFXField::FlatHeight);
+		Slot.LandTime = static_cast<float>(Height / -Sprite.Velocity.Z);
+	}
 
 	Handle.Index = Index;
 	Handle.Serial = Slot.Serial;
@@ -358,6 +368,10 @@ void ARPGFXField::ReadCamera()
 	TowardsCamera = -Axes.GetUnitAxis(EAxis::X);
 	ScreenRight = Axes.GetUnitAxis(EAxis::Y);
 	ScreenUp = Axes.GetUnitAxis(EAxis::Z);
+	if (const APawn* Pawn = Player->GetPawn())
+	{
+		PlayerLocation = Pawn->GetActorLocation();
+	}
 }
 
 void ARPGFXField::TickSprites(float DeltaSeconds)
@@ -441,6 +455,23 @@ void ARPGFXField::DrawSprite(const FSlot& Slot)
 
 	FVector Location = Slot.Anchor + Sprite.Location + Sprite.Travel * Eased + Sprite.Velocity * MoveTime;
 	Location.Z -= 0.5f * Sprite.Gravity * MoveTime * MoveTime;
+	if (Sprite.SwayRate != 0.f)
+	{
+		// On the ground it lies still.
+		const float Swing = Sprite.SwayRate * MoveTime + Sprite.SwayPhase;
+		Location += Sprite.Sway * FMath::Sin(Swing) + Sprite.Orbit * FMath::Cos(Swing);
+	}
+	if (Sprite.bShy)
+	{
+		const FVector2D Away = FVector2D(Location - PlayerLocation);
+		const double Distance = Away.Size();
+		if (Distance < RPGFXField::ShyRadius)
+		{
+			const double Push = 1.0 - Distance / RPGFXField::ShyRadius;
+			Location += FVector(Away / FMath::Max(1.0, Distance) * (Push * RPGFXField::ShyPush), 0.0);
+			Opacity *= 1.f - 0.9f * static_cast<float>(Push);
+		}
+	}
 
 	const int32 SheetIndex = static_cast<int32>(Sprite.Sheet);
 	FDrawn& Drawn = Batches[SheetIndex + (Sprite.bFlat ? RPGFXField::SheetCount : 0)].Drawn.AddDefaulted_GetRef();
@@ -519,7 +550,7 @@ void ARPGFXField::DrawSprite(const FSlot& Slot)
 	}
 
 	const float ProgressAlpha = Sprite.ProgressTime > 0.f ? FMath::Clamp(Slot.Age / Sprite.ProgressTime, 0.f, 1.f) : Alpha;
-	Drawn.Data[FXData_Frame] = static_cast<float>(RPGFXField::GetFrame(Sprite, Slot.Age, Alpha));
+	Drawn.Data[FXData_Frame] = static_cast<float>(RPGFXField::GetFrame(Sprite, Sprite.bLands ? MoveTime : Slot.Age, Alpha));
 	Drawn.Data[FXData_RampA] = static_cast<float>(Sprite.First);
 	Drawn.Data[FXData_RampB] = static_cast<float>(Sprite.Second);
 	Drawn.Data[FXData_Opacity] = Opacity;
@@ -1216,9 +1247,33 @@ namespace RPGFXAmbient
 		case ERPGFXAmbient::Embers: return 3.f;
 		case ERPGFXAmbient::Fog: return 11.f;
 		case ERPGFXAmbient::Halo: return 5.f;
+		case ERPGFXAmbient::Leaves: return 10.f;
+		case ERPGFXAmbient::Ash: return 9.f;
+		case ERPGFXAmbient::Fireflies: return 4.5f;
+		case ERPGFXAmbient::Drips: return 1.f;
+		case ERPGFXAmbient::Mist: return 9.f;
+		case ERPGFXAmbient::Sparks: return 1.1f;
+		case ERPGFXAmbient::Moths: return 6.f;
 		default: return 7.f;
 		}
 	}
+
+	/** Frames of the Nature sheet. */
+	constexpr int32 LeafFrame = 0;
+	constexpr int32 MothFrame = 4;
+	constexpr int32 FlyingFrame = 8;
+	constexpr int32 SittingFrame = 12;
+	constexpr int32 DropFrame = 14;
+	constexpr int32 SplashFrame = 15;
+
+	bool NeedsNature(ERPGFXAmbient Kind)
+	{
+		return Kind == ERPGFXAmbient::Leaves || Kind == ERPGFXAmbient::Drips || Kind == ERPGFXAmbient::Moths || Kind == ERPGFXAmbient::Crows;
+	}
+
+	/** A crow lets nobody come closer than this. */
+	constexpr double CrowPatience = 330.0;
+	constexpr float CrowSize = 46.f;
 }
 
 int32 ARPGFXField::AddAmbient(const FRPGFXAmbientArea& Area)
@@ -1226,21 +1281,39 @@ int32 ARPGFXField::AddAmbient(const FRPGFXAmbientArea& Area)
 	FAmbient& Ambient = Ambients.AddDefaulted_GetRef();
 	Ambient.Area = Area;
 	Ambient.Id = NextAmbientId++;
-	// Starts full, as if it had always been there.
-	for (int32 Index = 0; Index < Area.Count; ++Index)
+	if (Area.Kind == ERPGFXAmbient::Crows)
 	{
-		SpawnAmbient(Area, true);
+		PlaceCrows(Ambient);
+	}
+	else if (!Area.bAroundView)
+	{
+		// Starts full, as if it had always been there.
+		for (int32 Index = 0; Index < Area.Count; ++Index)
+		{
+			SpawnAmbient(Area, true);
+		}
 	}
 	return Ambient.Id;
 }
 
 void ARPGFXField::RemoveAmbient(int32 Id)
 {
+	for (FAmbient& Ambient : Ambients)
+	{
+		if (Ambient.Id == Id)
+		{
+			ReleaseCrows(Ambient);
+		}
+	}
 	Ambients.RemoveAll([Id](const FAmbient& Ambient) { return Ambient.Id == Id; });
 }
 
 void ARPGFXField::ClearAmbient()
 {
+	for (FAmbient& Ambient : Ambients)
+	{
+		ReleaseCrows(Ambient);
+	}
 	Ambients.Reset();
 }
 
@@ -1254,7 +1327,24 @@ void ARPGFXField::TickAmbient(float DeltaSeconds)
 	const FVector Focus = ViewLocation - TowardsCamera * (ViewLocation.Z / FMath::Max(0.1, TowardsCamera.Z));
 	for (FAmbient& Ambient : Ambients)
 	{
-		const FRPGFXAmbientArea& Area = Ambient.Area;
+		if (Ambient.Area.Kind == ERPGFXAmbient::Crows)
+		{
+			TickCrows(Ambient, DeltaSeconds);
+			continue;
+		}
+		FRPGFXAmbientArea Area = Ambient.Area;
+		if (Area.bAroundView)
+		{
+			Area.Center += FVector(Focus.X, Focus.Y, 0.0);
+			if (!Ambient.bFilled)
+			{
+				Ambient.bFilled = true;
+				for (int32 Index = 0; Index < Area.Count; ++Index)
+				{
+					SpawnAmbient(Area, true);
+				}
+			}
+		}
 		const FVector2D Away = (FVector2D(Focus - Area.Center).GetAbs() - FVector2D(Area.Extent)).ComponentMax(FVector2D::ZeroVector);
 		if (Away.Size() > RPGFXAmbient::VisibleDistance)
 		{
@@ -1270,11 +1360,20 @@ void ARPGFXField::TickAmbient(float DeltaSeconds)
 
 void ARPGFXField::SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay)
 {
+	if (RPGFXAmbient::NeedsNature(Area.Kind) && !SheetTextures[static_cast<int32>(ERPGFXSheet::Nature)])
+	{
+		return;
+	}
 	FRPGFXSprite Sprite;
 	Sprite.Importance = ERPGFXImportance::Dust;
 	Sprite.Location = Area.Center + FVector(FMath::FRandRange(-Area.Extent.X, Area.Extent.X), FMath::FRandRange(-Area.Extent.Y, Area.Extent.Y),
 		FMath::FRandRange(-Area.Extent.Z, Area.Extent.Z));
+	if (Area.Within.bIsValid && !Area.Within.IsInsideOrOn(FVector2D(Sprite.Location)))
+	{
+		return;
+	}
 	Sprite.Lifetime = RPGFXAmbient::GetMeanLife(Area.Kind) * FMath::FRandRange(0.7f, 1.3f);
+	Sprite.SwayPhase = FMath::FRandRange(0.f, UE_TWO_PI);
 
 	ERPGFXRamp Ramp = ERPGFXRamp::Fire;
 	switch (Area.Kind)
@@ -1327,6 +1426,133 @@ void ARPGFXField::SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay)
 		Sprite.FadeOut = Sprite.Lifetime * 0.5f;
 		break;
 
+	case ERPGFXAmbient::Leaves:
+	{
+		Ramp = ERPGFXRamp::Blood;
+		Sprite.Sheet = ERPGFXSheet::Nature;
+		Sprite.SetFrames(RPGFXAmbient::LeafFrame, 4, FMath::FRandRange(5.f, 9.f));
+		Sprite.FramePhase = FMath::RandHelper(4);
+		Sprite.SetSize(FMath::FRandRange(17.f, 29.f) * Area.Scale);
+		const float Fall = FMath::FRandRange(38.f, 72.f);
+		Sprite.Velocity = Area.Wind * FMath::FRandRange(1.2f, 3.f) - FVector(0.0, 0.0, Fall);
+		Sprite.bLands = true;
+		Sprite.Sway = FVector(FMath::FRandRange(-20.f, 20.f), FMath::FRandRange(30.f, 65.f), FMath::FRandRange(6.f, 14.f));
+		Sprite.SwayRate = FMath::FRandRange(1.5f, 2.9f);
+		Sprite.Roll = FMath::FRandRange(0.f, 360.f);
+		Sprite.RollSpeed = FMath::FRandRange(-70.f, 70.f);
+		Sprite.Lifetime = static_cast<float>(FMath::Max(0.0, Sprite.Location.Z)) / Fall + FMath::FRandRange(2.f, 5.f);
+		// The sheet shines by itself. This is about as bright as the leaves on the trees.
+		Sprite.Glow = 0.34f;
+		Sprite.Cover = 1.f;
+		Sprite.Opacity = Area.Opacity;
+		Sprite.FadeIn = 0.5f;
+		Sprite.FadeOut = 1.2f;
+		break;
+	}
+
+	case ERPGFXAmbient::Ash:
+	{
+		const bool bGlows = FMath::FRand() < 0.16f;
+		Ramp = bGlows ? ERPGFXRamp::Fire : ERPGFXRamp::White;
+		Sprite.Sheet = ERPGFXSheet::Ember;
+		Sprite.SetFrames(FMath::RandBool() ? 2 : 10, 1);
+		Sprite.SetSize(FMath::FRandRange(8.f, 15.f) * Area.Scale);
+		Sprite.Velocity = Area.Wind * FMath::FRandRange(0.8f, 2.f) - FVector(0.0, 0.0, FMath::FRandRange(16.f, 34.f));
+		Sprite.bLands = true;
+		Sprite.Sway = FVector(FMath::FRandRange(-14.f, 14.f), FMath::FRandRange(14.f, 34.f), 5.f);
+		Sprite.SwayRate = FMath::FRandRange(0.8f, 1.8f);
+		Sprite.Glow = bGlows ? 1.8f : 0.3f;
+		Sprite.Cover = bGlows ? 0.1f : 0.8f;
+		Sprite.Opacity = 0.85f * Area.Opacity;
+		Sprite.FadeIn = 1.f;
+		Sprite.FadeOut = 1.5f;
+		break;
+	}
+
+	case ERPGFXAmbient::Fireflies:
+	{
+		Ramp = ERPGFXRamp::Nature;
+		Sprite.Sheet = ERPGFXSheet::Ember;
+		Sprite.SetFrames(2, 1);
+		Sprite.SetSize(FMath::FRandRange(12.f, 18.f) * Area.Scale);
+		Sprite.Velocity = Area.Wind * 0.3f + FMath::VRand() * 14.f;
+		Sprite.Sway = FVector(FMath::FRandRange(20.f, 55.f), FMath::FRandRange(25.f, 70.f), 8.f);
+		Sprite.Orbit = FVector(FMath::FRandRange(-30.f, 30.f), FMath::FRandRange(-20.f, 20.f), FMath::FRandRange(8.f, 24.f));
+		Sprite.SwayRate = FMath::FRandRange(0.6f, 1.5f) * (FMath::RandBool() ? 1.f : -1.f);
+		Sprite.Glow = 2.6f;
+		Sprite.Cover = 0.f;
+		Sprite.Opacity = Area.Opacity;
+		// Comes and goes, and is never on for long
+		Sprite.FadeIn = Sprite.Lifetime * 0.4f;
+		Sprite.FadeOut = Sprite.Lifetime * 0.45f;
+		if (bPartWay)
+		{
+			// The first ones start at different ages, and their shine would not.
+			break;
+		}
+		FRPGFXSprite Shine = Sprite;
+		Shine.Sheet = ERPGFXSheet::Glow;
+		Shine.SetFrames(0, 1);
+		Shine.SetSize(95.f * Area.Scale);
+		Shine.Glow = 0.5f;
+		Shine.Opacity = 0.3f * Area.Opacity;
+		Shine.First = Shine.Second = Area.bOwnRamp ? Area.Ramp : Ramp;
+		Shine.Tint = Area.Tint;
+		Spawn(Shine);
+		break;
+	}
+
+	case ERPGFXAmbient::Drips:
+		SpawnDrip(Sprite, Area);
+		return;
+
+	case ERPGFXAmbient::Mist:
+	{
+		Ramp = ERPGFXRamp::Smoke;
+		const float Width = FMath::FRandRange(260.f, 480.f) * Area.Scale;
+		Sprite.Sheet = ERPGFXSheet::Fog;
+		Sprite.SetFrames(FMath::RandHelper(4), 1);
+		Sprite.SizeStart = FVector2f(Width, Width * 0.36f);
+		Sprite.SizeEnd = Sprite.SizeStart * 1.3f;
+		Sprite.Velocity = Area.Wind * FMath::FRandRange(0.7f, 1.7f);
+		Sprite.bFlipped = FMath::RandBool();
+		Sprite.bShy = true;
+		Sprite.Glow = 1.35f;
+		Sprite.Cover = 0.6f;
+		Sprite.Opacity = 0.34f * Area.Opacity;
+		Sprite.FadeIn = Sprite.Lifetime * 0.35f;
+		Sprite.FadeOut = Sprite.Lifetime * 0.35f;
+		break;
+	}
+
+	case ERPGFXAmbient::Sparks:
+		Sprite.Sheet = ERPGFXSheet::Ember;
+		Sprite.SetFrames(0, 4);
+		Sprite.SetSize(FMath::FRandRange(9.f, 15.f) * Area.Scale, 6.f * Area.Scale);
+		Sprite.Velocity = FVector(FMath::FRandRange(-45.f, 15.f), FMath::FRandRange(-38.f, 38.f), FMath::FRandRange(10.f, 80.f));
+		Sprite.Gravity = 190.f;
+		Sprite.Glow = 2.6f;
+		Sprite.Cover = 0.f;
+		Sprite.Opacity = Area.Opacity;
+		Sprite.FadeOut = 0.3f;
+		break;
+
+	case ERPGFXAmbient::Moths:
+		Ramp = ERPGFXRamp::Bone;
+		Sprite.Sheet = ERPGFXSheet::Nature;
+		Sprite.SetFrames(RPGFXAmbient::MothFrame, 4, FMath::FRandRange(13.f, 19.f));
+		Sprite.FramePhase = FMath::RandHelper(4);
+		Sprite.SetSize(FMath::FRandRange(13.f, 19.f) * Area.Scale);
+		Sprite.Sway = FVector(0.f, FMath::FRandRange(22.f, 62.f), FMath::FRandRange(-14.f, 14.f));
+		Sprite.Orbit = FVector(FMath::FRandRange(16.f, 44.f), 0.f, FMath::FRandRange(6.f, 20.f));
+		Sprite.SwayRate = FMath::FRandRange(1.9f, 3.8f) * (FMath::RandBool() ? 1.f : -1.f);
+		Sprite.Glow = 0.8f;
+		Sprite.Cover = 1.f;
+		Sprite.Opacity = Area.Opacity;
+		Sprite.FadeIn = 0.7f;
+		Sprite.FadeOut = 0.7f;
+		break;
+
 	default:
 		Ramp = ERPGFXRamp::Gold;
 		Sprite.Sheet = ERPGFXSheet::Ember;
@@ -1347,7 +1573,11 @@ void ARPGFXField::SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay)
 		Ramp = Area.Ramp;
 	}
 	Sprite.First = Sprite.Second = Ramp;
-	if (Area.Kind != ERPGFXAmbient::Fog)
+	if (Area.Kind == ERPGFXAmbient::Mist)
+	{
+		Sprite.Tint = FLinearColor(0.6f, 0.75f, 1.25f) * Area.Tint;
+	}
+	else if (Area.Kind != ERPGFXAmbient::Fog)
 	{
 		Sprite.Tint = Area.Tint;
 	}
@@ -1356,6 +1586,180 @@ void ARPGFXField::SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay)
 	if (bPartWay && Find(Handle))
 	{
 		Slots[Handle.Index].Age = FMath::FRandRange(0.f, Sprite.Lifetime * 0.9f);
+	}
+}
+
+void ARPGFXField::SpawnDrip(const FRPGFXSprite& Base, const FRPGFXAmbientArea& Area)
+{
+	constexpr float Gravity = 900.f;
+	FRPGFXSprite Drop = Base;
+	Drop.First = Drop.Second = Area.bOwnRamp ? Area.Ramp : ERPGFXRamp::Frost;
+	Drop.Tint = Area.Tint;
+	Drop.Sheet = ERPGFXSheet::Nature;
+	Drop.SetFrames(RPGFXAmbient::DropFrame, 1);
+	Drop.SetSize(26.f * Area.Scale);
+	Drop.Gravity = Gravity;
+	Drop.Lifetime = FMath::Sqrt(2.f * FMath::Max(1.f, static_cast<float>(Base.Location.Z)) / Gravity);
+	Drop.Glow = 0.55f;
+	Drop.Cover = 0.7f;
+	Drop.Opacity = 0.8f * Area.Opacity;
+	Drop.FadeIn = 0.12f;
+	Spawn(Drop);
+
+	FRPGFXSprite Splash = Drop;
+	Splash.Location.Z = 1.0;
+	Splash.Gravity = 0.f;
+	Splash.Delay = Drop.Lifetime;
+	Splash.FadeIn = 0.f;
+	Splash.SetFrames(RPGFXAmbient::SplashFrame, 1);
+	Splash.SetSize(12.f * Area.Scale, 30.f * Area.Scale);
+	Splash.Pivot = FVector2f(0.f, 0.4f);
+	Splash.Lifetime = 0.18f;
+	Splash.FadeOut = 0.08f;
+	Spawn(Splash);
+
+	FRPGFXSprite Ring = Splash;
+	Ring.Sheet = ERPGFXSheet::Ring;
+	Ring.SetFrames(0, 16);
+	Ring.bFlat = true;
+	Ring.Pivot = FVector2f::ZeroVector;
+	Ring.SetSize(8.f * Area.Scale, 54.f * Area.Scale);
+	Ring.Lifetime = 0.55f;
+	Ring.FadeOut = 0.4f;
+	Ring.Opacity = 0.45f * Area.Opacity;
+	Spawn(Ring);
+}
+
+// Crows
+
+void ARPGFXField::PlaceCrows(FAmbient& Ambient)
+{
+	if (!bHasArt || !SheetTextures[static_cast<int32>(ERPGFXSheet::Nature)])
+	{
+		return;
+	}
+	const FRPGFXAmbientArea& Area = Ambient.Area;
+	for (int32 Index = 0; Index < Area.Count; ++Index)
+	{
+		FRPGFXSprite Sprite;
+		Sprite.Sheet = ERPGFXSheet::Nature;
+		Sprite.SetFrames(RPGFXAmbient::SittingFrame + FMath::RandHelper(2), 1);
+		Sprite.SetRamps(ERPGFXRamp::Smoke, ERPGFXRamp::Smoke);
+		Sprite.Tint = Area.Tint;
+		Sprite.Location = Area.Center + FVector(FMath::FRandRange(-Area.Extent.X, Area.Extent.X), FMath::FRandRange(-Area.Extent.Y, Area.Extent.Y), 0.0);
+		Sprite.SetSize(RPGFXAmbient::CrowSize * Area.Scale * FMath::FRandRange(0.88f, 1.08f));
+		// Its feet are near the lower edge of the picture.
+		Sprite.Pivot = FVector2f(0.f, 0.41f);
+		if (FMath::RandBool())
+		{
+			// Upside down and mirrored: it looks to the left.
+			Sprite.Roll = 180.f;
+			Sprite.bFlipped = true;
+		}
+		Sprite.Lifetime = 0.f;
+		Sprite.Glow = 0.75f;
+		Sprite.Cover = 1.f;
+		Sprite.Opacity = Area.Opacity;
+		FCrow& Crow = Ambient.Crows.AddDefaulted_GetRef();
+		Crow.Place = Sprite.Location;
+		Crow.Sprite = Spawn(Sprite);
+	}
+}
+
+void ARPGFXField::TickCrows(FAmbient& Ambient, float DeltaSeconds)
+{
+	for (int32 Index = Ambient.Crows.Num() - 1; Index >= 0; --Index)
+	{
+		FCrow& Crow = Ambient.Crows[Index];
+		if (Crow.FlyIn < 0.f)
+		{
+			if (FVector2D(Crow.Place - PlayerLocation).SizeSquared() < FMath::Square(RPGFXAmbient::CrowPatience))
+			{
+				Crow.FlyIn = FMath::FRandRange(0.f, 0.3f);
+			}
+			else if (FMath::FRand() < DeltaSeconds * 0.9f)
+			{
+				// Pecks, or looks up again.
+				if (FRPGFXSprite* Sprite = Find(Crow.Sprite))
+				{
+					Sprite->FrameFirst = RPGFXAmbient::SittingFrame + FMath::RandHelper(2);
+				}
+			}
+			continue;
+		}
+		Crow.FlyIn -= DeltaSeconds;
+		if (Crow.FlyIn < 0.f)
+		{
+			Release(Crow.Sprite);
+			FlyUp(Crow);
+			Ambient.Crows.RemoveAtSwap(Index);
+		}
+	}
+}
+
+void ARPGFXField::FlyUp(const FCrow& Crow)
+{
+	const float Side = Crow.Place.Y >= PlayerLocation.Y ? 1.f : -1.f;
+	FRPGFXSprite Bird;
+	Bird.Sheet = ERPGFXSheet::Nature;
+	Bird.SetFrames(RPGFXAmbient::FlyingFrame, 4, FMath::FRandRange(10.f, 13.f));
+	Bird.FramePhase = FMath::RandHelper(4);
+	Bird.SetRamps(ERPGFXRamp::Smoke, ERPGFXRamp::Smoke);
+	Bird.Location = Crow.Place + FVector(0.0, 0.0, 24.0);
+	Bird.SetSize(RPGFXAmbient::CrowSize * 1.2f, RPGFXAmbient::CrowSize * 1.5f);
+	Bird.Velocity = FVector(FMath::FRandRange(20.f, 190.f), Side * FMath::FRandRange(210.f, 380.f), FMath::FRandRange(150.f, 270.f));
+	Bird.Sway = FVector(0.f, 0.f, 9.f);
+	Bird.SwayRate = 9.f;
+	if (Side < 0.f)
+	{
+		Bird.Roll = 180.f;
+		Bird.bFlipped = true;
+	}
+	Bird.Lifetime = FMath::FRandRange(2.8f, 3.8f);
+	Bird.FadeOut = 0.6f;
+	Bird.Glow = 0.75f;
+	Bird.Cover = 1.f;
+	Spawn(Bird);
+
+	// A feather stays behind.
+	FRPGFXSprite Feather;
+	Feather.Importance = ERPGFXImportance::Dust;
+	Feather.Sheet = ERPGFXSheet::Nature;
+	Feather.SetFrames(RPGFXAmbient::LeafFrame, 4, 6.f);
+	Feather.SetRamps(ERPGFXRamp::Smoke, ERPGFXRamp::Smoke);
+	Feather.Location = Crow.Place + FVector(0.0, 0.0, 70.0);
+	Feather.SetSize(17.f);
+	Feather.Velocity = FVector(0.f, Side * 20.f, -32.f);
+	Feather.bLands = true;
+	Feather.Sway = FVector(0.f, 24.f, 5.f);
+	Feather.SwayRate = 2.6f;
+	Feather.Lifetime = static_cast<float>(FMath::Max(0.0, Feather.Location.Z)) / 32.f + 2.f;
+	Feather.FadeOut = 1.f;
+	Feather.Glow = 0.6f;
+	Feather.Cover = 1.f;
+	Spawn(Feather);
+}
+
+void ARPGFXField::ReleaseCrows(FAmbient& Ambient)
+{
+	for (FCrow& Crow : Ambient.Crows)
+	{
+		Release(Crow.Sprite);
+	}
+	Ambient.Crows.Reset();
+}
+
+void ARPGFXField::Startle(const FBox2D& Where)
+{
+	for (FAmbient& Ambient : Ambients)
+	{
+		for (FCrow& Crow : Ambient.Crows)
+		{
+			if (Crow.FlyIn < 0.f && Where.IsInsideOrOn(FVector2D(Crow.Place)))
+			{
+				Crow.FlyIn = FMath::FRandRange(0.f, 0.6f);
+			}
+		}
 	}
 }
 

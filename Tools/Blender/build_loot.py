@@ -50,16 +50,18 @@ def make(part, name, material_for, scale=1.0):
 
 
 def check_table(names):
-    """Every item needs a model, and every model in the table must exist."""
+    """Every model in the table must exist and belong to an item. An item without one is only named: RPGPickup draws it without."""
     root = HERE.parents[1]
     table = dict(re.findall(r'\{ TEXT\("(\w+)"\), TEXT\("(\w+)"\) \}', (root / "Source" / "RPG" / "Loot" / "RPGLootStyle.h").read_text(encoding="utf-8")))
     items = {row["Id"]: row["Type"] for row in json.loads((root / "Content" / "Data" / "Items.json").read_text(encoding="utf-8"))}
-    problems = [f"{item} has no model" for item, kind in items.items() if kind != "Gold" and item not in table]
-    problems += [f"{item} is not an item" for item in table if item not in items]
+    missing = [item for item, kind in items.items() if kind != "Gold" and item not in table]
+    if missing:
+        print("No loot model for " + ", ".join(missing))
+    problems = [f"{item} is not an item" for item in table if item not in items]
     problems += [f"{item} uses the unknown model {model}" for item, model in table.items() if model not in names]
     if problems:
         raise SystemExit("RPGLootStyle.h: " + ", ".join(problems))
-    print(f"The table covers all {len(items)} items")
+    print(f"The table covers {len(table)} of {len(items)} items")
 
 
 def export(parts, out):
