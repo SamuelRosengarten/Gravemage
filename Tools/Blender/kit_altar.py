@@ -8,6 +8,7 @@ deadkit.py. restone() turns such a body into a statue, or into somebody who is p
 import math
 import random
 
+import built_parts as built
 import deadkit
 import growth
 import kit
@@ -15,12 +16,13 @@ import kit_forest as forest
 import kit_siege as siege
 import rpg_mesh as shapes
 from kit import IRON, Part, skull, stone
+from built_parts import cut
 from kit_siege import beam, chain, swing
 
 kit.TILE.update({"altar_marble": 640, "bone_wall": 330, "soaked_carpet": 300, "gilded_relief": 170, "altar_blood": 250, "woven_blood": 130})
 
 PEW, GILT, SOOT = (0.62, 0.42, 0.38), (1.15, 1.05, 0.95), (0.5, 0.46, 0.52)
-STATUE, THREAD, OLD_BONE = (0.9, 0.86, 0.95), "blood_thread", (0.74, 0.65, 0.54)
+STATUE, THREAD, OLD_BONE = built.shown(1.0, 0.97, 0.98), "blood_thread", (0.74, 0.65, 0.54)
 
 
 # Building blocks
@@ -33,7 +35,7 @@ def facing(part, points, uvs, material, toward=(0, 0, 1), colors=None, smooth=Fa
     part.face(list(points), list(uvs), material, colors, smooth)
 
 
-def restone(part, first, material="wall_trim", tint=STATUE, size=None):
+def restone(part, first, material="built_stone", tint=STATUE, size=None):
     """Everything from this face on is made of something else."""
     size = size or kit.TILE[material]
     for i in range(first, len(part.faces)):
@@ -148,8 +150,8 @@ def pier(seed, height=430, broken=False, rib=True):
     """A bundle of shafts on a stepped foot with a gilded capital. Above it begins the rib of a vault that is gone."""
     p, rng = Part(f"Pier{'Broken' if broken else ''}{seed}"), random.Random(seed + 3000)
     for r, z, h in ((62, 0, 22), (52, 22, 16)):
-        growth.turned(p, shapes.lathe([(0, 0), (r - 2, 0), (r, 3), (r, h * 0.55), (r - 2, h * 0.7), (r - 5, h * 0.78), (r - 5, h - 2), (r - 7, h), (0, h)], 24), "wall_trim", (0, 0, z))
-    drum(p, (0, 0), 31, 36, height - 52, 8, "wall_trim", dark=0.6)
+        built.round_(p, shapes.lathe([(0, 0), (r - 2, 0), (r, 3), (r, h * 0.55), (r - 2, h * 0.7), (r - 5, h * 0.78), (r - 5, h - 2), (r - 7, h), (0, h)], 24), "wall_trim", (0, 0, z))
+    drum(p, (0, 0), 31, 36, height - 52, 8, "built_stone", tint=built.CASTLE, dark=0.6)
     for k in range(8):
         a = math.tau * k / 8
         drum(p, (math.cos(a) * 33, math.sin(a) * 33), 9.5, 38, height - (52 if not broken else rng.uniform(10, 90)), 6, "altar_marble", 260, (1.5, 1.35, 1.5), dark=0.6)
@@ -158,29 +160,29 @@ def pier(seed, height=430, broken=False, rib=True):
     if broken:
         for k in range(7):
             a = rng.uniform(0, math.tau)
-            growth.cut(p, (rng.uniform(22, 38), rng.uniform(22, 38), rng.uniform(18, 50)), "wall_trim", (math.cos(a) * 15, math.sin(a) * 15, height - 54 + rng.uniform(-6, 16)), (rng.uniform(-16, 16), rng.uniform(-16, 16), rng.uniform(0, 90)))
+            cut(p, (rng.uniform(22, 38), rng.uniform(22, 38), rng.uniform(18, 50)), "wall_trim", (math.cos(a) * 15, math.sin(a) * 15, height - 54 + rng.uniform(-6, 16)), (rng.uniform(-16, 16), rng.uniform(-16, 16), rng.uniform(0, 90)))
         return p
     drum(p, (0, 0), (42, 66), height - 54, height - 10, 12, "gilded_relief", tint=GILT, dark=0.8)
-    growth.cut(p, (128, 128, 20), "wall_trim", (0, 0, height))
+    cut(p, (128, 128, 20), "wall_trim", (0, 0, height))
     if rib:
         for side in (-1, 1):
             count = rng.randint(3, 6)
             for k in range(count):
                 a = math.radians(6 + k * 11)
-                growth.cut(p, (36, 44, 46), "wall_trim", (-6 * k, side * (30 + 240 * (1 - math.cos(a))), height + 28 + 240 * math.sin(a)), (-side * math.degrees(a) * 0.9, 0, 0))
+                cut(p, (36, 44, 46), "wall_trim", (-6 * k, side * (30 + 240 * (1 - math.cos(a))), height + 28 + 240 * math.sin(a)), (-side * math.degrees(a) * 0.9, 0, 0))
     return p
 
 
 def pilaster(part, x, y, height, yaw=0.0, rng=random):
     """Half a pier against a wall."""
     off = lambda a, b, c: tuple(p + q for p, q in zip((x, y, 0), shapes.rotate((a, b, c), (0, 0, yaw))))
-    growth.cut(part, (54, 92, 40), "wall_trim", off(-16, 0, 20), (0, 0, yaw))
-    growth.cut(part, (30, 66, height - 40), "wall_trim", off(-10, 0, height / 2 + 10), (0, 0, yaw), shade=lambda z: 0.7 + 0.3 * min(1, (z + height / 2) / 160))
+    cut(part, (54, 92, 40), "wall_trim", off(-16, 0, 20), (0, 0, yaw))
+    cut(part, (30, 66, height - 40), "wall_trim", off(-10, 0, height / 2 + 10), (0, 0, yaw), shade=lambda z: 0.7 + 0.3 * min(1, (z + height / 2) / 160))
     for side in (-1, 0, 1):
         q = off(-26 + 4 * abs(side), side * 23, 0)
         drum(part, q[:2], 10, 40, height - 46, 6, "altar_marble", 260, (1.5, 1.35, 1.5), dark=0.6)
     part.add(shapes.box(56, 96, 34, 0.15), "gilded_relief", off(-18, 0, height - 30), (0, 0, yaw), shift=(0, 0), tint=GILT)
-    growth.cut(part, (66, 108, 18), "wall_trim", off(-18, 0, height - 4), (0, 0, yaw))
+    cut(part, (66, 108, 18), "wall_trim", off(-18, 0, height - 4), (0, 0, yaw))
 
 
 def lancet(part, at, width, height, kind=0, yaw=0.0):
@@ -192,13 +194,13 @@ def lancet(part, at, width, height, kind=0, yaw=0.0):
     spring = height * 0.67
     for side in (-1, 1):
         for k in range(round(spring / 62)):
-            growth.cut(part, (30, 24, spring / round(spring / 62) - 2), "wall_trim", off(-12, side * (w + 8), spring * (k + 0.5) / round(spring / 62)), (0, 0, yaw))
+            cut(part, (30, 24, spring / round(spring / 62) - 2), "wall_trim", off(-12, side * (w + 8), spring * (k + 0.5) / round(spring / 62)), (0, 0, yaw))
         rise, span = height - spring, w + 8
         for k in range(5):
             t0, t1 = math.pi / 2 * k / 5, math.pi / 2 * (k + 1) / 5
             a, b = (side * span * math.cos(t0), spring + rise * math.sin(t0) * 1.04), (side * span * math.cos(t1), spring + rise * math.sin(t1) * 1.04)
-            growth.cut(part, (30, 24, math.dist(a, b) + 5), "wall_trim", off(-12, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (-math.degrees(math.atan2(b[0] - a[0], b[1] - a[1])), 0, yaw))
-    growth.cut(part, (46, width + 70, 18), "wall_trim", off(-16, 0, -10), (0, 0, yaw))
+            cut(part, (30, 24, math.dist(a, b) + 5), "wall_trim", off(-12, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (-math.degrees(math.atan2(b[0] - a[0], b[1] - a[1])), 0, yaw))
+    cut(part, (46, width + 70, 18), "wall_trim", off(-16, 0, -10), (0, 0, yaw))
     part.add(shapes.box(30, width + 44, 20, 0.1), "gilded_relief", off(-12, 0, -28), (0, 0, yaw), shift=(0, 0), tint=GILT)
 
 
@@ -223,32 +225,32 @@ def balustrade(seed, length=200, broken=False):
     p, rng = Part(f"Balustrade{'Broken' if broken else ''}{seed}"), random.Random(seed + 3050)
     for side in (-1, 1):
         high = 92 if not broken or side < 0 else rng.uniform(30, 60)
-        growth.cut(p, (34, 34, high), "wall_trim", (0, side * (length / 2 - 12), high / 2))
+        cut(p, (34, 34, high), "wall_trim", (0, side * (length / 2 - 12), high / 2))
         if high > 80:
             growth.turned(p, shapes.lathe([(0, 92), (20, 92), (22, 98), (11, 108), (0, 122)], 10), "gilded_relief", (0, side * (length / 2 - 12), 0), tint=GILT)
-    growth.cut(p, (30, length - 40, 16), "wall_trim", (0, 0, 8))
+    cut(p, (30, length - 40, 16), "wall_trim", (0, 0, 8))
     count = 5
     for k in range(count):
         y = (k - (count - 1) / 2) * (length - 50) / count
         if broken and k > 1:
-            growth.cut(p, (24, 34, 18), "wall_trim", (rng.uniform(-50, 20), y + rng.uniform(-10, 10), 9), (rng.uniform(-20, 20), rng.uniform(-20, 20), rng.uniform(0, 90)))
+            cut(p, (24, 34, 18), "wall_trim", (rng.uniform(-50, 20), y + rng.uniform(-10, 10), 9), (rng.uniform(-20, 20), rng.uniform(-20, 20), rng.uniform(0, 90)))
             continue
-        growth.turned(p, shapes.lathe([(9, 14), (5, 24), (10, 42), (5, 60), (9, 72)], 10), "wall_trim", (0, y, 0), smooth=True)
+        built.round_(p, shapes.lathe([(9, 14), (5, 24), (10, 42), (5, 60), (9, 72)], 10), "wall_trim", (0, y, 0), smooth=True)
     if not broken:
-        growth.cut(p, (32, length - 30, 14), "wall_trim", (0, 0, 78))
+        cut(p, (32, length - 30, 14), "wall_trim", (0, 0, 78))
     return p
 
 
 def mourner(seed, height=250):
     """A hooded woman of stone with a bowl that overflows. What is in it is not rain."""
     p, rng = Part(f"Mourner{seed}"), random.Random(seed + 3100)
-    growth.cut(p, (104, 104, 34), "wall_trim", (0, 0, 17))
+    cut(p, (104, 104, 34), "wall_trim", (0, 0, 17))
     p.add(shapes.box(84, 84, 18, 0.1), "gilded_relief", (0, 0, 42), shift=(0, 0), tint=GILT)
     s = (height - 50) / 200
     ring = lambda z, rx, ry, x, deep: (50 + z * s, rx * s, ry * s, x * s, 0, deep * s)
-    gown(p, [ring(0, 40, 44, 0, 5), ring(30, 32, 35, 0, 4.5), ring(90, 23, 27, -2, 3), ring(130, 24, 31, -3, 2), ring(152, 17, 25, -4, 1.4), ring(163, 11, 13, -6, 0.6)], "wall_trim", 8, 28, STATUE, seed=seed)
+    gown(p, [ring(0, 40, 44, 0, 5), ring(30, 32, 35, 0, 4.5), ring(90, 23, 27, -2, 3), ring(130, 24, 31, -3, 2), ring(152, 17, 25, -4, 1.4), ring(163, 11, 13, -6, 0.6)], "built_stone", 8, 28, STATUE, seed=seed)
     # The hood is open towards the camera, and under it nobody was carved
-    gown(p, [ring(154, 17, 20, -5, 1), ring(172, 17, 17, -7, 0.6), ring(190, 13, 13, -6, 0.5), ring(201, 3, 3, -1, 0)], "wall_trim", 5, 16, STATUE, seed=seed + 1, arc=(-130, 130))
+    gown(p, [ring(154, 17, 20, -5, 1), ring(172, 17, 17, -7, 0.6), ring(190, 13, 13, -6, 0.5), ring(201, 3, 3, -1, 0)], "built_stone", 5, 16, STATUE, seed=seed + 1, arc=(-130, 130))
     growth.turned(p, shapes.ball(11 * s, 11 * s, 15 * s, 11, 6), "iron", (-5 * s, 0, 50 + 174 * s), tint=(0.03, 0.02, 0.03), smooth=True)
     first = len(p.faces)
     for side in (-1, 1):
@@ -280,10 +282,10 @@ def spout(seed, drop=420, size=5.6):
     p, rng = Part(f"Spout{seed}"), random.Random(seed + 3150)
     for k in range(12):
         a = math.tau * k / 12
-        growth.cut(p, (34, 52, 40), "wall_trim", (-8, math.cos(a) * 96, math.sin(a) * 96), (math.degrees(a) + 90, 0, 0))
+        cut(p, (34, 52, 40), "wall_trim", (-8, math.cos(a) * 96, math.sin(a) * 96), (math.degrees(a) + 90, 0, 0))
     first = len(p.faces)
     deadkit.head(p, (2, 1, 2)[seed % 3], (34, 0, -62), 0, -14, size)
-    restone(p, first, tint=(0.84, 0.8, 0.9))
+    restone(p, first, tint=built.shown(0.95, 0.91, 0.94))
     end = fall(p, (-44, 0, -26), 62, drop - 26, rng, 150, 0.6, 10)
     pool(p, end[:2], 84, rng, -drop + 6, rough=0.14, sides=22)
     return p
@@ -312,7 +314,7 @@ def pew(seed, state="whole"):
     for x, z, high, lean in ((6, 46, 30, 88), (-15, 66, 26, 14), (-22, 92, 20, 14)):
         for k in (-1, 0, 1):
             if k != gap or z < 50:
-                growth.cut(p, (5, 78, high), "wood_planks", (x, k * 80, z + rng.uniform(-1, 1)), (rng.uniform(-1.5, 1.5), -lean, 0), tint=PEW)
+                cut(p, (5, 78, high), "wood_planks", (x, k * 80, z + rng.uniform(-1, 1)), (rng.uniform(-1.5, 1.5), -lean, 0), tint=PEW)
     if state == "toppled":
         p.verts[:] = [(z - 50, y, max(1.0, 30 - x)) for x, y, z in p.verts]
         p.verts[:] = [shapes.rotate(v, (0, 0, 14)) for v in p.verts]
@@ -328,7 +330,7 @@ def candle_bank(seed, width=170):
         beam(p, (-40, side * width / 2, 0), (26, side * width / 2, 112), 5, IRON, "iron")
     for row in range(4):
         x, z = -34 + row * 19, 34 + row * 27
-        growth.cut(p, (17, width + 8, 4), "rusted_iron", (x, 0, z))
+        cut(p, (17, width + 8, 4), "rusted_iron", (x, 0, z))
         for k in range(11):
             if rng.random() < 0.86:
                 candle(p, x + rng.uniform(-4, 4), (k - 5) * width / 11 + rng.uniform(-3, 3), z + 2, rng.uniform(6, 22))
@@ -396,7 +398,7 @@ def fallen_chandelier(seed=1, radius=104):
         chain(p, a, b, 0, 10, (0.2, 0.17, 0.19))
     for k in range(6):
         a = rng.uniform(0, math.tau)
-        growth.cut(p, (rng.uniform(20, 46), rng.uniform(20, 46), 14), "wall_trim", (math.cos(a) * 110, math.sin(a) * 110, 5), (rng.uniform(-12, 12), rng.uniform(-12, 12), rng.uniform(0, 90)))
+        cut(p, (rng.uniform(20, 46), rng.uniform(20, 46), 14), "wall_trim", (math.cos(a) * 110, math.sin(a) * 110, 5), (rng.uniform(-12, 12), rng.uniform(-12, 12), rng.uniform(0, 90)))
     deadkit.lay(p, {"head": (78, -18, 16), "neck": (62, -14, 14), "hip": (4, 2, 14), "elbowL": (52, -48, 9), "elbowR": (48, 24, 12), "handL": (84, -62, 7), "handR": (70, 44, 8), "kneeL": (-38, -16, 16), "kneeR": (-36, 22, 10), "footL": (-76, -22, 8), "footR": (-74, 38, 8)}, 1, deadkit.NEAR, (0.5, 0.42, 0.46), droop=60)
     return p
 
@@ -440,9 +442,9 @@ def organ(seed=1):
     """Pipes like ribs around a hollow. It still breathes. 760 wide."""
     p, rng = Part("Organ"), random.Random(seed + 3550)
     for y, w, h in ((0, 300, 170), (-270, 220, 130), (270, 220, 130)):
-        growth.cut(p, (120, w, h), "wood_planks", (0, y, h / 2), tint=PEW)
+        cut(p, (120, w, h), "wood_planks", (0, y, h / 2), tint=PEW)
         p.add(shapes.box(14, w - 26, h - 50, 0.05), "gilded_relief", (-62, y, h / 2 + 6), shift=(0, 0), tint=GILT)
-        growth.cut(p, (140, w + 14, 18), "wall_trim", (0, y, h + 4), tint=(0.7, 0.62, 0.66))
+        cut(p, (140, w + 14, 18), "wall_trim", (0, y, h + 4), tint=(0.7, 0.62, 0.66))
     for k in range(-15, 16):
         side, y = abs(k) / 15, k * 24.5
         base = 178 if abs(k) < 6 else 138
@@ -454,7 +456,7 @@ def organ(seed=1):
         pipe = shapes.lathe([(3, 0), (r, 26), (r + 0.9, 27), (r + 0.9, 31), (r, 32), (r, top - 11), (r + 1.4, top - 10), (r + 1.4, top - 5), (r, top - 4), (r, top), (r * 0.74, top), (r * 0.7, top - 14)], 10)
         growth.turned(p, pipe, "gilded_relief", (x, y, base), (lean, 0, 0), (1.0, 0.98, 1.0) if k % 3 else (0.72, 0.7, 0.78), lambda z: 0.7 + 0.3 * min(1, z / 160))
         growth.turned(p, shapes.tube([(x - r - 0.5, y - 5, base + 44), (x - r - 1.5, y, base + 50), (x - r - 0.5, y + 5, base + 44)], [1.1] * 3, 5), "gilded_relief", tint=GILT)
-        growth.cut(p, (3, 9, 15), "iron", (x - r + 0.5, y, base + 36), tint=(0.02, 0.015, 0.02))
+        cut(p, (3, 9, 15), "iron", (x - r + 0.5, y, base + 36), tint=(0.02, 0.015, 0.02))
     # Ribs close around it
     for side in (-1, 1):
         for k in range(4):
@@ -465,9 +467,9 @@ def organ(seed=1):
     for z, x in ((92, -86), (106, -74)):
         p.add(shapes.box(26, 150, 5, 0.1), "bone", (x, 0, z), tint=(0.9, 0.84, 0.76))
     deadkit.lay(p, {"head": (-96, 6, 128), "neck": (-106, 2, 116), "hip": (-150, 0, 62), "elbowL": (-96, -40, 96), "elbowR": (-98, 42, 100), "handL": (-72, -48, 110), "handR": (-70, 34, 112), "kneeL": (-110, -16, 56), "kneeR": (-110, 18, 56), "footL": (-112, -18, 14), "footR": (-114, 22, 14)}, 2, deadkit.NEAR, (0.34, 0.3, 0.36), yaw=180, grip=20, bow=-10)
-    growth.cut(p, (50, 150, 12), "wood_planks", (-152, 0, 48), tint=PEW)
+    cut(p, (50, 150, 12), "wood_planks", (-152, 0, 48), tint=PEW)
     for y in (-60, 60):
-        growth.cut(p, (40, 10, 44), "wood_planks", (-152, y, 22), tint=PEW)
+        cut(p, (40, 10, 44), "wood_planks", (-152, y, 22), tint=PEW)
     for side in (-1, 1):
         wax_pool(p, rng, (-30, side * 90, 184), 8, 18)
         wax_pool(p, rng, (-40, side * 350, 140), 9, 20)
@@ -485,8 +487,8 @@ def _lying(z, yaw=0.0, arms="crossed"):
 def sarcophagus(seed, state="shut"):
     """A knight of stone lies on the lid. In the open ones lies another, who is not. Long side across the screen."""
     p, rng = Part(f"Sarcophagus{state.title()}{seed}"), random.Random(seed + 3600)
-    growth.cut(p, (132, 252, 18), "wall_trim", (0, 0, 9))
-    growth.cut(p, (100, 220, 58), "wall_trim", (0, 0, 46), tint=(0.82, 0.78, 0.86))
+    cut(p, (132, 252, 18), "wall_trim", (0, 0, 9))
+    cut(p, (100, 220, 58), "wall_trim", (0, 0, 46), tint=(0.82, 0.78, 0.86))
     for side in (-1, 1):
         p.add(shapes.box(6, 200, 40, 0.05), "gilded_relief", (side * 51, 0, 46), shift=(0, 0), tint=GILT)
         p.add(shapes.box(80, 6, 40, 0.05), "gilded_relief", (0, side * 111, 46), shift=(0, 0), tint=GILT)
@@ -494,13 +496,13 @@ def sarcophagus(seed, state="shut"):
             growth.turned(p, shapes.cylinder(9, 62, 9, 10), "altar_marble", (side * 50, s * 108, 16), tint=(1.5, 1.35, 1.5))
     first = len(p.faces)
     lid = Part("Lid")
-    growth.cut(lid, (118, 238, 16), "altar_marble", (0, 0, 8), tint=(1.35, 1.25, 1.35))
+    cut(lid, (118, 238, 16), "altar_marble", (0, 0, 8), tint=(1.35, 1.25, 1.35))
     slab = len(lid.faces)
     deadkit.lay(lid, _lying(16, 90), 3, deadkit.HEAP, droop=0)
     # A pillow, and the sword that he holds
-    growth.lump(lid, (0, 78, 19), (30, 17, 7), growth.own_rng((seed, 0, 0), (1,)), "wall_trim", rough=0.05)
-    growth.cut(lid, (7, 96, 3), "wall_trim", (0, -14, 42))
-    growth.cut(lid, (30, 6, 5), "wall_trim", (0, 30, 42))
+    growth.lump(lid, (0, 78, 19), (30, 17, 7), growth.own_rng((seed, 0, 0), (1,)), "built_stone", rough=0.05)
+    cut(lid, (7, 96, 3), "wall_trim", (0, -14, 42))
+    cut(lid, (30, 6, 5), "wall_trim", (0, 30, 42))
     restone(lid, slab)
     if state == "open":
         p.add(shapes.box(78, 198, 2, 0.0), "iron", (0, 0, 75), tint=(0.03, 0.02, 0.03))
@@ -518,10 +520,10 @@ def sarcophagus(seed, state="shut"):
 def bone_pillar(seed, height=400, broken=False):
     """A pillar of skulls, with real ones around its foot."""
     p, rng = Part(f"BonePillar{'Broken' if broken else ''}{seed}"), random.Random(seed + 3650)
-    growth.turned(p, shapes.cylinder(66, 24, 62, 15, 0.2), "wall_trim")
+    built.round_(p, shapes.cylinder(66, 24, 62, 15, 0.2), "wall_trim")
     drum(p, (0, 0), (50, 44), 24, height, 14, "bone_wall", 330 * (1 if seed % 2 else 0.94), dark=0.55, top="bone_wall" if broken else None)
     if not broken:
-        growth.turned(p, shapes.cylinder(58, 20, 66, 15, 0.2), "wall_trim", (0, 0, height))
+        built.round_(p, shapes.cylinder(58, 20, 66, 15, 0.2), "wall_trim", (0, 0, height))
         drum(p, (0, 0), (60, 84), height + 20, height + 90, 14, "bone_wall")
     for k in range(7):
         a = math.tau * k / 7 + rng.uniform(-0.2, 0.2)
@@ -566,10 +568,10 @@ def niche(part, at, width, height, rng, kind=0, yaw=0.0):
     for side in (-1, 1):
         for k in range(3):
             high = (height - width / 2) / 3
-            growth.cut(part, (26, 22, high - 2), "wall_trim", off(-9, side * (width / 2 + 6), high * (k + 0.5)), (0, 0, yaw))
+            cut(part, (26, 22, high - 2), "wall_trim", off(-9, side * (width / 2 + 6), high * (k + 0.5)), (0, 0, yaw))
     for k in range(7):
         a = math.pi * (k + 0.5) / 7
-        growth.cut(part, (26, math.pi * (width / 2 + 8) / 7, 24), "wall_trim", off(-9, math.cos(a) * (width / 2 + 8), height - width / 2 + math.sin(a) * (width / 2 + 8)), (math.degrees(a) - 90, 0, yaw))
+        cut(part, (26, math.pi * (width / 2 + 8) / 7, 24), "wall_trim", off(-9, math.cos(a) * (width / 2 + 8), height - width / 2 + math.sin(a) * (width / 2 + 8)), (math.degrees(a) - 90, 0, yaw))
     who = Part("Who")
     if kind == 0:
         deadkit.lay(who, {"head": (-16, 3, 160), "neck": (-12, 0, 147), "hip": (-8, 0, 90), "elbowL": (-18, -22, 118), "elbowR": (-18, 22, 118), "handL": (-32, -4, 126), "handR": (-32, 5, 122), "kneeL": (-12, -10, 48), "kneeR": (-12, 11, 48), "footL": (-10, -12, 8), "footR": (-10, 13, 8)}, 2, deadkit.HEAP, (0.42, 0.34, 0.36), yaw=rng.uniform(-20, 20), lean=-16)
@@ -587,7 +589,7 @@ def altar():
     for k, (dx, dy) in enumerate(((300, 620), (236, 530), (176, 444))):
         p.add(shapes.box(dx, dy, 20, 0.14), "altar_marble", (18 * k, 0, 10 + k * 20), tint=(1.5, 1.36, 1.5), shift=(0, 0))
         p.add(shapes.box(6, dy - 8, 7, 0.1), "gilded_relief", (18 * k - dx / 2 - 1, 0, 13 + k * 20), shift=(0, 0), tint=GILT)
-    growth.cut(p, (96, 300, 74), "altar_marble", (36, 0, 97), tint=(1.3, 1.16, 1.3))
+    cut(p, (96, 300, 74), "altar_marble", (36, 0, 97), tint=(1.3, 1.16, 1.3))
     p.add(shapes.box(8, 250, 58, 0.06), "gilded_relief", (-14, 0, 98), shift=(0, 0), tint=(1.35, 1.2, 1.0))
     p.add(shapes.box(132, 372, 22, 0.14), "altar_marble", (34, 0, 145), tint=(1.7, 1.45, 1.6), shift=(0.2, 0))
     p.add(shapes.box(138, 378, 7, 0.1), "gilded_relief", (34, 0, 136), shift=(0, 0), tint=GILT)
@@ -596,7 +598,7 @@ def altar():
         first = len(p.faces)
         deadkit.lay(p, {"head": (-36, side * 148, 112), "neck": (-26, side * 146, 104), "hip": (-2, side * 146, 72), "elbowL": (-32, side * 146 - 34, 116), "elbowR": (-32, side * 146 + 34, 116), "handL": (-26, side * 146 - 20, 136), "handR": (-26, side * 146 + 20, 136),
                         "kneeL": (-44, side * 146 - 12, 68), "kneeR": (-44, side * 146 + 12, 68), "footL": (-4, side * 146 - 12, 64), "footR": (-4, side * 146 + 12, 64)}, 2, deadkit.NEAR, droop=60, lean=-20)
-        restone(p, first, tint=(1.0, 0.9, 0.95))
+        restone(p, first, tint=built.shown(1.1, 1.0, 1.0))
         q = Part("Stand")
         forest.merge(q, candelabrum(1, 190))
         forest.merge(p, q, (20, side * 222, 60))

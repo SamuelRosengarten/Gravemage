@@ -11,6 +11,8 @@ import random
 
 import bloodaltar
 import build_layout
+import built_camp
+import built_parts as built
 import courtyard
 import gallowsgate as gate
 import kit
@@ -26,7 +28,7 @@ from kit_siege import CAME, HELD
 from kit_wilds import CRIMSON, FIRE, FLAME, LAMP, blood, moon
 
 CAMERA = dict(wilds.CAMERA)
-MATERIALS = {}  # All of its surfaces are those of the Courtyard, the Gallows Gate and the Blood Altar
+MATERIALS = {"steps": built_camp.STEPS}  # All of its surfaces are those of the Courtyard, the Gallows Gate and the Blood Altar
 ENCOUNTER = {}
 BOX = (0, 0, 6900, 7800)
 FLOORS = wilds.PLACES["wildscastle"]["floors"]
@@ -49,7 +51,7 @@ LOOK = {"Exposure": 0.8, "Fill": 1.8, "Moon": 5.8, "MoonPitch": -50, "MoonYaw": 
         "Haze": 0.008, "HazeColor": [0.03, 0.018, 0.034], "MoonShafts": 2.6, "LightShafts": 5.5, "Lamps": 1.9,
         "Bloom": 1.7, "LensFlare": 0.2, "Vignette": 0.5, "Halos": 1.5, "Motes": 1.4, "MoteColor": [1.0, 0.66, 0.4], "Crows": 1.4,
         "Life": [{"Kind": "Mist", "Count": 12}, {"Kind": "Ash", "Count": 34}, {"Kind": "Leaves", "Count": 9}, {"Kind": "Drips", "Count": 3, "Blood": True}],
-        **openwood.CALM}
+        **openwood.CALM, "Sky": 1.6, "CanopySize": 1300.0, "CanopyOpen": 0.24}
 
 
 def yard(x, y):
@@ -324,6 +326,13 @@ def build():
     planter.taken += [(2400, 2600, 170), (5600, 2100, 170), (1000, 300, 130)]
     for place in (fountain, altar_way, court_way, wall_way, gate_way, coaches, market, barricade, stable, keep, outskirts):
         place(s, planter)
+    # Flagstones that have come up, along the edges of the yard and not where one fights
+    own, spots = random.Random(313), []
+    while len(spots) < 56:
+        x, y = own.uniform(300, 6500), own.uniform(500, 7300)
+        if -170 < edge(x, y) < 40 and yard(x, y) == "floor_flagstone" and all(math.dist((x, y), q) > 120 for q in spots) and wilds._line(x, y, ALTAR_WAY) > 200:
+            spots.append((x, y))
+    built.loose(part(s, "Rubble"), spots, own, built.shown(0.84, 0.83, 0.92))
     openwood.courts(s, planter, 32, FLOORS, edge, lambda x, y: wilds._line(x, y, ALTAR_WAY) > 420 and math.dist((x, y), HEART) > 700, wonders.CASTLE, 8)
     for x, y in ((3300, 3900), (1500, 2600), (3200, 1500)):
         moon(s, x, y, 15, 1100)

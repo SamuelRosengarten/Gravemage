@@ -1,0 +1,20 @@
+# Fog, rain and snow in two places. Written by hand once; rpg.Weather sets it at once.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 12540 32560
+12 rpg.Weather Clear
+16 shot showui filename="@OUT@/road-Clear.png"
+16.6 rpg.Weather Fog
+20.6 shot showui filename="@OUT@/road-Fog.png"
+21.2 rpg.Weather Fall
+25.2 shot showui filename="@OUT@/road-Fall.png"
+25.8 rpg.Teleport 25920 28600
+30.8 rpg.Weather Clear
+34.8 shot showui filename="@OUT@/castle-Clear.png"
+35.4 rpg.Weather Fog
+39.4 shot showui filename="@OUT@/castle-Fog.png"
+40 rpg.Weather Fall
+44 shot showui filename="@OUT@/castle-Fall.png"
+45.6 quit

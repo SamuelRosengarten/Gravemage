@@ -13,6 +13,8 @@ import math
 import random
 
 import blackwood as wood
+import built_camp
+import built_parts as built
 import kit
 import openwood
 import kit_forest as forest
@@ -29,7 +31,7 @@ from kit_siege import CAME, HELD
 
 # Surfaces that the earlier areas do not have
 MATERIALS = {
-    "steps": ["BoulderOld"],
+    "steps": ["BoulderOld", *built_camp.STEPS],
     "painted": {"rutted_mud": (0.85, 1.2, 0.0), "rusted_iron": (0.9, 1.2, 0.0), "scorched_wood": (1.0, 1.3, 0.5)},
     "cutout": {"banner_cloth": 0.0},
     "plain": {},
@@ -170,7 +172,7 @@ LOOK = {"Exposure": 0.72, "Fill": 1.4, "Moon": 5.4, "MoonPitch": -47, "MoonYaw":
         "Wind": [20.0, 62.0, 0.0], "Crows": 2.0, "Sparks": 1.5, "Moths": 0.4,
         "Life": [{"Kind": "Ash", "Count": 44, "Opacity": 0.8}, {"Kind": "Mist", "Count": 16}, {"Kind": "Leaves", "Count": 14, "Color": [0.8, 0.6, 0.45]},
                  {"Kind": "Drips", "Count": 6, "Blood": True, "Area": [-1500, -900, 4000, 3900]}, {"Kind": "Drips", "Count": 3, "Blood": True, "Area": [1500, 6200, 4500, 13000]}],
-        **openwood.CALM}
+        **openwood.CALM, "MoonColor": [1.0, 0.57, 0.29], "CanopySize": 1000.0, "CanopyOpen": 0.4, "Exposure": 0.5, "Fill": 0.38, "Sky": 2.8}
 
 ENCOUNTER = {
     "start": [10, -120],
@@ -588,13 +590,15 @@ def outer_wall(s, planter):
     put = functools.partial(stand, s, planter)
     w, rng = s.part("OuterWall"), random.Random(21)
     x, (south, north) = WALL_X + 45, BREACH
-    kit.wall(w, (x, 6380), (x, south), WALL_HIGH + 175, 90, -175, crenels=True, ruin=0.34)
-    kit.wall(w, (x, 9640), (x, north), WALL_HIGH + 175, 90, -175, crenels=True, ruin=0.4)
+    # The fire behind the breach has blackened its edges, and below the hanged it has run down the stones
+    hung = lambda start: [(abs(y - start), 470, 110, "blood") for y in (6900, 7390, 8480, 8890, 9430) if (y < south) == (start < south)]
+    kit.wall(w, (x, 6380), (x, south), WALL_HIGH + 175, 90, -175, crenels=True, ruin=0.34, marks=[(south - 6380, 330, 330, "soot"), *hung(6380)])
+    kit.wall(w, (x, 9640), (x, north), WALL_HIGH + 175, 90, -175, crenels=True, ruin=0.4, marks=[(9640 - north, 330, 330, "soot"), *hung(9640)])
     siege.round_wall(w, (x + 70, 6230), 210, 620, 16, lambda a: 0.7 + 0.2 * math.sin(math.radians(a * 2)), -175)
     siege.round_wall(w, (x + 70, 9760), 230, 800, 16, None, -175)
     for y in (6650, 7010, 7330, 8430, 8790, 9180):
-        for level, (depth, high) in enumerate(((108, 250), (78, 130), (50, 60))):
-            w.add(kit.stone(depth, 116 - level * 14, high, 0.03), "wall_trim", (WALL_X + 20 - depth / 2, y, -175 + sum((250, 130, 60)[:level]) + high / 2))
+        built.drawn(3)
+        built.buttress(w, (WALL_X + 12, y, -175), [(100, 116, 250), (70, 102, 130), (42, 88, 60)])
     for y in (6830, 7180, 8610, 8990, 9400):
         siege.slit(w, (WALL_X, y, 250), 0, 84)
     # Stones that hit and stayed
@@ -726,6 +730,8 @@ def barbican(s, planter):
             w.add(kit.stone(96 - level % 2 * 12, 108 - level % 2 * 12, 38), "wall_trim", (x, y, 19 + level * 37), (0, 0, rng.uniform(-2, 2)))
     kit.wall(w, (3190, 9930), (3190, 10240), 640, 90, -60)
     siege.slit(w, (3145, 10085, 250), 0, 84)
+    own = random.Random(312)
+    built.loose(w, [(own.choice((2050, 2110, 3380, 3440)) + own.uniform(-20, 20), own.uniform(10330, 12280)) for _ in range(16)] + [(own.uniform(2100, 3400), own.choice((10300, 12270)) + own.uniform(-20, 20)) for _ in range(10)], own)
     siege.rubble_fan(w, (2760, 12330, 0), 330, 330, 110, rng, 46)
     s.block(2420, 2700, 12180, 12420)
     siege.rubble_fan(w, (GATE_X - 70, GATE_Y - 610, 0), 250, 330, 120, rng, 46)

@@ -186,7 +186,7 @@ LOOK = {"Exposure": 0.72, "Fill": 1.45, "Moon": 4.6, "MoonPitch": -50, "MoonYaw"
         # Thick mist on the water, fireflies in the reeds, ash over the village, blood from the stones of the circle
         "Life": [{"Kind": "Mist", "Count": 30}, {"Kind": "Fireflies", "Count": 26, "Color": [0.5, 1.0, 0.6]}, {"Kind": "Ash", "Count": 24, "Opacity": 0.7},
                  {"Kind": "Leaves", "Count": 8}, {"Kind": "Drips", "Count": 5, "Blood": True}],
-        **openwood.CALM}
+        **openwood.CALM, "MoonColor": [1.0, 0.55, 0.28], "CanopyOpen": 0.36, "Exposure": 0.5, "Fill": 0.38, "Sky": 2.6}
 
 ENCOUNTER = {
     "start": [1710, -130],

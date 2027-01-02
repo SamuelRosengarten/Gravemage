@@ -9,6 +9,8 @@ Out over the ditch, on what is left of a sortie bridge, somebody left their ches
 import math
 import random
 
+import built_camp
+import built_parts as built
 import gallowsgate as gate
 import kit
 import openwood
@@ -23,7 +25,7 @@ from kit_siege import CAME, HELD
 from kit_wilds import CRIMSON, FIRE, FLAME, LAMP, blood, moon
 
 CAMERA = dict(wilds.CAMERA)
-MATERIALS = {}  # All of its surfaces are those of the Gallows Gate and the Blood Altar
+MATERIALS = {"steps": built_camp.STEPS}  # All of its surfaces are those of the Gallows Gate and the Blood Altar
 ENCOUNTER = {}
 BOX = (-400, -100, 2300, 8600)
 FLOORS = wilds.PLACES["wildswall"]["floors"]
@@ -41,7 +43,7 @@ LOOK = {"Exposure": 0.8, "Fill": 1.75, "Moon": 5.8, "MoonPitch": -50, "MoonYaw":
         "Haze": 0.008, "HazeColor": [0.026, 0.022, 0.036], "MoonShafts": 2.6, "LightShafts": 5.0, "Lamps": 1.9,
         "Bloom": 1.7, "LensFlare": 0.2, "Vignette": 0.5, "Halos": 1.5, "Motes": 1.6, "MoteColor": [1.0, 0.55, 0.28], "Crows": 2.0,
         "Life": [{"Kind": "Mist", "Count": 14}, {"Kind": "Ash", "Count": 34}, {"Kind": "Drips", "Count": 6, "Blood": True}],
-        **openwood.CALM}
+        **openwood.CALM, "Sky": 2.4, "Fill": 0.35, "Exposure": 0.45, "CanopySize": 1300.0, "CanopyOpen": 0.24}
 
 
 def bare(x, y):
@@ -76,12 +78,15 @@ def wall(s):
     lengths = [(-900, 650), (650, 1900), (1900, 3000), (3000, 4150), (4150, south), (north, 6400), (6400, 7450), (7450, 8420)]
     for i, (a, b) in enumerate(lengths):
         p = s.part(f"Wall{i}")
-        kit.wall(p, (x, a), (x, b), WALL_HIGH + 60, 90, -60, crenels=True, ruin=(0.25, 0.1, 0.14, 0.1, 0.35, 0.3, 0.1, 0.2)[i])
+        kit.wall(p, (x, a), (x, b), WALL_HIGH + 60, 90, -60, crenels=True, ruin=(0.25, 0.1, 0.14, 0.1, 0.35, 0.3, 0.1, 0.2)[i],
+                 # Burnt at the breach and behind the engine, and red below the drains and the hanged
+                 marks=[(y - a, z, r, kind) for y, z, r, kind in ((south, 420, 340, "soot"), (north, 420, 340, "soot"), (3000, 700, 300, "soot"), *((d, 130, 210, "blood") for d in DRAINS), *((h, 560, 120, "blood") for h in (1200, 3400, 4600, 6750, 7150)))
+                        if a - 300 < y < b + 300])
         y = a + 260
         while y < b - 150:
             if min(abs(y - d) for d in DRAINS) > 240 and min(abs(y - t[0]) for t in TOWERS) > 330 and not 2500 < y < 3500:
-                for level, (depth, high) in enumerate(((112, 260), (80, 150), (52, 70))):
-                    p.add(kit.stone(depth, 118 - level * 14, high, 0.03), "wall_trim", (WALL_X + 20 - depth / 2, y, sum((260, 150, 70)[:level]) + high / 2 - 20))
+                built.drawn(3)
+                built.buttress(p, (WALL_X + 12, y, -20), [(104, 118, 260), (72, 104, 150), (44, 90, 70)])
             y += 560
         for y in range(int(a) + 130, int(b) - 100, 420):
             if min(abs(y - d) for d in DRAINS) > 200 and min(abs(y - t[0]) for t in TOWERS) > 300:

@@ -1,0 +1,27 @@
+# Written by looks.py
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 9140 33260
+12 rpg.Look Exposure=0.3
+13.8 shot filename="@OUT@/ford-now.png"
+14.3 rpg.Teleport 17040 45700
+19.3 rpg.Look Exposure=0.3
+21.1 shot filename="@OUT@/heath-now.png"
+21.6 rpg.Teleport 120 200
+26.6 rpg.Look Exposure=0.3
+28.4 shot filename="@OUT@/start-now.png"
+28.9 rpg.Teleport 25920 28600
+33.9 rpg.Look Exposure=0.3
+35.7 shot filename="@OUT@/castle-now.png"
+36.2 rpg.Teleport 21340 10500
+41.2 rpg.Look Exposure=0.3
+43 shot filename="@OUT@/moor-now.png"
+43.5 rpg.Teleport 640 33700
+48.5 rpg.Look Exposure=0.3
+50.3 shot filename="@OUT@/meadow-now.png"
+50.8 rpg.Teleport 8800 31660
+55.8 rpg.Look Exposure=0.3
+57.6 shot filename="@OUT@/broodmother-now.png"
+59.1 quit

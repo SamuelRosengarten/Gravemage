@@ -24,6 +24,7 @@ import build_layout
 import deadkit
 import kit
 import kit_ground
+import kit_nature
 import openwood
 import rpg_blender
 import rpg_mesh as shapes
@@ -205,7 +206,9 @@ def export(name, module, stage, out):
         rpg_blender.export(out / f"{mesh}.fbx", [item], triangles=part.name.startswith("Ground"))
         meshes.append({"name": part.name, "materials": sorted(set(part.materials)), "prop": part.name in stage.props})
     (out / "manifest.json").write_text(json.dumps(meshes, indent="\t"))
-    (out / "materials.json").write_text(json.dumps(getattr(module, "MATERIALS", {}), indent="\t"))
+    # The nature of kit_nature.py stands in every stage, and gets its steps for the distance in all of them
+    own = getattr(module, "MATERIALS", {})
+    (out / "materials.json").write_text(json.dumps({**own, "steps": sorted({*own.get("steps", []), *kit_nature.STEPS})}, indent="\t"))
     layout = build_layout.layout(module, stage)
     build_layout.report(name, layout)
     data = build_layout.write(name, layout)

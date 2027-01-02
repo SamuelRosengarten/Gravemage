@@ -593,7 +593,7 @@ void URPGWardrobeComponent::HideObstacles()
 	}
 	const FVector Feet = Visual->GetComponentLocation();
 	// From the near plane to the back of the body. What is lower than the knees may stay: grass, rubble and the dead.
-	const FBox Space(Feet + FVector(-Margin - 15.0, -62.0, 34.0), Feet + FVector(34.0, 62.0, 182.0));
+	const FBox Space(Feet + FVector(-Margin - 15.0, -125.0, 34.0), Feet + FVector(34.0, 125.0, 215.0));
 	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
 	{
 		UStaticMeshComponent* Mesh = *It;

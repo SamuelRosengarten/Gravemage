@@ -72,16 +72,8 @@ def hanging(part, material, corners, rng, rows=5, columns=5, belly=16, repeat=1)
 
 def reeds(seed, width=150, height=150):
     """A thicket of reeds, a few cards deep. Hides what is behind it up to its height."""
-    p, rng = Part(f"Reeds{seed}"), random.Random(seed + 1000)
-    count = max(3, round(width / 32))
-    for i in range(count):
-        y = -width / 2 + width * (i + 0.5) / count + rng.uniform(-10, 10)
-        h = height * rng.uniform(0.72, 1.12) * (1.08 - 0.5 * abs(y / width))
-        x, wide, yaw, lean = rng.uniform(-34, 34), h * rng.uniform(0.75, 1.0) * rng.choice((-1, 1)), rng.uniform(-24, 24), rng.uniform(-4, 14)
-        # Blades bow over, a young row stands in front, and the foot of the thicket is dark
-        growth.bent_card(p, "reeds", (x, y, -14), h * 1.03, 0, lean - 4, yaw, 0.5, 1.0, 0.16, aspect=wide / h, rows=4, root=0)
-        growth.bent_card(p, "reeds", (x - 16, y + 13 * (1 if i % 2 else -1), -14), h * 0.66, (9 if i % 2 else -9), lean - 9, -yaw, 0.55, 1.05, -0.1, aspect=-wide / h * 1.1, rows=3, root=0)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.reeds(seed, width, height)
 
 
 def wattle(seed, length=200, height=34):
@@ -105,13 +97,8 @@ def wattle(seed, length=200, height=34):
 
 def bank_stone(seed, size=62):
     """Pale stones half in the water, which mark the edge."""
-    p, rng = Part(f"BankStone{seed}"), random.Random(seed + 1040)
-    for i in range(4):
-        s = size * rng.uniform(0.45, 1.0)
-        at = (rng.uniform(-24, 30), (i - 1.5) * size * 0.8, rng.uniform(-24, -4))
-        shade = lambda z, s=s: 0.4 + 0.6 * min(1.0, max(0.0, (z + s * 0.5) / s))
-        p.add(shapes.rock(s * 0.8, s, s * 0.62, seed * 11 + i, 0.2, 9, 6), "cliff_rock", at, (0, 0, rng.uniform(0, 360)), shade=shade, tint=(1.0, 0.94, 0.98))
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.bank_stone(seed, size)
 
 
 def step_stone(seed, size=118):
@@ -717,3 +704,6 @@ def gallows(seed, width=420, height=400):
         if (i + seed) % 4 != 1:
             forest.merge(p, forest.hanged(seed * 4 + i, 36 + 22 * (i * 2 % 3)), (0, -width * 0.36 + i * width * 0.24, height - 4), rng.uniform(-30, 30))
     return p
+
+
+from built_camp import duckboard  # noqa: E402,F401  the new model under the old name

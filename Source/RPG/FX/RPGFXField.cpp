@@ -1378,6 +1378,8 @@ namespace RPGFXAmbient
 		case ERPGFXAmbient::Mist: return 9.f;
 		case ERPGFXAmbient::Sparks: return 1.1f;
 		case ERPGFXAmbient::Moths: return 6.f;
+		case ERPGFXAmbient::Rain: return 0.42f;
+		case ERPGFXAmbient::Snow: return 7.f;
 		default: return 7.f;
 		}
 	}
@@ -1430,6 +1432,11 @@ void ARPGFXField::RemoveAmbient(int32 Id)
 		}
 	}
 	Ambients.RemoveAll([Id](const FAmbient& Ambient) { return Ambient.Id == Id; });
+}
+
+bool ARPGFXField::HasAmbient(int32 Id) const
+{
+	return Ambients.ContainsByPredicate([Id](const FAmbient& Ambient) { return Ambient.Id == Id; });
 }
 
 void ARPGFXField::ClearAmbient()
@@ -1596,6 +1603,38 @@ void ARPGFXField::SpawnAmbient(const FRPGFXAmbientArea& Area, bool bPartWay)
 		Sprite.FadeOut = 1.5f;
 		break;
 	}
+
+	case ERPGFXAmbient::Rain:
+		// The mote fills only a small part of its frame
+		Ramp = ERPGFXRamp::White;
+		Sprite.Sheet = ERPGFXSheet::Ember;
+		Sprite.SetFrames(2, 1);
+		Sprite.SizeStart = Sprite.SizeEnd = FVector2f(FMath::FRandRange(150.f, 240.f), 15.f) * Area.Scale;
+		Sprite.Velocity = Area.Wind * 4.0 - FVector(0.0, 0.0, FMath::FRandRange(1500.f, 1900.f));
+		Sprite.Heading = Sprite.Velocity;
+		Sprite.bStretched = true;
+		Sprite.Glow = 0.6f;
+		Sprite.Cover = 0.3f;
+		Sprite.Opacity = 0.5f * Area.Opacity;
+		Sprite.FadeIn = 0.05f;
+		Sprite.FadeOut = 0.08f;
+		break;
+
+	case ERPGFXAmbient::Snow:
+		Ramp = ERPGFXRamp::White;
+		Sprite.Sheet = ERPGFXSheet::Ember;
+		Sprite.SetFrames(FMath::RandBool() ? 2 : 10, 1);
+		Sprite.SetSize(FMath::FRandRange(20.f, 38.f) * Area.Scale);
+		Sprite.Velocity = Area.Wind * FMath::FRandRange(0.9f, 2.2f) - FVector(0.0, 0.0, FMath::FRandRange(55.f, 95.f));
+		Sprite.bLands = true;
+		Sprite.Sway = FVector(FMath::FRandRange(-18.f, 18.f), FMath::FRandRange(-22.f, 22.f), 0.f);
+		Sprite.SwayRate = FMath::FRandRange(0.6f, 1.5f);
+		Sprite.Glow = 0.5f;
+		Sprite.Cover = 0.6f;
+		Sprite.Opacity = 0.8f * Area.Opacity;
+		Sprite.FadeIn = 0.8f;
+		Sprite.FadeOut = 1.2f;
+		break;
 
 	case ERPGFXAmbient::Fireflies:
 	{

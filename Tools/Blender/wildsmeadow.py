@@ -41,7 +41,7 @@ smooth, wave = openwood.smooth, openwood._wave
 AT = openwood.AT["wildsmeadow"]
 BELL = (0.55, 0.5, 1.0)
 
-LOOK = {**openwood.CALM, "HazeColor": [0.02, 0.036, 0.06], "Haze": 0.015, "MoteColor": [0.75, 0.72, 1.0], "Motes": 4.0,
+LOOK = {**openwood.CALM, "MoonColor": [1.0, 0.74, 0.44], "CanopyOpen": 0.17, "CanopySize": 1000.0, "Moon": 28.0, "Saturation": 0.78, "Haze": 0.015, "MoteColor": [0.75, 0.72, 1.0], "Motes": 4.0,
         "Life": [{"Kind": "Mist", "Count": 26}, {"Kind": "Fireflies", "Count": 70, "Color": [0.72, 0.68, 1.0]}]}
 
 HART = (5650, 4800)

@@ -47,7 +47,7 @@ LOOK = {"Exposure": 0.8, "Fill": 1.75, "Moon": 5.8, "MoonPitch": -50, "MoonYaw":
         "Bloom": 1.7, "LensFlare": 0.2, "Vignette": 0.5, "Halos": 1.5, "Motes": 1.1, "MoteColor": [1.0, 0.7, 0.45], "Crows": 2.6,
         "Wind": [40.0, 22.0, 0.0],
         "Life": [{"Kind": "Mist", "Count": 12}, {"Kind": "Ash", "Count": 36}, {"Kind": "Leaves", "Count": 8}],
-        **openwood.CALM}
+        **openwood.CALM, "MoonColor": [1.0, 0.58, 0.3]}
 
 
 def bare(x, y):

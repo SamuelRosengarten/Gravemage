@@ -32,6 +32,7 @@ Compression, Blend = unreal.TextureCompressionSettings, unreal.BlendMode
 PAINTED = {
     "floor_flagstone": (0.8, 1.2, 0.0), "wall_brick": (1.0, 1.3, 0.0), "wall_trim": (1.0, 1.1, 0.0), "roof_tiles": (0.9, 1.3, 0.0),
     "wood_planks": (1.0, 1.0, 0.0), "cliff_rock": (1.0, 1.4, 0.0), "ground_grass": (1.0, 1.0, 0.0), "bark_leaves": (1.0, 1.0, 0.0),
+    "built_stone": (1.0, 1.1, 0.0), "built_timber": (1.0, 1.0, 0.0), "built_iron": (1.0, 1.0, 0.0), "built_canvas": (1.0, 0.9, 0.0), "built_moss": (1.0, 1.0, 0.0),
 }
 CUTOUTS = {"decal_ivy": 0.0, "window_stained": 1.8, "door_wood": 0.0, "plants": 0.0, "plants_glow": 0.55, "pine_bough": 0.0}
 # Surfaces that use the painting of another one
@@ -66,11 +67,13 @@ WIND = {
     "banner_cloth": {"Flutter": 5.0, "Lay": 6.0, "Hang": 1.0},
     "woven_blood": TREE, "blood_thread": TREE,
     "old_bark": TREE, "cap_skin": {"Bend": 4.0}, "leaf_mass": {**TREE, "Flutter": 3.5, "Lay": 3.0, "Yield": 0.0}, "undergrowth": PLANT,
+    "grove_leaf": {"Flutter": 3.0, "Lay": 2.0}, "grove_herb": PLANT,
 }
 # How wet a surface is. Damp: darkness and sheen in changing patches. Puddles: the share of level ground that is under water.
 # Follow: how closely the water keeps to the joints of the painting. Pool: the colour of the water. Patch: how much the ground shifts between cold and warm. Shade: how much its hollows darken.
 WATER, RED_WATER = (0.02, 0.026, 0.038), (0.065, 0.006, 0.010)
 WET = {
+    "built_stone": {"Damp": 0.5, "Patch": 0.25, "Shade": 0.3},
     "floor_flagstone": {"Calm": 0.35, "NormalStrength": 0.7, "Specular": 0.3, "Damp": 0.62, "Puddles": 0.05, "Follow": 0.3, "Patch": 0.5, "Shade": 0.5, "Pool": WATER}, "forest_road": {"Calm": 0.35, "NormalStrength": 0.5, "Specular": 0.2, "Damp": 0.4, "Puddles": 0.02, "Follow": 0.28, "Patch": 0.18, "Shade": 0.35, "Pool": RED_WATER},
     "forest_floor": {"Calm": 0.3, "NormalStrength": 0.45, "Specular": 0.2, "Damp": 0.35, "Puddles": 0.025, "Patch": 0.22, "Shade": 0.4, "Pool": WATER}, "ground_grass": {"Calm": 0.45, "Specular": 0.25, "Damp": 0.4, "Puddles": 0.04, "Patch": 0.8, "Shade": 0.5, "Pool": WATER},
     "swamp_mud": {"Calm": 0.66, "Specular": 0.3, "Damp": 0.7, "Puddles": 0.1, "Patch": 0.25, "Shade": 0.45, "Pool": RED_WATER}, "wet_planks": {"Calm": 0.25, "Specular": 0.3, "Damp": 0.8, "Puddles": 0.04, "Follow": 0.25, "Patch": 0.3, "Shade": 0.3, "Pool": RED_WATER},
@@ -83,7 +86,8 @@ WET = {
 DEAD = "TheDead"
 # Differs from the defaults of the masters
 EXTRA = {"decal_blood": {"Roughness": 0.13}, "glow_cap": {"Painted": 1.0}, "leaf_spray": {"Upward": 0.62, "Through": 1.1}, "pine_bough": {"Upward": 0.6, "Through": 1.0},
-         "leaf_mass": {"Upward": 0.5, "Through": 1.0, "Calm": 0.0, "Roughness": 0.7}, "undergrowth": {"Upward": 0.7, "Through": 0.8, "Calm": 0.0, "Roughness": 0.75}}
+         "leaf_mass": {"Upward": 0.5, "Through": 1.0, "Calm": 0.0, "Roughness": 0.7}, "undergrowth": {"Upward": 0.7, "Through": 0.8, "Calm": 0.0, "Roughness": 0.75},
+         "grove_leaf": {"Upward": 0.35, "Through": 1.0, "Calm": 0.0, "Roughness": 0.75}, "grove_herb": {"Upward": 0.5, "Through": 0.8, "Calm": 0.0, "Roughness": 0.75}}
 
 
 def import_textures(names=None):
@@ -172,15 +176,20 @@ def local(g):
 
 
 def stage_values():
-    """What the game tells all materials. Player is the place of the player, and its fourth number how near plants make way."""
+    """What the game tells all materials. Player is the place of the player, and its fourth number how near plants make way.
+
+    Weather is how wet it is, how much snow lies, and above which height."""
     path = f"{MATERIALS}/MPC_Stage"
-    if assets.does_asset_exist(path):
-        return assets.load_asset(path)
-    item = tools.create_asset("MPC_Stage", MATERIALS, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    player = unreal.CollectionVectorParameter()
-    player.set_editor_property("parameter_name", "Player")
-    player.set_editor_property("default_value", unreal.LinearColor(0, 0, -100000, 0))
-    item.set_editor_property("vector_parameters", [player])
+    item = assets.load_asset(path) if assets.does_asset_exist(path) else tools.create_asset("MPC_Stage", MATERIALS, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    known = list(item.get_editor_property("vector_parameters"))
+    names = [str(p.get_editor_property("parameter_name")) for p in known]
+    for name, value in (("Player", (0, 0, -100000, 0)), ("Weather", (0, 0, 1500, 0))):
+        if name not in names:
+            entry = unreal.CollectionVectorParameter()
+            entry.set_editor_property("parameter_name", name)
+            entry.set_editor_property("default_value", unreal.LinearColor(*value))
+            known.append(entry)
+    item.set_editor_property("vector_parameters", known)
     assets.save_loaded_asset(item, False)
     return item
 
@@ -295,6 +304,41 @@ return normalize(float3(Slope, lerp(Painted.z, 1.0, Water.x)));
 WET_ROUGHNESS = "return lerp(lerp(Rough, min(Rough, max(0.42, Rough * 0.62)), Water.y), 0.035, Water.x);"
 
 
+# Weather.x is how wet it is, y how much snow lies, z the height above which it stays. Up is how much a face looks up.
+WEATHER = """
+float2 Q = P.xy * 0.011;
+float Patches = 0.5 + 0.25 * sin(Q.x + 1.7 * sin(Q.y * 0.83)) + 0.25 * sin(Q.y * 1.31 + 1.3 * sin(Q.x * 0.71 + 2.0));
+float Fine = 0.0;
+for (int Octave = 0; Octave < 2; ++Octave)
+{
+    float2 R = P.xy / (Octave == 0 ? 62.0 : 19.0);
+    float2 I = floor(R), F = R - I;
+    F = F * F * (3.0 - 2.0 * F);
+    float4 H = frac(sin(float4(dot(I, float2(12.99, 78.23)), dot(I + float2(1, 0), float2(12.99, 78.23)), dot(I + float2(0, 1), float2(12.99, 78.23)), dot(I + 1.0, float2(12.99, 78.23)))) * 4375.85);
+    Fine += lerp(lerp(H.x, H.y, F.x), lerp(H.z, H.w, F.x), F.y) * (Octave == 0 ? 0.65 : 0.35);
+}
+float Lies = Weather.y * smoothstep(Weather.z - 250.0, Weather.z + 350.0, P.z + Patches * 260.0);
+float Snow = smoothstep(0.70, 0.90, saturate(Up) * 0.55 + Patches * 0.36 + Fine * 0.26 + (Lies - 1.0) * 0.9) * step(0.01, Lies);
+float Wet = Weather.x * (1.0 - Snow) * saturate(Up * 0.55 + 0.45);
+"""
+WEATHER_COLOR = WEATHER + """
+float3 Soaked = Base * lerp(1.0, 0.66, Wet * Takes);
+return lerp(Soaked, float3(0.20, 0.235, 0.29) * (0.82 + 0.36 * Fine * Patches), Snow * Takes);
+"""
+# Above 0.4, as all damp ground: only real water pays for reflections
+WEATHER_ROUGHNESS = WEATHER + "return lerp(lerp(Rough, min(Rough, 0.41), Wet * Takes), 0.78, Snow * Takes);"
+
+
+def weather(g):
+    return g.node("CollectionParameter", collection=stage_values(), parameter_name="Weather")
+
+
+def out_of_doors(g, base, rough, takes=1.0):
+    """Colour and roughness in the weather of the moment."""
+    shared = {"P": world(g), "Up": g.node("ComponentMask", {"": g.node("VertexNormalWS")}, r=False, g=False, b=True, a=False), "Weather": weather(g), "Takes": g.scalar("TakesWeather", takes)}
+    return code_node(g, "WeatherColor", WEATHER_COLOR, {"Base": base, **shared}), code_node(g, "WeatherRoughness", WEATHER_ROUGHNESS, {"Rough": rough, **shared}, ONE)
+
+
 def soaked(t):
     """A painted surface out in this weather: puddles that mirror fires and the moon, damp rims, and rough stone where it has dried."""
     g = Graph("M_PaintedWet", MATERIALS)
@@ -315,14 +359,15 @@ def soaked(t):
     large, small = noise(1500.0), noise(330.0)
     up = g.node("ComponentMask", {"": g.node("VertexNormalWS")}, r=False, g=False, b=True, a=False)
     water = code_node(g, "Wet", WET_CODE, {"P": place, "Up": up, "Height": (masks, "B"), "Large": (large, "RGB"), "Small": (small, "RGB"), "Time": clock,
-                                           "Damp": g.scalar("Damp", 0.5), "Puddles": g.scalar("Puddles", 0.0), "Follow": g.scalar("Follow", 0.09)}, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+                                           "Damp": g.scalar("Damp", 0.5), "Puddles": g.node("Add", {"A": g.scalar("Puddles", 0.0), "B": g.times(g.node("ComponentMask", {"": weather(g)}, r=True, g=False, b=False, a=False), 0.07)}), "Follow": g.scalar("Follow", 0.09)}, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
     pool = g.node("ComponentMask", {"": water}, r=True, g=False, b=False, a=False)
     color = code_node(g, "WetColor", WET_COLOR, {"Base": base, "Height": (masks, "B"), "Large": (large, "RGB"), "Water": water, "Shade": g.scalar("Shade", 0.4), "Patch": g.scalar("Patch", 0.4),
                                                  "Pool": g.node("VectorParameter", parameter_name="Pool", default_value=unreal.LinearColor(*WATER, 1.0))})
     dry = g.node("Saturate", {"": g.times((masks, "G"), g.scalar("RoughnessScale", 1.0))})
+    color, rough = out_of_doors(g, color, code_node(g, "WetRoughness", WET_ROUGHNESS, {"Rough": dry, "Water": water}, ONE))
     g.finish({
         Output.MP_BASE_COLOR: color,
-        Output.MP_ROUGHNESS: code_node(g, "WetRoughness", WET_ROUGHNESS, {"Rough": dry, "Water": water}, ONE),
+        Output.MP_ROUGHNESS: rough,
         # Real water mirrors so little from here that nobody would see it at night. This is the painter's water.
         Output.MP_METALLIC: g.times(pool, g.scalar("Mirror", 0.06)),
         Output.MP_AMBIENT_OCCLUSION: g.node("Max", {"A": (masks, "R"), "B": pool}),
@@ -343,9 +388,10 @@ def painted(t, name="M_Painted", moving=False):
     strength = g.scalar("NormalStrength", 1.0)
     flat = g.times(g.node("ComponentMask", {"": (normal, "RGB")}, r=True, g=True, b=False, a=False), strength)
     up = g.node("ComponentMask", {"": (normal, "RGB")}, r=False, g=False, b=True, a=False)
+    color, rough = out_of_doors(g, base, g.node("Saturate", {"": g.times((masks, "G"), g.scalar("RoughnessScale", 1.0))}))
     g.finish({
-        Output.MP_BASE_COLOR: base,
-        Output.MP_ROUGHNESS: g.node("Saturate", {"": g.times((masks, "G"), g.scalar("RoughnessScale", 1.0))}),
+        Output.MP_BASE_COLOR: color,
+        Output.MP_ROUGHNESS: rough,
         Output.MP_AMBIENT_OCCLUSION: (masks, "R"),
         Output.MP_SPECULAR: g.scalar("Specular", 0.45),
         Output.MP_NORMAL: g.node("Normalize", {"VectorInput": g.node("AppendVector", {"A": flat, "B": up})}),
@@ -444,11 +490,13 @@ def plant(t, name="M_Plant"):
         "ToneLow": vector("ToneLow", (0.62, 0.7, 0.86)), "ToneHigh": vector("ToneHigh", (1.35, 1.12, 0.9)), "Chance": g.node("PerInstanceRandom"), "Calm": g.scalar("Calm", 1.0),
     })
     tip = code_node(g, "Tip", PLANT_TIP, {"UV": g.node("TextureCoordinate"), "L": local(g), "Hang": g.scalar("Hang", 0.0), "ByHeight": g.scalar("ByHeight", 0.0)}, ONE)
+    dry = base
+    base, rough = out_of_doors(g, base, g.scalar("Roughness", 0.62), 0.85)
     normal = code_node(g, "PlantNormal", PLANT_NORMAL, {"Face": g.node("VertexNormalWS"), "Sign": g.node("TwoSidedSign"), "Upward": g.scalar("Upward", 0.35)})
     g.finish({
         Output.MP_BASE_COLOR: base,
-        Output.MP_SUBSURFACE_COLOR: g.times(base, g.scalar("Through", 0.7)),
-        Output.MP_ROUGHNESS: g.scalar("Roughness", 0.62),
+        Output.MP_SUBSURFACE_COLOR: g.times(dry, g.scalar("Through", 0.7)),
+        Output.MP_ROUGHNESS: rough,
         Output.MP_SPECULAR: g.scalar("Specular", 0.3),
         Output.MP_NORMAL: normal,
         Output.MP_OPACITY_MASK: g.node("Multiply", {"A": (picture, "A"), "B": see_through(g)}),
@@ -468,7 +516,8 @@ High = lerp(High, LitterM.b, OverL);
 float OverS = smoothstep(0.0, 0.12, Weight.g * 1.7 - 0.5 + (MossM.b - 0.5) * 0.5 - (High - 0.5) * 0.6);
 High = lerp(High, MossM.b, OverS);
 // Alpha is 0.5 where it is dry, and runs up to 1 under water and down to 0 under blood.
-float Level = abs(Corner.a * 2.0 - 1.0);
+// In the rain every hollow fills a little.
+float Level = max(abs(Corner.a * 2.0 - 1.0), Weather.x * 0.22);
 float Depth = Level * 1.5 - High * 1.35 - 0.1;
 return float4(OverL, OverS, Depth, Level);
 """
@@ -513,15 +562,16 @@ def clearing_ground(t, layers, name="M_Clearing"):
     wide = g.node("TextureCoordinate", u_tiling=first / 1500.0, v_tiling=first / 1500.0)
     large = (g.node("TextureSample", {"UVs": wide}, texture=t["T_weather_M"], sampler_type=kinds["M"]), "RGB")
     corner = code_node(g, "Corner", "return float4(RGB, A);", {"RGB": g.node("VertexColor"), "A": (g.node("VertexColor"), "A")}, four)
-    blend = code_node(g, "ClearingBlend", CLEARING_BLEND, {"Corner": corner, "EarthM": pictures["EM"], "LitterM": pictures["LM"], "MossM": pictures["SM"]}, four)
+    blend = code_node(g, "ClearingBlend", CLEARING_BLEND, {"Corner": corner, "EarthM": pictures["EM"], "LitterM": pictures["LM"], "MossM": pictures["SM"], "Weather": weather(g)}, four)
     vector = lambda key, value: g.node("VectorParameter", parameter_name=key, default_value=unreal.LinearColor(*value, 1.0))
     color = code_node(g, "ClearingColor", CLEARING_COLOR, {
         "Corner": corner, "Blend": blend, "Earth": pictures["ED"], "Litter": pictures["LD"], "Moss": pictures["SD"], "Large": large, "Patch": g.scalar("Patch", 0.55), "Color": g.color((1, 1, 1)),
         "Water": vector("Water", (0.016, 0.024, 0.034)), "Thin": vector("BloodThin", (0.22, 0.008, 0.008)), "Thick": vector("BloodThick", (0.075, 0.002, 0.004))})
     surface = code_node(g, "ClearingSurface", CLEARING_SURFACE, {"Blend": blend, "Earth": pictures["EM"], "Litter": pictures["LM"], "Moss": pictures["SM"]}, two)
+    color, rough = out_of_doors(g, color, g.node("ComponentMask", {"": surface}, r=True, g=False, b=False, a=False))
     g.finish({
         Output.MP_BASE_COLOR: color,
-        Output.MP_ROUGHNESS: g.node("ComponentMask", {"": surface}, r=True, g=False, b=False, a=False),
+        Output.MP_ROUGHNESS: rough,
         Output.MP_AMBIENT_OCCLUSION: g.node("ComponentMask", {"": surface}, r=False, g=True, b=False, a=False),
         Output.MP_SPECULAR: g.scalar("Specular", 0.35),
         Output.MP_NORMAL: code_node(g, "ClearingNormal", CLEARING_NORMAL, {"Blend": blend, "Earth": pictures["EN"], "Litter": pictures["LN"], "Moss": pictures["SN"], "Strength": g.scalar("NormalStrength", 1.0)}),

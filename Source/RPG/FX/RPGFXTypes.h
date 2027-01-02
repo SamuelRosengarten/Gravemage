@@ -139,7 +139,11 @@ enum class ERPGFXAmbient : uint8
 	/** Circle around a lamp. */
 	Moths,
 	/** Sit where they are put until somebody comes close or Startle is called. */
-	Crows
+	Crows,
+	/** Thin streaks that fall fast. Their rings on the ground are Drips. */
+	Rain,
+	/** Flakes that take their time, and lie for a moment. */
+	Snow
 };
 
 /** A box that keeps Count sprites alive. */

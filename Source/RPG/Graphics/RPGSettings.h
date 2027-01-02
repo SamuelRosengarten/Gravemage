@@ -49,6 +49,9 @@ public:
 	static TArray<FText> GetDamageNumberNames();
 	/** The plugins are optional, see docs/UPSCALERS.md. */
 	static bool IsUpscalerAvailable(int32 Index);
+
+	/** This copy came with the DLSS plugin, whose licence asks for the name of NVIDIA on the title screen and in the credits. */
+	static bool HasDlss();
 	/** The one in use, never INDEX_NONE. */
 	int32 GetUpscaler() const;
 

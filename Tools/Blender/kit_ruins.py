@@ -4,11 +4,11 @@ fences of those who came after. Plain Python, no bpy. Made after docs/art/target
 import math
 import random
 
+import built_parts as built
 import growth
-import rpg_mesh as shapes
 from kit import Part
 
-STONE = (1.0, 0.94, 0.84)
+STONE = built.ABBEY
 COURSE = 39.0
 
 
@@ -21,7 +21,7 @@ def _wall(p, rng, y0, y1, top, thick, holes=(), x=0.0, base=-14.0):
                 return False
         return True
 
-    row, z = 0, base
+    row, z, crown = 0, base, []
     while z < 900:
         y, any_stone = y0 - (row % 2) * 34, False
         while y < y1:
@@ -37,11 +37,19 @@ def _wall(p, rng, y0, y1, top, thick, holes=(), x=0.0, base=-14.0):
             deep = thick * rng.uniform(0.93, 1.06)
             low = growth.clamp((z - base) / 120)
             tint = tuple(c * (0.62 + 0.38 * low) * (0.9 if near_top else 1.0) for c in STONE)
-            growth.ashlar(p, (deep, 2 * half - 2.2, COURSE - 1.8), (x + rng.uniform(-2.5, 2.5), middle, z + COURSE / 2), (tilt, rng.uniform(-1, 1), rng.uniform(-1.2, 1.2)), rng, tint=tint, chips=3 if near_top else 1)
+            out = rng.choice((0, 0, 0, 3, 6, -4)) + rng.uniform(-1.5, 1.5)
+            built.block(p, (deep, 2 * half - 1.6, COURSE - 1.4), (x - out, middle, z + COURSE / 2), (tilt, rng.uniform(-1, 1), rng.uniform(-1.2, 1.2)), rng, tint, 2 if near_top else 1, near_top, foot=False)
+            crown = [c for c in crown if abs(c[0] - middle) > (c[1] + half) * 0.6] + [(middle, half, z + COURSE, deep)]
         if not any_stone and z > 60:
             break
         z += COURSE
         row += 1
+    # Moss lies on what is open to the rain, and ivy hangs from it
+    for middle, half, h, deep in crown:
+        if rng.random() < 0.6:
+            built.cushion(p, lambda a, b, c, m=middle, h=h, d=deep: (x - d / 2 + a, m + b, h - 1.5 + c), half * 1.9, deep * rng.uniform(0.5, 0.98), rng, 5, rng.choice((0, 10, 18)))
+        if rng.random() < 0.3 and h > 90 and not any(abs(middle - m) < w + 50 for m, w, _ in holes):
+            built.ivy(p, lambda a, b, c: (x - thick / 2 - 4 - c, a, b), middle, h + 2, h * rng.uniform(0.4, 0.9), half * 2.2, rng, rng.randint(40, 80))
 
 
 def _arch(p, rng, middle, half, spring, thick, count, deep=46, x=0.0, lost=()):
@@ -52,7 +60,7 @@ def _arch(p, rng, middle, half, spring, thick, count, deep=46, x=0.0, lost=()):
         a = math.pi * (i + 0.5) / count
         r = half + deep / 2
         wide = math.pi * r / count - 2
-        growth.ashlar(p, (thick * rng.uniform(1.04, 1.1), wide, deep * rng.uniform(0.94, 1.08)), (x, middle + math.cos(a) * r, spring + math.sin(a) * r), (math.degrees(a) - 90, 0, 0), rng, tint=STONE, chips=1)
+        built.block(p, (thick * rng.uniform(1.04, 1.1), wide, deep * rng.uniform(0.94, 1.08)), (x, middle + math.cos(a) * r, spring + math.sin(a) * r), (math.degrees(a) - 90, 0, 0), rng, STONE, 1, True)
 
 
 def _pier(p, rng, middle, width, height, thick, x=0.0):
@@ -63,11 +71,10 @@ def _pier(p, rng, middle, width, height, thick, x=0.0):
         grow = 1.22 if row == 0 else 1.0
         for side in ((-1, 1) if row % 2 and width > 84 else (0,)):
             long = width * grow / (2 if side else 1)
-            growth.ashlar(p, (thick * grow, long - 2, size - 2), (x + rng.uniform(-1.5, 1.5), middle + side * long / 2, z + size / 2), (rng.uniform(-0.6, 0.6), 0, rng.uniform(-1, 1)), rng,
-                          tint=tuple(c * (0.66 + 0.34 * growth.clamp(z / 120)) for c in STONE), chips=1)
+            built.block(p, (thick * grow, long - 2, size - 2), (x + rng.uniform(-1.5, 1.5), middle + side * long / 2, z + size / 2), (rng.uniform(-0.6, 0.6), 0, rng.uniform(-1, 1)), rng, tuple(c * (0.66 + 0.34 * growth.clamp(z / 120)) for c in STONE), 1, foot=False)
         z += size
         row += 1
-    growth.ashlar(p, (thick * 1.16, width * 1.16, 20), (x, middle, z + 9), (0, 0, 0), rng, tint=STONE, chips=2)
+    built.block(p, (thick * 1.16, width * 1.16, 20), (x, middle, z + 9), (0, 0, 0), rng, STONE, 2, True)
     return z + 19
 
 
@@ -75,8 +82,7 @@ def _fallen(p, rng, spots, spread):
     for x, y in spots:
         for _ in range(rng.randint(3, 6)):
             size = (rng.uniform(34, 62), rng.uniform(44, 84), rng.uniform(28, 40))
-            growth.ashlar(p, size, (x + rng.uniform(-spread, spread), y + rng.uniform(-spread, spread), size[2] * rng.uniform(0.18, 0.5)), (rng.uniform(-22, 22), rng.uniform(-22, 22), rng.uniform(0, 360)), rng,
-                          tint=tuple(c * 0.8 for c in STONE), chips=3)
+            built.block(p, size, (x + rng.uniform(-spread, spread), y + rng.uniform(-spread, spread), size[2] * rng.uniform(0.18, 0.5)), (rng.uniform(-22, 22), rng.uniform(-22, 22), rng.uniform(0, 360)), rng, tuple(c * 0.8 for c in STONE), 3, foot=False)
 
 
 def great_arch(seed=1):
@@ -123,16 +129,5 @@ def broken_pillar(seed, height=260):
 def fence(seed, length=330):
     """Posts and rails along Y, that somebody once kept in order."""
     p, rng = Part(f"Fence{seed}"), random.Random(seed * 11 + 2)
-    wood, posts = (0.86, 0.66, 0.5), 3
-    step = length / (posts - 1)
-    lean = [rng.uniform(-5, 5) for _ in range(posts)]
-    for i in range(posts):
-        y = -length / 2 + i * step
-        growth.plank(p, (17, 17, 128 + rng.uniform(-8, 10)), (0, y, 52), (lean[i], rng.uniform(-4, 4), rng.uniform(-8, 8)), rng, wood, split_end=0.1)
-    for i in range(posts - 1):
-        for z in (44, 86):
-            if rng.random() < 0.1:
-                continue
-            y = -length / 2 + (i + 0.5) * step
-            growth.plank(p, (7, step + 26, 15), (-10, y, z + rng.uniform(-4, 4)), (rng.uniform(-3, 3), 0, rng.uniform(-1.5, 1.5)), rng, wood, steps=4)
+    built.rails(p, rng, length, 3)
     return p
