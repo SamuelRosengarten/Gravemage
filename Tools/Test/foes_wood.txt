@@ -1,0 +1,25 @@
+# Everybody of the Blackwood makes every attack once, and a camp is asked to take turns. The log must say, each with "Combat:":
+#   ThornWolf begins Snap, begins Leap, begins FalseLeap and "only meant to frighten", begins HeelBite
+#   Slime begins Lunge, Hop, Swell (0.45 s held), Ooze      SporeShroom begins Spores, HighSpores, Burst, QuickSpore
+#   and "strikes with" or "shoots with" after each of them, at least 0.50 s later
+#   Never more than two of "begins" between two "strikes" from 24 on: two strike and one may shoot, the others walk around the player
+# Pictures: 1 the wolf coiled, 2 the slime swollen, 3 the mark of the falling spores (the only red shape), 4 a camp around the player.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone Blackwood
+7 rpg.CombatTrace 1
+7.2 rpg.Teleport 200 1800
+7.5 rpg.Spawn ThornWolf 1 420
+7.8 rpg.Attack ThornWolf
+9.2 shot showui filename="@OUT@/1-wolf.png"
+15 rpg.Kill Enemies
+15.2 rpg.Spawn Slime 1 200
+15.3 rpg.Spawn SporeShroom 1 420
+15.6 rpg.Attack All
+18.6 shot showui filename="@OUT@/2-slime.png"
+19.6 shot showui filename="@OUT@/3-spores.png"
+24 rpg.Kill Enemies
+24.5 rpg.Spawn ThornWolf 3 600
+24.6 rpg.Spawn Slime 2 500
+32 shot showui filename="@OUT@/4-turns.png"
+38 quit

@@ -29,6 +29,18 @@ public:
 	/** A strip starting at Start and running along Direction. */
 	void ShowLane(const FVector& Start, const FVector& Direction, float Length, float HalfWidth, float Duration, const FLinearColor& Color);
 
+	/**
+	 * No shape at all: the body tells what comes. It still counts as a warning for whoever listens to this component, which is how the sound
+	 * knows that something begins and when it strikes.
+	 */
+	void ShowNothing(float Duration);
+
+	/**
+	 * For what breaks out of the ground: from now on the shape has the colour of earth instead of the red of things that fall from above.
+	 * Call it after Show.
+	 */
+	void SetEarthen();
+
 	/** Moves the current shape while the attacker is still aiming. */
 	void Place(const FVector& Location, const FVector& Direction);
 
@@ -60,6 +72,8 @@ private:
 	float Elapsed = 0.f;
 	float FillDuration = 1.f;
 	bool bLane = false;
+	/** Draws nothing. */
+	bool bQuiet = false;
 	/** Looked for a weapon to follow in this wind-up, and found one. */
 	bool bSwingSeen = false;
 	bool bTrailed = false;

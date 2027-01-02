@@ -1,9 +1,8 @@
-"""Paints the title screen in three layers for its parallax, and the end of the demo, to Content/UI.
+"""Paints the end of the demo to Content/UI. The title screen comes from make_title.py.
 
-    python Tools/UI/backdrop.py [title] [end]
+    python Tools/UI/backdrop.py
 
-Coordinates are those of a screen of 960 by 540. The layers of the title are larger by MARGIN on every side, so that they can
-slide. SRPGMenuScreens.cpp animates flames, lights, water, fog and bats at the same coordinates.
+Coordinates are those of a screen of 960 by 540.
 """
 
 import sys
@@ -207,104 +206,6 @@ def save(a, name):
     write(a.resolve(0.85), OUT / name)
 
 
-def title():
-    a = begin(MARGIN)
-    X, Y = a.X, a.Y
-    mx, my, mr = 652, 158, 96
-    r = np.hypot(X - mx, Y - my)
-    cloud = noise(X, Y * 2.6, 3, 150, 5)
-    wisp = noise(X, Y * 4.2, 9, 90, 5)
-    a.put(np.ones(X.shape, bool), "night", 0.12 + 0.34 * np.exp(-r / 260) + 0.4 * (cloud - 0.45) + 0.1 * Y / 400)
-    stars = np.random.default_rng(4).random(X.shape)
-    a.put((stars > 0.9988) & (Y < 260) & (cloud < 0.5), "night", 0.75)
-    fog(a, 0.95 * np.exp(-np.maximum(r - mr, 0) / 78), "halo", 0.18 + 0.72 * np.exp(-np.maximum(r - mr, 0) / 60) + 0.25 * (cloud - 0.5))
-    # Moon with dark seas and craters.
-    seas = noise(X, Y, 21, 58, 4)
-    a.put(r < mr, "moon", 0.8 - 0.3 * np.clip((r / mr) ** 3, 0, 1) - 0.55 * np.clip(seas - 0.47, 0, 1) * 1.7 - 0.0012 * (X - mx + Y - my))
-    for cx, cy, cr in ((618, 124, 13), (690, 196, 17), (672, 108, 8), (640, 214, 10), (598, 176, 7), (706, 142, 9)):
-        d = circle(X, Y, cx, cy, cr)
-        a.add(-0.1 * (d < 0) + 0.16 * (np.abs(d) < 1.3) * np.where(X + Y > cx + cy, 1, -0.6), r < mr - 2)
-    fog(a, np.clip((wisp - 0.5) * 3.2, 0, 0.85) * np.exp(-((Y - 200) / 60) ** 2) * np.exp(-(r / 125) ** 4), "halo", 0.32 + 0.3 * (wisp - 0.5))
-    for i, (low, high, value) in enumerate(((330, 230, 0.3), (380, 290, 0.2))):
-        line = ridge(X, 31 + i, 120, low, high)
-        a.put(Y > line, "night", value + 0.12 * np.clip(1 - (Y - line) / 26, 0, 1) + 0.1 * (noise(X, Y, 41 + i, 20) - 0.5))
-    fog(a, 0.7 * np.exp(-((Y - 372) / 40) ** 2) * (0.4 + noise(X, Y * 3, 51, 120, 4)), "night", 0.52)
-
-    darken_rim(a)
-    save(a, "title_sky.png")
-
-    a = begin(MARGIN)
-    # Cliff under the castle.
-    top = np.interp(X, [0, 430, 470, 520, 590, 960], [900, 470, 404, 378, 366, 344]) + 16 * (noise(X, X * 0, 61, 26, 3) - 0.5)
-    rock(a, Y > top, 62, base=0.27)
-    a.add(0.14 * np.clip(1 - (Y - top) / 9, 0, 1), Y > top)
-
-    # Castle, from the back to the front.
-    tower(a, 742, 800, 118, 380, 71, 92, 0.3)
-    tower(a, 838, 880, 176, 380, 72, 70, 0.3)
-    wall(a, 560, 900, 262, 380, 73, 0.32)
-    tower(a, 684, 728, 158, 380, 74, 78, 0.36)
-    tower(a, 596, 636, 206, 390, 75, 66, 0.4)
-    tower(a, 900, 972, 210, 400, 76, None, 0.34)
-    wall(a, 640, 906, 300, 392, 77, 0.4)
-    tower(a, 780, 846, 236, 400, 78, None, 0.42)
-    tower(a, 548, 586, 270, 400, 79, 58, 0.44)
-    for x, y, w, h, s in ((772, 158, 3, 8, 0), (772, 200, 3, 8, 0), (858, 214, 2.6, 7, 0), (706, 196, 3, 8, 0), (706, 236, 3, 8, 0), (616, 244, 2.6, 7, 0), (567, 304, 2.4, 6, 0),
-                          (812, 276, 7, 15, 1), (930, 260, 4, 10, 0), (674, 334, 4, 9, 1), (752, 334, 4, 9, 1), (876, 336, 4, 9, 1)):
-        window(a, x, y, w, h, stained=bool(s))
-    # Gatehouse and gate.
-    wall(a, 598, 660, 306, 400, 81, 0.46)
-    gate = np.minimum(box(X, Y, 616, 352, 642, 402), circle(X, Y, 629, 352, 13))
-    a.put(gate - 3, "stone", 0.6 - 0.01 * (X - 629))
-    a.put(gate, "fire", 0.32 + 0.4 * np.exp(-np.hypot(X - 629, Y - 384) / 16))
-    a.put((gate < 0) & (((X % 5) < 1) | ((Y % 7) < 1)) & (Y < 372), "iron", 0.08)
-    for x in (608, 650):
-        window(a, x, 352, 1.6, 3)
-
-    # River of blood with the light of the moon in it.
-    water = 462 + 3 * np.sin(X * 0.021)
-    ripple = noise(X * 0.35, Y * 2.8, 91, 13, 3)
-    path = np.exp(-((X - mx + 6 * np.sin(Y * 0.5)) / (36 + (Y - 462) * 0.9)) ** 2)
-    a.put(Y > water, "blood", 0.12 + 0.24 * (ripple - 0.35) + 0.52 * path * np.clip(ripple * 1.9 - 0.45, 0, 1) + 0.0007 * (Y - 462))
-    a.put(np.abs(Y - water) < 1, "blood", 0.5)
-
-    # Bridge from the left bank to the gate.
-    deck = lambda x: 402 - 10 * np.sin(np.clip((x - 330) / 280, 0, 1) * np.pi)
-    d = deck(X)
-    span = (X > 318) & (X < 622)
-    arches = np.minimum.reduce([ellipse(X, Y, c, 470, 32, 46) for c in (372, 452, 532)])
-    bricks(a, span & (Y > d) & (Y < 474) & (arches > 0), 95, 318, 622, 0.36, 12, 7)
-    a.put(span & (Y > d) & (Y < 474) & (arches > 0) & (arches < 4), "stone", 0.55 + 0.1 * np.sin(np.arctan2(Y - 470, X % 80 - 52) * 16))
-    parapet = span & (Y > d - 9) & (Y < d + 2)
-    bricks(a, parapet & ((X % 20 < 13) | (Y > d - 4)), 96, 318, 622, 0.5, 10, 5)
-    a.put(span & (np.abs(Y - d - 3) < 1), "stone", 0.08)
-    for x in (352, 412, 492, 552):
-        y = deck(x) - 22
-        a.solid(segment(X, Y, (x, y), (x, y + 14), 0.9), "iron", 1, 0.4, 0.5)
-        fog(a, 0.55 * np.exp(-(np.hypot(X - x, Y - y) / 12) ** 2), "ember", 0.34)
-        a.put(box(X, Y, x - 2, y - 3, x + 2, y + 3), "ember", 0.95)
-    mage(a, 452, deck(452) - 1, 1.25)
-
-    darken_rim(a)
-    save(a, "title_castle.png")
-
-    a = begin(MARGIN)
-    # Banks, trees and fires in front.
-    bank = np.interp(X, [0, 180, 300, 350, 400], [418, 430, 452, 474, 540]) + 14 * (noise(X, X * 0, 97, 30, 3) - 0.5)
-    rock(a, (Y > bank) & (X < 400), 98, base=0.16, gain=0.32)
-    right = np.interp(X, [660, 740, 840, 960], [560, 512, 482, 452]) + 14 * (noise(X, X * 0, 99, 30, 3) - 0.5)
-    rock(a, Y > right, 100, base=0.18, gain=0.34)
-    for x, foot, height, width, seed in ((300, 462, 108, 25, 1), (262, 452, 150, 33, 2), (212, 456, 96, 24, 3), (936, 470, 190, 42, 4), (884, 486, 128, 30, 5), (836, 498, 84, 21, 6)):
-        pine(a, x, foot, height, width, seed, 0.3)
-    bare_tree(a, 16, 470, 250, 8, 0.24)
-    for x, foot, height, width, seed in ((96, 548, 120, 34, 7), (166, 556, 86, 26, 8), (780, 560, 90, 26, 9)):
-        pine(a, x, foot, height, width, seed, 0.16)
-    brazier(a, 44, 476, 1.15, 3, False)
-    brazier(a, 902, 474, 1.3, 5, False)
-    darken_rim(a)
-    save(a, "title_front.png")
-
-
 def end():
     a = begin()
     X, Y = a.X, a.Y
@@ -469,8 +370,4 @@ def end():
 
 
 if __name__ == "__main__":
-    wanted = sys.argv[1:] or ["title", "end"]
-    if "title" in wanted:
-        title()
-    if "end" in wanted:
-        end()
+    end()

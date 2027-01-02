@@ -1,0 +1,108 @@
+[
+	{"Name": "Snap", "Enemies": ["ThornWolf"], "Shape": "Arc", "Windup": 0.55, "Lunge": 70, "Reach": 130, "Angle": 100, "Harm": 0.8, "Push": 250, "Recovery": 0.55, "Far": 130, "Weight": 1.2},
+	{"Name": "Leap", "Enemies": ["ThornWolf"], "Shape": "Leap", "Clip": "Cast", "Windup": 0.65, "Lean": 14, "Reach": 520, "Width": 95, "Interval": 0.5, "Harm": 1, "Push": 480, "Posture": 8, "Recovery": 0.9, "Near": 150, "Far": 520, "Weight": 1.2, "Cooldown": 3},
+	{"Name": "FalseLeap", "Enemies": ["ThornWolf"], "Shape": "Feint", "Clip": "Cast", "Windup": 0.55, "Lean": 14, "Recovery": 0.3, "Near": 150, "Far": 480, "Weight": 0.7, "Cooldown": 6, "Follow": "Leap", "FollowChance": 0.7},
+	{"Name": "HeelBite", "Enemies": ["ThornWolf"], "Shape": "Charge", "When": "Circles", "Windup": 0.6, "Twist": 25, "Reach": 620, "Speed": 1250, "Harm": 1, "Push": 420, "Recovery": 0.8, "Near": 60, "Far": 560, "Cooldown": 5},
+	{"Name": "Snarl", "Enemies": ["ThornWolf"], "Shape": "Threat", "Clip": "Cast", "Recovery": 0.8},
+
+	{"Name": "Lunge", "Enemies": ["Slime"], "Shape": "Arc", "Windup": 0.65, "Lean": 10, "Lunge": 80, "Reach": 120, "Angle": 110, "Harm": 0.9, "Push": 300, "Recovery": 0.7, "Far": 130},
+	{"Name": "Hop", "Enemies": ["Slime"], "Shape": "Leap", "Clip": "Cast", "Windup": 0.75, "Lean": -10, "Reach": 380, "Width": 100, "Interval": 0.55, "Harm": 1.07, "Push": 420, "Posture": 6, "Recovery": 1, "Near": 110, "Far": 380, "Cooldown": 4},
+	{"Name": "Swell", "Enemies": ["Slime"], "Shape": "Ring", "Clip": "Cast", "Windup": 0.7, "Hold": 0.45, "Reach": 140, "Harm": 1.5, "Push": 560, "Posture": 10, "Recovery": 1.2, "Far": 70, "Weight": 0.7, "Cooldown": 6},
+	{"Name": "Ooze", "Enemies": ["Slime"], "Shape": "Arc", "When": "Exhausted", "Windup": 0.55, "Lunge": 110, "Reach": 130, "Angle": 120, "Harm": 1, "Push": 200, "Recovery": 0.7, "Far": 170, "Cooldown": 4},
+
+	{"Name": "Spores", "Enemies": ["SporeShroom"], "Shape": "Shot", "Clip": "Cast", "Windup": 0.7, "Reach": 900, "Width": 20, "Speed": 650, "Count": 3, "Spread": 40, "Harm": 0.9, "Push": 220, "Recovery": 0.5, "Near": 120, "Far": 760},
+	{"Name": "HighSpores", "Enemies": ["SporeShroom"], "Shape": "Drop", "Clip": "Cast", "Windup": 0.8, "Lean": 16, "Width": 120, "Count": 3, "Interval": 0.35, "Delay": 1.05, "Harm": 1, "Push": 260, "Recovery": 0.6, "Near": 200, "Far": 800, "Weight": 0.8, "Cooldown": 5},
+	{"Name": "Burst", "Enemies": ["SporeShroom"], "Shape": "Ring", "Windup": 0.7, "Hold": 0.25, "Lean": -12, "Reach": 150, "Harm": 1.05, "Push": 620, "Posture": 6, "Recovery": 1.1, "Far": 90, "Weight": 2, "Cooldown": 3},
+	{"Name": "QuickSpore", "Enemies": ["SporeShroom"], "Shape": "Shot", "When": "Drinks", "Clip": "Cast", "Windup": 0.5, "Reach": 1000, "Width": 20, "Speed": 1150, "Harm": 1, "Push": 220, "Recovery": 0.5, "Near": 60, "Far": 900, "Cooldown": 4},
+
+	{"Name": "Slash", "Enemies": ["Oathbroken", "Straggler", "TolledDead", "Mourner", "CursedKnight"], "Shape": "Arc", "Windup": 0.65, "Twist": 18, "Lunge": 60, "Reach": 180, "Angle": 130, "Harm": 1, "Push": 420, "Recovery": 0.6, "Far": 150, "Weight": 1.2},
+	{"Name": "Overhead", "Enemies": ["Oathbroken", "Straggler", "TolledDead", "Mourner", "CursedKnight"], "Shape": "Lane", "Clip": "Attack2", "Windup": 0.75, "Hold": 0.45, "Lean": 16, "Lunge": 70, "Reach": 210, "Width": 55, "Harm": 1.75, "Push": 520, "Posture": 12, "Recovery": 1.1, "Far": 190, "Cooldown": 4},
+	{"Name": "First", "Enemies": ["Oathbroken", "Straggler", "TolledDead", "Mourner", "CursedKnight"], "Shape": "Arc", "Windup": 0.6, "Twist": -15, "Lunge": 70, "Reach": 175, "Angle": 120, "Harm": 0.9, "Push": 180, "Recovery": 0.5, "Far": 150, "Cooldown": 3, "Follow": "Second", "FollowChance": 0.9},
+	{"Name": "Second", "Enemies": ["Oathbroken", "Straggler", "TolledDead", "Mourner", "CursedKnight"], "Shape": "Arc", "Clip": "Attack2", "Windup": 0.55, "Twist": 15, "Lunge": 90, "Reach": 190, "Angle": 120, "Harm": 1, "Push": 480, "Recovery": 0.9, "Far": 260, "Weight": 0},
+	{"Name": "ShieldBash", "Enemies": ["Oathbroken", "Straggler", "TolledDead", "Mourner", "CursedKnight"], "Shape": "Arc", "When": "Circles", "Clip": "Cast", "Windup": 0.5, "Lean": 8, "Lunge": 130, "Reach": 130, "Angle": 90, "Harm": 0.8, "Push": 700, "Posture": 20, "Recovery": 0.8, "Far": 190, "Cooldown": 5},
+	{"Name": "Salute", "Enemies": ["Oathbroken", "Straggler", "TolledDead", "Mourner", "CursedKnight"], "Shape": "Threat", "Clip": "Cast", "Recovery": 0.9},
+
+	{"Name": "Shield", "Enemies": ["OathVeteran"], "Shape": "Guard", "Angle": 130, "Harm": 0.1},
+	{"Name": "Chop", "Enemies": ["OathVeteran"], "Shape": "Lane", "Windup": 0.8, "Lean": 12, "Lunge": 70, "Reach": 200, "Width": 60, "Harm": 1.07, "Push": 450, "Posture": 8, "Recovery": 0.8, "Far": 180, "Weight": 1.2},
+	{"Name": "Bash", "Enemies": ["OathVeteran"], "Shape": "Arc", "Clip": "Cast", "Windup": 0.55, "Lunge": 140, "Reach": 140, "Angle": 100, "Harm": 0.7, "Push": 300, "Posture": 25, "Recovery": 0.6, "Far": 200, "Cooldown": 3, "Follow": "Chop", "FollowChance": 0.6},
+	{"Name": "Hew", "Enemies": ["OathVeteran"], "Shape": "Lane", "Clip": "Attack2", "Windup": 0.65, "Hold": 0.4, "Lean": 18, "Lunge": 80, "Reach": 230, "Width": 65, "Harm": 1.8, "Push": 600, "Posture": 12, "Recovery": 1.3, "Far": 280, "Weight": 0.8, "Cooldown": 3},
+	{"Name": "ShieldRush", "Enemies": ["OathVeteran"], "Shape": "Charge", "When": "Retreats", "Clip": "Cast", "Windup": 0.7, "Lean": -10, "Reach": 720, "Speed": 1000, "Harm": 1.05, "Push": 760, "Posture": 20, "Recovery": 1.1, "Near": 120, "Far": 700, "Cooldown": 6},
+
+	{"Name": "Sweep", "Enemies": ["OathCaptain"], "Shape": "Arc", "Windup": 0.7, "Twist": 25, "Lunge": 50, "Reach": 220, "Angle": 160, "Harm": 0.8, "Push": 300, "Recovery": 0.6, "Far": 180, "Follow": "BackSweep", "FollowChance": 0.8},
+	{"Name": "BackSweep", "Enemies": ["OathCaptain"], "Shape": "Arc", "Clip": "Attack2", "Windup": 0.55, "Twist": -25, "Lunge": 80, "Reach": 230, "Angle": 160, "Harm": 0.8, "Push": 300, "Recovery": 0.9, "Far": 300, "Weight": 0, "Follow": "LastWord", "FollowChance": 0.5},
+	{"Name": "LastWord", "Enemies": ["OathCaptain"], "Shape": "Lane", "Windup": 0.6, "Hold": 0.3, "Lean": 14, "Lunge": 80, "Reach": 250, "Width": 60, "Harm": 1.1, "Push": 560, "Posture": 6, "Recovery": 1.3, "Far": 360, "Weight": 0},
+	{"Name": "Verdict", "Enemies": ["OathCaptain"], "Shape": "Lane", "Windup": 0.8, "Hold": 0.55, "Lean": 20, "Lunge": 90, "Reach": 280, "Width": 65, "Harm": 1.8, "Push": 620, "Posture": 15, "Recovery": 1.5, "Far": 300, "Cooldown": 5},
+	{"Name": "Horn", "Enemies": ["OathCaptain"], "Shape": "Call", "Clip": "Cast", "Windup": 0.9, "Lean": 14, "Reach": 1500, "Recovery": 0.7, "Near": 150, "Far": 900, "Weight": 1.5, "Cooldown": 14},
+	{"Name": "NoRespite", "Enemies": ["OathCaptain"], "Shape": "Lane", "When": "Drinks", "Clip": "Attack2", "Windup": 0.55, "Lean": 8, "Lunge": 380, "Reach": 240, "Width": 50, "Harm": 1.5, "Push": 560, "Posture": 10, "Recovery": 1.2, "Far": 560, "Cooldown": 5},
+
+	{"Name": "Arrow", "Enemies": ["GraveArcher", "CryptArcher"], "Shape": "Shot", "Clip": "Cast", "Windup": 0.8, "Reach": 1100, "Width": 14, "Speed": 1500, "Harm": 1, "Push": 220, "Recovery": 0.6, "Near": 170, "Far": 950, "Weight": 1.3},
+	{"Name": "HeldArrow", "Enemies": ["GraveArcher", "CryptArcher"], "Shape": "Shot", "Clip": "Cast", "Windup": 0.8, "Hold": 0.6, "Reach": 1200, "Width": 14, "Speed": 1900, "Harm": 1.5, "Push": 380, "Posture": 8, "Recovery": 0.8, "Near": 300, "Far": 1000, "Cooldown": 6},
+	{"Name": "Knife", "Enemies": ["GraveArcher", "CryptArcher"], "Shape": "Arc", "Windup": 0.5, "Lunge": 70, "Reach": 120, "Angle": 100, "Harm": 0.8, "Push": 520, "Recovery": 0.5, "Far": 110, "Weight": 2, "Cooldown": 2, "Follow": "Away"},
+	{"Name": "Away", "Enemies": ["GraveArcher", "CryptArcher"], "Shape": "Step", "Reach": 330, "Speed": 950, "Spread": 180, "Recovery": 0.1, "Far": 230, "Weight": 1.5, "Cooldown": 4},
+	{"Name": "ThirstyArrow", "Enemies": ["GraveArcher", "CryptArcher"], "Shape": "Shot", "When": "Drinks", "Clip": "Cast", "Windup": 0.5, "Reach": 1100, "Width": 14, "Speed": 1700, "Harm": 1.1, "Push": 220, "Recovery": 0.6, "Near": 100, "Far": 1000, "Cooldown": 5},
+
+	{"Name": "Bite", "Enemies": ["CarrionHound"], "Shape": "Arc", "Windup": 0.55, "Lunge": 100, "Reach": 130, "Angle": 90, "Harm": 0.8, "Push": 240, "Recovery": 0.5, "Far": 170, "Weight": 1.2, "Follow": "SecondBite", "FollowChance": 0.5},
+	{"Name": "SecondBite", "Enemies": ["CarrionHound"], "Shape": "Arc", "Windup": 0.5, "Twist": 20, "Lunge": 120, "Reach": 130, "Angle": 100, "Harm": 0.8, "Push": 320, "Recovery": 0.8, "Far": 240, "Weight": 0},
+	{"Name": "Rush", "Enemies": ["CarrionHound"], "Shape": "Charge", "Clip": "Cast", "Windup": 0.75, "Lean": 10, "Reach": 760, "Speed": 1350, "Harm": 1.1, "Push": 620, "Posture": 10, "Recovery": 0.9, "Near": 200, "Far": 600, "Cooldown": 4},
+	{"Name": "DragDown", "Enemies": ["CarrionHound"], "Shape": "Grab", "When": "Exhausted", "Windup": 0.65, "Lean": 14, "Lunge": 260, "Reach": 150, "Angle": 80, "Harm": 2, "Push": 300, "Recovery": 1.2, "Far": 360, "Cooldown": 8},
+	{"Name": "Growl", "Enemies": ["CarrionHound"], "Shape": "Threat", "Clip": "Cast", "Recovery": 0.8},
+
+	{"Name": "Flail", "Enemies": ["Drowned"], "Shape": "Arc", "Windup": 0.75, "Twist": 22, "Lunge": 60, "Reach": 150, "Angle": 130, "Harm": 1, "Push": 380, "Recovery": 0.8, "Far": 140, "Weight": 1.2},
+	{"Name": "Embrace", "Enemies": ["Drowned"], "Shape": "Grab", "Windup": 0.85, "Hold": 0.3, "Lean": -12, "Lunge": 90, "Reach": 150, "Angle": 80, "Harm": 2, "Push": 300, "Recovery": 1.3, "Far": 170, "Cooldown": 6},
+	{"Name": "River", "Enemies": ["Drowned"], "Shape": "Lane", "Clip": "Cast", "Windup": 0.9, "Lean": 16, "Reach": 400, "Width": 48, "Harm": 1.1, "Push": 320, "Recovery": 1, "Near": 110, "Far": 360, "Cooldown": 6},
+	{"Name": "Undertow", "Enemies": ["Drowned"], "Shape": "Lane", "When": "Retreats", "Windup": 0.7, "Lean": 10, "Lunge": 230, "Reach": 170, "Width": 50, "Harm": 1.1, "Push": 120, "Posture": 10, "Recovery": 1.1, "Near": 80, "Far": 330, "Cooldown": 6},
+
+	{"Name": "Pounce", "Enemies": ["Broodling"], "Shape": "Leap", "Clip": "Attack", "Windup": 0.55, "Reach": 330, "Width": 70, "Interval": 0.4, "Harm": 0.8, "Push": 260, "Recovery": 0.8, "Near": 90, "Far": 330, "Cooldown": 2.5},
+	{"Name": "Nip", "Enemies": ["Broodling"], "Shape": "Arc", "Clip": "Attack2", "Windup": 0.5, "Lunge": 60, "Reach": 95, "Angle": 100, "Harm": 0.7, "Push": 160, "Recovery": 0.5, "Far": 100},
+	{"Name": "Skitter", "Enemies": ["Broodling"], "Shape": "Step", "Reach": 230, "Speed": 900, "Spread": 75, "Recovery": 0.05, "Near": 40, "Far": 420, "Weight": 0.9, "Cooldown": 3},
+
+	{"Name": "Noose", "Enemies": ["Hangman"], "Shape": "Noose", "Clip": "Cast", "Windup": 1, "Reach": 690, "Width": 46, "Harm": 2, "Push": 420, "Recovery": 1.2, "Near": 160, "Far": 600, "Cooldown": 5},
+	{"Name": "Lash", "Enemies": ["Hangman"], "Shape": "Arc", "Windup": 0.65, "Twist": 25, "Reach": 230, "Angle": 140, "Harm": 1, "Push": 420, "Recovery": 0.7, "Far": 190, "Weight": 1.3},
+	{"Name": "Drop", "Enemies": ["Hangman"], "Shape": "Lane", "Windup": 0.8, "Hold": 0.4, "Lean": 16, "Lunge": 60, "Reach": 190, "Width": 60, "Harm": 1.7, "Push": 560, "Posture": 12, "Recovery": 1.2, "Far": 170, "Cooldown": 5},
+	{"Name": "ReelIn", "Enemies": ["Hangman"], "Shape": "Noose", "When": "Retreats", "Clip": "Cast", "Windup": 0.75, "Reach": 760, "Width": 40, "Harm": 1.6, "Push": 420, "Recovery": 1.2, "Near": 220, "Far": 720, "Cooldown": 8},
+
+	{"Name": "Dive", "Enemies": ["CrowSwarm"], "Shape": "Charge", "Clip": "Attack", "Windup": 0.75, "Reach": 840, "Speed": 1350, "Harm": 1, "Push": 420, "Recovery": 0.3, "Near": 150, "Far": 560, "Weight": 1.3, "Follow": "Return", "FollowChance": 0.5},
+	{"Name": "Return", "Enemies": ["CrowSwarm"], "Shape": "Charge", "Clip": "Attack2", "Windup": 0.6, "Reach": 840, "Speed": 1350, "Harm": 0.9, "Push": 420, "Recovery": 0.5, "Far": 900, "Weight": 0},
+	{"Name": "Peck", "Enemies": ["CrowSwarm"], "Shape": "Ring", "Clip": "Attack2", "Windup": 0.6, "Reach": 100, "Harm": 0.8, "Push": 260, "Recovery": 0.5, "Far": 70, "Cooldown": 3},
+	{"Name": "Murder", "Enemies": ["CrowSwarm"], "Shape": "Charge", "Clip": "Attack", "Windup": 0.8, "Hold": 0.5, "Lean": 12, "Reach": 900, "Speed": 1700, "Harm": 1.5, "Push": 620, "Posture": 10, "Recovery": 0.9, "Near": 200, "Far": 650, "Weight": 0.7, "Cooldown": 8},
+
+	{"Name": "Jerk", "Enemies": ["SpoolPuppet"], "Shape": "Arc", "Windup": 0.6, "Hold": 0.35, "Twist": 30, "Lunge": 90, "Reach": 150, "Angle": 130, "Harm": 1, "Push": 360, "Recovery": 0.6, "Far": 170, "Weight": 1.1},
+	{"Name": "Needle", "Enemies": ["SpoolPuppet"], "Shape": "Lane", "Clip": "Attack2", "Windup": 0.55, "Lean": -8, "Lunge": 120, "Reach": 210, "Width": 40, "Harm": 0.9, "Push": 260, "Recovery": 0.5, "Far": 240, "Follow": "Needles", "FollowChance": 0.6},
+	{"Name": "Needles", "Enemies": ["SpoolPuppet"], "Shape": "Lane", "Clip": "Attack2", "Windup": 0.5, "Lean": 8, "Lunge": 120, "Reach": 210, "Width": 40, "Harm": 1, "Push": 420, "Recovery": 1, "Far": 320, "Weight": 0},
+	{"Name": "CutStrings", "Enemies": ["SpoolPuppet"], "Shape": "Leap", "Clip": "Cast", "Windup": 0.8, "Lean": 18, "Reach": 440, "Width": 110, "Interval": 0.55, "Harm": 1.7, "Push": 600, "Posture": 12, "Recovery": 1.3, "Near": 160, "Far": 440, "Cooldown": 6},
+
+	{"Name": "Swipe", "Enemies": ["HollowGrandfather"], "Shape": "Arc", "Windup": 0.9, "Twist": 22, "Reach": 290, "Angle": 150, "Harm": 0.8, "Push": 300, "Recovery": 1, "Far": 230, "Weight": 1.3, "Follow": "Backswipe", "FollowChance": 0.85},
+	{"Name": "Backswipe", "Enemies": ["HollowGrandfather"], "Shape": "Arc", "Windup": 0.65, "Twist": -22, "Lunge": 60, "Reach": 300, "Angle": 150, "Harm": 0.8, "Push": 300, "Recovery": 1.2, "Far": 420, "Weight": 0, "Follow": "Trunk", "FollowChance": 0.7},
+	{"Name": "Trunk", "Enemies": ["HollowGrandfather"], "Shape": "Lane", "Windup": 0.85, "Hold": 0.5, "Lean": 14, "Reach": 430, "Width": 100, "Harm": 1.1, "Push": 620, "Posture": 8, "Recovery": 1.8, "Far": 470, "Weight": 0},
+	{"Name": "Fell", "Enemies": ["HollowGrandfather"], "Shape": "Lane", "Windup": 0.9, "Hold": 0.7, "Lean": 18, "Reach": 470, "Width": 100, "Harm": 1.8, "Push": 700, "Posture": 10, "Recovery": 2, "Near": 60, "Far": 400, "Cooldown": 6},
+	{"Name": "RootStamp", "Enemies": ["HollowGrandfather"], "Shape": "Ring", "When": "Behind", "Clip": "Cast", "Windup": 0.8, "Lean": -8, "Reach": 230, "Harm": 1, "Push": 720, "Posture": 8, "Recovery": 1.4, "Far": 200, "Cooldown": 3},
+	{"Name": "ThirstyRoot", "Enemies": ["HollowGrandfather"], "Shape": "Lane", "When": "Drinks", "Clip": "Cast", "Windup": 0.8, "Lean": -12, "Reach": 760, "Width": 60, "Harm": 1.2, "Push": 420, "Recovery": 1.4, "Far": 720, "Cooldown": 5},
+
+	{"Name": "Scythe", "Enemies": ["Broodmother"], "Shape": "Arc", "Windup": 0.8, "Twist": 20, "Reach": 250, "Angle": 140, "Harm": 0.8, "Push": 260, "Recovery": 0.9, "Far": 200, "Weight": 1.3, "Follow": "CrossScythe", "FollowChance": 0.85},
+	{"Name": "CrossScythe", "Enemies": ["Broodmother"], "Shape": "Arc", "Windup": 0.6, "Twist": -20, "Lunge": 80, "Reach": 260, "Angle": 140, "Harm": 0.8, "Push": 260, "Recovery": 1.1, "Far": 400, "Weight": 0, "Follow": "Impale", "FollowChance": 0.7},
+	{"Name": "Impale", "Enemies": ["Broodmother"], "Shape": "Lane", "Windup": 0.75, "Hold": 0.5, "Lean": 14, "Lunge": 80, "Reach": 340, "Width": 70, "Harm": 1.1, "Push": 620, "Posture": 8, "Recovery": 1.7, "Far": 460, "Weight": 0},
+	{"Name": "Devour", "Enemies": ["Broodmother"], "Shape": "Grab", "Clip": "Cast", "Windup": 0.9, "Hold": 0.45, "Lean": -14, "Lunge": 90, "Reach": 230, "Angle": 80, "Harm": 2, "Push": 420, "Recovery": 2, "Far": 230, "Weight": 0.8, "Cooldown": 9},
+	{"Name": "HindKick", "Enemies": ["Broodmother"], "Shape": "Ring", "When": "Behind", "Windup": 0.8, "Lean": -10, "Reach": 170, "Harm": 1, "Push": 820, "Posture": 8, "Recovery": 1.4, "Far": 170, "Cooldown": 3},
+	{"Name": "Spit", "Enemies": ["Broodmother"], "Shape": "Shot", "When": "Drinks", "Clip": "Cast", "Windup": 0.8, "Reach": 1300, "Width": 26, "Speed": 1300, "Harm": 1.1, "Push": 260, "Recovery": 1.4, "Far": 1200, "Cooldown": 5},
+
+	{"Name": "Hook", "Enemies": ["Gatekeeper"], "Shape": "Arc", "Windup": 0.9, "Twist": 24, "Reach": 330, "Angle": 150, "Harm": 0.8, "Push": 280, "Recovery": 1, "Far": 270, "Weight": 1.3, "Follow": "Backhand", "FollowChance": 0.85},
+	{"Name": "Backhand", "Enemies": ["Gatekeeper"], "Shape": "Arc", "Windup": 0.7, "Twist": -24, "Lunge": 80, "Reach": 340, "Angle": 160, "Harm": 0.8, "Push": 280, "Recovery": 1.2, "Far": 480, "Weight": 0, "Follow": "Sentence", "FollowChance": 0.7},
+	{"Name": "Sentence", "Enemies": ["Gatekeeper"], "Shape": "Lane", "Windup": 0.9, "Hold": 0.6, "Lean": 16, "Reach": 600, "Width": 95, "Harm": 1.1, "Push": 680, "Posture": 8, "Recovery": 1.9, "Far": 620, "Weight": 0},
+	{"Name": "Shoulder", "Enemies": ["Gatekeeper"], "Shape": "Charge", "Clip": "Cast", "Windup": 0.8, "Hold": 0.3, "Lean": -12, "Reach": 900, "Speed": 1150, "Harm": 1.4, "Push": 850, "Posture": 12, "Recovery": 2, "Near": 200, "Far": 850, "Cooldown": 8},
+	{"Name": "Stamp", "Enemies": ["Gatekeeper"], "Shape": "Ring", "When": "Behind", "Clip": "Cast", "Windup": 0.8, "Lean": -8, "Reach": 240, "Harm": 1, "Push": 760, "Posture": 8, "Recovery": 1.4, "Far": 210, "Cooldown": 3},
+	{"Name": "ChainLash", "Enemies": ["Gatekeeper"], "Shape": "Lane", "When": "Drinks", "Clip": "Cast", "Windup": 0.8, "Twist": 14, "Reach": 980, "Width": 45, "Harm": 1.2, "Push": 300, "Recovery": 1.4, "Far": 900, "Cooldown": 5},
+
+	{"Name": "Cut", "Enemies": ["RedRevenant"], "Shape": "Arc", "Windup": 0.8, "Twist": 22, "Lunge": 60, "Reach": 260, "Angle": 150, "Harm": 0.8, "Push": 240, "Recovery": 0.8, "Far": 220, "Weight": 1.3, "Follow": "Recut", "FollowChance": 0.9},
+	{"Name": "Recut", "Enemies": ["RedRevenant"], "Shape": "Arc", "Windup": 0.55, "Twist": -22, "Lunge": 110, "Reach": 270, "Angle": 150, "Harm": 0.8, "Push": 240, "Recovery": 1, "Far": 430, "Weight": 0, "Follow": "Crown", "FollowChance": 0.75},
+	{"Name": "Crown", "Enemies": ["RedRevenant"], "Shape": "Lane", "Windup": 0.75, "Hold": 0.65, "Lean": 18, "Lunge": 80, "Reach": 400, "Width": 85, "Harm": 1.1, "Push": 640, "Posture": 8, "Recovery": 1.7, "Far": 520, "Weight": 0},
+	{"Name": "Judgement", "Enemies": ["RedRevenant"], "Shape": "Lane", "Windup": 0.9, "Hold": 0.9, "Lean": 22, "Lunge": 60, "Reach": 440, "Width": 90, "Harm": 1.9, "Push": 760, "Posture": 12, "Recovery": 2, "Far": 400, "Cooldown": 8, "Phases": [2, 3]},
+	{"Name": "TurnCut", "Enemies": ["RedRevenant"], "Shape": "Ring", "When": "Behind", "Windup": 0.8, "Twist": 35, "Reach": 230, "Harm": 1, "Push": 620, "Posture": 8, "Recovery": 1.4, "Far": 200, "Cooldown": 3},
+	{"Name": "NoMercy", "Enemies": ["RedRevenant"], "Shape": "Lane", "When": "Drinks", "Windup": 1, "Lean": -10, "Lunge": 460, "Reach": 280, "Width": 65, "Harm": 1.4, "Push": 560, "Posture": 8, "Recovery": 2, "Far": 650, "Cooldown": 5},
+
+	{"Name": "Stitch", "Enemies": ["BloodWeaver"], "Shape": "Lane", "Clip": "Cast", "Windup": 0.8, "Lean": -8, "Reach": 520, "Width": 55, "Harm": 0.8, "Push": 180, "Recovery": 0.9, "Far": 460, "Weight": 1.2, "Follow": "CrossStitch", "FollowChance": 0.85},
+	{"Name": "CrossStitch", "Enemies": ["BloodWeaver"], "Shape": "Arc", "Windup": 0.65, "Twist": 24, "Lunge": 90, "Reach": 310, "Angle": 160, "Harm": 0.8, "Push": 240, "Recovery": 1.1, "Far": 560, "Weight": 0, "Follow": "LastStitch", "FollowChance": 0.7},
+	{"Name": "LastStitch", "Enemies": ["BloodWeaver"], "Shape": "Lane", "Windup": 0.8, "Hold": 0.6, "Lean": 16, "Reach": 600, "Width": 75, "Harm": 1.1, "Push": 600, "Posture": 8, "Recovery": 1.7, "Far": 680, "Weight": 0},
+	{"Name": "Shears", "Enemies": ["BloodWeaver"], "Shape": "Arc", "Windup": 0.85, "Hold": 0.7, "Twist": -26, "Lunge": 50, "Reach": 320, "Angle": 170, "Harm": 1.8, "Push": 680, "Posture": 10, "Recovery": 2, "Far": 270, "Cooldown": 7},
+	{"Name": "Gown", "Enemies": ["BloodWeaver"], "Shape": "Ring", "When": "Behind", "Clip": "Cast", "Windup": 0.8, "Lean": -10, "Reach": 250, "Harm": 1, "Push": 700, "Posture": 8, "Recovery": 1.4, "Far": 220, "Cooldown": 3},
+	{"Name": "Snatch", "Enemies": ["BloodWeaver"], "Shape": "Lane", "When": "Drinks", "Clip": "Cast", "Windup": 0.8, "Twist": 12, "Reach": 1050, "Width": 42, "Harm": 1.2, "Push": 260, "Recovery": 1.4, "Far": 980, "Cooldown": 5}
+]

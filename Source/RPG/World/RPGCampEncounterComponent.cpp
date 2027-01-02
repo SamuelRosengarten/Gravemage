@@ -5,6 +5,7 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -22,21 +23,31 @@ namespace RPGCamps
 	/** Groups of guards around a ritual circle. */
 	constexpr int32 MostGroups = 3;
 	constexpr int32 SpotsPerCamp = 2;
-	constexpr int32 LargestPack = 7;
+	constexpr int32 LargestPack = 6;
+	constexpr int32 SmallestPack = 3;
 	constexpr int32 PatrolSize = 2;
 	/** Quiet land, in cm. Tools/Data/world.py finds and checks the spots with the same numbers. */
 	constexpr double FromFire = 1700.0;
-	constexpr double FromCamp = 1700.0;
+	constexpr double FromCamp = 1450.0;
 	/** However many are out tonight, a place teaches about as much as the waves of its stage did. */
 	constexpr double LeastXPScale = 0.45;
 	constexpr double MostXPScale = 1.3;
 	/** Camps that wild land without waves is worth. */
 	constexpr double CampsOfWildLand = 4.0;
 	/** One patrol walks between this many camps. */
-	constexpr int32 CampsPerPatrol = 4;
+	constexpr int32 CampsPerPatrol = 3;
 	/** Those who belong to no camp call each other. */
 	constexpr int32 GuestCamp = 20000;
 	constexpr double GroupRadius = 230.0;
+
+	/** About one camp in five is a trap. */
+	constexpr float AmbushShare = 0.22f;
+	/** Who lies sees only who comes this close: below LiesBelow in RPGEnemyCharacter.cpp, or nobody would lie down. Who stands behind something sees a little further. */
+	constexpr float LyingNotice = 270.f;
+	constexpr float HiddenNotice = 520.f;
+	constexpr double CoverNear = 260.0;
+	constexpr double CoverFar = 620.0;
+	constexpr int32 CoverTries = 40;
 
 	constexpr float NoticeRange = 850.f;
 	constexpr float Leash = 2600.f;
@@ -203,7 +214,7 @@ URPGCampEncounterComponent::FCamp& URPGCampEncounterComponent::AddCamp(int32 Pla
 	Camp.Text = Text;
 	for (const FVector2D& Stop : Round)
 	{
-		Camp.Patrol.Emplace(Place.FindOpen(Stop, 400.0), 0.0);
+		Camp.Patrol.Add(RPGTerrain::Drop(this, FVector(Place.FindOpen(Stop, 400.0), 0.0)));
 	}
 	// A ring around the fire. A patrol sets out in a bunch.
 	const double First = Random.FRandRange(0.0, UE_DOUBLE_TWO_PI);
@@ -215,6 +226,78 @@ URPGCampEncounterComponent::FCamp& URPGCampEncounterComponent::AddCamp(int32 Pla
 		Member.Spot = Place.FindOpen(At + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * (Round.Num() > 0 ? 90.0 : Radius), 300.0);
 	}
 	return Camp;
+}
+
+bool URPGCampEncounterComponent::FindCover(const FRPGPlace& Place, const FVector2D& Middle, FRandomStream& Random, FVector2D& OutSpot)
+{
+	using namespace RPGCamps;
+
+	for (int32 Try = 0; Try < CoverTries; ++Try)
+	{
+		const double Angle = Random.FRandRange(0.0, UE_DOUBLE_TWO_PI);
+		const FVector2D Spot = Middle + FVector2D(FMath::Cos(Angle), FMath::Sin(Angle)) * Random.FRandRange(CoverNear, CoverFar);
+		if (!Place.IsOpen(Spot, 60.0))
+		{
+			continue;
+		}
+		// Something solid on the way, but not at either end.
+		constexpr int32 Looks = 12;
+		for (int32 Look = 2; Look < Looks - 1; ++Look)
+		{
+			if (!Place.IsOpen(FMath::Lerp(Middle, Spot, static_cast<double>(Look) / Looks), 10.0))
+			{
+				OutSpot = Spot;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void URPGCampEncounterComponent::MakeAmbush(FCamp& Camp, FRandomStream& Random) const
+{
+	using namespace RPGCamps;
+
+	const FRPGPlace& Place = World->GetPlaces()[Camp.Place];
+	const URPGDataSubsystem* Rows = URPGDataSubsystem::Get(this);
+	// Slimes and crows leave no bodies that could lie here.
+	const auto HasBody = [Rows](FName Enemy)
+	{
+		const FRPGEnemyRow* Row = Rows ? Rows->FindEnemy(Enemy) : nullptr;
+		static const TSet<FName> Bodiless = { TEXT("Slime"), TEXT("CrowSwarm"), TEXT("SporeShroom") };
+		return Row && !Bodiless.Contains(Row->GetVisualId());
+	};
+	EAmbush Kind = static_cast<EAmbush>(Random.RandRange(1, 3));
+	int32 Covered = 0;
+	for (int32 Index = 0; Index < Camp.Members.Num(); ++Index)
+	{
+		FMember& Member = Camp.Members[Index];
+		if (Kind == EAmbush::Bait && Index == 0)
+		{
+			Member.Spot = Place.FindOpen(Camp.At, 300.0);
+			continue;
+		}
+		FVector2D Cover;
+		if (Kind != EAmbush::Dead && FindCover(Place, Camp.At, Random, Cover))
+		{
+			Member.Spot = Cover;
+			Member.Notice = HiddenNotice;
+			++Covered;
+		}
+		else if (HasBody(Member.Enemy))
+		{
+			Member.Notice = LyingNotice;
+			++Covered;
+		}
+	}
+	static const TCHAR* const Names[] = { TEXT("no ambush"), TEXT("among the dead"), TEXT("behind cover"), TEXT("around a bait") };
+	static const TCHAR* const Texts[] = { TEXT(""), TEXT("Not all of the dead here are dead."), TEXT("They were waiting behind the corner."), TEXT("It was not alone.") };
+	if (Covered == 0)
+	{
+		return;
+	}
+	Camp.Text = Texts[static_cast<int32>(Kind)];
+	UE_LOG(LogRPG, Log, TEXT("World: an ambush of %d %s in %s at X %.0f Y %.0f"), Camp.Members.Num(), Names[static_cast<int32>(Kind)], *Place.Row.Id.ToString(), Camp.At.X, Camp.At.Y);
 }
 
 TArray<FName> URPGCampEncounterComponent::DrawPack(int32 PlaceIndex, int32 Most, FRandomStream& Random) const
@@ -289,7 +372,12 @@ void URPGCampEncounterComponent::DrawCamps(int32 PlaceIndex, FRandomStream& Rand
 		if (Pack.Num() > 0)
 		{
 			Drawn.Add(Spot);
-			AddCamp(PlaceIndex, Spot, RPGCamps::GroupRadius, Pack, {}, ChooseText(Place, Pack), Random);
+			FCamp& Camp = AddCamp(PlaceIndex, Spot, RPGCamps::GroupRadius, Pack, {}, ChooseText(Place, Pack), Random);
+			// The first camp of the game plays fair.
+			if (Camps.Num() > 1 && Random.FRand() < RPGCamps::AmbushShare)
+			{
+				MakeAmbush(Camp, Random);
+			}
 		}
 	}
 	// A few of them are always on their way from one fire to the next, or to a place where there might have been one.
@@ -362,7 +450,7 @@ void URPGCampEncounterComponent::MakeGuards(int32 PlaceIndex, FRandomStream& Ran
 		TArray<FRPGWaveGroup> Left = Source.Groups;
 		// On either side of the middle, so that there is a way past each of them.
 		const FVector2D Share(Random.FRand() < 0.5f ? 0.28 : 0.72, (Group + 0.5) / Groups);
-		AddCamp(PlaceIndex, Place.FindOpen(Lair->Court.Min + Size * Share, 500.0), RPGCamps::GroupRadius, TakeFrom(Left, Source.AtOnce > 0 ? Source.AtOnce : RPGCamps::LargestPack), {},
+		AddCamp(PlaceIndex, Place.FindOpen(Lair->Court.Min + Size * Share, 500.0), RPGCamps::GroupRadius, TakeFrom(Left, Source.AtOnce > 0 ? FMath::Clamp(Source.AtOnce, RPGCamps::SmallestPack, RPGCamps::LargestPack) : RPGCamps::LargestPack), {},
 			Source.Text, Random);
 	}
 }
@@ -459,7 +547,7 @@ AActor* URPGCampEncounterComponent::SpawnGuest(FName Enemy, const FVector2D& At,
 		Orders.Camp = RPGCamps::GuestCamp;
 		Orders.NoticeRange = RPGCamps::NoticeRange;
 		Orders.Leash = RPGCamps::Leash;
-		Orders.Middle = FVector(Middle, 0.0);
+		Orders.Middle = RPGTerrain::Drop(this, FVector(Middle, 0.0));
 		Member->SetCampOrders(Orders);
 		if (bAlert)
 		{
@@ -516,7 +604,7 @@ bool URPGCampEncounterComponent::CanReach(const FVector2D& From, const FVector2D
 		return true;
 	}
 	FVector2D Last = From;
-	for (const FVector2D& Point : World->FindRoad(From, To))
+	for (const FVector2D& Point : World->FindPassages(From, To))
 	{
 		const int32 Steps = FMath::Max(1, FMath::CeilToInt32(FVector2D::Distance(Last, Point) / 60.0));
 		for (int32 Index = 0; Index <= Steps; ++Index)
@@ -847,9 +935,9 @@ void URPGCampEncounterComponent::TickCamps(const APawn* Player)
 		Next->Body = Body;
 		FRPGCampOrders Orders;
 		Orders.Camp = Index;
-		Orders.NoticeRange = NoticeRange;
+		Orders.NoticeRange = Next->Notice;
 		Orders.Leash = Leash;
-		Orders.Middle = FVector(Camp.At, 0.0);
+		Orders.Middle = RPGTerrain::Drop(this, FVector(Camp.At, 0.0));
 		Orders.Patrol = Camp.Patrol;
 		Member->SetCampOrders(Orders);
 		if (!Camp.Wanderer.IsNone())
@@ -887,7 +975,7 @@ void URPGCampEncounterComponent::SpawnBoss(FLair& Lair)
 	// Its own number, far from those of the camps.
 	Orders.Camp = 10000 + Lair.Place;
 	Orders.NoticeRange = RPGCamps::BossNoticeRange;
-	Orders.Middle = FVector(Lair.At, 0.0);
+	Orders.Middle = RPGTerrain::Drop(this, FVector(Lair.At, 0.0));
 	Member->SetCampOrders(Orders);
 	if (Lair.bRises)
 	{
@@ -1058,8 +1146,10 @@ void URPGCampEncounterComponent::Rest(bool bHealBosses, const FVector2D& Eye)
 		{
 			continue;
 		}
-		// Nobody appears or disappears in sight of the fire.
-		Camp.bWaits = Camp.GetDistance(Eye) < RPGCamps::OutOfSight;
+		// Nobody appears or disappears in sight of the fire. But who guards a circle is back at once: on the way from the nearest fire nobody
+		// ever gets out of their sight, and without them its boss cannot be called.
+		const bool bGuards = Lairs.ContainsByPredicate([&Camp](const FLair& Lair) { return Lair.bRises && Lair.Place == Camp.Place && Lair.Court.IsInsideOrOn(Camp.At); });
+		Camp.bWaits = !bGuards && Camp.GetDistance(Eye) < RPGCamps::OutOfSight;
 		for (FMember& Member : Camp.Members)
 		{
 			if (!Camp.bWaits || Member.bDead)
@@ -1303,5 +1393,5 @@ void URPGCampEncounterComponent::SkipToBoss()
 	}
 	const FVector2D Point = World->GetPlaces()[Best->Place].FindOpen(Best->At - FVector2D(360.0, 0.0), 600.0);
 	World->LoadAround(Point);
-	Player->SetActorLocation(FVector(Point, Player->GetSimpleCollisionHalfHeight() + 2.0), false, nullptr, ETeleportType::TeleportPhysics);
+	Player->SetActorLocation(RPGTerrain::Stand(*Player, Point), false, nullptr, ETeleportType::TeleportPhysics);
 }

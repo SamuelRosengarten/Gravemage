@@ -21,6 +21,10 @@ import gatekeeper
 import grandfather
 import gravefolk
 import heroes
+import heroes_reaper
+import heroes_summoner
+import heroes_alchemist
+import heroes_ranger
 import oathbound
 import oathranks
 import revenant
@@ -1235,6 +1239,10 @@ SCULPTED = {
     "Warrior": (heroes.warrior, "hero_warrior", 147, 24500, 1024, 0.32),
     "Guardian": (heroes.guardian, "hero_guardian", 150, 24500, 1024, 0.32),
     "Assassin": (heroes.assassin, "hero_assassin", 143, 24500, 1024, 0.32),
+    "Reaper": (heroes_reaper.reaper, "hero_reaper", 148, 24500, 2048, 0.32),
+    "Summoner": (heroes_summoner.summoner, "hero_summoner", 136, 24500, 2048, 0.32),
+    "Ranger": (heroes_ranger.ranger, "hero_ranger", 150, 25500, 2048, 0.32),
+    "Alchemist": (heroes_alchemist.alchemist, "hero_alchemist", 140, 25500, 2048, 0.32),
 }
 
 CHARACTERS.update({name: (builder, rig) for name, (builder, rig, *_) in {**FIGURES, **courtiers.COURTIERS}.items() if name not in SCULPTED})

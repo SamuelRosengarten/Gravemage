@@ -1,47 +1,61 @@
 #include "UI/Tree/SRPGUpgradeScreen.h"
 
+#include "Algo/Reverse.h"
+
 #include "Components/ActorComponent.h"
 #include "Core/RPGClasses.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
-#include "Crafting/RPGPanelSkin.h"
 #include "Crafting/RPGStatText.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
-#include "UI/Art/RPGPanelCanvas.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "RPG.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UI/Art/RPGAltar.h"
+#include "UI/Shell/RPGShellComponent.h"
 #include "UI/Tree/RPGTreeArt.h"
 
 #define LOCTEXT_NAMESPACE "RPGUpgradeScreen"
 
-/** Everything here is in units of FRPGPanelCanvas. Tools/UI/tree_mockup.py has the same numbers. */
+/** Everything here is in units of the field, see RPGAltar.h. Tools/UI/mock_altar.py has the same numbers. */
 namespace RPGUpgradeScreenPrivate
 {
-	constexpr int32 HeaderHeight = 38;
-	constexpr int32 PanelWidth = 216;
-	constexpr int32 ButtonWidth = 94;
-	constexpr int32 ButtonHeight = 22;
-	constexpr int32 GoalHeight = 15;
+	/** Where the carved field lies, and how large it is: FIELD in Tools/UI/altar_tree.py. */
+	const FVector2f TreeCorner(24.f, 50.f);
+	const FVector2f TreeSize(680.f, 464.f);
+	/** The heart of the tree, in the carved field. */
+	const FVector2f Heart(340.f, 262.f);
+	/** Half the width of the strip that is cut out of the picture with the blood. */
+	constexpr float SapHalf = 11.f;
+	constexpr float GrowSeconds = 0.6f;
 	constexpr int32 MaxGoals = 3;
-	constexpr int32 DragThreshold = 4;
-	constexpr int32 ZoomLevels = 3;
-	/** Distance of neighbours at the two close zoom levels. The first level fits the whole tree. */
-	constexpr int32 CloseUnit = 40;
-	constexpr int32 ClosestUnit = 56;
+	constexpr int32 GoalHeight = 17;
 
-	/** Life, Damage, Class, Speed: the way each branch leads. */
-	const FIntPoint Outward[] = { FIntPoint(0, -1), FIntPoint(1, 0), FIntPoint(0, 1), FIntPoint(-1, 0) };
+	constexpr FRPGArtRect Slip = { 712, 58, 218, 250 };
+	constexpr FRPGArtRect GrowButton = { 762, 265, 118, 28 };
+	constexpr FRPGArtRect Page = { 712, 316, 218, 188 };
+	constexpr FRPGArtRect CutButton = { 762, 474, 118, 22 };
+
+	/** Life, Damage, Class, Speed: the numbers of FNode::Branch. */
+	const FName BranchIds[] = { TEXT("Life"), TEXT("Damage"), TEXT("Class"), TEXT("Speed") };
+	/** Where the picture and the name of each bough stand. */
+	const FVector2f BranchPlaces[] = { FVector2f(500.f, 440.f), FVector2f(622.f, 384.f), FVector2f(150.f, 112.f), FVector2f(106.f, 384.f) };
 
 	int32 FindBranch(FName Branch)
 	{
-		static const FName Names[] = { TEXT("Life"), TEXT("Damage"), TEXT("Class"), TEXT("Speed") };
-		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Names); ++Index)
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(BranchIds); ++Index)
 		{
-			if (Names[Index] == Branch)
+			if (BranchIds[Index] == Branch)
 			{
 				return Index;
 			}
@@ -49,63 +63,39 @@ namespace RPGUpgradeScreenPrivate
 		return 0;
 	}
 
-	FLinearColor GetBranchColor(int32 Branch, const FLinearColor& ClassColor)
+	FName GetBoughSign(int32 Branch)
 	{
-		switch (Branch)
+		static const FName Names[] = { TEXT("bough_Life"), TEXT("bough_Damage"), TEXT("bough_Class"), TEXT("bough_Speed") };
+		return Names[FMath::Clamp(Branch, 0, 3)];
+	}
+
+	/** The id of a node without that of its class. */
+	FString GetLocalId(FName Id)
+	{
+		FString Class;
+		FString Local;
+		return Id.ToString().Split(TEXT("_"), &Class, &Local) ? Local : Id.ToString();
+	}
+
+	bool ReadPoint(const TArray<TSharedPtr<FJsonValue>>& Numbers, int32 First, FVector2f& Out)
+	{
+		if (!Numbers.IsValidIndex(First + 1))
 		{
-		case 0: return FLinearColor(FColor(232, 84, 96));
-		case 1: return FLinearColor(FColor(246, 196, 72));
-		case 3: return FLinearColor(FColor(104, 188, 255));
-		default: return ClassColor;
+			return false;
 		}
+		Out = TreeCorner + FVector2f(static_cast<float>(Numbers[First]->AsNumber()), static_cast<float>(Numbers[First + 1]->AsNumber()));
+		return true;
 	}
 
-	FLinearColor Shade(const FLinearColor& Color, float Light)
+	/** Spaces between the steps of a line of points. */
+	float GetLength(TConstArrayView<FVector2f> Line)
 	{
-		return FLinearColor(Color.R * Light, Color.G * Light, Color.B * Light, Color.A);
-	}
-
-	void Write(FRPGPanelCanvas& Canvas, const FString& String, int32 X, int32 Y, RPGPanelSkin::EText Style, const FLinearColor& Color,
-		ERPGTextAlign Align = ERPGTextAlign::Left)
-	{
-		RPGPanelSkin::Text(Canvas, String, static_cast<float>(X), static_cast<float>(Y), Style, Color, Align);
-	}
-
-	int32 Measure(const FString& String, RPGPanelSkin::EText Style)
-	{
-		return FMath::CeilToInt32(RPGPanelSkin::MeasureText(String, Style));
-	}
-
-	void DrawButton(FRPGPanelCanvas& Canvas, const FRPGArtRect& Area, const FText& Label, bool bEnabled, const FIntPoint& Point)
-	{
-		RPGPanelSkin::Button(Canvas, static_cast<float>(Area.X), static_cast<float>(Area.Y), static_cast<float>(Area.W), static_cast<float>(Area.H),
-			Label.ToString(), !bEnabled ? RPGPanelSkin::EButton::Disabled
-				: Area.Contains(Point) ? RPGPanelSkin::EButton::Hovered : RPGPanelSkin::EButton::Ready);
-	}
-
-	/** The number that a next big upgrade has, on the tree and in the panel. 9 by 11. */
-	void DrawBadge(FRPGPanelCanvas& Canvas, int32 X, int32 Y, int32 Number)
-	{
-		Canvas.Rect(X - 1, Y - 1, 11, 13, RPGArtColor::Gold);
-		Canvas.Rect(X, Y, 9, 11, FLinearColor(FColor(22, 17, 14)));
-		Write(Canvas, FString::FromInt(Number), X + 5, Y + 2, RPGPanelSkin::EText::Small, RPGArtColor::Cream, ERPGTextAlign::Center);
-	}
-
-	/** A line between two nodes: straight or at 45 degrees. */
-	void DrawLine(FRPGPanelCanvas& Canvas, const FIntPoint& From, const FIntPoint& To, int32 Width, const FLinearColor& Color)
-	{
-		const FIntPoint Along = To - From;
-		if (Along.X == 0 || Along.Y == 0)
+		float Length = 0.f;
+		for (int32 Index = 1; Index < Line.Num(); ++Index)
 		{
-			Canvas.Rect(FMath::Min(From.X, To.X) - Width / 2, FMath::Min(From.Y, To.Y) - Width / 2, FMath::Abs(Along.X) + Width,
-				FMath::Abs(Along.Y) + Width, Color);
-			return;
+			Length += FVector2f::Distance(Line[Index - 1], Line[Index]);
 		}
-		const int32 Length = FMath::Max(FMath::Abs(Along.X), FMath::Abs(Along.Y));
-		for (int32 Step = 0; Step <= Length; Step += FMath::Max(1, Width - 1))
-		{
-			Canvas.Rect(From.X + FMath::Sign(Along.X) * Step - Width / 2, From.Y + FMath::Sign(Along.Y) * Step - Width / 2, Width, Width, Color);
-		}
+		return Length;
 	}
 }
 
@@ -116,7 +106,7 @@ void SRPGUpgradeScreen::Construct(const FArguments& InArgs)
 	OnAskReset = InArgs._OnAskReset;
 	SourceComponent = RPGTreeArt::FindClassSource(World.Get());
 	ReadTree();
-	SetupMenu(TArray<FRPGMenuEntry>(), 0, { TEXT("tree_atlas.png") });
+	SetupMenu(TArray<FRPGMenuEntry>(), 0, { TEXT("altar_tree.jpg"), TEXT("altar_sap.png"), TEXT("class_emblems.png") });
 }
 
 void SRPGUpgradeScreen::ReadTree()
@@ -131,9 +121,15 @@ void SRPGUpgradeScreen::ReadTree()
 	}
 	ClassName = Class->DisplayName;
 	ClassColor = Class->Color;
+	ClassIndex = Data->GetClassIds().Find(ClassId);
+	if (const IRPGArtSource* Art = GetArt())
+	{
+		PathIds = Art->GetPaths();
+	}
 
 	TArray<const FRPGUpgradeRow*> Rows;
 	TMap<FName, int32> Places;
+	TMap<FString, int32> Locals;
 	for (const FName Id : Data->GetUpgradeIds())
 	{
 		const FRPGUpgradeRow* Row = Data->FindUpgrade(Id);
@@ -144,24 +140,28 @@ void SRPGUpgradeScreen::ReadTree()
 		FNode Node;
 		Node.Id = Id;
 		Node.Name = Row->DisplayName;
+		Node.Text = Row->Text;
 		Node.Kind = Row->Kind;
 		Node.Branch = RPGUpgradeScreenPrivate::FindBranch(Row->Branch);
-		Node.Place = FIntPoint(FMath::RoundToInt32(Row->X), FMath::RoundToInt32(Row->Y));
+		// Until its carved place is known: on a plain cross.
+		Node.Place = RPGUpgradeScreenPrivate::TreeCorner + RPGUpgradeScreenPrivate::Heart + FVector2f(Row->X * 42.f, Row->Y * 28.f);
 		for (const TPair<ERPGStat, float>& Stat : Row->Stats)
 		{
 			Node.Stats.Emplace(Stat.Key, Stat.Value);
 		}
-		Extent = FMath::Max3(Extent, FMath::Abs(Node.Place.X), FMath::Abs(Node.Place.Y));
 		// The small nodes of a branch carry its name.
 		if (Node.Kind == ERPGUpgradeKind::Small && BranchNames[Node.Branch].IsEmpty())
 		{
-			BranchNames[Node.Branch] = Node.Name;
+			// One that feeds the art of the class is called like the art, because each of its nodes has a name of its own.
+			const FRPGArtRow* Art = Row->Art.IsEmpty() ? nullptr : Data->FindArt(ClassId, ERPGArtKind::Art);
+			BranchNames[Node.Branch] = Art ? Art->DisplayName : Node.Name;
 		}
 		if (Node.Kind == ERPGUpgradeKind::Start)
 		{
 			Chosen = Nodes.Num();
 		}
 		Places.Add(Id, Nodes.Num());
+		Locals.Add(RPGUpgradeScreenPrivate::GetLocalId(Id), Nodes.Num());
 		Rows.Add(Row);
 		Nodes.Add(MoveTemp(Node));
 	}
@@ -190,6 +190,75 @@ void SRPGUpgradeScreen::ReadTree()
 	{
 		Chosen = 0;
 	}
+	ReadPlaces(Locals);
+}
+
+void SRPGUpgradeScreen::ReadPlaces(const TMap<FString, int32>& Ids)
+{
+	using namespace RPGUpgradeScreenPrivate;
+	using FValues = TArray<TSharedPtr<FJsonValue>>;
+
+	FString Text;
+	TSharedPtr<FJsonObject> Root;
+	const FString Path = FPaths::ProjectContentDir() / TEXT("UI/altar_tree.json");
+	if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		UE_LOG(LogRPG, Warning, TEXT("%s is missing or damaged. Run Tools/UI/make_altar.py."), *Path);
+		return;
+	}
+	const TSharedPtr<FJsonObject>* Carved = nullptr;
+	if (Root->TryGetObjectField(TEXT("Places"), Carved))
+	{
+		for (const TPair<FString, int32>& Id : Ids)
+		{
+			const FValues* Numbers = nullptr;
+			if ((*Carved)->TryGetArrayField(Id.Key, Numbers))
+			{
+				ReadPoint(*Numbers, 0, Nodes[Id.Value].Place);
+			}
+		}
+	}
+	const FValues* Links = nullptr;
+	if (Root->TryGetArrayField(TEXT("Links"), Links))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Links)
+		{
+			const TSharedPtr<FJsonObject>* Link = nullptr;
+			const FValues* Numbers = nullptr;
+			if (!Value.IsValid() || !Value->TryGetObject(Link) || !(*Link)->TryGetArrayField(TEXT("Line"), Numbers))
+			{
+				continue;
+			}
+			const int32* From = Ids.Find((*Link)->GetStringField(TEXT("From")));
+			const int32* To = Ids.Find((*Link)->GetStringField(TEXT("To")));
+			// Some boughs belong to other classes.
+			if (!From || !To || !Nodes[*From].Links.Contains(*To))
+			{
+				continue;
+			}
+			FBough& Bough = Boughs.AddDefaulted_GetRef();
+			Bough.From = *From;
+			Bough.To = *To;
+			FVector2f Point;
+			for (int32 Index = 0; ReadPoint(*Numbers, Index, Point); Index += 2)
+			{
+				Bough.Line.Add(Point);
+			}
+		}
+	}
+	const FValues* Tips = nullptr;
+	if (Root->TryGetArrayField(TEXT("Paths"), Tips))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Tips)
+		{
+			const FValues* Numbers = nullptr;
+			FVector2f Point;
+			if (Value.IsValid() && Value->TryGetArray(Numbers) && ReadPoint(*Numbers, 0, Point))
+			{
+				PathPlaces.Add(Point);
+			}
+		}
+	}
 }
 
 // --- State -----------------------------------------------------------------------------------------------------------
@@ -197,6 +266,19 @@ void SRPGUpgradeScreen::ReadTree()
 IRPGClassSource* SRPGUpgradeScreen::GetSource() const
 {
 	return Cast<IRPGClassSource>(SourceComponent.Get());
+}
+
+const IRPGArtSource* SRPGUpgradeScreen::GetArt() const
+{
+	const APlayerController* Player = World.IsValid() ? World->GetFirstPlayerController() : nullptr;
+	for (const UActorComponent* Component : Player && Player->GetPawn() ? Player->GetPawn()->GetComponents() : TSet<UActorComponent*>())
+	{
+		if (const IRPGArtSource* Source = Cast<IRPGArtSource>(Component))
+		{
+			return Source;
+		}
+	}
+	return nullptr;
 }
 
 SRPGUpgradeScreen::FReach SRPGUpgradeScreen::GetReach() const
@@ -267,9 +349,10 @@ bool SRPGUpgradeScreen::CanReset(const FReach& Reach) const
 
 void SRPGUpgradeScreen::SetChosen(int32 Index)
 {
-	if (Nodes.IsValidIndex(Index) && Index != Chosen)
+	if (Nodes.IsValidIndex(Index) && (Index != Chosen || ChosenPath != INDEX_NONE))
 	{
 		Chosen = Index;
+		ChosenPath = INDEX_NONE;
 		PlayCue(TEXT("Hover"));
 	}
 }
@@ -279,7 +362,9 @@ void SRPGUpgradeScreen::Buy(int32 Index)
 	IRPGClassSource* Source = GetSource();
 	if (Source && Nodes.IsValidIndex(Index) && Source->CanBuyUpgrade(Nodes[Index].Id) && Source->BuyUpgrade(Nodes[Index].Id))
 	{
-		PlayCue(TEXT("Click"));
+		Fresh = Index;
+		FreshAge = GetAge();
+		PlayCue(TEXT("BonePoint"));
 	}
 }
 
@@ -310,48 +395,27 @@ void SRPGUpgradeScreen::Close()
 
 // --- Layout ----------------------------------------------------------------------------------------------------------
 
-SRPGUpgradeScreen::FLayout SRPGUpgradeScreen::GetLayout(const FIntPoint& Screen) const
+float SRPGUpgradeScreen::GetHalf(ERPGUpgradeKind Kind)
 {
-	using namespace RPGUpgradeScreenPrivate;
-	FLayout Layout;
-	if (Nodes.IsEmpty())
+	// SIZES in Tools/UI/altar_tree.py, and a little more for the hand.
+	switch (Kind)
 	{
-		// Only a small window that says so.
-		Layout.Panel = FRPGArtRect::Centered(Screen, 300, 120);
-		return Layout;
+	case ERPGUpgradeKind::Start: return 25.f;
+	case ERPGUpgradeKind::Keystone: return 21.f;
+	case ERPGUpgradeKind::Notable: return 17.f;
+	default: return 13.f;
 	}
-	Layout.Panel = { Screen.X - PanelWidth - 8, HeaderHeight + 2, PanelWidth, Screen.Y - HeaderHeight - 8 };
-	Layout.Tree = { 8, HeaderHeight + 2, Layout.Panel.X - 16, Layout.Panel.H };
-	Layout.Unit = Zoom == 0 ? FMath::Clamp((FMath::Min(Layout.Tree.W, Layout.Tree.H) - 52) / (2 * Extent), 16, 28)
-		: Zoom == 1 ? CloseUnit : ClosestUnit;
-	Layout.Scale = Zoom < 2 ? 1 : 2;
-	const FVector2f Shift = Zoom == 0 ? FVector2f(0.f, 0.f) : Pan * static_cast<float>(Layout.Unit);
-	Layout.Origin = FIntPoint(Layout.Tree.CenterX() - FMath::RoundToInt32(Shift.X),
-		Layout.Tree.Y + Layout.Tree.H / 2 - FMath::RoundToInt32(Shift.Y));
-	return Layout;
 }
 
-FIntPoint SRPGUpgradeScreen::GetPoint(const FLayout& Layout, const FNode& Node)
+int32 SRPGUpgradeScreen::FindNodeAt(const FVector2f& Point) const
 {
-	return Layout.Origin + Node.Place * Layout.Unit;
+	return Nodes.IndexOfByPredicate([&Point](const FNode& Node) { return FVector2f::Distance(Node.Place, Point) <= GetHalf(Node.Kind) + 1.f; });
 }
 
-int32 SRPGUpgradeScreen::FindNodeAt(const FLayout& Layout, const FIntPoint& Point) const
+int32 SRPGUpgradeScreen::FindPathAt(const FVector2f& Point) const
 {
-	if (!Layout.Tree.Contains(Point))
-	{
-		return INDEX_NONE;
-	}
-	for (int32 Index = 0; Index < Nodes.Num(); ++Index)
-	{
-		const FIntPoint Center = GetPoint(Layout, Nodes[Index]);
-		const int32 Half = RPGTreeArt::GetNodeSize(Nodes[Index].Kind) * Layout.Scale / 2 + 1;
-		if (FMath::Abs(Point.X - Center.X) <= Half && FMath::Abs(Point.Y - Center.Y) <= Half)
-		{
-			return Index;
-		}
-	}
-	return INDEX_NONE;
+	const int32 Found = PathPlaces.IndexOfByPredicate([&Point](const FVector2f& Place) { return FVector2f::Distance(Place, Point) <= 18.f; });
+	return PathIds.IsValidIndex(Found) ? Found : INDEX_NONE;
 }
 
 int32 SRPGUpgradeScreen::FindNeighbour(int32 From, const FVector2f& Direction) const
@@ -369,8 +433,7 @@ int32 SRPGUpgradeScreen::FindNeighbour(int32 From, const FVector2f& Direction) c
 		{
 			return;
 		}
-		const FIntPoint Step = Nodes[Index].Place - Nodes[From].Place;
-		const FVector2f Way(static_cast<float>(Step.X), static_cast<float>(Step.Y));
+		const FVector2f Way = Nodes[Index].Place - Nodes[From].Place;
 		const float Length = Way.Size();
 		const float Along = FVector2f::DotProduct(Way, Direction) / FMath::Max(Length, 0.01f);
 		const float Score = Length * (2.5f - 1.5f * Along);
@@ -380,7 +443,7 @@ int32 SRPGUpgradeScreen::FindNeighbour(int32 From, const FVector2f& Direction) c
 			BestScore = Score;
 		}
 	};
-	// Along a link if one leads that way, otherwise to the nearest node that way.
+	// Along a bough if one leads that way, otherwise to the nearest node that way.
 	for (const int32 Index : Nodes[From].Links)
 	{
 		Consider(Index, 0.35f);
@@ -395,84 +458,34 @@ int32 SRPGUpgradeScreen::FindNeighbour(int32 From, const FVector2f& Direction) c
 	return Best;
 }
 
-FRPGArtRect SRPGUpgradeScreen::GetResetButton(const FLayout& Layout)
+FRPGArtRect SRPGUpgradeScreen::GetGoalRow(int32 Index)
 {
 	using namespace RPGUpgradeScreenPrivate;
-	return { Layout.Panel.X + 10, Layout.Panel.Bottom() - ButtonHeight - 10, ButtonWidth, ButtonHeight };
+	return { Page.X + 14, Page.Y + 102 + Index * GoalHeight, Page.W - 28, GoalHeight };
 }
 
-FRPGArtRect SRPGUpgradeScreen::GetCloseButton(const FLayout& Layout)
+ERPGButtonState SRPGUpgradeScreen::GetState(const FRPGArtRect& Area, bool bEnabled) const
 {
-	using namespace RPGUpgradeScreenPrivate;
-	// Without a tree there is no reset, and the button stands in the middle.
-	const int32 X = Layout.Tree.W == 0 ? Layout.Panel.CenterX() - ButtonWidth / 2 : Layout.Panel.Right() - ButtonWidth - 10;
-	return { X, Layout.Panel.Bottom() - ButtonHeight - 10, ButtonWidth, ButtonHeight };
-}
-
-FRPGArtRect SRPGUpgradeScreen::GetGoalRow(const FLayout& Layout, int32 Index)
-{
-	using namespace RPGUpgradeScreenPrivate;
-	const int32 Bottom = GetResetButton(Layout).Y - 8;
-	return { Layout.Panel.X + 8, Bottom - (MaxGoals - Index) * GoalHeight, Layout.Panel.W - 16, GoalHeight };
-}
-
-void SRPGUpgradeScreen::ClampPan()
-{
-	const float Limit = Zoom == 0 ? 0.f : static_cast<float>(Extent);
-	Pan = FVector2f(FMath::Clamp(Pan.X, -Limit, Limit), FMath::Clamp(Pan.Y, -Limit, Limit));
-}
-
-void SRPGUpgradeScreen::ZoomBy(int32 Step, const FIntPoint& Screen, const FIntPoint& Anchor)
-{
-	const int32 Next = FMath::Clamp(Zoom + Step, 0, RPGUpgradeScreenPrivate::ZoomLevels - 1);
-	if (Next == Zoom || Nodes.IsEmpty())
-	{
-		return;
-	}
-	const FLayout Before = GetLayout(Screen);
-	const FVector2f Under = FVector2f(Anchor - Before.Origin) / static_cast<float>(Before.Unit);
-	Zoom = Next;
-	const FLayout After = GetLayout(Screen);
-	const FIntPoint Middle(After.Tree.CenterX(), After.Tree.Y + After.Tree.H / 2);
-	Pan = Under - FVector2f(Anchor - Middle) / static_cast<float>(After.Unit);
-	ClampPan();
-	PlayCue(TEXT("Hover"));
-}
-
-void SRPGUpgradeScreen::Follow(const FIntPoint& Screen)
-{
-	if (Zoom == 0 || !Nodes.IsValidIndex(Chosen))
-	{
-		return;
-	}
-	const FLayout Layout = GetLayout(Screen);
-	const FIntPoint Point = GetPoint(Layout, Nodes[Chosen]);
-	constexpr int32 Margin = 48;
-	const int32 OverX = FMath::Max(0, Point.X - (Layout.Tree.Right() - Margin)) + FMath::Min(0, Point.X - (Layout.Tree.X + Margin));
-	const int32 OverY = FMath::Max(0, Point.Y - (Layout.Tree.Bottom() - Margin)) + FMath::Min(0, Point.Y - (Layout.Tree.Y + Margin));
-	Pan += FVector2f(static_cast<float>(OverX), static_cast<float>(OverY)) / static_cast<float>(Layout.Unit);
-	ClampPan();
+	return FRPGArtPainter::GetButtonState(Area, FIntPoint(FMath::FloorToInt32(Mouse.X), FMath::FloorToInt32(Mouse.Y)), bHeld, bEnabled);
 }
 
 // --- Input -----------------------------------------------------------------------------------------------------------
 
 FReply SRPGUpgradeScreen::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
-	Mouse = RPGTreeArt::GetMouse(MyGeometry, MouseEvent);
-	LastScreen = RPGTreeArt::GetCanvasSize(MyGeometry);
-	if (bHeld)
+	Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+	if (!bHeld && !IsCovered())
 	{
-		const FIntPoint Moved = Mouse - DownAt;
-		bDragged = bDragged || FMath::Max(FMath::Abs(Moved.X), FMath::Abs(Moved.Y)) > RPGUpgradeScreenPrivate::DragThreshold;
-		if (bDragged && Zoom > 0)
+		const int32 Path = FindPathAt(Mouse);
+		if (Path != INDEX_NONE && Path != ChosenPath)
 		{
-			Pan = PanAtDown - FVector2f(Moved) / static_cast<float>(GetLayout(LastScreen).Unit);
-			ClampPan();
+			ChosenPath = Path;
+			PlayCue(TEXT("Hover"));
 		}
-	}
-	else if (!IsCovered())
-	{
-		SetChosen(FindNodeAt(GetLayout(LastScreen), Mouse));
+		else if (Path == INDEX_NONE)
+		{
+			SetChosen(FindNodeAt(Mouse));
+		}
 	}
 	return FReply::Handled();
 }
@@ -483,12 +496,9 @@ FReply SRPGUpgradeScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 	FReply Reply = FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
 	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
-		Mouse = RPGTreeArt::GetMouse(MyGeometry, MouseEvent);
-		LastScreen = RPGTreeArt::GetCanvasSize(MyGeometry);
+		Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
 		DownAt = Mouse;
-		PanAtDown = Pan;
 		bHeld = true;
-		bDragged = false;
 		Reply.CaptureMouse(AsShared());
 	}
 	return Reply;
@@ -496,54 +506,54 @@ FReply SRPGUpgradeScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 
 FReply SRPGUpgradeScreen::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	using namespace RPGUpgradeScreenPrivate;
 	if (MouseEvent.GetEffectingButton() != EKeys::LeftMouseButton || !bHeld)
 	{
 		return FReply::Handled();
 	}
 	bHeld = false;
 	const FReply Reply = FReply::Handled().ReleaseMouseCapture();
-	Mouse = RPGTreeArt::GetMouse(MyGeometry, MouseEvent);
-	LastScreen = RPGTreeArt::GetCanvasSize(MyGeometry);
-	if (bDragged)
+	Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+	const auto IsIn = [](const FRPGArtRect& Area, const FVector2f& Point) { return Area.Contains(FIntPoint(FMath::FloorToInt32(Point.X), FMath::FloorToInt32(Point.Y))); };
+	const auto Clicked = [this, &IsIn](const FRPGArtRect& Area) { return IsIn(Area, DownAt) && IsIn(Area, Mouse); };
+	const TOptional<ERPGWing> Wing = RPGAltar::FindGable(Mouse);
+	if (Wing.IsSet() && Clicked(RPGAltar::GetGable(Wing.GetValue())))
+	{
+		// Last, because it removes this widget.
+		URPGShellComponent::Turn(World.Get(), Wing.GetValue());
+		return Reply;
+	}
+	if (Nodes.IsEmpty())
 	{
 		return Reply;
 	}
-
-	const FLayout Layout = GetLayout(LastScreen);
-	const auto Clicked = [this](const FRPGArtRect& Area) { return Area.Contains(DownAt) && Area.Contains(Mouse); };
-	if (Clicked(GetCloseButton(Layout)))
+	if (Clicked(GrowButton))
 	{
-		Close();
-	}
-	else if (Nodes.IsEmpty())
-	{
-		return Reply;
-	}
-	else if (Layout.Panel.Contains(Mouse))
-	{
-		if (Clicked(GetResetButton(Layout)))
+		if (ChosenPath == INDEX_NONE)
 		{
-			AskReset();
+			Buy(Chosen);
+		}
+		return Reply;
+	}
+	if (Clicked(CutButton))
+	{
+		AskReset();
+		return Reply;
+	}
+	const TArray<int32> Goals = GetGoals(GetReach());
+	for (int32 Index = 0; Index < Goals.Num(); ++Index)
+	{
+		if (Clicked(GetGoalRow(Index)))
+		{
+			SetChosen(Goals[Index]);
 			return Reply;
 		}
-		const TArray<int32> Goals = GetGoals(GetReach());
-		for (int32 Index = 0; Index < Goals.Num(); ++Index)
-		{
-			if (Clicked(GetGoalRow(Layout, Index)))
-			{
-				SetChosen(Goals[Index]);
-				Follow(LastScreen);
-			}
-		}
 	}
-	else
+	const int32 Index = FindNodeAt(Mouse);
+	if (Index != INDEX_NONE && Index == FindNodeAt(DownAt))
 	{
-		const int32 Index = FindNodeAt(Layout, Mouse);
-		if (Index != INDEX_NONE && Index == FindNodeAt(Layout, DownAt))
-		{
-			SetChosen(Index);
-			Buy(Index);
-		}
+		SetChosen(Index);
+		Buy(Index);
 	}
 	return Reply;
 }
@@ -551,16 +561,6 @@ FReply SRPGUpgradeScreen::OnMouseButtonUp(const FGeometry& MyGeometry, const FPo
 FReply SRPGUpgradeScreen::OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	return OnMouseButtonDown(MyGeometry, MouseEvent);
-}
-
-FReply SRPGUpgradeScreen::OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
-{
-	LastScreen = RPGTreeArt::GetCanvasSize(MyGeometry);
-	if (MouseEvent.GetWheelDelta() != 0.f)
-	{
-		ZoomBy(MouseEvent.GetWheelDelta() > 0.f ? 1 : -1, LastScreen, RPGTreeArt::GetMouse(MyGeometry, MouseEvent));
-	}
-	return FReply::Handled();
 }
 
 void SRPGUpgradeScreen::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent)
@@ -571,18 +571,12 @@ void SRPGUpgradeScreen::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostE
 void SRPGUpgradeScreen::OnMouseLeave(const FPointerEvent& MouseEvent)
 {
 	SRPGMenuScreen::OnMouseLeave(MouseEvent);
-	Mouse = FIntPoint(-1, -1);
+	Mouse = FVector2f(-1000.f, -1000.f);
 }
 
 FReply SRPGUpgradeScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Key = InKeyEvent.GetKey();
-	LastScreen = RPGTreeArt::GetCanvasSize(MyGeometry);
-	const FLayout Layout = GetLayout(LastScreen);
-	const FIntPoint Middle(Layout.Tree.CenterX(), Layout.Tree.Y + Layout.Tree.H / 2);
-	// Keys zoom around the chosen node.
-	const FIntPoint Anchor = Nodes.IsValidIndex(Chosen) && Zoom > 0 ? GetPoint(Layout, Nodes[Chosen]) : Middle;
-
 	if (RPGKeys::Matches(ERPGAction::Upgrades, Key) && !RPGKeys::IsMenuKey(Key))
 	{
 		if (!InKeyEvent.IsRepeat())
@@ -597,18 +591,6 @@ FReply SRPGUpgradeScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent
 		{
 			AskReset();
 		}
-		return FReply::Handled();
-	}
-	if (Key == EKeys::Equals || Key == EKeys::Add || Key == EKeys::PageUp || Key == EKeys::Gamepad_RightShoulder)
-	{
-		ZoomBy(1, LastScreen, Anchor);
-		Follow(LastScreen);
-		return FReply::Handled();
-	}
-	if (Key == EKeys::Hyphen || Key == EKeys::Subtract || Key == EKeys::PageDown || Key == EKeys::Gamepad_LeftShoulder)
-	{
-		ZoomBy(-1, LastScreen, Anchor);
-		Follow(LastScreen);
 		return FReply::Handled();
 	}
 
@@ -626,7 +608,7 @@ FReply SRPGUpgradeScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent
 			{
 				Close();
 			}
-			else
+			else if (ChosenPath == INDEX_NONE)
 			{
 				Buy(Chosen);
 			}
@@ -636,110 +618,161 @@ FReply SRPGUpgradeScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent
 		return FReply::Unhandled();
 	}
 	SetChosen(FindNeighbour(Chosen, Direction));
-	Follow(LastScreen);
 	return FReply::Handled();
 }
 
 // --- Picture ---------------------------------------------------------------------------------------------------------
 
-void SRPGUpgradeScreen::DrawLinks(FRPGPanelCanvas& Canvas, const FLayout& Layout, const FReach& Reach) const
+void SRPGUpgradeScreen::DrawSap(FRPGArtPainter& Painter, const FReach& Reach) const
 {
 	using namespace RPGUpgradeScreenPrivate;
 
-	// The cheapest way to the chosen node.
-	TArray<bool> OnWay;
-	OnWay.Init(false, Nodes.Num());
-	for (int32 Index = Chosen; Nodes.IsValidIndex(Index) && !Reach.Owned[Index]; Index = Reach.From[Index])
+	const FRPGUIPicture* const Sap = GetPicture(1);
+	const float Grown = FMath::Clamp((GetAge() - FreshAge) / GrowSeconds, 0.f, 1.f);
+	TArray<FVector2f> Places;
+	TArray<FVector2f> Shares;
+	TArray<FLinearColor> Colors;
+	TArray<uint32> Order;
+	for (const FBough& Bough : Boughs)
 	{
-		OnWay[Index] = true;
+		if (!Sap || Bough.Line.Num() < 2 || !Reach.Owned[Bough.From] || !Reach.Owned[Bough.To])
+		{
+			continue;
+		}
+		// Blood runs from what was there to what is new.
+		TArray<FVector2f> Line = Bough.Line;
+		const bool bFresh = Grown < 1.f && (Bough.From == Fresh || Bough.To == Fresh);
+		if (bFresh && Bough.From == Fresh)
+		{
+			Algo::Reverse(Line);
+		}
+		float Left = bFresh ? GetLength(Line) * Grown : TNumericLimits<float>::Max();
+		const uint32 First = Places.Num();
+		for (int32 Index = 0; Index < Line.Num() && Left > 0.f; ++Index)
+		{
+			const FVector2f Way = (Line[FMath::Min(Index + 1, Line.Num() - 1)] - Line[FMath::Max(Index - 1, 0)]).GetSafeNormal();
+			const FVector2f Across = FVector2f(-Way.Y, Way.X) * SapHalf;
+			for (const FVector2f& Point : { Line[Index] - Across, Line[Index] + Across })
+			{
+				Places.Add(Point);
+				Shares.Add((Point - TreeCorner) / TreeSize);
+				Colors.Add(FLinearColor::White);
+			}
+			if (Index > 0)
+			{
+				const uint32 Here = First + Index * 2;
+				Order.Append({ Here - 2, Here - 1, Here + 1, Here - 2, Here + 1, Here });
+				Left -= FVector2f::Distance(Line[Index - 1], Line[Index]);
+			}
+		}
+	}
+	if (Sap && Order.Num() > 0)
+	{
+		Painter.Mesh(*Sap, Places, Shares, Colors, MoveTemp(Order));
 	}
 
-	for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+	// The cheapest way to the chosen node glows.
+	if (ChosenPath != INDEX_NONE)
 	{
-		for (const int32 Other : Nodes[Index].Links)
+		return;
+	}
+	const float Beat = 0.5f + 0.5f * FMath::Sin(GetAge() * 3.f);
+	for (int32 Index = Chosen; Nodes.IsValidIndex(Index) && !Reach.Owned[Index] && Nodes.IsValidIndex(Reach.From[Index]); Index = Reach.From[Index])
+	{
+		const int32 Before = Reach.From[Index];
+		const FBough* Bough = Boughs.FindByPredicate([Index, Before](const FBough& One) { return (One.From == Index && One.To == Before) || (One.To == Index && One.From == Before); });
+		for (int32 Step = 0; Bough && Step < Bough->Line.Num(); Step += 2)
 		{
-			if (Other < Index)
-			{
-				continue;
-			}
-			const bool bBoth = Reach.Owned[Index] && Reach.Owned[Other];
-			const bool bOne = Reach.Owned[Index] != Reach.Owned[Other];
-			const bool bWay = (OnWay[Index] && Reach.From[Index] == Other) || (OnWay[Other] && Reach.From[Other] == Index);
-			const FIntPoint From = GetPoint(Layout, Nodes[Index]);
-			const FIntPoint To = GetPoint(Layout, Nodes[Other]);
-			const FIntPoint Half = From + FIntPoint((To.X - From.X) / 2, (To.Y - From.Y) / 2);
-			const int32 Width = (bBoth || bWay ? 3 : 2) * Layout.Scale;
-			const auto GetColor = [&](int32 End)
-			{
-				const FLinearColor Branch = GetBranchColor(Nodes[End].Branch, ClassColor);
-				return bWay ? RPGArtColor::Cream : bBoth ? Branch : bOne ? Shade(Branch, 0.3f) : FLinearColor(FColor(56, 54, 72));
-			};
-			DrawLine(Canvas, From, Half, Width, GetColor(Index));
-			DrawLine(Canvas, Half, To, Width, GetColor(Other));
+			Painter.Light(Bough->Line[Step].X, Bough->Line[Step].Y, 9.f, RPGArtColor::Gold, 0.28f + 0.12f * Beat);
 		}
 	}
 }
 
-void SRPGUpgradeScreen::DrawNodes(FSlateWindowElementList& Elements, const FGeometry& Allotted, int32 Layer, const FLayout& Layout,
-	const FReach& Reach) const
+void SRPGUpgradeScreen::DrawNodes(FRPGArtPainter& Painter, const FReach& Reach) const
 {
 	using namespace RPGUpgradeScreenPrivate;
-	const FRPGUIPicture* const Atlas = GetPicture(0);
+	static const TCHAR* const Kinds[] = { TEXT("Start"), TEXT("Small"), TEXT("Notable"), TEXT("Keystone") };
 	const float Pulse = 0.5f + 0.5f * FMath::Sin(GetAge() * 4.f);
+	static const FName StatIcon(TEXT("stat"));
 
 	for (int32 Index = 0; Index < Nodes.Num(); ++Index)
 	{
 		const FNode& Node = Nodes[Index];
-		const FIntPoint Center = GetPoint(Layout, Node);
 		const bool bOwned = Reach.Owned[Index];
 		const bool bNext = !bOwned && Reach.Cost[Index] == 1;
-		const bool bBig = Node.Kind == ERPGUpgradeKind::Notable || Node.Kind == ERPGUpgradeKind::Keystone;
-		const FLinearColor Branch = Node.Kind == ERPGUpgradeKind::Start ? ClassColor : GetBranchColor(Node.Branch, ClassColor);
-		const auto Part = [&](RPGTreeArt::EPart Which, const FLinearColor& Tint)
-		{
-			RPGTreeArt::DrawNodePart(Elements, Allotted, Layer, Atlas, Node.Kind, Which, Center, Layout.Scale, Tint);
-		};
-
+		const bool bStart = Node.Kind == ERPGUpgradeKind::Start;
+		const TCHAR* const Kind = bStart ? Kinds[0] : Node.Kind == ERPGUpgradeKind::Keystone ? Kinds[3] : Node.Kind == ERPGUpgradeKind::Notable ? Kinds[2] : Kinds[1];
 		if (bOwned)
 		{
-			Part(RPGTreeArt::EPart::Glow, Branch.CopyWithNewOpacity(0.45f));
+			Painter.Light(Node.Place.X, Node.Place.Y, 25.f, FLinearColor(FColor(255, 30, 24)), 0.2f);
 		}
 		else if (bNext && Reach.Points > 0)
 		{
-			// What can be bought right now breathes.
-			Part(RPGTreeArt::EPart::Glow, RPGArtColor::Cream.CopyWithNewOpacity(0.35f + 0.65f * Pulse));
+			// What can be grown right now breathes.
+			Painter.Light(Node.Place.X, Node.Place.Y, 27.f, FLinearColor(FColor(255, 170, 60)), 0.16f + 0.24f * Pulse);
 		}
-		Part(RPGTreeArt::EPart::Plate, FLinearColor::White);
-		if (bOwned)
-		{
-			Part(RPGTreeArt::EPart::Fill, Shade(Branch, 0.55f));
-		}
-		Part(RPGTreeArt::EPart::Rim, bOwned || bNext ? Branch : bBig ? Shade(Branch, 0.3f) : FLinearColor(FColor(92, 88, 108)));
+		// What is new comes closer once.
+		const float Since = (GetAge() - FreshAge) / GrowSeconds;
+		const float Jump = Index == Fresh && Since < 1.f ? 0.25f * FMath::Sin(FMath::Clamp(Since, 0.f, 1.f) * UE_PI) : 0.f;
+		const float Scale = 1.f + Jump + (Index == Chosen && ChosenPath == INDEX_NONE ? 0.08f : 0.f);
+		Painter.CarvedCentered(FName(*FString::Printf(TEXT("node_%s_%s"), Kind, bOwned ? TEXT("own") : bNext ? TEXT("near") : TEXT("far"))), Node.Place.X, Node.Place.Y, Scale);
 
-		int32 Icon = RPGTreeArt::StarIcon;
-		for (const TPair<ERPGStat, float>& Stat : Node.Stats)
+		const FLinearColor Tint = bOwned ? FLinearColor(FColor(255, 236, 214)) : bNext ? FLinearColor(FColor(255, 214, 130)) : FLinearColor(FColor(150, 138, 134));
+		const TPair<ERPGStat, float>* Stat = Node.Stats.FindByPredicate([](const TPair<ERPGStat, float>& One) { return One.Value > 0.f; });
+		const FRPGUIPicture* const Emblems = GetPicture(2);
+		if (bStart && Emblems && Emblems->IsReady() && ClassIndex != INDEX_NONE)
 		{
-			if (Stat.Value > 0.f)
-			{
-				Icon = static_cast<int32>(Stat.Key);
-				break;
-			}
+			const float Count = static_cast<float>(FMath::Max(1, Emblems->GetSize().X / FMath::Max(1, Emblems->GetSize().Y)));
+			Painter.Sheet(*Emblems, Node.Place.X - 21.f, Node.Place.Y - 21.f, 42.f, 42.f, FLinearColor::White,
+				FBox2f(FVector2f(ClassIndex / Count, 0.f), FVector2f((ClassIndex + 1) / Count, 1.f)));
 		}
-		RPGTreeArt::DrawStatIcon(Elements, Allotted, Layer, Atlas, Icon, Center, Layout.Scale,
-			bOwned || bNext ? RPGArtColor::Cream : FLinearColor(FColor(132, 126, 146)));
-
-		if (Index == Chosen)
+		else if (Node.Kind == ERPGUpgradeKind::Small && Stat)
 		{
-			Part(RPGTreeArt::EPart::Cursor, RPGArtColor::Gold);
+			Painter.CarvedCentered(FName(StatIcon, static_cast<int32>(Stat->Key) + 1), Node.Place.X, Node.Place.Y, 1.08f * Scale, Tint);
+		}
+		else if (!bStart)
+		{
+			const float Size = Node.Kind == ERPGUpgradeKind::Keystone ? 34.f : Node.Kind == ERPGUpgradeKind::Notable ? 25.f : 16.f;
+			Painter.CarvedCentered(GetBoughSign(Node.Branch), Node.Place.X, Node.Place.Y, Size / 64.f * Scale, bOwned || bNext ? FLinearColor::White : FLinearColor(0.24f, 0.21f, 0.23f));
+		}
+	}
+	if (Nodes.IsValidIndex(Chosen) && ChosenPath == INDEX_NONE)
+	{
+		RPGAltar::Claws(Painter, Nodes[Chosen].Place.X, Nodes[Chosen].Place.Y, GetHalf(Nodes[Chosen].Kind) + 3.f, RPGAltar::EClaws::Chosen);
+	}
+}
+
+void SRPGUpgradeScreen::DrawPaths(FRPGArtPainter& Painter) const
+{
+	const IRPGArtSource* Source = GetArt();
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
+	if (!Source || !Data)
+	{
+		return;
+	}
+	const FRPGArtView Art = Source->GetArt();
+	for (int32 Index = 0; Index < FMath::Min(PathPlaces.Num(), PathIds.Num()); ++Index)
+	{
+		const FVector2f& At = PathPlaces[Index];
+		const bool bOwn = !Art.Path.IsNone() && Art.Path == PathIds[Index];
+		const bool bOpen = Art.bPathsOpen && !bOwn;
+		const FRPGArtRow* Row = Data->FindArtRow(PathIds[Index]);
+		if (Row && (bOwn || bOpen))
+		{
+			Painter.Light(At.X, At.Y, 27.f, Row->Color.GetClamped(), bOwn ? 0.4f : 0.2f);
+		}
+		Painter.CarvedCentered(bOwn ? TEXT("node_Keystone_own") : bOpen ? TEXT("node_Keystone_near") : TEXT("node_Keystone_far"), At.X, At.Y, 0.86f);
+		Painter.CarvedCentered(TEXT("bough_Class"), At.X, At.Y, 24.f / 64.f, bOwn || bOpen ? FLinearColor::White : FLinearColor(0.24f, 0.21f, 0.23f));
+		if (Index == ChosenPath)
+		{
+			RPGAltar::Claws(Painter, At.X, At.Y, 20.f, RPGAltar::EClaws::Chosen);
 		}
 	}
 }
 
-void SRPGUpgradeScreen::DrawNames(FRPGPanelCanvas& Canvas, const FLayout& Layout, const FReach& Reach) const
+void SRPGUpgradeScreen::DrawNames(FRPGArtPainter& Painter, const FReach& Reach) const
 {
 	using namespace RPGUpgradeScreenPrivate;
-
-	// The branches, each beyond its last node, with the points that are in it.
 	for (int32 Branch = 0; Branch < UE_ARRAY_COUNT(BranchNames); ++Branch)
 	{
 		int32 Spent = 0;
@@ -747,218 +780,186 @@ void SRPGUpgradeScreen::DrawNames(FRPGPanelCanvas& Canvas, const FLayout& Layout
 		{
 			Spent += Reach.Owned[Index] && Nodes[Index].Branch == Branch && Nodes[Index].Kind != ERPGUpgradeKind::Start ? 1 : 0;
 		}
-		const FIntPoint Tip = Layout.Origin + Outward[Branch] * (Extent * Layout.Unit);
-		const int32 Half = RPGTreeArt::GetNodeSize(ERPGUpgradeKind::Keystone) * Layout.Scale / 2;
-		// Beside the upper and lower ends, below the left and right ones.
-		const bool bBeside = Outward[Branch].X == 0;
-		const int32 X = bBeside ? Tip.X + Half + 8 : Tip.X;
-		// Low enough on the sides to pass under the name of the big node next to the last one.
-		const int32 Y = bBeside ? Tip.Y - 9 : Tip.Y + Half + 16;
-		const ERPGTextAlign Align = bBeside ? ERPGTextAlign::Left : ERPGTextAlign::Center;
-		Write(Canvas, BranchNames[Branch], X, Y, RPGPanelSkin::EText::Heading, GetBranchColor(Branch, ClassColor), Align);
-		Write(Canvas, FText::Format(LOCTEXT("Spent", "{0} {0}|plural(one=point,other=points)"), Spent).ToString(), X, Y + 12,
-			RPGPanelSkin::EText::Small, RPGPanelSkin::GetToneColor(RPGPanelSkin::ETone::Dim), Align);
+		const FVector2f At = BranchPlaces[Branch];
+		RPGAltar::Soot(Painter, At.X, At.Y + 34.f, 130.f, 0.7f);
+		Painter.CarvedCentered(GetBoughSign(Branch), At.X, At.Y - 10.f, 52.f / 64.f, FLinearColor(0.68f, 0.64f, 0.72f));
+		Painter.Text(BranchNames[Branch], At.X, At.Y + 20.f, ERPGPixelFont::Title, RPGArtColor::Title, ERPGTextAlign::Center);
+		Painter.Text(FText::Format(LOCTEXT("Spent", "{0} grown"), Spent).ToString(), At.X, At.Y + 42.f, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
 	}
+}
 
-	// Close up every big node has its name. The whole tree has no room for them.
-	for (int32 Index = 0; Index < Nodes.Num(); ++Index)
+void SRPGUpgradeScreen::DrawSlip(FRPGArtPainter& Painter, const FReach& Reach) const
+{
+	using namespace RPGUpgradeScreenPrivate;
+
+	const float Middle = static_cast<float>(Slip.CenterX());
+	const float Left = Slip.X + 24.f;
+	const int32 Wide = Slip.W - 48;
+	RPGAltar::Slip(Painter, Slip.X, Slip.Y, Slip.W, Slip.H);
+	float Y = Slip.Y + 72.f;
+	const auto WriteName = [&](const FString& Name)
 	{
-		const FNode& Node = Nodes[Index];
-		const bool bBig = Node.Kind == ERPGUpgradeKind::Notable || Node.Kind == ERPGUpgradeKind::Keystone;
-		if (!bBig || Zoom == 0)
+		// Two lines at most, in letters that fit.
+		const ERPGPixelFont Font = FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Title) > 2 * Wide - 30 ? ERPGPixelFont::Name : ERPGPixelFont::Title;
+		for (const FString& Line : FRPGArtPainter::WrapText(Name, Wide, Font))
 		{
-			continue;
+			Painter.Ink(Line, Middle, Y, Font, RPGInk::Black, ERPGTextAlign::Center);
+			Y += Font == ERPGPixelFont::Title ? 23.f : 17.f;
 		}
-		const FIntPoint Center = GetPoint(Layout, Node);
-		const int32 Half = RPGTreeArt::GetNodeSize(Node.Kind) * Layout.Scale / 2;
-		// The last two of a branch are neighbours, so their names go to opposite sides.
-		const bool bAbove = Node.Branch == 2 ? Node.Kind == ERPGUpgradeKind::Notable && Node.Place.X == 0 : Node.Kind == ERPGUpgradeKind::Keystone;
-		const int32 Y = bAbove ? Center.Y - Half - 11 : Center.Y + Half + 3;
-		const int32 Width = Measure(Node.Name, RPGPanelSkin::EText::Small);
-		Canvas.Rect(Center.X - Width / 2 - 3, Y - 2, Width + 6, 11, FLinearColor(FColor(10, 9, 15)).CopyWithNewOpacity(0.9f));
-		Write(Canvas, Node.Name, Center.X - Width / 2, Y, RPGPanelSkin::EText::Small,
-			Reach.Owned[Index] ? GetBranchColor(Node.Branch, ClassColor) : RPGArtColor::Cream);
+	};
+
+	if (ChosenPath != INDEX_NONE)
+	{
+		const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
+		const FRPGArtRow* Row = Data && PathIds.IsValidIndex(ChosenPath) ? Data->FindArtRow(PathIds[ChosenPath]) : nullptr;
+		const IRPGArtSource* Source = GetArt();
+		if (Row && Source)
+		{
+			const FRPGArtView Art = Source->GetArt();
+			const bool bOwn = Art.Path == Row->Id;
+			Painter.CarvedCentered(bOwn ? TEXT("node_Keystone_own") : TEXT("node_Keystone_near"), Middle, Slip.Y + 42.f, 1.1f);
+			Painter.CarvedCentered(TEXT("bough_Class"), Middle, Slip.Y + 42.f, 36.f / 64.f);
+			WriteName(Row->DisplayName);
+			Painter.Ink(LOCTEXT("PathKind", "A path of your art").ToString(), Middle, Y, ERPGPixelFont::Text, RPGInk::Pale, ERPGTextAlign::Center);
+			RPGAltar::InkLine(Painter, Slip.X + 30.f, Y + 15.f, Slip.W - 60.f);
+			Y = Painter.InkParagraph(Row->Text, Middle, Y + 22.f, Wide, ERPGPixelFont::Text, RPGInk::Black, ERPGTextAlign::Center);
+			const FText Status = bOwn ? LOCTEXT("PathOwn", "You walk it.") : Art.bPathsOpen ? LOCTEXT("PathFire", "Choose it at a watchfire.") : LOCTEXT("PathShut", "The first boss holds the key.");
+			Painter.Ink(Status.ToString(), Middle, Slip.Bottom() - 32.f, ERPGPixelFont::Bold, bOwn ? RPGInk::Good : Art.bPathsOpen ? RPGInk::Gold : RPGInk::Pale, ERPGTextAlign::Center);
+		}
+		return;
+	}
+	if (!Nodes.IsValidIndex(Chosen))
+	{
+		Painter.InkParagraph(LOCTEXT("NoClass", "Start a new game and choose your class.").ToString(), Middle, Slip.Y + 100.f, Wide, ERPGPixelFont::Text, RPGInk::Black, ERPGTextAlign::Center);
+		return;
 	}
 
-	const TArray<int32> Goals = GetGoals(Reach);
-	for (int32 Index = 0; Index < Goals.Num(); ++Index)
+	const FNode& Node = Nodes[Chosen];
+	const bool bStart = Node.Kind == ERPGUpgradeKind::Start;
+	const bool bOwned = Reach.Owned[Chosen];
+	const TCHAR* const State = bOwned ? TEXT("own") : Reach.Cost[Chosen] == 1 ? TEXT("near") : TEXT("far");
+	const TCHAR* const Kind = Node.Kind == ERPGUpgradeKind::Keystone || bStart ? TEXT("Keystone") : Node.Kind == ERPGUpgradeKind::Notable ? TEXT("Notable") : TEXT("Small");
+	Painter.CarvedCentered(FName(*FString::Printf(TEXT("node_%s_%s"), Kind, State)), Middle, Slip.Y + 42.f, Node.Kind == ERPGUpgradeKind::Small ? 1.7f : 1.25f);
+	Painter.CarvedCentered(GetBoughSign(bStart ? 2 : Node.Branch), Middle, Slip.Y + 42.f, (Node.Kind == ERPGUpgradeKind::Small ? 26.f : 34.f) / 64.f);
+	WriteName(Node.Name);
+	const FText Words = bStart ? LOCTEXT("KindStart", "Where the tree begins") : Node.Kind == ERPGUpgradeKind::Small ? LOCTEXT("KindSmall", "A small node of {0}")
+		: Node.Kind == ERPGUpgradeKind::Notable ? LOCTEXT("KindNotable", "A great node of {0}") : LOCTEXT("KindKeystone", "The last node of {0}");
+	Painter.Ink(FText::Format(Words, FText::FromString(BranchNames[Node.Branch])).ToString(), Middle, Y, ERPGPixelFont::Text, RPGInk::Pale, ERPGTextAlign::Center);
+	RPGAltar::InkLine(Painter, Slip.X + 30.f, Y + 15.f, Slip.W - 60.f);
+	Y += 23.f;
+
+	const APlayerController* Player = World.IsValid() ? World->GetFirstPlayerController() : nullptr;
+	const URPGStatsComponent* Stats = Player ? URPGStatsComponent::Find(Player->GetPawn()) : nullptr;
+	for (const TPair<ERPGStat, float>& Stat : Node.Stats)
 	{
-		const FIntPoint Center = GetPoint(Layout, Nodes[Goals[Index]]);
-		const int32 Half = RPGTreeArt::GetNodeSize(Nodes[Goals[Index]].Kind) * Layout.Scale / 2;
-		DrawBadge(Canvas, Center.X + Half - 5, Center.Y - Half - 5, Index + 1);
+		// What it is now, and what it would be, in one row.
+		const bool bPercent = RPGTreeArt::IsPercent(Stat.Key);
+		const FLinearColor Judged = Stat.Value > 0.f ? RPGInk::Good : RPGInk::Bad;
+		Painter.Ink(RPGClasses::NameResource(RPGTreeArt::GetStatName(Stat.Key), Stats ? Stats->GetResource() : ERPGResource::Mana), Left, Y, ERPGPixelFont::Text, RPGInk::Black);
+		Painter.Ink(RPGStatText::FormatValue(Stat.Value, bPercent, true), static_cast<float>(Slip.Right()) - 24.f, Y, ERPGPixelFont::Bold, Judged, ERPGTextAlign::Right);
+		Y += 14.f;
+		if (Stats)
+		{
+			const float Now = Stats->GetStat(Stat.Key);
+			const FText Line = bOwned ? FText::Format(LOCTEXT("Now", "now {0}"), FText::FromString(RPGStatText::FormatValue(Now, bPercent, false)))
+				: FText::Format(LOCTEXT("Becomes", "{0} becomes {1}"), FText::FromString(RPGStatText::FormatValue(Now, bPercent, false)), FText::FromString(RPGStatText::FormatValue(Now + Stat.Value, bPercent, false)));
+			Painter.Ink(Line.ToString(), static_cast<float>(Slip.Right()) - 24.f, Y, ERPGPixelFont::Text, RPGInk::Pale, ERPGTextAlign::Right);
+			Y += 15.f;
+		}
 	}
+	const FString Told = bStart ? LOCTEXT("StartText", "Grow a node next to one that is yours. The tree makes you stronger, your weapons stay your skills.").ToString() : Node.Text;
+	Painter.InkParagraph(Told, Middle, Y, Wide, ERPGPixelFont::Text, RPGInk::Black, ERPGTextAlign::Center);
+
+	if (bStart)
+	{
+		return;
+	}
+	const bool bCan = !bOwned && Reach.Cost[Chosen] == 1 && Reach.Points > 0;
+	if (bCan)
+	{
+		RPGAltar::Button(Painter, GrowButton, LOCTEXT("Grow", "Grow it").ToString(), GetState(GrowButton, true));
+		return;
+	}
+	const FText Status = bOwned ? LOCTEXT("Owned", "It is yours.") : Reach.Cost[Chosen] > 1 ? FText::Format(LOCTEXT("Far", "{0} points to get here"), Reach.Cost[Chosen]) : LOCTEXT("NoPoints", "No points left");
+	Painter.Ink(Status.ToString(), Middle, Slip.Bottom() - 34.f, ERPGPixelFont::Name, bOwned ? RPGInk::Good : RPGInk::Pale, ERPGTextAlign::Center);
 }
 
-void SRPGUpgradeScreen::DrawHeader(FRPGPanelCanvas& Canvas, int32 Width) const
+void SRPGUpgradeScreen::DrawPage(FRPGArtPainter& Painter, const FReach& Reach) const
 {
 	using namespace RPGUpgradeScreenPrivate;
-	Canvas.Rect(0, 0, Width, HeaderHeight, FLinearColor(FColor(20, 19, 28)));
-	Canvas.Rect(0, HeaderHeight - 1, Width, 1, FLinearColor(FColor(52, 52, 68)));
-	const FString Title = LOCTEXT("Title", "Upgrades").ToString();
-	Write(Canvas, Title, 14, 11, RPGPanelSkin::EText::Title, RPGArtColor::Cream);
-	Write(Canvas, ClassName, 14 + Measure(Title, RPGPanelSkin::EText::Title) + 12, 15, RPGPanelSkin::EText::Heading, ClassColor);
-
-	const RPGPanelSkin::FHint Hints[] = { { TEXT("LMB"), TEXT("Buy") }, { TEXT("Drag"), TEXT("Move") }, { TEXT("Wheel"), TEXT("Zoom") },
-		{ TEXT("Arrows"), TEXT("Choose") }, { TEXT("R"), TEXT("Reset") },
-		{ RPGKeys::GetKeyLabel(ERPGAction::Upgrades), TEXT("Close") } };
-	// As wide as Hints makes them, to end at the right edge.
-	int32 Total = 0;
-	for (const RPGPanelSkin::FHint& Hint : Hints)
-	{
-		const FString Key(Hint.Key);
-		const int32 KeyWidth = Key == TEXT("LMB") || Key == TEXT("RMB") ? 11 : Key.Len() == 1 ? 15 : Measure(Key, RPGPanelSkin::EText::Small);
-		Total += KeyWidth + 5 + Measure(Hint.What, RPGPanelSkin::EText::Small) + 16;
-	}
-	RPGPanelSkin::Hints(Canvas, Hints, static_cast<float>(Width - Total), 12.f);
-}
-
-void SRPGUpgradeScreen::DrawPanel(FRPGPanelCanvas& Canvas, const FLayout& Layout, const FReach& Reach,
-	TArray<TPair<int32, FIntPoint>>& OutIcons) const
-{
-	using namespace RPGUpgradeScreenPrivate;
-	using RPGPanelSkin::EText;
-	using RPGPanelSkin::ETone;
-	const FRPGArtRect& Panel = Layout.Panel;
-	const FLinearColor Dim = RPGPanelSkin::GetToneColor(ETone::Dim);
-	Canvas.NineSlice(TEXT("window"), Panel.X, Panel.Y, Panel.W, Panel.H, 16);
-	const int32 X = Panel.X + 12;
-
-	// Points.
+	RPGAltar::Page(Painter, Page.X, Page.Y, Page.W, Page.H);
 	const FString Points = FString::FromInt(Reach.Points);
-	Write(Canvas, Points, X, Panel.Y + 12, EText::Title, Reach.Points > 0 ? RPGArtColor::Gold : Dim);
-	Write(Canvas, FText::Format(LOCTEXT("Points", "{0}|plural(one=point,other=points) to spend"), Reach.Points).ToString(),
-		X + Measure(Points, EText::Title) + 8, Panel.Y + 16, EText::Heading, Reach.Points > 0 ? RPGArtColor::Cream : Dim);
-	Write(Canvas, LOCTEXT("Earn", "One for each level and each new boss.").ToString(), X, Panel.Y + 34, EText::Small, Dim);
-	Canvas.Rect(X, Panel.Y + 46, Panel.W - 24, 1, FLinearColor(FColor(52, 52, 68)));
+	const float Left = Page.X + 20.f;
+	Painter.Text(Points, Left, Page.Y + 15.f, ERPGPixelFont::Title, Reach.Points > 0 ? RPGArtColor::Gold : RPGArtColor::Muted);
+	Painter.Text(FText::Format(LOCTEXT("Points", "{0}|plural(one=point,other=points) to spend"), Reach.Points).ToString(),
+		Left + FRPGArtPainter::MeasureText(Points, ERPGPixelFont::Title) + 8.f, Page.Y + 21.f, ERPGPixelFont::Bold, Reach.Points > 0 ? RPGArtColor::Cream : RPGArtColor::Muted);
+	Painter.Paragraph(LOCTEXT("Earn", "One for each level, and one for each new boss.").ToString(), Left, Page.Y + 40.f, Page.W - 40, RPGArtColor::Muted);
+	RPGAltar::Divide(Painter, static_cast<float>(Page.CenterX()), Page.Y + 78.f, 150.f);
 
-	// The chosen node.
-	if (Nodes.IsValidIndex(Chosen))
-	{
-		const FNode& Node = Nodes[Chosen];
-		const bool bStart = Node.Kind == ERPGUpgradeKind::Start;
-		const bool bOwned = Reach.Owned[Chosen];
-		const FLinearColor Branch = bStart ? ClassColor : GetBranchColor(Node.Branch, ClassColor);
-		int32 Y = Panel.Y + 56;
-		Write(Canvas, Node.Name, X, Y, EText::Heading, Branch);
-		const FText Kind = bStart ? LOCTEXT("KindStart", "Where the tree begins")
-			: Node.Kind == ERPGUpgradeKind::Small ? LOCTEXT("KindSmall", "Small upgrade, {0}")
-			: Node.Kind == ERPGUpgradeKind::Notable ? LOCTEXT("KindNotable", "Big upgrade, {0}")
-			: LOCTEXT("KindKeystone", "Keystone, {0}");
-		Write(Canvas, FText::Format(Kind, FText::FromString(BranchNames[Node.Branch])).ToString(), X, Y + 15, EText::Small, Dim);
-		Y += 30;
-
-		const APlayerController* Player = World.IsValid() ? World->GetFirstPlayerController() : nullptr;
-		const URPGStatsComponent* Stats = Player ? URPGStatsComponent::Find(Player->GetPawn()) : nullptr;
-		for (const TPair<ERPGStat, float>& Stat : Node.Stats)
-		{
-			const bool bPercent = RPGTreeArt::IsPercent(Stat.Key);
-			const FLinearColor Tone = RPGPanelSkin::GetToneColor(Stat.Value > 0.f ? ETone::Good : ETone::Bad);
-			OutIcons.Emplace(static_cast<int32>(Stat.Key), FIntPoint(X + 6, Y + 6));
-			Write(Canvas, FString::Printf(TEXT("%s %s"), *RPGStatText::FormatValue(Stat.Value, bPercent, true),
-				*RPGClasses::NameResource(RPGTreeArt::GetStatName(Stat.Key), Stats ? Stats->GetResource() : ERPGResource::Mana)), X + 18, Y + 2, EText::Body, Tone);
-			if (Stats)
-			{
-				const float Now = Stats->GetStat(Stat.Key);
-				const FString Before = FText::Format(LOCTEXT("Now", "now {0}"),
-					FText::FromString(RPGStatText::FormatValue(Now, bPercent, false))).ToString();
-				Write(Canvas, Before, X + 18, Y + 16, EText::Small, Dim);
-				if (!bOwned)
-				{
-					const int32 Arrow = X + 18 + Measure(Before, EText::Small) + 4;
-					RPGPanelSkin::Sign(Canvas, RPGPanelSkin::ESign::Becomes, static_cast<float>(Arrow), static_cast<float>(Y + 13), ETone::Dim);
-					Write(Canvas, RPGStatText::FormatValue(Now + Stat.Value, bPercent, false), Arrow + 18, Y + 16, EText::Small, Tone);
-				}
-			}
-			Y += 28;
-		}
-
-		if (bStart)
-		{
-			for (const FString& Line : RPGPanelSkin::Wrap(LOCTEXT("StartText", "Buy a node next to one you own. The tree makes you stronger, your weapons stay your skills.").ToString(),
-				EText::Body, static_cast<float>(Panel.W - 24)))
-			{
-				Write(Canvas, Line, X, Y, EText::Body, RPGArtColor::Cream);
-				Y += 13;
-			}
-		}
-		else
-		{
-			const FText Status = bOwned ? LOCTEXT("Owned", "Yours.")
-				: Reach.Cost[Chosen] > 1 ? FText::Format(LOCTEXT("Far", "{0} points to get here."), Reach.Cost[Chosen])
-				: Reach.Points > 0 ? LOCTEXT("CanBuy", "Click or press Enter to buy.")
-				: LOCTEXT("NoPoints", "No points left.");
-			Write(Canvas, Status.ToString(), X, Y + 4, EText::Heading,
-				bOwned ? RPGPanelSkin::GetToneColor(ETone::Good) : Reach.Cost[Chosen] == 1 && Reach.Points > 0 ? RPGArtColor::Gold : Dim);
-		}
-	}
-
-	// The nearest big upgrades. A click shows one.
 	const TArray<int32> Goals = GetGoals(Reach);
 	if (Goals.Num() > 0)
 	{
-		Write(Canvas, LOCTEXT("Goals", "Next big upgrades").ToString(), X, GetGoalRow(Layout, 0).Y - 12, EText::Small, Dim);
+		Painter.Text(LOCTEXT("Goals", "The nearest great nodes").ToString(), Left, Page.Y + 89.f, ERPGPixelFont::Text, RPGArtColor::Muted);
 	}
 	for (int32 Index = 0; Index < Goals.Num(); ++Index)
 	{
-		const FRPGArtRect Row = GetGoalRow(Layout, Index);
-		const FNode& Node = Nodes[Goals[Index]];
-		if (Row.Contains(Mouse))
-		{
-			Canvas.Rect(Row.X, Row.Y, Row.W, Row.H, FLinearColor(FColor(30, 29, 41)));
-		}
-		DrawBadge(Canvas, X, Row.Y + 2, Index + 1);
-		Write(Canvas, Node.Name, X + 15, Row.Y + 4, EText::Body, GetBranchColor(Node.Branch, ClassColor));
-		Write(Canvas, FText::Format(LOCTEXT("Cost", "{0} {0}|plural(one=point,other=points)"), Reach.Cost[Goals[Index]]).ToString(),
-			Panel.Right() - 12, Row.Y + 4, EText::Small, Dim, ERPGTextAlign::Right);
+		const FRPGArtRect Row = GetGoalRow(Index);
+		const bool bHovered = GetState(Row, true) != ERPGButtonState::Normal;
+		Painter.Text(Nodes[Goals[Index]].Name, Left, Row.Y + 4.f, ERPGPixelFont::Bold, bHovered ? RPGArtColor::Gold : RPGArtColor::Cream);
+		Painter.Text(FText::Format(LOCTEXT("Cost", "{0} {0}|plural(one=point,other=points)"), Reach.Cost[Goals[Index]]).ToString(),
+			static_cast<float>(Page.Right()) - 20.f, Row.Y + 4.f, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Right);
 	}
-
-	DrawButton(Canvas, GetResetButton(Layout), LOCTEXT("Reset", "Reset"), CanReset(Reach), Mouse);
-	DrawButton(Canvas, GetCloseButton(Layout), LOCTEXT("Close", "Close"), true, Mouse);
+	RPGAltar::Button(Painter, CutButton, LOCTEXT("Reset", "Cut it back").ToString(), GetState(CutButton, CanReset(Reach)));
 }
 
 int32 SRPGUpgradeScreen::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	using namespace RPGUpgradeScreenPrivate;
-	FRPGPanelCanvas Canvas(OutDrawElements, AllottedGeometry, LayerId);
-	const FIntPoint Screen = RPGTreeArt::GetCanvasSize(AllottedGeometry);
-	LastScreen = Screen;
-	const FLayout Layout = GetLayout(Screen);
-	const float Appear = FMath::Clamp(GetAge() * 7.f, 0.f, 1.f);
 
-	// One more than the screen, so that no edge shows where the size is not a whole number.
-	Canvas.Rect(0, 0, Screen.X + 1, Screen.Y + 1, FLinearColor(FColor(12, 11, 18)).CopyWithNewOpacity(0.96f * Appear));
-	if (Nodes.IsEmpty())
+	RPGLetters::FKeepScale KeepScale;
+	RPGAltar::FView View;
+	View.Wing = ERPGWing::Tree;
+	View.Age = RPGAltar::Touch();
+	View.bPad = URPGShellComponent::UsesPad(World.Get());
+	const TOptional<ERPGWing> Gable = RPGAltar::FindGable(Mouse);
+	View.Hovered = Gable.IsSet() ? static_cast<int32>(Gable.GetValue()) : INDEX_NONE;
+	if (View.bPad)
 	{
-		RPGPanelSkin::Window(Canvas, static_cast<float>(Layout.Panel.X), static_cast<float>(Layout.Panel.Y), static_cast<float>(Layout.Panel.W),
-			static_cast<float>(Layout.Panel.H), LOCTEXT("NoClassTitle", "No class yet").ToString());
-		Write(Canvas, LOCTEXT("NoClass", "Start a new game and choose your class.").ToString(), Layout.Panel.CenterX(), Layout.Panel.Y + 52,
-			RPGPanelSkin::EText::Body, RPGArtColor::Cream, ERPGTextAlign::Center);
-		DrawButton(Canvas, GetCloseButton(Layout), LOCTEXT("Close", "Close"), true, Mouse);
-		return Canvas.GetLayer();
+		View.Hints = { { TEXT("PadA"), TEXT("Grow") }, { TEXT("PadY"), TEXT("Cut it back") }, { TEXT("PadB"), TEXT("Close") } };
+	}
+	else
+	{
+		View.Hints = { { TEXT("LMB"), TEXT("Grow") }, { TEXT("R"), TEXT("Cut it back") }, { RPGKeys::GetCapLabel(ERPGAction::Upgrades), TEXT("Close") } };
 	}
 
-	// Each picture of its own needs a layer of its own: links, nodes, names, frame and panel, panel icons.
+	FRPGArtPainter Painter(OutDrawElements, AllottedGeometry, LayerId);
+	const float Open = RPGAltar::GetOpening(View.Age);
+	RPGAltar::Back(Painter, Open);
+	Painter.Center(RPGAltar::Width, RPGAltar::Height);
+	Painter.SetOpacity(Open);
+	RPGAltar::Boards(Painter, 0.f, 0.f, RPGAltar::Width, RPGAltar::Height);
+
 	const FReach Reach = GetReach();
-	DrawLinks(Canvas, Layout, Reach);
-
-	Canvas.Raise();
-	DrawNodes(OutDrawElements, AllottedGeometry, Canvas.GetLayer(), Layout, Reach);
-
-	Canvas.Raise();
-	DrawNames(Canvas, Layout, Reach);
-
-	Canvas.Raise();
-	TArray<TPair<int32, FIntPoint>> Icons;
-	DrawHeader(Canvas, Screen.X);
-	DrawPanel(Canvas, Layout, Reach, Icons);
-
-	Canvas.Raise();
-	for (const TPair<int32, FIntPoint>& Icon : Icons)
+	if (Nodes.Num() > 0)
 	{
-		RPGTreeArt::DrawStatIcon(OutDrawElements, AllottedGeometry, Canvas.GetLayer(), GetPicture(0), Icon.Key, Icon.Value, 1, RPGArtColor::Cream);
+		if (const FRPGUIPicture* Carved = GetPicture(0))
+		{
+			Painter.Sheet(*Carved, TreeCorner.X, TreeCorner.Y, TreeSize.X, TreeSize.Y);
+		}
+		const FVector2f Middle = TreeCorner + Heart;
+		Painter.Light(Middle.X, Middle.Y, 130.f, FLinearColor(FColor(255, 40, 30)), 0.10f + 0.04f * FMath::Sin(GetAge() * 2.2f));
+		RPGAltar::Shade(Painter, 690.f, 40.f, 34.f, 490.f, 0.7f);
+		DrawSap(Painter, Reach);
+		DrawNames(Painter, Reach);
+		DrawNodes(Painter, Reach);
+		DrawPaths(Painter);
+		DrawPage(Painter, Reach);
 	}
-	return Canvas.GetLayer();
+	DrawSlip(Painter, Reach);
+	Painter.SetOpacity(1.f);
+	RPGAltar::Frame(Painter, View);
+	return Painter.GetLayer();
 }
 
 #undef LOCTEXT_NAMESPACE

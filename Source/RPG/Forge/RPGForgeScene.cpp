@@ -9,7 +9,9 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
+#include "Crafting/RPGWeaponModel.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
@@ -306,6 +308,24 @@ void ARPGForgeScene::Strike(int32 Place, bool bHard)
 	}
 	HotLight->SetWorldLocation(StruckAt + FVector(-20.0, 0.0, 24.0));
 	HotLight->SetIntensity(bHard ? 160.f : 80.f);
+}
+
+void ARPGForgeScene::SetHeat(float Share)
+{
+	if (FMath::IsNearlyEqual(Heat, Share, 0.01f))
+	{
+		return;
+	}
+	Heat = Share;
+	// Dark red, then orange, then nearly white.
+	const FLinearColor Glow = FMath::Lerp(FLinearColor(1.f, 0.08f, 0.02f), FLinearColor(1.f, 0.75f, 0.4f), FMath::Clamp(Share, 0.f, 1.f));
+	for (USceneComponent* Part : { Workpiece.Get(), Other.Get() })
+	{
+		if (Part)
+		{
+			RPGWeaponModel::SetGlow(*Part, Glow, Share <= 0.02f ? 0.f : 0.4f + 2.6f * Share);
+		}
+	}
 }
 
 void ARPGForgeScene::Turn(const FVector2f& Degrees)
@@ -708,17 +728,16 @@ void URPGForgeViewComponent::TryIt()
 	const FVector Me = GetOwner()->GetActorLocation();
 	const float Yaw = static_cast<float>(GetOwner()->GetActorRotation().Yaw);
 	FCollisionQueryParams Ignored(SCENE_QUERY_STAT(RPGStrawMen), false, GetOwner());
-	const auto FindGround = [World, &Me, &Ignored](const FVector& Spot, FVector& OutGround)
+	const double Feet = Me.Z - GetOwner()->GetSimpleCollisionHalfHeight();
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	const auto FindGround = [World, Events, Feet, &Me, &Ignored](const FVector& Spot, FVector& OutGround)
 	{
+		OutGround = FVector(Spot.X, Spot.Y, RPGTerrain::GetZ(World, FVector2D(Spot), Feet));
+		// As high above the ground there as the player is here.
+		const FVector There = OutGround + FVector(0.0, 0.0, Me.Z - Feet);
 		FHitResult Wall;
-		FHitResult Floor;
-		if (World->SweepSingleByChannel(Wall, Me, Spot, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(38.f), Ignored)
-			|| !World->LineTraceSingleByChannel(Floor, Spot + FVector(0.0, 0.0, 120.0), Spot - FVector(0.0, 0.0, 320.0), ECC_WorldStatic, Ignored))
-		{
-			return false;
-		}
-		OutGround = Floor.ImpactPoint;
-		return true;
+		return (!Events || Events->HasFloor(Spot))
+			&& !World->SweepSingleByChannel(Wall, Me, There, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(38.f), Ignored);
 	};
 	const FVector Spots[] = { FVector(165.0, 0.0, 0.0), FVector(255.0, -100.0, 0.0), FVector(255.0, 100.0, 0.0) };
 	TArray<FVector> Best;

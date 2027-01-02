@@ -81,6 +81,84 @@ FRPGEnemyTarget RPGEnemyCombat::FindTarget(const UObject* WorldContext)
 	return Target;
 }
 
+void RPGEnemyCombat::TurnToServant(const AActor& Who, bool bCommitted, TWeakObjectPtr<APawn>& Held, FRPGEnemyTarget& InOutTarget)
+{
+	/** The player counts as so much closer, and whoever it fights already as well. Someone who stands like a wall draws from further away. */
+	constexpr double PlayerShare = 0.85;
+	constexpr double HeldShare = 0.7;
+	constexpr double BulwarkShare = 0.45;
+	constexpr double Furthest = 900.0;
+	static const FName Bulwark(TEXT("Bulwark"));
+
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(&Who);
+	if (!Events || Events->Servants.IsEmpty() || !InOutTarget.IsValidTarget())
+	{
+		// Without a living player nobody goes on fighting the servants.
+		Held = nullptr;
+		return;
+	}
+	const auto Take = [&InOutTarget](APawn* Servant)
+	{
+		InOutTarget.Pawn = Servant;
+		InOutTarget.Health = URPGHealthComponent::Find(Servant);
+	};
+	APawn* Before = Events->Servants.Contains(Held) ? Held.Get() : nullptr;
+	if (bCommitted)
+	{
+		Held = Before;
+		if (Before)
+		{
+			Take(Before);
+		}
+		return;
+	}
+	const FVector Here = Who.GetActorLocation();
+	double Best = FVector::Dist2D(Here, InOutTarget.Pawn->GetActorLocation()) * PlayerShare * (Before ? 1.0 : HeldShare);
+	APawn* Chosen = nullptr;
+	for (const TWeakObjectPtr<APawn>& Each : Events->Servants)
+	{
+		APawn* Servant = Each.Get();
+		const double Distance = Servant ? FVector::Dist2D(Here, Servant->GetActorLocation()) : UE_BIG_NUMBER;
+		const double Felt = Servant ? Distance * (Servant == Before ? HeldShare : 1.0) * (Servant->ActorHasTag(Bulwark) ? BulwarkShare : 1.0) : UE_BIG_NUMBER;
+		if (Distance < Furthest && Felt < Best)
+		{
+			Best = Felt;
+			Chosen = Servant;
+		}
+	}
+	Held = Chosen;
+	if (Chosen)
+	{
+		Take(Chosen);
+	}
+}
+
+TArray<FRPGEnemyTarget, TInlineAllocator<8>> RPGEnemyCombat::FindOthers(const UObject* WorldContext, const APawn* Except)
+{
+	TArray<FRPGEnemyTarget, TInlineAllocator<8>> Others;
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(WorldContext);
+	if (!Events || Events->Servants.IsEmpty())
+	{
+		return Others;
+	}
+	const FRPGEnemyTarget Player = FindTarget(WorldContext);
+	if (Player.IsValidTarget() && Player.Pawn != Except)
+	{
+		Others.Add(Player);
+	}
+	for (const TWeakObjectPtr<APawn>& Each : Events->Servants)
+	{
+		FRPGEnemyTarget Servant;
+		Servant.Pawn = Each.Get();
+		Servant.Health = URPGHealthComponent::Find(Servant.Pawn);
+		if (Servant.IsValidTarget() && Servant.Pawn != Except)
+		{
+			Others.Add(Servant);
+		}
+	}
+	return Others;
+}
+
 float RPGEnemyCombat::GetRadius(const AActor* Actor)
 {
 	const float Radius = Actor ? Actor->GetSimpleCollisionRadius() : 0.f;
@@ -240,6 +318,7 @@ float RPGEnemyCombat::HitTarget(const FRPGEnemyTarget& Target, const FRPGEnemyAt
 	Info.Element = Attack.Element;
 	Info.SourceTeam = ERPGTeam::Enemy;
 	Info.SourceId = Attack.SourceId;
+	Info.Posture = Attack.Posture;
 	Info.HitLocation = Target.Pawn->GetActorLocation() - Push * GetRadius(Target.Pawn);
 	// Barely lifted: the player must be able to walk again almost at once.
 	Info.Knockback = Push * Attack.Knockback + FVector(0.f, 0.f, 60.f);

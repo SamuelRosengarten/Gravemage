@@ -2,6 +2,7 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "FX/RPGFXEffects.h"
@@ -94,13 +95,13 @@ void ARPGEnemyProjectile::Tick(float DeltaSeconds)
 
 	const float Step = FMath::Min(Speed * DeltaSeconds, RemainingRange);
 	const FVector Start = GetActorLocation();
-	FVector End = Start + Direction * Step;
+	FVector End = RPGTerrain::Follow(this, Start, Start + Direction * Step);
 
 	FHitResult Hit;
 	const bool bBlocked = RPGEnemyCombat::SweepObstacles(this, Start, End, HitRadius * 0.6f, Hit);
 	if (bBlocked)
 	{
-		End = Start + Direction * (Step * Hit.Time);
+		End = FMath::Lerp(Start, End, static_cast<double>(Hit.Time));
 	}
 
 	const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
@@ -117,6 +118,17 @@ void ARPGEnemyProjectile::Tick(float DeltaSeconds)
 				return;
 			}
 			bDodged = true;
+		}
+	}
+	for (const FRPGEnemyTarget& Other : RPGEnemyCombat::FindOthers(this, Target.Pawn))
+	{
+		const float Reach = HitRadius + RPGEnemyCombat::GetRadius(Other.Pawn) * 0.8f;
+		if (RPGEnemyCombat::DistanceToSegment2D(Other.Pawn->GetActorLocation(), Start, End) <= Reach && RPGEnemyCombat::HitTarget(Other, Attack, Direction) > 0.f)
+		{
+			SetActorLocation(End);
+			Break();
+			Destroy();
+			return;
 		}
 	}
 

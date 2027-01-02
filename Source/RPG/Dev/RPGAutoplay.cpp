@@ -3,6 +3,8 @@
 #if !UE_BUILD_SHIPPING
 
 #include "Algo/Reverse.h"
+#include "Classes/RPGClassArt.h"
+#include "Classes/RPGClassArtComponent.h"
 #include "CollisionQueryParams.h"
 #include "CollisionShape.h"
 #include "Core/RPGClasses.h"
@@ -21,6 +23,7 @@
 #include "Enemies/RPGWandererCharacter.h"
 #include "Engine/HitResult.h"
 #include "Engine/LocalPlayer.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/World.h"
 #include "EnhancedInputSubsystems.h"
 #include "EngineUtils.h"
@@ -31,6 +34,7 @@
 #include "InputMappingContext.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGPickup.h"
+#include "Player/RPGClassComponent.h"
 #include "Player/RPGMageCharacter.h"
 #include "RPG.h"
 #include "World/RPGCampEncounterComponent.h"
@@ -41,7 +45,13 @@
 
 namespace RPGAutoplayTuning
 {
-	constexpr double ThinkInterval = 0.08;
+	/** So high above the ground that is there. At a fixed height nothing would be found that stands on a hill. */
+	FVector Above(const UWorld* World, const FVector& Point, double Height)
+	{
+		return FVector(Point.X, Point.Y, RPGTerrain::GetZ(World, FVector2D(Point), 0.0) + Height);
+	}
+
+	constexpr double ThinkInterval = 0.05;
 	constexpr float BodyRadius = 38.f;
 	/** Starts to back off when an enemy is closer than this. */
 	constexpr double KeepAway = 470.0;
@@ -54,7 +64,17 @@ namespace RPGAutoplayTuning
 	constexpr double MeleeFrom = 190.0;
 	/** How long the shield stays up once an enemy lifts its weapon. */
 	constexpr double GuardSeconds = 0.9;
-	constexpr double DashCooldown = 0.95;
+	constexpr double DashCooldown = 0.5;
+	/** A roll begins about so long before the blow. Its first 0.28 seconds protect. */
+	constexpr float RollLead = 0.15f;
+	/** On foot it only leaves blows that take longer than this. Who carries a blade goes on striking until then. */
+	constexpr float MeleeLeaves = 0.5f;
+	constexpr double PanicAfter = 0.52;
+	/** Nobody may be about to strike this close by when it drinks. */
+	constexpr double DrinkRoom = 420.0;
+	/** Below this share of its life it drinks all the same. */
+	constexpr float DrinkAnyway = 0.2f;
+	constexpr double RestAgain = 60.0;
 	/** When it lets go of a blow that has to land in the golden moment of a Wanderer. */
 	constexpr double StrikeAhead = -0.05;
 	constexpr double ShotSpeed = 2800.0;
@@ -117,11 +137,11 @@ FRPGAutoplay::FRPGAutoplay(UWorld& InWorld, const FString& SkillName, bool bInQu
 {
 	if (SkillName == TEXT("weak"))
 	{
-		Skill = { TEXT("weak"), 0.5f, 0.45f, 12.f, 0.55f, 0.35f };
+		Skill = { TEXT("weak"), 0.68f, 0.35f, 12.f, 0.55f, 0.35f, 0.65f, 0.35f, 0.15f, 0.45f, 0.13f };
 	}
 	else if (SkillName == TEXT("strong"))
 	{
-		Skill = { TEXT("strong"), 0.92f, 0.2f, 3.f, 0.88f, 0.5f };
+		Skill = { TEXT("strong"), 0.94f, 0.22f, 3.f, 0.85f, 0.5f, 0.18f, 0.06f, 0.35f, 0.07f, 0.05f };
 	}
 }
 
@@ -131,6 +151,7 @@ void FRPGAutoplay::Start()
 	{
 		Events->OnDamageDealt.AddSP(this, &FRPGAutoplay::HandleDamage);
 		Events->OnEnemyKilled.AddSP(this, &FRPGAutoplay::HandleKill);
+		Events->OnBossStateChanged.AddSP(this, &FRPGAutoplay::HandleBoss);
 		Events->OnNotification.AddSP(this, &FRPGAutoplay::HandleNotification);
 	}
 	Total.Start = Now();
@@ -197,10 +218,18 @@ void FRPGAutoplay::HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, floa
 	{
 		Stage.Damage += Applied;
 		Total.Damage += Applied;
+		LastHarm = Info.SourceId;
+		const URPGHealthComponent* Health = URPGHealthComponent::Find(Victim);
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: hurt by %s for %.0f, %.0f%% of its life, %.0f%% left"), *Info.SourceId.ToString(), Applied,
+			Health ? 100.f * Applied / FMath::Max(1.f, Health->GetMaxHealth()) : 0.f, Health ? 100.f * Health->GetHealthFraction() : 0.f);
 	}
 	else
 	{
 		LastProgress = Now();
+		if (Cast<ARPGEnemyCharacter>(Victim) && Info.SourceTeam == ERPGTeam::Player && !FirstWounds.Contains(Victim))
+		{
+			FirstWounds.Add(Victim, Now());
+		}
 	}
 }
 
@@ -209,6 +238,11 @@ void FRPGAutoplay::HandleKill(const FRPGEnemyKilledEvent& Event)
 	++Stage.Kills;
 	++Total.Kills;
 	LastProgress = Now();
+	double Since = 0.0;
+	if (FirstWounds.RemoveAndCopyValue(Event.Enemy.Get(), Since))
+	{
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: %s lived %.1f s from its first wound, level %d"), *Event.EnemyId.ToString(), Now() - Since, GetLevel());
+	}
 	if (FindCamps())
 	{
 		if (Event.bBoss)
@@ -224,6 +258,22 @@ void FRPGAutoplay::HandleKill(const FRPGEnemyKilledEvent& Event)
 		EndedAt = Now();
 		EndStage(TEXT("won"));
 	}
+}
+
+void FRPGAutoplay::HandleBoss(AActor* Boss, FName BossId, bool bActive)
+{
+	int32& Count = Tries.FindOrAdd(BossId);
+	if (bActive)
+	{
+		++Count;
+		TrySince = Now();
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: try %d at %s, level %d"), Count, *BossId.ToString(), GetLevel());
+		return;
+	}
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(Boss);
+	const float Left = Health ? 100.f * Health->GetHealthFraction() : 0.f;
+	UE_LOG(LogRPG, Display, TEXT("Autoplay: try %d at %s %s after %.1f s, %.0f%% of its life left"), Count, *BossId.ToString(), Left <= 0.f ? TEXT("won") : TEXT("lost"),
+		Now() - TrySince, Left);
 }
 
 void FRPGAutoplay::HandleNotification(const FText& Message)
@@ -271,6 +321,8 @@ void FRPGAutoplay::Track(const ARPGMageCharacter& Mage)
 		const FVector Location = Mage.GetActorLocation();
 		UE_LOG(LogRPG, Display, TEXT("Autoplay: died at %.1f s in %s, at X %.0f Y %.0f"), Now() - Total.Start,
 			bStageOpen ? *Stage.Name : TEXT("a pause"), Location.X, Location.Y);
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: killed by %s, level %d, %s"), *LastHarm.ToString(), GetLevel(), Skill.Name);
+		FirstWounds.Reset();
 	}
 	bWasDead = bDead;
 
@@ -451,7 +503,7 @@ bool FRPGAutoplay::CanSee(const FVector& Me, const AActor* Other) const
 	}
 	const FVector There = Other->GetActorLocation();
 	FHitResult Hit;
-	return !RPGEnemyCombat::SweepObstacles(World.Get(), FVector(Me.X, Me.Y, 80.0), FVector(There.X, There.Y, 80.0), 14.f, Hit);
+	return !RPGEnemyCombat::SweepObstacles(World.Get(), RPGAutoplayTuning::Above(World.Get(), Me, 80.0), RPGAutoplayTuning::Above(World.Get(), There, 80.0), 14.f, Hit);
 }
 
 void FRPGAutoplay::Look(ARPGMageCharacter& Mage)
@@ -465,7 +517,8 @@ void FRPGAutoplay::Look(ARPGMageCharacter& Mage)
 	{
 		ARPGEnemyCharacter* Foe = *It;
 		const ARPGWandererCharacter* Wanderer = Cast<ARPGWandererCharacter>(Foe);
-		if (!Foe->IsEnemyAlive() || (Wanderer && Wanderer->IsDown()))
+		// Nobody sees that one of the dead is not dead.
+		if (!Foe->IsEnemyAlive() || Foe->IsLying() || (Wanderer && Wanderer->IsDown()))
 		{
 			continue;
 		}
@@ -508,16 +561,19 @@ void FRPGAutoplay::Look(ARPGMageCharacter& Mage)
 	}
 }
 
-bool FRPGAutoplay::Notices(const AActor* Threat)
+const FRPGAutoplay::FNotice* FRPGAutoplay::Notices(const AActor* Threat, int32 Serial)
 {
 	FNotice* Known = Noticed.Find(Threat);
-	if (!Known)
+	if (!Known || Known->Serial != Serial)
 	{
-		Known = &Noticed.Add(Threat);
+		Known = &Noticed.Add(Threat, FNotice());
+		Known->Serial = Serial;
 		Known->bNoticed = FMath::FRand() < Skill.Notice;
-		Known->ReactAt = Now() + Skill.Reaction * FMath::FRandRange(0.8f, 1.3f);
+		Known->ReactAt = Now() + Skill.Reaction * FMath::FRandRange(0.9f, 1.2f);
+		Known->bFooled = FMath::FRand() < Skill.Fooled;
+		Known->RollLead = RPGAutoplayTuning::RollLead + FMath::FRandRange(-Skill.Sloppy, Skill.Sloppy);
 	}
-	return Known->bNoticed && Now() >= Known->ReactAt;
+	return Known->bNoticed && Now() >= Known->ReactAt ? Known : nullptr;
 }
 
 FVector FRPGAutoplay::FindWayOut(const FVector& Me)
@@ -545,41 +601,58 @@ FVector FRPGAutoplay::FindWayOut(const FVector& Me)
 	{
 		const ARPGEnemyCharacter* Foe = Weak.Get();
 		// All attacks of Wanderers are hazards, see below.
-		if (!Foe || Foe->IsA<ARPGWandererCharacter>() || !Foe->IsAttacking() || !Notices(Foe))
+		if (!Foe || Foe->IsA<ARPGWandererCharacter>() || !Foe->IsAttacking())
 		{
 			continue;
 		}
-		const FRPGEnemyRow& Row = Foe->GetRow();
 		const FVector There = Foe->GetActorLocation();
 		const double Distance = FVector::Dist2D(Me, There);
-		const double FoeRadius = Foe->GetSimpleCollisionRadius();
-		if (Row.Behavior == ERPGEnemyBehavior::Melee)
+		FRPGEnemyThreat Threat;
+		if (!Foe->GetThreat(Threat))
 		{
-			// The marked circle in front of the body.
-			const FVector Center = There + Foe->GetAttackDirection() * (FoeRadius + Row.AttackRange * 0.5);
-			const double Reach = Row.AttackRange * 0.5 + 20.0 + Body;
-			if (FVector::Dist2D(Me, Center) < Reach + 25.0)
+			// The special moves of bosses are hazards too, but for the runs. Hounds of the hunt also run.
+			double Along = 0.0;
+			const bool bRuns = Foe->GetVelocity().Size2D() > 900.0;
+			if (bRuns && Distance < 1500.0 && Notices(Foe) && LeaveLane(There, Foe->GetAttackDirection(), Foe->GetSimpleCollisionRadius() + Body + 45.0, Along))
 			{
-				Out += (Me - There).GetSafeNormal2D() * 1.5;
-				bWantsDash |= Foe->GetAttackProgress() > 0.6f && FVector::Dist2D(Me, Center) < Reach;
+				bWantsDash |= Along < 450.0;
+			}
+			else if (Foe->IsBoss() && !Foe->GetAct() && !bRuns && Distance < 430.0 && Notices(Foe))
+			{
+				// Whatever it is, it is worse up close.
+				Out += (Me - There).GetSafeNormal2D();
+				bWantsDash |= Foe->GetAttackProgress() > 0.75f && Foe->GetAttackProgress() < 1.f && Distance < 380.0;
 			}
 			continue;
 		}
-		if (Row.Behavior == ERPGEnemyBehavior::Ranged)
+		const FNotice* Seen = Notices(Foe, Threat.Serial);
+		if (!Seen || !Threat.Covers(Me, Body + 50.f))
 		{
-			// The arrow itself is what it dodges.
 			continue;
 		}
-		double Along = 0.0;
-		const bool bInLane = Distance < 1500.0 && LeaveLane(There, Foe->GetAttackDirection(), FoeRadius + Body + 45.0, Along);
-		const bool bCharging = Foe->GetVelocity().Size2D() > 900.0;
-		bWantsDash |= bInLane && bCharging && Along < 450.0;
-		if (Row.Behavior == ERPGEnemyBehavior::Boss && !bCharging && Distance < 460.0)
+		// Who is fooled goes by the time at which such a blow usually falls.
+		const float Falls = Seen->bFooled ? Threat.Expected : Threat.Falls;
+		const bool bCharge = Threat.Shape == ERPGEnemyStrike::Charge;
+		if (IsMelee() && !Threat.bHeavy && !bCharge && Falls > RPGAutoplayTuning::MeleeLeaves)
 		{
-			// Whatever it is, it is worse up close.
-			Out += (Me - There).GetSafeNormal2D() * 1.5;
-			bWantsDash |= Foe->GetAttackProgress() > 0.7f && Foe->GetAttackProgress() < 1.f && Distance < 400.0;
+			// One more blow.
+			continue;
 		}
+		double Ahead = 0.0;
+		if (Threat.Shape == ERPGEnemyStrike::Lane || Threat.Shape == ERPGEnemyStrike::Noose || bCharge)
+		{
+			if (LeaveLane(Threat.From, Threat.Direction, Threat.Width + Body + 25.0, Ahead))
+			{
+				Out += Out.GetSafeNormal2D() * 0.5;
+			}
+		}
+		else
+		{
+			const FVector Away = (Me - Threat.From) * FVector(1.0, 1.0, 0.0);
+			Out += (Away.IsNearlyZero(1.0) ? FVector(0.0, 1.0, 0.0) : Away.GetSafeNormal2D()) * 1.5;
+		}
+		const bool bInRun = bCharge && Foe->GetVelocity().Size2D() > 700.0 && Ahead < 420.0;
+		bWantsDash |= Threat.Covers(Me, Body) && (bInRun || (!bCharge && Falls <= Seen->RollLead));
 	}
 
 	for (TActorIterator<ARPGEnemyProjectile> It(World.Get()); It; ++It)
@@ -613,6 +686,16 @@ FVector FRPGAutoplay::FindWayOut(const FVector& Me)
 			{
 				Out += ToDry.GetSafeNormal2D() * 3.0;
 				bWantsDash |= It->GetTimeLeft() < 0.25f && Aside > It->GetDryHalfWidth() + 110.0;
+			}
+			continue;
+		}
+		if (It->IsBed())
+		{
+			// A patch that is not to be stepped into, and quickly left.
+			const FVector FromBed = (Me - It->GetActorLocation()) * FVector(1.0, 1.0, 0.0);
+			if (FromBed.Size2D() < It->GetRadius() + Body)
+			{
+				Out += (FromBed.IsNearlyZero(1.0) ? FVector(1.0, 0.0, 0.0) : FromBed.GetSafeNormal2D()) * 2.5;
 			}
 			continue;
 		}
@@ -752,8 +835,19 @@ FVector FRPGAutoplay::FindObjective(const FVector& Me)
 			Objective = FVector(At, 0.0);
 		}
 	};
+	// Back to a fire that burns: for the flask, or with blood that is worth a level.
+	const APlayerController* PC = GetController();
+	const IRPGFireSource* Blood = RPGAutoplayTuning::FindOn<IRPGFireSource>(PC ? PC->GetPawn() : nullptr);
+	const IRPGFlaskSource* Flask = RPGAutoplayTuning::FindOn<IRPGFlaskSource>(PC ? PC->GetPawn() : nullptr);
+	const bool bEmpty = Flask && Flask->GetFlask(true).Sips == 0;
+	const bool bRich = Blood && Blood->GetFireView().bCanAfford;
+	const double Haste = bEmpty ? -6000.0 : -1500.0;
 	for (const FRPGLandmark& Landmark : Landmarks->GetLandmarks())
 	{
+		if (Landmark.Kind == ERPGLandmark::Watchfire && Landmarks->IsDone(Landmark) && (bEmpty || bRich) && Now() >= NextRest)
+		{
+			Consider(Landmark.Id.ToString(), Land->GetPlaces()[Landmark.Place].Row.Id, Landmark.Stand, Haste, true);
+		}
 		if (!Landmarks->IsDone(Landmark))
 		{
 			Consider(Landmark.Id.ToString(), Land->GetPlaces()[Landmark.Place].Row.Id, Landmark.At, -500.0, false);
@@ -789,20 +883,15 @@ FVector FRPGAutoplay::FindNextOnRoad(const FVector& Me, const FVector& Goal) con
 	{
 		return Goal;
 	}
-	double Left = RPGAutoplayTuning::RoadAhead;
-	FVector2D Last(Me);
-	for (const FVector2D& Point : Land->FindRoad(Last, FVector2D(Goal)))
+	const FVector2D From(Me);
+	for (const FVector2D& Corner : Land->FindRoad(From, FVector2D(Goal)))
 	{
-		const double Length = FVector2D::Distance(Last, Point);
-		if (Length >= Left)
+		const double Length = FVector2D::Distance(From, Corner);
+		// The road goes around everything but trunks, so its next corner is in sight. The route around those is planned from there.
+		if (Length > 180.0)
 		{
-			// Somewhere on a long floor. It may be in a wall, and then the route ends next to it.
-			const FVector2D Ahead = FMath::Lerp(Last, Point, Left / Length);
-			const FRPGPlace* Place = Land->FindPlaceAt(Ahead);
-			return FVector(Place ? Place->FindOpen(Ahead, 600.0, 50.0) : Ahead, 0.0);
+			return FVector(Length > RPGAutoplayTuning::RoadAhead ? FMath::Lerp(From, Corner, RPGAutoplayTuning::RoadAhead / Length) : Corner, 0.0);
 		}
-		Left -= Length;
-		Last = Point;
 	}
 	return Goal;
 }
@@ -828,7 +917,7 @@ void FRPGAutoplay::PlanRoute(const FVector& Me, const FVector& Goal)
 		const bool bTight = FMath::Abs(At.X - First.X) <= 2 && FMath::Abs(At.Y - First.Y) <= 2;
 		// High enough above the ground, which is a wall like any other to this test.
 		const bool bFree = (!Events || Events->HasFloor(Point))
-			&& !World->OverlapAnyTestByObjectType(Point + FVector(0.0, 0.0, 90.0), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
+			&& !World->OverlapAnyTestByObjectType(RPGAutoplayTuning::Above(World.Get(), Point, 90.0), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic),
 				FCollisionShape::MakeSphere(bTight ? RPGAutoplayTuning::RouteRadius * 0.6 : RPGAutoplayTuning::RouteRadius), Params);
 		Known.Add(At, bFree);
 		return bFree;
@@ -918,7 +1007,7 @@ FVector FRPGAutoplay::FindRoute(const FVector& Me, const FVector& Goal)
 	for (int32 Index = FMath::Min(Route.Num(), LookAhead) - 1; Index >= 0; --Index)
 	{
 		FHitResult Hit;
-		if (!RPGEnemyCombat::SweepObstacles(World.Get(), FVector(Me.X, Me.Y, 90.0), FVector(Route[Index].X, Route[Index].Y, 90.0), RPGAutoplayTuning::BodyRadius, Hit))
+		if (!RPGEnemyCombat::SweepObstacles(World.Get(), RPGAutoplayTuning::Above(World.Get(), Me, 90.0), RPGAutoplayTuning::Above(World.Get(), Route[Index], 90.0), RPGAutoplayTuning::BodyRadius, Hit))
 		{
 			Route.RemoveAt(0, Index);
 			break;
@@ -1009,6 +1098,8 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 	const FVector Me = Mage.GetActorLocation();
 	const URPGHealthComponent* Health = Mage.GetHealth();
 
+	// First, because a blow that is caught does not have to be dodged.
+	UseArt(Mage);
 	if (Now() >= WalkLockedUntil)
 	{
 		const FVector WayOut = FindWayOut(Me);
@@ -1022,9 +1113,21 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 		{
 			// The dash follows the direction that is already held.
 			NextDash = Now() + RPGAutoplayTuning::DashCooldown;
-			DashAt = Now() + 0.03;
+			DashAt = Now() + 0.02;
 			WalkLockedUntil = Now() + 0.22;
+			PanicAt = FMath::FRand() < Skill.Panic ? Now() + RPGAutoplayTuning::PanicAfter : 0.0;
 		}
+	}
+	if (PanicAt > 0.0 && Now() >= PanicAt)
+	{
+		// Once more, although nothing comes.
+		PanicAt = 0.0;
+		DashAt = Mage.IsDashReady() ? Now() + 0.02 : 0.0;
+	}
+	if (Now() >= NextGreed)
+	{
+		NextGreed = Now() + 2.5;
+		bGreedy = FMath::FRand() < Skill.Greed;
 	}
 	if (Now() >= NextProgress)
 	{
@@ -1041,15 +1144,23 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 	URPGInventoryComponent* Inventory = Mage.FindComponentByClass<URPGInventoryComponent>();
 	const URPGStatsComponent* Stats = Mage.GetStats();
 	UseParts(Inventory);
+	UseFire(Mage);
 	if (Inventory && Target.IsValid() && Now() >= NextPotion)
 	{
-		const bool bHeal = Health->GetHealthFraction() < Skill.Drink && Inventory->CountPotions(true) > 0;
-		const bool bMana = !bHeal && Stats->GetResource() == ERPGResource::Mana && Stats->GetMana() < Stats->GetMaxMana() * 0.12f && Inventory->CountPotions(false) > 0;
+		const bool bThreat = Health->GetHealthFraction() > RPGAutoplayTuning::DrinkAnyway && Foes.ContainsByPredicate([&Me](const TWeakObjectPtr<ARPGEnemyCharacter>& Weak)
+		{
+			return Weak.IsValid() && Weak->IsAttacking() && FVector::Dist2D(Me, Weak->GetActorLocation()) < RPGAutoplayTuning::DrinkRoom;
+		});
+		const bool bHeal = !bThreat && Health->GetHealthFraction() < Skill.Drink && Inventory->CountPotions(true) > 0;
+		const bool bMana = !bThreat && !bHeal && Stats->GetResource() == ERPGResource::Mana && Stats->GetMana() < Stats->GetMaxMana() * 0.12f && Inventory->CountPotions(false) > 0;
 		if (bHeal || bMana)
 		{
 			NextPotion = Now() + RPGAutoplayTuning::PotionPause;
 			++Stage.Potions;
 			++Total.Potions;
+			// Hands off the weapon, or no sip begins.
+			HeldSlot = INDEX_NONE;
+			NextCast = Now() + 1.0;
 			Inject(Mage, RPGKeys::GetKey(bHeal ? ERPGAction::HealthPotion : ERPGAction::ManaPotion), FInputActionValue(true));
 		}
 	}
@@ -1059,14 +1170,128 @@ void FRPGAutoplay::Think(ARPGMageCharacter& Mage)
 	{
 		HoldUntil = FMath::Min(HoldUntil, Now());
 	}
+	if (HeldSlot == RPGWandBelt::Strike && !bGreedy && Stats->GetStaminaShare() < Skill.Breath)
+	{
+		HoldUntil = FMath::Min(HoldUntil, Now());
+	}
 	if (HeldSlot != INDEX_NONE && Now() >= HoldUntil)
 	{
 		HeldSlot = INDEX_NONE;
 		NextCast = Now() + FMath::FRandRange(0.02f, 0.02f + (1.f - Skill.Uptime) * 0.8f);
 	}
-	if (HeldSlot == INDEX_NONE && Now() >= NextCast)
+	UseArt(Mage);
+	if (HeldSlot == INDEX_NONE && Now() >= NextCast && Now() >= ArtUntil)
 	{
 		ChooseWand(Mage);
+	}
+}
+
+void FRPGAutoplay::UseArt(const ARPGMageCharacter& Mage)
+{
+	const URPGClassArtComponent* Host = Mage.FindComponentByClass<URPGClassArtComponent>();
+	const URPGClassArt* Art = Host ? Host->GetClassArt() : nullptr;
+	if (!Art || Now() < NextArt || Foes.IsEmpty())
+	{
+		return;
+	}
+	const FRPGArtView View = Host->GetArt();
+	if (View.Cooldown > 0.f || Mage.GetStats()->GetMana() < Mage.GetStats()->GetPrice(View.Cost))
+	{
+		return;
+	}
+	const FVector Me = Mage.GetActorLocation();
+	const ARPGEnemyCharacter* Prey = Target.Get();
+	FRPGArtMoment Moment;
+	if (Prey && CanSee(Me, Prey))
+	{
+		Moment.Prey = Prey;
+		Moment.Distance = static_cast<float>(FVector::Dist2D(Me, Prey->GetActorLocation())) - Prey->GetSimpleCollisionRadius();
+		Moment.bBoss = Prey->IsBoss();
+		Moment.bBroken = Prey->GetHealth()->IsBroken();
+	}
+	for (const TWeakObjectPtr<ARPGEnemyCharacter>& Weak : Foes)
+	{
+		const ARPGEnemyCharacter* Foe = Weak.Get();
+		if (!Foe)
+		{
+			continue;
+		}
+		Moment.Near += FVector::Dist2D(Me, Foe->GetActorLocation()) < 400.0 ? 1 : 0;
+		FRPGEnemyThreat Threat;
+		if (!Foe->IsAttacking() || !Foe->GetThreat(Threat) || !Threat.Covers(Me, RPGAutoplayTuning::BodyRadius))
+		{
+			continue;
+		}
+		// It sees no more of a blow than it does for a roll, and is as early or late as with one.
+		if (const FNotice* Seen = Notices(Foe, Threat.Serial))
+		{
+			Moment.BlowFalls = FMath::Min(Moment.BlowFalls, (Seen->bFooled ? Threat.Expected : Threat.Falls) + RPGAutoplayTuning::RollLead - Seen->RollLead);
+		}
+	}
+	const float Hold = Art->GetBotHold(Moment);
+	if (Hold < 0.f)
+	{
+		return;
+	}
+	UE_LOG(LogRPG, Display, TEXT("Autoplay: art, %s, %d of %d gathered, a blow falls in %.2f s"), View.Words.IsEmpty() ? *View.ArtId.ToString() : *View.Words,
+		View.Gathered, View.Most, Moment.BlowFalls);
+	ArtUntil = Now() + FMath::Max(Hold, 0.08f);
+	NextArt = ArtUntil + 0.25;
+	// Hands off the weapon, and no roll in between.
+	HeldSlot = INDEX_NONE;
+	NextCast = FMath::Max(NextCast, ArtUntil + 0.1);
+	DashAt = 0.0;
+	if (Moment.BlowFalls < 0.4f)
+	{
+		WalkLockedUntil = FMath::Max(WalkLockedUntil, Now() + 0.25);
+		Walk = FVector::ZeroVector;
+	}
+}
+
+void FRPGAutoplay::UseFire(ARPGMageCharacter& Mage)
+{
+	IRPGFireSource* Fire = nullptr;
+	for (UActorComponent* Component : Mage.GetComponents())
+	{
+		Fire = Fire ? Fire : Cast<IRPGFireSource>(Component);
+	}
+	if (!Fire || Now() < NextFire)
+	{
+		return;
+	}
+	NextFire = Now() + 0.5;
+	if (!Fire->GetFireView().bAtFire)
+	{
+		return;
+	}
+	// With an empty flask it stays until it has rested.
+	const URPGInventoryComponent* Inventory = Mage.FindComponentByClass<URPGInventoryComponent>();
+	NextRest = Inventory && Inventory->CountPotions(true) > 0 ? Now() + RPGAutoplayTuning::RestAgain : NextRest;
+	while (Fire->BuyLevel())
+	{
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: buys level %d at %s, %d blood left"), GetLevel(), *Fire->GetFireView().Fire.ToString(), Fire->GetFireView().Blood);
+	}
+	// Another path for each run, so that all of them are played.
+	IRPGArtSource* Art = Mage.FindComponentByClass<URPGClassArtComponent>();
+	const TArray<FName> Ways = Art && Art->GetArt().bPathsOpen && Art->GetArt().Path.IsNone() ? Art->GetPaths() : TArray<FName>();
+	if (const FName Way = Ways.Num() > 0 ? Ways[FMath::RandHelper(Ways.Num())] : FName(); Art && !Way.IsNone() && Art->ChoosePath(Way))
+	{
+		UE_LOG(LogRPG, Display, TEXT("Autoplay: takes the path %s"), *Way.ToString());
+	}
+	// From the middle outwards, in the order of the file: life first, then harm.
+	URPGClassComponent* Class = Mage.FindComponentByClass<URPGClassComponent>();
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World.Get());
+	for (bool bBought = Class && Data; bBought;)
+	{
+		bBought = false;
+		for (const FName& Id : Data->GetUpgradeIds())
+		{
+			if (Class->BuyUpgrade(Id))
+			{
+				bBought = true;
+				UE_LOG(LogRPG, Display, TEXT("Autoplay: learns %s"), *Id.ToString());
+			}
+		}
 	}
 }
 
@@ -1103,7 +1328,8 @@ void FRPGAutoplay::UseParts(URPGInventoryComponent* Inventory)
 bool FRPGAutoplay::IsMelee() const
 {
 	const APlayerController* PC = GetController();
-	return RPGClasses::GetFamily(PC ? PC->GetPawn() : nullptr) != ERPGWeaponFamily::Wand;
+	const ERPGWeaponFamily Family = RPGClasses::GetFamily(PC ? PC->GetPawn() : nullptr);
+	return Family != ERPGWeaponFamily::Wand && Family != ERPGWeaponFamily::Bow && Family != ERPGWeaponFamily::Flask;
 }
 
 void FRPGAutoplay::ChooseWand(const ARPGMageCharacter& Mage)
@@ -1152,7 +1378,7 @@ void FRPGAutoplay::ChooseWand(const ARPGMageCharacter& Mage)
 		const FRPGSpellRow* Row = View.bUnlocked && !View.bEmpty && (View.bEnoughMana || bPlain) && View.CooldownRemaining <= 0.f ? Data->FindSpell(View.SpellId) : nullptr;
 		// A plain blow is better than none, and worse than any other.
 		const float Cost = !Row || bPlain ? -0.5f : Slot == RPGWandBelt::Strike ? 0.f : Row->ManaCost + 1.f;
-		if (!Row || Cost <= ChosenCost)
+		if (!Row || Cost <= ChosenCost || (Slot == RPGWandBelt::Strike && !bGreedy && Mage.GetStats()->GetStaminaShare() < Skill.Breath))
 		{
 			continue;
 		}
@@ -1160,7 +1386,8 @@ void FRPGAutoplay::ChooseWand(const ARPGMageCharacter& Mage)
 		switch (Row->Shape)
 		{
 		case ERPGSpellShape::Nova:
-			bUseful = CountNear(Me, Row->Radius) >= (Prey->IsBoss() ? 1 : 2);
+			// For bells it is the blow that they strike all the time.
+			bUseful = CountNear(Me, Row->Radius) >= (Prey->IsBoss() || Slot == RPGWandBelt::Strike ? 1 : 2);
 			break;
 		case ERPGSpellShape::GroundArea:
 			// With a stick, areas always open 800 cm away.
@@ -1249,6 +1476,10 @@ void FRPGAutoplay::PressKeys(ARPGMageCharacter& Mage)
 		Inject(Mage, EKeys::Gamepad_Right2D, FInputActionValue(FVector2D(Aim.Y, Aim.X)));
 	}
 
+	if (Now() < ArtUntil)
+	{
+		Inject(Mage, RPGKeys::GetKey(ERPGAction::Art), FInputActionValue(true));
+	}
 	if (HeldSlot >= 0 && HeldSlot < RPGWandBelt::AttackCount && Now() >= HoldFrom && Now() < HoldUntil)
 	{
 		Inject(Mage, RPGKeys::GetKey(RPGKeys::GetWeapon(HeldSlot)), FInputActionValue(true));

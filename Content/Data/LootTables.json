@@ -3,10 +3,6 @@
 		"Id": "Loot_Common",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 0.7, "MinCount": 2, "MaxCount": 7},
-			{"ItemId": "HealthPotionSmall", "Chance": 0.12, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionSmall", "Chance": 0.1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionMedium", "Chance": 0.02, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 0.015, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatSlimeGland", "Chance": 0.12, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatKnuckleBones", "Chance": 0.12, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBloodThimble", "Chance": 0.1, "MinCount": 1, "MaxCount": 2},
@@ -36,10 +32,6 @@
 		"Id": "Loot_Elite",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 12, "MaxCount": 28},
-			{"ItemId": "HealthPotionMedium", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.05, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.04, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatStaringEye", "Chance": 0.3, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatPickledTongue", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatWarmLiver", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
@@ -64,10 +56,6 @@
 		"Id": "Loot_Courtyard",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 0.6, "MinCount": 3, "MaxCount": 9},
-			{"ItemId": "HealthPotionSmall", "Chance": 0.22, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionSmall", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionMedium", "Chance": 0.03, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 0.02, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatKnuckleBones", "Chance": 0.1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBloodThimble", "Chance": 0.08, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatStaringEye", "Chance": 0.03, "MinCount": 1, "MaxCount": 1},
@@ -85,8 +73,6 @@
 		"Id": "Loot_OathCaptain",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 20, "MaxCount": 45},
-			{"ItemId": "HealthPotionMedium", "Chance": 0.7, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 0.7, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatStaringEye", "Chance": 0.4, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatSkull", "Chance": 0.12, "MinCount": 1, "MaxCount": 1},
@@ -98,11 +84,8 @@
 	{
 		"Id": "Loot_RedRevenant",
 		"Entries": [
+			{"ItemId": "SoulMalgrave", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 80, "MaxCount": 160},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -118,10 +101,6 @@
 		"Id": "Loot_RotTreant",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 60, "MaxCount": 120},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -136,10 +115,8 @@
 	{
 		"Id": "Loot_HollowGrandfather",
 		"Entries": [
+			{"ItemId": "SoulGrandfather", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 45, "MaxCount": 90},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionSmall", "Chance": 1, "MinCount": 2, "MaxCount": 4},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatStringySinew", "Chance": 1, "MinCount": 2, "MaxCount": 4},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
@@ -154,17 +131,14 @@
 		"Id": "Loot_Brood",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 0.15, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionSmall", "Chance": 0.03, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatStaringEye", "Chance": 0.03, "MinCount": 1, "MaxCount": 1}
 		]
 	},
 	{
 		"Id": "Loot_Broodmother",
 		"Entries": [
+			{"ItemId": "SoulBroodmother", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 60, "MaxCount": 110},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 2, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "HealthPotionSmall", "Chance": 1, "MinCount": 2, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatStaringEye", "Chance": 1, "MinCount": 2, "MaxCount": 6},
 			{"ItemId": "MatWarmLiver", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
@@ -179,10 +153,8 @@
 	{
 		"Id": "Loot_Gatekeeper",
 		"Entries": [
+			{"ItemId": "SoulGatekeeper", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 80, "MaxCount": 150},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 2, "MaxCount": 4},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 2, "MaxCount": 3},
-			{"ItemId": "HealthPotionSmall", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatBottledLastWords", "Chance": 1, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.7, "MinCount": 1, "MaxCount": 3},
@@ -198,10 +170,6 @@
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 90, "MaxCount": 180},
 			{"ItemId": "RobeHide", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeLastWinter", "Chance": 0.1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -218,10 +186,6 @@
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 120, "MaxCount": 240},
 			{"ItemId": "HatSkull", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatMotherMaw", "Chance": 0.1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -238,10 +202,6 @@
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 160, "MaxCount": 320},
 			{"ItemId": "RingFinger", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingRevenantKnuckle", "Chance": 0.1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -256,10 +216,6 @@
 		"Id": "Loot_AshTyrant",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 220, "MaxCount": 440},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -277,10 +233,6 @@
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 300, "MaxCount": 600},
 			{"ItemId": "RingHourglass", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatPrismHalo", "Chance": 0.15, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 0.6, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.25, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -294,12 +246,9 @@
 	{
 		"Id": "Loot_BloodWeaver",
 		"Entries": [
+			{"ItemId": "SoulSeraphine", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 260, "MaxCount": 480},
 			{"ItemId": "RingHourglass", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "HealthPotionLarge", "Chance": 1, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "ManaPotionLarge", "Chance": 1, "MinCount": 1, "MaxCount": 2},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 3},
 			{"ItemId": "MatBeatingHeart", "Chance": 1, "MinCount": 1, "MaxCount": 2},
 			{"ItemId": "MatBottledLastWords", "Chance": 0.5, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "MatScreamingTooth", "Chance": 0.6, "MinCount": 1, "MaxCount": 3},
@@ -312,8 +261,6 @@
 		"Id": "Loot_Bellringer",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 40, "MaxCount": 75},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingFinger", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatSkull", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeHide", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
@@ -323,8 +270,6 @@
 		"Id": "Loot_TaxCollector",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 80, "MaxCount": 140},
-			{"ItemId": "HealthPotionLarge", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingFinger", "Chance": 0.6, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatEyes", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
 		]
@@ -333,8 +278,6 @@
 		"Id": "Loot_Newlyweds",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 50, "MaxCount": 90},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingFinger", "Chance": 0.8, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeHide", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
 		]
@@ -343,8 +286,6 @@
 		"Id": "Loot_Lamplighter",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 45, "MaxCount": 80},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingHourglass", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatPrismHalo", "Chance": 0.2, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeQuilt", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
@@ -354,8 +295,6 @@
 		"Id": "Loot_Choir",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 45, "MaxCount": 80},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingTooth", "Chance": 0.5, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatSkull", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeBandage", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
@@ -365,8 +304,6 @@
 		"Id": "Loot_Huntsman",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 50, "MaxCount": 85},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingFinger", "Chance": 0.4, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatFelt", "Chance": 0.3, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RobeHide", "Chance": 0.5, "MinCount": 1, "MaxCount": 1}
@@ -376,8 +313,6 @@
 		"Id": "Loot_Coffin",
 		"Entries": [
 			{"ItemId": "Gold", "Chance": 1, "MinCount": 30, "MaxCount": 60},
-			{"ItemId": "HealthPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
-			{"ItemId": "ManaPotionMedium", "Chance": 1, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "RingFinger", "Chance": 0.5, "MinCount": 1, "MaxCount": 1},
 			{"ItemId": "HatSkull", "Chance": 0.3, "MinCount": 1, "MaxCount": 1}
 		]

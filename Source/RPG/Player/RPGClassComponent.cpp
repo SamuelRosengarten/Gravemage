@@ -5,8 +5,27 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Player/RPGMageCharacter.h"
 #include "RPG.h"
+
+/** What the nodes of the tree do that change how one plays. Those of blows are in RPGWandBeltComponent.cpp, of the roll in RPGMageCharacter.cpp. */
+namespace RPGPerkTuning
+{
+	constexpr float ThiefStamina = 6.f;
+	constexpr float FinisherStamina = 26.f;
+	constexpr int32 FinisherBlow = 3;
+	constexpr float HeadsmanStamina = 45.f;
+	constexpr float HeadsmanLife = 0.15f;
+	constexpr float LastStandSeconds = 1.5f;
+	/** Hits closer together than this belong to one blow. */
+	constexpr double OneBlow = 0.12;
+
+	// docs/POWER.md, rule 6
+	constexpr float MostStolen = 0.03f;
+	constexpr float MostStolenPerSecond = 0.02f;
+}
 
 URPGClassComponent::URPGClassComponent()
 {
@@ -22,6 +41,14 @@ void URPGClassComponent::BeginPlay()
 		Events->OnLevelUp.AddUObject(this, &URPGClassComponent::HandleLevelUp);
 		Events->OnEnemyKilled.AddUObject(this, &URPGClassComponent::HandleEnemyKilled);
 		Events->OnDamageDealt.AddUObject(this, &URPGClassComponent::HandleDamageDealt);
+	}
+	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+	{
+		Health->OnDeathsDoor.BindUObject(this, &URPGClassComponent::HandleDeathsDoor);
+	}
+	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
+	{
+		Stats->OnRested.AddWeakLambda(this, [this]() { bStood = false; });
 	}
 }
 
@@ -196,17 +223,29 @@ void URPGClassComponent::ApplyStats()
 	const FRPGClassRow* Class = RPGClasses::FindRow(GetOwner());
 	Stats->SetModifiers(TEXT("Class"), Class ? Class->Stats : TMap<ERPGStat, float>());
 
+	TSet<ERPGPerk> Perks;
 	TMap<ERPGStat, float> Total;
+	ArtNumbers.Reset();
 	for (const FName& Id : Owned)
 	{
 		if (const FRPGUpgradeRow* Row = FindOwnRow(Id))
 		{
+			if (Row->Perk != ERPGPerk::None)
+			{
+				Perks.Add(Row->Perk);
+			}
 			for (const TPair<ERPGStat, float>& Stat : Row->Stats)
 			{
 				Total.FindOrAdd(Stat.Key, 0.f) += Stat.Value;
 			}
+			for (const TPair<FName, float>& Number : Row->Art)
+			{
+				ArtNumbers.FindOrAdd(Number.Key, 0.f) += Number.Value;
+			}
 		}
 	}
+	// First, because whoever hears of the modifiers may ask for them.
+	Stats->SetPerks(Perks);
 	Stats->SetModifiers(TEXT("Upgrades"), Total);
 }
 
@@ -230,7 +269,72 @@ void URPGClassComponent::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	{
 		Events->OnNotification.Broadcast(NSLOCTEXT("RPGClass", "BossPoint", "Its first death teaches you something: one more upgrade point"));
 	}
+	OpenArtPaths();
 	UpgradesChanged.Broadcast();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The art
+
+void URPGClassComponent::RestoreArt(FName PathId, bool bOpen)
+{
+	ArtPath = PathId;
+	// Old saves know the bosses, but not the paths.
+	bArtPathsOpen = bOpen || Bosses.Num() > 0;
+}
+
+void URPGClassComponent::SetArtPath(FName PathId)
+{
+	if (ArtPath != PathId)
+	{
+		ArtPath = PathId;
+		// Progression saves when it hears this.
+		UpgradesChanged.Broadcast();
+	}
+}
+
+void URPGClassComponent::OpenArtPaths()
+{
+	if (bArtPathsOpen)
+	{
+		return;
+	}
+	bArtPathsOpen = true;
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		Events->OnNotification.Broadcast(NSLOCTEXT("RPGClass", "PathsOpen", "Three paths open for your art. Choose one at a watchfire"));
+	}
+	UpgradesChanged.Broadcast();
+}
+
+float URPGClassComponent::StealLife(float Applied, float Share)
+{
+	using namespace RPGPerkTuning;
+
+	URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
+	if (!Health || !Health->IsAlive() || Applied <= 0.f || Share <= 0.f)
+	{
+		return 0.f;
+	}
+	// A vessel that holds what may be stolen in one second, and fills up again in one.
+	const double Now = GetWorld()->GetTimeSeconds();
+	Thirst = FMath::Min(MostStolenPerSecond, Thirst + MostStolenPerSecond * static_cast<float>(FMath::Max(0.0, Now - ThirstAt)));
+	ThirstAt = Now;
+	const float Most = Thirst * Health->GetMaxHealth();
+	const float Stolen = FMath::Min(Applied * FMath::Min(Share, MostStolen), Most);
+	if (Stolen <= 0.f)
+	{
+		return 0.f;
+	}
+	Thirst -= Stolen / Health->GetMaxHealth();
+	Health->Heal(Stolen);
+	return Stolen;
+}
+
+float URPGClassComponent::StealLife(AActor* Thief, float Applied, float Share)
+{
+	URPGClassComponent* Class = Thief ? Thief->FindComponentByClass<URPGClassComponent>() : nullptr;
+	return Class ? Class->StealLife(Applied, Share) : 0.f;
 }
 
 void URPGClassComponent::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied)
@@ -245,6 +349,7 @@ void URPGClassComponent::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo&
 	{
 		return;
 	}
+	RewardBlow(Info);
 	// Only blows push. Wounds that burn or bleed and clouds do not.
 	if (Pool && !Info.Knockback.IsNearlyZero())
 	{
@@ -254,10 +359,56 @@ void URPGClassComponent::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo&
 	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
 	const float Share = Stats ? Stats->GetStat(ERPGStat::LifeSteal) : 0.f;
 	const URPGHealthComponent* VictimHealth = URPGHealthComponent::Find(Victim);
-	URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
-	if (Share > 0.f && VictimHealth && Health)
+	if (Share > 0.f && VictimHealth)
 	{
 		// Nobody has more blood in them than their life.
-		Health->Heal(FMath::Min(Applied, VictimHealth->GetMaxHealth()) * Share);
+		StealLife(FMath::Min(Applied, VictimHealth->GetMaxHealth()), Share);
 	}
+}
+
+void URPGClassComponent::RewardBlow(const FRPGDamageInfo& Info)
+{
+	using namespace RPGPerkTuning;
+
+	URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
+	URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
+	// Posture is what only real blows wear down.
+	if (!Stats || !Health || Info.Posture <= 0.f)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (Info.Blow > 0 && Now >= NextThief && Stats->HasPerk(ERPGPerk::StaminaThief))
+	{
+		NextThief = Now + OneBlow;
+		Stats->RestoreStamina(ThiefStamina);
+	}
+	if (Info.Blow == FinisherBlow && Now >= NextBreath && Stats->HasPerk(ERPGPerk::FinishersBreath))
+	{
+		NextBreath = Now + 3.0 * OneBlow;
+		Stats->RestoreStamina(FinisherStamina);
+	}
+	if (Info.bExecution && Stats->HasPerk(ERPGPerk::Headsman))
+	{
+		Stats->RestoreStamina(HeadsmanStamina);
+		Health->Heal(Health->GetMaxHealth() * HeadsmanLife);
+	}
+}
+
+bool URPGClassComponent::HandleDeathsDoor(const FRPGDamageInfo& Info)
+{
+	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
+	ARPGMageCharacter* Player = Cast<ARPGMageCharacter>(GetOwner());
+	if (bStood || !Player || !Stats || !Stats->HasPerk(ERPGPerk::LastStand))
+	{
+		return false;
+	}
+	bStood = true;
+	Player->Protect(RPGPerkTuning::LastStandSeconds);
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		Events->OnNotification.Broadcast(NSLOCTEXT("RPGClass", "LastStand", "Not yet."));
+	}
+	UE_LOG(LogRPG, Log, TEXT("Perk: the last stand, against %s"), *Info.SourceId.ToString());
+	return true;
 }

@@ -6,38 +6,57 @@
 #include "Graphics/RPGSettings.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "UI/Art/RPGAltar.h"
 
 #define LOCTEXT_NAMESPACE "RPGSettingsScreen"
 
 /** Everything here is in art pixels, see RPGArtPainter.h. */
 namespace RPGSettingsScreenPrivate
 {
-	constexpr int32 PanelWidth = 440;
-	constexpr int32 PanelHeight = 226;
-	constexpr int32 RowTop = 38;
-	constexpr int32 RowStep = 27;
-	constexpr int32 RowHeight = 24;
-	constexpr int32 ControlWidth = 190;
-	constexpr int32 ArrowWidth = 22;
-	constexpr int32 PercentWidth = 40;
-	constexpr int32 TabWidth = 78;
-	constexpr int32 TabStep = 81;
-	constexpr int32 TabLeft = 19;
-	/** The Controls page is taller and has two columns of compact rows. */
-	constexpr int32 ControlsHeight = 250;
-	constexpr int32 ActionTop = 34;
-	constexpr int32 ActionStep = 15;
-	constexpr int32 ActionHeight = 14;
+	/** One size for all pages, so that tabs and buttons stay where they are. Tools/UI/mock_work.py has the same places. */
+	constexpr int32 PanelWidth = 600;
+	constexpr int32 PanelHeight = 380;
+	/** From both sides of the page to whatever stands on it. */
+	constexpr int32 Inset = 24;
+	constexpr int32 RowTop = 92;
+	constexpr int32 RowStep = 38;
+	constexpr int32 RowHeight = 32;
+	/** From both ends of a row. */
+	constexpr int32 RowInset = 18;
+	constexpr int32 ControlWidth = 250;
+	constexpr int32 ArrowWidth = 24;
+	constexpr int32 PercentWidth = 50;
+	constexpr int32 TabTop = 30;
+	constexpr int32 TabWidth = 104;
+	constexpr int32 TabHeight = 24;
+	constexpr int32 TabStep = 112;
+	/** The Controls page has two columns of compact rows. */
+	constexpr int32 ActionTop = 79;
+	constexpr int32 ActionStep = 21;
+	constexpr int32 ActionHeight = 19;
 	constexpr int32 ActionColumns = 2;
 	constexpr int32 ActionRows = (RPGKeys::Count + ActionColumns - 1) / ActionColumns;
-	constexpr int32 ColumnWidth = 204;
-	constexpr int32 ColumnStep = 208;
+	constexpr int32 ColumnWidth = 272;
+	constexpr int32 ColumnStep = 280;
 	/** From the left of a column to the middle of the key and of the gamepad button. */
-	constexpr int32 KeyColumn = 126;
-	constexpr int32 PadColumn = 177;
-	constexpr int32 ButtonWidth = 122;
-	constexpr int32 ButtonHeight = 24;
+	constexpr int32 KeyColumn = 172;
+	constexpr int32 PadColumn = 236;
+	constexpr int32 ButtonWidth = 142;
+	constexpr int32 ButtonHeight = 26;
 	constexpr int32 ButtonStep = ButtonWidth + 10;
+
+	/** The row under the hand. */
+	void DrawActive(FRPGArtPainter& Painter, const FRPGArtRect& Area)
+	{
+		Painter.Rect(Area.X, Area.Y, Area.W, Area.H, FLinearColor(FColor(110, 62, 18)).CopyWithNewOpacity(0.35f));
+		Painter.Rect(Area.X, Area.Bottom() - 0.75f, Area.W, 0.75f, RPGArtColor::Gold.CopyWithNewOpacity(0.7f));
+	}
+
+	/** One of the two that take the next and the one before. */
+	void DrawArrow(FRPGArtPainter& Painter, float CenterX, float CenterY, bool bBack, const FLinearColor& Color)
+	{
+		Painter.CarvedTurned(TEXT("up"), CenterX, CenterY, bBack ? -UE_HALF_PI : UE_HALF_PI, 1.4f, Color);
+	}
 
 	constexpr float FrameLimits[] = { 30.f, 60.f, 90.f, 120.f, 144.f, 165.f, 240.f, 0.f };
 
@@ -308,12 +327,8 @@ FRPGArtRect SRPGSettingsScreen::GetPanel(const FIntPoint& Screen) const
 {
 	using namespace RPGSettingsScreenPrivate;
 	FRPGArtRect Panel = FRPGArtRect::Centered(Screen, PanelWidth, PanelHeight);
-	// The tabs stick out above. The Controls page only grows downwards, so that they stay where they are.
-	Panel.Y += 8;
-	if (IsControlsPage())
-	{
-		Panel.H = ControlsHeight;
-	}
+	// The name sticks out above.
+	Panel.Y += 4;
 	return Panel;
 }
 
@@ -321,27 +336,27 @@ FRPGArtRect SRPGSettingsScreen::GetTabArea(const FIntPoint& Screen, int32 Index)
 {
 	using namespace RPGSettingsScreenPrivate;
 	const FRPGArtRect Panel = GetPanel(Screen);
-	return { Panel.X + TabLeft + Index * TabStep, Panel.Y - 18, TabWidth, 20 };
+	return { Panel.X + Inset + Index * TabStep, Panel.Y + TabTop, TabWidth, TabHeight };
 }
 
 FRPGArtRect SRPGSettingsScreen::GetRowArea(const FIntPoint& Screen, int32 Index) const
 {
 	using namespace RPGSettingsScreenPrivate;
 	const FRPGArtRect Panel = GetPanel(Screen);
-	return { Panel.X + 20, Panel.Y + RowTop + Index * RowStep, Panel.W - 40, RowHeight };
+	return { Panel.X + Inset, Panel.Y + RowTop + Index * RowStep, Panel.W - 2 * Inset, RowHeight };
 }
 
 FRPGArtRect SRPGSettingsScreen::GetControlArea(const FRPGArtRect& RowArea) const
 {
 	using namespace RPGSettingsScreenPrivate;
-	return { RowArea.Right() - ControlWidth - 8, RowArea.Y, ControlWidth, RowArea.H };
+	return { RowArea.Right() - ControlWidth - RowInset, RowArea.Y, ControlWidth, RowArea.H };
 }
 
 FRPGArtRect SRPGSettingsScreen::GetActionArea(const FIntPoint& Screen, int32 Index) const
 {
 	using namespace RPGSettingsScreenPrivate;
 	const FRPGArtRect Panel = GetPanel(Screen);
-	return { Panel.X + 14 + (Index / ActionRows) * ColumnStep, Panel.Y + ActionTop + (Index % ActionRows) * ActionStep, ColumnWidth, ActionHeight };
+	return { Panel.X + Inset + (Index / ActionRows) * ColumnStep, Panel.Y + ActionTop + (Index % ActionRows) * ActionStep, ColumnWidth, ActionHeight };
 }
 
 int32 SRPGSettingsScreen::GetRowCount() const
@@ -356,7 +371,7 @@ TArray<FRPGArtRect> SRPGSettingsScreen::GetButtonAreas(const FIntPoint& Screen) 
 	TArray<FRPGArtRect> Areas;
 	for (int32 Index = 0; Index < 3; ++Index)
 	{
-		Areas.Add({ Panel.CenterX() - (ButtonStep * 3 - 10) / 2 + Index * ButtonStep, Panel.Bottom() - ButtonHeight - 18, ButtonWidth, ButtonHeight });
+		Areas.Add({ Panel.CenterX() - (ButtonStep * 3 - 10) / 2 + Index * ButtonStep, Panel.Bottom() - ButtonHeight - 22, ButtonWidth, ButtonHeight });
 	}
 	return Areas;
 }
@@ -368,11 +383,17 @@ int32 SRPGSettingsScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 
 	FRPGArtPainter Painter(OutDrawElements, AllottedGeometry, LayerId);
 	const FIntPoint Size = Painter.GetSize();
+	Painter.Rect(0, 0, Size.X, Size.Y, RPGArtColor::Shadow.CopyWithNewOpacity(0.4f));
+	const FRPGArtRect Panel = GetPanel(Size);
+	Painter.Window(Panel, LOCTEXT("SettingsPlate", "Settings").ToString());
 	for (int32 Index = 0; Index < Pages.Num(); ++Index)
 	{
-		Painter.Tab(GetTabArea(Size, Index), Pages[Index].Name.ToString(), Index == Page);
+		RPGAltar::Button(Painter, GetTabArea(Size, Index), Pages[Index].Name.ToString(), Index == Page ? ERPGButtonState::Hover : ERPGButtonState::Normal);
 	}
-	Painter.Panel(GetPanel(Size));
+	if (!IsControlsPage())
+	{
+		RPGAltar::Divide(Painter, static_cast<float>(Panel.CenterX()), Panel.Y + 72.f, 300.f);
+	}
 
 	const TArray<FRow>& Rows = GetRows();
 	for (int32 Index = 0; Index < Rows.Num(); ++Index)
@@ -381,26 +402,26 @@ int32 SRPGSettingsScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 		const FRPGArtRect Area = GetRowArea(Size, Index);
 		const FRPGArtRect Control = GetControlArea(Area);
 		const bool bActive = Index == Row;
-		const int32 TextY = Area.Y + 8;
+		const int32 TextY = Area.Y + 11;
+		const FLinearColor ValueColor = bActive ? RPGArtColor::Gold : RPGArtColor::Cream;
 		if (bActive)
 		{
-			Painter.Rect(Area.X, Area.Y, Area.W, Area.H, FLinearColor(FColor(94, 34, 48)).CopyWithNewOpacity(0.55f));
-			Painter.Rect(Area.X, Area.Y, 2, Area.H, RPGArtColor::Gold);
+			DrawActive(Painter, Area);
 		}
-		Painter.Text(Entry.Label.ToString(), Area.X + 12, TextY, ERPGPixelFont::Bold, bActive ? RPGArtColor::Cream : RPGArtColor::Muted);
+		Painter.Text(Entry.Label.ToString(), Area.X + RowInset, TextY, ERPGPixelFont::Name, bActive ? RPGArtColor::Cream : RPGArtColor::Muted);
 
 		const FString Value = Entry.GetText().ToString();
 		if (Entry.SetFraction)
 		{
-			Painter.Slider(Control.X, Area.Y + 6, Control.W - PercentWidth, Entry.GetFraction(), bActive);
-			Painter.Text(Value, Control.Right(), TextY, ERPGPixelFont::Bold, bActive ? RPGArtColor::Gold : RPGArtColor::Key, ERPGTextAlign::Right);
+			Painter.Slider(Control.X, Area.Y + 10, Control.W - PercentWidth, Entry.GetFraction(), bActive);
+			Painter.Text(Value, Control.Right(), TextY, ERPGPixelFont::Name, ValueColor, ERPGTextAlign::Right);
 		}
 		else
 		{
-			const FLinearColor ArrowTint = bActive ? FLinearColor::White : FLinearColor(0.35f, 0.35f, 0.35f, 1.f);
-			Painter.SpriteCentered(TEXT("arrow_back"), Control.X + ArrowWidth / 2, Area.Y + Area.H / 2, ArrowTint);
-			Painter.SpriteCentered(TEXT("arrow"), Control.Right() - ArrowWidth / 2, Area.Y + Area.H / 2, ArrowTint);
-			Painter.Text(Value, Control.CenterX(), TextY, ERPGPixelFont::Bold, bActive ? RPGArtColor::Gold : RPGArtColor::Key, ERPGTextAlign::Center);
+			const FLinearColor ArrowColor = bActive ? RPGArtColor::Gold : RPGArtColor::Muted;
+			DrawArrow(Painter, Control.X + ArrowWidth * 0.5f, Area.Y + Area.H * 0.5f, true, ArrowColor);
+			DrawArrow(Painter, Control.Right() - ArrowWidth * 0.5f, Area.Y + Area.H * 0.5f, false, ArrowColor);
+			Painter.Text(Value, Control.CenterX(), TextY, ERPGPixelFont::Name, ValueColor, ERPGTextAlign::Center);
 		}
 	}
 	if (IsControlsPage())
@@ -420,8 +441,8 @@ void SRPGSettingsScreen::DrawControls(FRPGArtPainter& Painter) const
 	for (int32 Column = 0; Column < ActionColumns; ++Column)
 	{
 		const int32 X = GetActionArea(Size, Column * ActionRows).X;
-		Painter.Text(TEXT("Key"), X + KeyColumn, Panel.Y + 20, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
-		Painter.Text(TEXT("Pad"), X + PadColumn, Panel.Y + 20, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
+		Painter.Text(TEXT("Key"), X + KeyColumn, Panel.Y + 66, ERPGPixelFont::Small, RPGArtColor::Muted, ERPGTextAlign::Center);
+		Painter.Text(TEXT("Pad"), X + PadColumn, Panel.Y + 66, ERPGPixelFont::Small, RPGArtColor::Muted, ERPGTextAlign::Center);
 	}
 
 	for (int32 Index = 0; Index < RPGKeys::Count; ++Index)
@@ -429,14 +450,14 @@ void SRPGSettingsScreen::DrawControls(FRPGArtPainter& Painter) const
 		const ERPGAction Action = static_cast<ERPGAction>(Index);
 		const FRPGArtRect Area = GetActionArea(Size, Index);
 		const bool bActive = Index == Row;
-		const int32 TextY = Area.Y + 3;
+		const float TextY = Area.Y + 5.5f;
+		const float KeyY = Area.Y + 2.5f;
 		if (bActive)
 		{
-			Painter.Rect(Area.X, Area.Y, Area.W, Area.H, FLinearColor(FColor(94, 34, 48)).CopyWithNewOpacity(0.55f));
-			Painter.Rect(Area.X, Area.Y, 2, Area.H, RPGArtColor::Gold);
+			DrawActive(Painter, Area);
 		}
 		const bool bFixed = RPGKeys::IsFixed(Action);
-		Painter.Text(RPGKeys::GetName(Action).ToString(), Area.X + 8, TextY, ERPGPixelFont::Bold,
+		Painter.Text(RPGKeys::GetName(Action).ToString(), Area.X + 10, TextY, ERPGPixelFont::Bold,
 			bFixed ? RPGArtColor::Disabled : bActive ? RPGArtColor::Cream : RPGArtColor::Muted);
 		if (bActive && bWaiting)
 		{
@@ -448,17 +469,17 @@ void SRPGSettingsScreen::DrawControls(FRPGArtPainter& Painter) const
 		}
 		else
 		{
-			Painter.KeyPlate(RPGKeys::GetKeyLabel(Action), Area.X + KeyColumn, Area.Y);
+			Painter.KeyPlate(RPGKeys::GetKeyLabel(Action), Area.X + KeyColumn, KeyY);
 		}
 
 		// Walking is the left stick, which has no other use.
 		if (!bFixed && !RPGKeys::TakesPad(Action))
 		{
-			Painter.KeyPlate(TEXT("PadLS"), Area.X + PadColumn, Area.Y);
+			Painter.KeyPlate(TEXT("PadLS"), Area.X + PadColumn, KeyY);
 		}
 		else if (RPGKeys::GetPad(Action).IsValid())
 		{
-			Painter.KeyPlate(RPGKeys::GetPadLabel(Action), Area.X + PadColumn, Area.Y);
+			Painter.KeyPlate(RPGKeys::GetPadLabel(Action), Area.X + PadColumn, KeyY);
 		}
 		else
 		{
@@ -476,7 +497,7 @@ void SRPGSettingsScreen::DrawControls(FRPGArtPainter& Painter) const
 	{
 		Line = LOCTEXT("Choose", "Choose an action to give it another key.");
 	}
-	Painter.Text(Line.ToString(), Panel.CenterX(), Panel.Y + ActionTop + ActionRows * ActionStep + 6, ERPGPixelFont::Text,
+	Painter.Text(Line.ToString(), Panel.CenterX(), Panel.Y + ActionTop + ActionRows * ActionStep + 15, ERPGPixelFont::Text,
 		bWaiting ? RPGArtColor::Gold : RPGArtColor::Cream, ERPGTextAlign::Center);
 }
 

@@ -27,9 +27,12 @@ struct FRPGWorldRecord
 	FRPGGrave Grave;
 };
 
-/** Experience, levels and the save file of the player. Gold and wands belong to the inventory, the class and its upgrades to URPGClassComponent. */
+/**
+ * Blood, levels and the save file of the player. The dead give blood, a watchfire takes it for levels, and whoever dies leaves it at the grave.
+ * Gold and wands belong to the inventory, the class and its upgrades to URPGClassComponent.
+ */
 UCLASS(ClassGroup = (RPG))
-class RPG_API URPGProgressionComponent : public UActorComponent, public IRPGProgressSource
+class RPG_API URPGProgressionComponent : public UActorComponent, public IRPGProgressSource, public IRPGFireSource
 {
 	GENERATED_BODY()
 
@@ -45,10 +48,22 @@ public:
 	/** At the maximum level XP equals XPToNext. */
 	virtual FRPGProgressView GetProgress() const override;
 
-	/** Experience needed to go from Level to the next one. */
+	// IRPGFireSource
+	virtual FRPGFireView GetFireView() const override;
+	virtual bool BuyLevel() override;
+	virtual FSimpleMulticastDelegate& OnFireChanged() override { return FireChanged; }
+
+	/** The price in blood from Level to the next one. */
 	static int32 GetXPToNext(int32 Level);
 
+	void AddBlood(int32 Amount);
+	/** Nothing is left, and the whole of it is returned. */
+	int32 TakeBlood();
+	int32 GetBlood() const { return Blood; }
+	/** Adds blood and turns it into levels at once, wherever the player is. For test scripts. */
 	void AddXP(int32 Amount);
+	/** The burning fire that the player stands at, or None. */
+	void SetFire(FName FireId);
 
 	/** Saves shortly after the last request, so that a series of changes writes the file once. */
 	void RequestSave();
@@ -65,11 +80,16 @@ public:
 private:
 	void HandleEnemyKilled(const FRPGEnemyKilledEvent& Event);
 	void ApplyLevelStats();
+	/** Pays for one level, if there is one and enough blood. */
+	bool GainLevel();
 	/** The level, the way through the world and the class. The items wait in PendingLoad. */
 	void ReadSave(FName ClassId);
 	void HandOverItems();
 	/** Every shrine gives a point for the tree. */
 	int32 CountShrines() const;
+	/** Opened ones, which make the flasks larger. */
+	int32 CountChests() const;
+	int32 CountFound(TArray<FRPGPlaceSpot> FRPGPlaceRow::* Kind) const;
 	void FillUp();
 	URPGClassComponent* FindClassComponent() const;
 	URPGInventoryComponent* FindInventory() const;
@@ -80,6 +100,8 @@ private:
 	FRPGWorldRecord WorldRecord;
 	FTimerHandle SaveTimer;
 	int32 Level = 1;
-	int32 XP = 0;
+	int32 Blood = 0;
+	FName Fire;
+	FSimpleMulticastDelegate FireChanged;
 	bool bReadyToSave = false;
 };

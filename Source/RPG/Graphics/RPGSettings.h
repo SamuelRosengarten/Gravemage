@@ -28,6 +28,8 @@ public:
 	UPROPERTY(Config) float EffectsVolume;
 
 	UPROPERTY(Config) int32 Preset;
+	/** Of the meaning of Preset. 0 is a file from before there was this number, or none. */
+	UPROPERTY(Config) int32 Version;
 	/** INDEX_NONE until the player chooses: DLSS where it works, otherwise the engine's own. */
 	UPROPERTY(Config) int32 Upscaler;
 	UPROPERTY(Config) float EffectBrightness;

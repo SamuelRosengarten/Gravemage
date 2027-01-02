@@ -2,9 +2,9 @@
 
 Shapes are laid over each other as a height field with a material. Lighting then works like in the game: a warm key light from
 the upper left, a cool sky, a magenta light from the lower right as in the courtyard, shadows, dirt in the hollows and bright
-worn edges. Everything is drawn once for each scale of the interface, so a pixel of the art is a pixel of the screen.
+worn edges.
 
-Lengths are art pixels (units), as in FRPGArtPainter. A Piece of 100 by 20 at scale 3 gives a picture of 300 by 60.
+Lengths are units, as in FRPGArtPainter. A Piece of 100 by 20 at scale 4 gives a picture of 400 by 80.
 """
 
 import numpy as np
@@ -74,21 +74,14 @@ def ramp(stops, value):
 
 
 def finish(rgb, alpha, k, film=True):
-    """From samples to pixels of the screen: fewer tones with an ordered grain, like the painted world. Film softens what is very bright."""
+    """From samples to pixels. Film softens what is very bright."""
     h, w = alpha.shape[0] // SS, alpha.shape[1] // SS
     down = lambda a: a.reshape(h, SS, w, SS, -1).mean(axis=(1, 3))
     cover = down(alpha[..., None])[..., 0]
     colour = down(rgb * alpha[..., None]) / np.maximum(cover, 1e-5)[..., None]
-    shown = to_srgb(1 - np.exp(-colour * 1.3)) if film else to_srgb(colour)
-    light = shown.max(-1, keepdims=True)
-    grid = px.BAYER[np.arange(h)[:, None] % 4, np.arange(w)[None, :] % 4][..., None]
-    steps = 26
-    wanted = np.clip(np.floor(light * steps + 0.5 + grid * 0.8) / steps, 0, 1)
-    shown = np.clip(shown * np.where(light > 0.02, wanted / np.maximum(light, 0.02), 1), 0, 1)
-    out = np.zeros((h, w, 4), np.uint8)
-    out[..., :3] = np.uint8(shown * 255 + 0.5)
-    out[..., 3] = np.uint8(np.clip(cover, 0, 1) * 255 + 0.5)
-    out[out[..., 3] < 6] = 0
+    shown = np.clip(to_srgb(1 - np.exp(-colour * 1.3)) if film else to_srgb(colour), 0, 1)
+    out = np.uint8(np.dstack([shown, np.clip(cover, 0, 1)]) * 255 + 0.5)
+    out[out[..., 3] < 3] = 0
     return out
 
 

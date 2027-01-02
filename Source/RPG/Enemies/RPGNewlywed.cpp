@@ -3,6 +3,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Enemies/RPGEnemyHazard.h"
 #include "Enemies/RPGEnemyRopeComponent.h"
@@ -355,6 +356,7 @@ void ARPGNewlywed::BeginThrow()
 	Thrown = bLeaderFlies ? this : Partner.Get();
 	ARPGNewlywed* Thrower = bLeaderFlies ? Partner.Get() : this;
 	BeginMove(Throw, nullptr, ThrowWindup);
+	URPGEventSubsystem::PlayCue(this, TEXT("NewlywedsThrowWindup"));
 	bStruckInFlight = false;
 	bTouched = false;
 	Flight = EFlight::None;
@@ -677,7 +679,7 @@ void ARPGNewlywed::Carry(const FVector& Ground, float Height)
 	}
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-	SetActorLocation(FVector(Ground.X, Ground.Y, Home.Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f + Height), true);
+	SetActorLocation(RPGTerrain::Stand(*this, FVector2D(Ground)) + FVector(0.0, 0.0, Height), true);
 }
 
 void ARPGNewlywed::Land()
@@ -687,7 +689,7 @@ void ARPGNewlywed::Land()
 		return;
 	}
 	bCarried = false;
-	SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y, Home.Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f));
+	SetActorLocation(RPGTerrain::Stand(*this, FVector2D(GetActorLocation())));
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	if (IsEnemyAlive())
 	{

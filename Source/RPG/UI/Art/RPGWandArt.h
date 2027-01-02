@@ -5,14 +5,12 @@
 #include "UI/Art/RPGArtPainter.h"
 
 /**
- * Wands, drawn with FRPGArtPainter wherever they appear: the bag, tooltips and the crafting table.
+ * Weapons, drawn with FRPGArtPainter wherever they appear.
  *
- *     const FRPGWandLook Look = FRPGWandLook::FromItem(ItemRow, SpellRow, Data); // any wand, merged ones too
- *     RPGWandArt::DrawWand(Painter, Look, X, Y, 40);                             // any size of 16 or more
- *     const FRPGWandCard Card = FRPGWandCard::FromItem(ItemRow, SpellRow, Data); // then fill in Traits
- *     RPGWandArt::DrawCard(Painter, Card, FRPGArtPainter::PlaceTooltip(Screen, Mouse, RPGWandArt::CardWidth, RPGWandArt::MeasureCard(Card)));
+ *     const FRPGWandLook Look = FRPGWandLook::FromItem(ItemRow, SpellRow, Data); // any weapon, merged ones too
+ *     RPGWandArt::DrawWand(Painter, Look, X, Y, 40.f);                           // any size
  *
- * Designs are painted in Tools/UI/wands.py under the ids of Items.json. An unknown id gets one of the known designs.
+ * The pictures are renders of the models (Tools/Blender/icons_things.py) under the ids of Items.json. An unknown id gets one of the others.
  */
 
 class URPGDataSubsystem;
@@ -41,54 +39,12 @@ struct FRPGWandLook
 	static FRPGWandLook FromItem(const FRPGItemRow& Row, const FRPGSpellRow* Spell = nullptr, const URPGDataSubsystem* Data = nullptr);
 };
 
-/** Everything a tooltip says about a wand. */
-struct FRPGWandCard
-{
-	FRPGWandLook Look;
-	FString Name;
-	FString AttackName;
-	/** One line. It wraps when it is longer. */
-	FString AttackText;
-	const FRPGSpellRow* Spell = nullptr;
-	float Damage = 0.f;
-	float ManaCost = 0.f;
-	float Cooldown = 0.f;
-	TArray<FString> Traits;
-
-	static FRPGWandCard FromItem(const FRPGItemRow& Row, const FRPGSpellRow* Spell, const URPGDataSubsystem* Data = nullptr);
-};
-
-/** Where the crafting table has its parts, for the mouse. */
-struct FRPGTableLayout
-{
-	FRPGArtRect First;
-	FRPGArtRect Second;
-	FRPGArtRect Result;
-};
-
 namespace RPGWandArt
 {
-	constexpr int32 CardWidth = 204;
-	constexpr int32 TableWidth = 364;
-	constexpr int32 TableHeight = 134;
-
 	/** Light colour of an element, for tints and text. */
 	FLinearColor GetElementColor(ERPGElement Element);
 
-	/**
-	 * Any wand in a square of Size. Whole multiples of 16, 32, 40, 56 and 80 are used, centred in the square, so that pixels stay
-	 * square. Glow is the light of the head: 1 when it is ready, 0 when it is burnt out.
-	 */
-	void DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, int32 X, int32 Y, int32 Size, float Glow = 1.f,
+	/** Any weapon in a square of Size. Glow is the light behind its head: 1 when it is ready, 0 for none. */
+	void DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, float X, float Y, float Size, float Glow = 1.f,
 		const FLinearColor& Tint = FLinearColor::White);
-
-	/** Height of the tooltip. Its width is CardWidth. */
-	int32 MeasureCard(const FRPGWandCard& Card);
-	void DrawCard(FRPGArtPainter& Painter, const FRPGWandCard& Card, const FRPGArtRect& Area);
-
-	/** Two sockets and between them the ritual circle for the finished wand, TableWidth by TableHeight. */
-	FRPGTableLayout GetTableLayout(int32 X, int32 Y);
-	/** Null looks are empty places. Fire burns in the circle while both sockets are full and dims behind the result. */
-	void DrawTable(FRPGArtPainter& Painter, int32 X, int32 Y, const FRPGWandLook* First, const FRPGWandLook* Second,
-		const FRPGWandLook* Result, float Time);
 }

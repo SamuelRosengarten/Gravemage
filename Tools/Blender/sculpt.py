@@ -3,7 +3,7 @@
     blender --background --python Tools/Blender/sculpt.py -- --only Drowned [--size 512] [--draft]
 
 Writes Tools/Blender/baked/<Id>.npz, the low model for the game, and Tools/Blender/out/raw/<Id>.npz, which stays on this computer.
---draft skips the baking and is enough to judge forms. Uses the processor only: the graphics card belongs to the game.
+--draft skips the baking and is enough to judge forms. With --size as well it bakes the rough form, for a quick look at the paint. Uses the processor only: the graphics card belongs to the game.
 """
 
 import argparse
@@ -21,6 +21,7 @@ from mathutils.bvhtree import BVHTree
 
 import bossworks
 import characters
+import heroes_two_paint
 import rpg_blender
 from sculpted import BAKED, cells, fbm, nearest_on_path, perlin, ridge, step
 
@@ -260,6 +261,7 @@ def locks(part, p, n):
 
 SURFACES.update(locks=locks, wool=wool, cured=cured, plate=plate, living=living)
 SURFACES.update(bossworks.surfaces(sys.modules[__name__]))
+SURFACES.update(heroes_two_paint.surfaces(sys.modules[__name__]))
 
 
 def surface(fig, part, p, n):
@@ -521,7 +523,7 @@ def sculpt(name, size, draft):
     np.savez_compressed(BAKED / f"{name}.npz", verts=verts.astype(np.float32), faces=faces, uvs=uvs.astype(np.float32), weight_bones=order.astype(np.uint8), weight_shares=shares,
                         bones=np.array([b for b, _, _ in fig.bones]))
     print(f"{name}: high {len(high['faces'])} faces, low {len(faces)}, {len(fig.parts)} parts, {time.time() - started:.0f} s")
-    if not draft:
+    if not draft or size:
         RAW.mkdir(parents=True, exist_ok=True)
         np.savez(RAW / f"{name}.npz", **bake(high, low, size or texture, voxel * 5))
         print(f"{name}: {time.time() - started:.0f} s in all")

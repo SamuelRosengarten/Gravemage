@@ -1,26 +1,39 @@
 #include "UI/Tree/SRPGClassScreen.h"
 
 #include "Core/RPGDataSubsystem.h"
-#include "Crafting/RPGPanelSkin.h"
 #include "Engine/World.h"
 #include "Input/Events.h"
 #include "InputCoreTypes.h"
-#include "UI/Art/RPGPanelCanvas.h"
+#include "UI/Art/RPGAltar.h"
 #include "UI/Tree/RPGTreeArt.h"
 
 #define LOCTEXT_NAMESPACE "RPGClassScreen"
 
-/** Everything here is in units of FRPGPanelCanvas. Tools/UI/tree_mockup.py has the same numbers. */
+/** Everything here is in units of the field, see RPGAltar.h. Tools/UI/mock_altar.py has the same numbers. */
 namespace RPGClassScreenPrivate
 {
 	constexpr int32 Columns = 4;
-	constexpr int32 Gap = 8;
-	constexpr int32 MaxCardWidth = 200;
-	constexpr int32 MaxCardHeight = 192;
-	/** Above and below the cards. */
-	constexpr int32 Head = 50;
-	constexpr int32 Foot = 34;
-	constexpr int32 SentenceLines = 3;
+	/** Eight niches, in two rows. */
+	constexpr float NicheScale = 1.12f;
+	constexpr int32 NicheX = 44;
+	constexpr int32 NicheY = 74;
+	constexpr int32 StepX = 134;
+	constexpr int32 StepY = 210;
+	constexpr int32 NicheWidth = 116;
+	/** With the name below. */
+	constexpr int32 NicheHeight = 198;
+	/** The marked one, large. */
+	constexpr float SaintX = 770.f;
+	constexpr float SaintY = 62.f;
+	constexpr float SaintScale = 1.75f;
+	constexpr FRPGArtRect Slip = { 612, 312, 316, 196 };
+	constexpr FRPGArtRect BeginButton = { 680, 466, 180, 28 };
+	constexpr FRPGArtRect BackButton = { 44, 484, 96, 24 };
+
+	bool IsIn(const FRPGArtRect& Area, const FVector2f& Point)
+	{
+		return Area.Contains(FIntPoint(FMath::FloorToInt32(Point.X), FMath::FloorToInt32(Point.Y)));
+	}
 }
 
 void SRPGClassScreen::Construct(const FArguments& InArgs)
@@ -57,29 +70,20 @@ void SRPGClassScreen::Construct(const FArguments& InArgs)
 			break;
 		}
 	}
-	SetupMenu(TArray<FRPGMenuEntry>(), 0, { TEXT("class_emblems.png") });
+	SetupMenu(TArray<FRPGMenuEntry>(), 0);
 }
 
-FRPGArtRect SRPGClassScreen::GetCard(const FIntPoint& Screen, int32 Index)
+FRPGArtRect SRPGClassScreen::GetCard(int32 Index)
 {
 	using namespace RPGClassScreenPrivate;
-	const int32 Width = FMath::Min(MaxCardWidth, (Screen.X - 16 - (Columns - 1) * Gap) / Columns);
-	const int32 Height = FMath::Min(MaxCardHeight, (Screen.Y - Head - Foot - Gap) / 2);
-	const int32 Left = (Screen.X - Columns * Width - (Columns - 1) * Gap) / 2;
-	const int32 Top = Head + FMath::Max(0, (Screen.Y - Head - Foot - 2 * Height - Gap) / 2);
-	return { Left + Index % Columns * (Width + Gap), Top + Index / Columns * (Height + Gap), Width, Height };
+	return { NicheX + Index % Columns * StepX, NicheY + Index / Columns * StepY, NicheWidth, NicheHeight };
 }
 
-FRPGArtRect SRPGClassScreen::GetBackButton(const FIntPoint& Screen)
-{
-	return { GetCard(Screen, 0).X, Screen.Y - 28, 94, 22 };
-}
-
-int32 SRPGClassScreen::FindCardAt(const FIntPoint& Screen, const FIntPoint& Point) const
+int32 SRPGClassScreen::FindCardAt(const FVector2f& Point) const
 {
 	for (int32 Index = 0; Index < Cards.Num(); ++Index)
 	{
-		if (GetCard(Screen, Index).Contains(Point))
+		if (RPGClassScreenPrivate::IsIn(GetCard(Index), Point))
 		{
 			return Index;
 		}
@@ -112,23 +116,19 @@ void SRPGClassScreen::Take(int32 Index)
 
 FReply SRPGClassScreen::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
-	Mouse = RPGTreeArt::GetMouse(MyGeometry, MouseEvent);
-	if (!IsCovered())
-	{
-		Mark(FindCardAt(RPGTreeArt::GetCanvasSize(MyGeometry), Mouse));
-	}
+	Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
 	return FReply::Handled();
 }
 
 FReply SRPGClassScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	using namespace RPGClassScreenPrivate;
 	if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
-		const FIntPoint Screen = RPGTreeArt::GetCanvasSize(MyGeometry);
-		Mouse = RPGTreeArt::GetMouse(MyGeometry, MouseEvent);
-		HeldCard = FindCardAt(Screen, Mouse);
-		bHeldBack = OnBack.IsBound() && GetBackButton(Screen).Contains(Mouse);
-		Mark(HeldCard);
+		Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+		HeldCard = FindCardAt(Mouse);
+		bHeldBack = OnBack.IsBound() && IsIn(BackButton, Mouse);
+		bHeldBegin = IsIn(BeginButton, Mouse);
 	}
 	// The screen covers the game, so nothing goes through. A click gives it the keyboard back.
 	return FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
@@ -136,25 +136,39 @@ FReply SRPGClassScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const FPo
 
 FReply SRPGClassScreen::OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	using namespace RPGClassScreenPrivate;
 	if (MouseEvent.GetEffectingButton() != EKeys::LeftMouseButton)
 	{
 		return FReply::Handled();
 	}
-	const FIntPoint Screen = RPGTreeArt::GetCanvasSize(MyGeometry);
-	Mouse = RPGTreeArt::GetMouse(MyGeometry, MouseEvent);
+	Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
 	const int32 Card = HeldCard;
-	const bool bBack = bHeldBack && GetBackButton(Screen).Contains(Mouse);
+	const bool bBack = bHeldBack && IsIn(BackButton, Mouse);
+	const bool bBegin = bHeldBegin && IsIn(BeginButton, Mouse);
 	HeldCard = INDEX_NONE;
 	bHeldBack = false;
+	bHeldBegin = false;
 	if (bBack)
 	{
 		PlayCue(TEXT("Click"));
 		const FSimpleDelegate Back = OnBack;
 		Back.ExecuteIfBound();
 	}
-	else if (Card != INDEX_NONE && Card == FindCardAt(Screen, Mouse))
+	else if (bBegin)
 	{
-		Take(Card);
+		Take(Marked);
+	}
+	else if (Card != INDEX_NONE && Card == FindCardAt(Mouse))
+	{
+		// The first click shows who it is, and a second one on the same begins.
+		if (Card == Marked)
+		{
+			Take(Card);
+		}
+		else
+		{
+			Mark(Card);
+		}
 	}
 	return FReply::Handled();
 }
@@ -192,79 +206,83 @@ FReply SRPGClassScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& 
 
 // --- Picture ---------------------------------------------------------------------------------------------------------
 
+void SRPGClassScreen::DrawNiche(FRPGArtPainter& Painter, int32 Index) const
+{
+	using namespace RPGClassScreenPrivate;
+	const FCard& Card = Cards[Index];
+	const FRPGArtRect Area = GetCard(Index);
+	const float Middle = static_cast<float>(Area.CenterX());
+	const bool bMarked = Index == Marked;
+	const bool bHovered = IsIn(Area, Mouse);
+	if (bMarked)
+	{
+		Painter.Light(Middle, Area.Y + 90.f, 104.f, FLinearColor(FColor(255, 120, 40)), 0.26f);
+	}
+	RPGAltar::Door(Painter, static_cast<float>(Area.X), static_cast<float>(Area.Y), !Card.bPlayable ? RPGAltar::EDoor::Shut : bMarked ? RPGAltar::EDoor::Lit : RPGAltar::EDoor::Cold, NicheScale);
+	const float Light = !Card.bPlayable ? 0.12f : bMarked || bHovered ? 1.f : 0.72f;
+	Painter.CarvedCentered(FName(*(TEXT("emblem_") + Card.Id.ToString())), Middle, Area.Y + 92.f, bMarked || bHovered ? 1.5f : 1.42f, FLinearColor(Light, Light, Light, 1.f));
+	Painter.Text(Card.Name, Middle, Area.Y + 170.f, ERPGPixelFont::Name, !Card.bPlayable ? RPGArtColor::Disabled : bMarked ? RPGArtColor::Title : RPGArtColor::Cream, ERPGTextAlign::Center);
+	if (Card.Level > 0)
+	{
+		Painter.Text(FText::Format(LOCTEXT("Level", "level {0}"), Card.Level).ToString(), Middle, Area.Y + 185.f, ERPGPixelFont::Text, RPGArtColor::Gold, ERPGTextAlign::Center);
+	}
+}
+
+void SRPGClassScreen::DrawMarked(FRPGArtPainter& Painter) const
+{
+	using namespace RPGClassScreenPrivate;
+	if (!Cards.IsValidIndex(Marked))
+	{
+		return;
+	}
+	const FCard& Card = Cards[Marked];
+	const float Middle = static_cast<float>(Slip.CenterX());
+	Painter.Light(SaintX, SaintY + 140.f, 210.f, Card.Color.GetClamped(), 0.22f);
+	RPGAltar::Door(Painter, SaintX - 52.f * SaintScale, SaintY, Card.bPlayable ? RPGAltar::EDoor::Lit : RPGAltar::EDoor::Shut, SaintScale);
+	// Painted from the model where there is one, otherwise its emblem.
+	const FName Saint(*(TEXT("saint_") + Card.Id.ToString()));
+	const bool bSaint = FRPGAltarArt::Get().Find(Saint) != nullptr;
+	const float Light = Card.bPlayable ? 1.f : 0.15f;
+	Painter.Light(SaintX, SaintY + 150.f, 84.f, FLinearColor(FColor(255, 170, 90)), 0.3f);
+	Painter.CarvedCentered(bSaint ? Saint : FName(*(TEXT("emblem_") + Card.Id.ToString())), SaintX, SaintY + (bSaint ? 178.f : 148.f), bSaint ? 1.3f : 2.3f, FLinearColor(Light, Light, Light, 1.f));
+
+	RPGAltar::Slip(Painter, static_cast<float>(Slip.X), static_cast<float>(Slip.Y), static_cast<float>(Slip.W), static_cast<float>(Slip.H));
+	Painter.Ink(Card.Name, Middle, Slip.Y + 24.f, ERPGPixelFont::Title, RPGInk::Black, ERPGTextAlign::Center);
+	Painter.Ink(Card.Weapons, Middle, Slip.Y + 47.f, ERPGPixelFont::Bold, RPGInk::Pale, ERPGTextAlign::Center);
+	RPGAltar::InkLine(Painter, Slip.X + 40.f, Slip.Y + 62.f, Slip.W - 80.f);
+	Painter.InkParagraph(Card.Sentence, Middle, Slip.Y + 72.f, Slip.W - 64, ERPGPixelFont::Text, RPGInk::Black, ERPGTextAlign::Center);
+	const FText Label = !Card.bPlayable ? LOCTEXT("Sealed", "Sealed") : Card.Level > 0 ? FText::Format(LOCTEXT("Continue", "Continue, level {0}"), Card.Level) : LOCTEXT("Begin", "Begin");
+	// It is what Enter does, so it burns even when the mouse is elsewhere.
+	RPGAltar::Button(Painter, BeginButton, Label.ToString(), !Card.bPlayable ? ERPGButtonState::Disabled : bHeldBegin ? ERPGButtonState::Pressed : ERPGButtonState::Hover);
+}
+
 int32 SRPGClassScreen::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 	FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	using namespace RPGClassScreenPrivate;
-	using RPGPanelSkin::EText;
-	using RPGPanelSkin::ETone;
-	FRPGPanelCanvas Canvas(OutDrawElements, AllottedGeometry, LayerId);
-	const FIntPoint Screen = RPGTreeArt::GetCanvasSize(AllottedGeometry);
-	const float Appear = FMath::Clamp(GetAge() * 7.f, 0.f, 1.f);
-	const auto Write = [&Canvas](const FString& String, int32 X, int32 Y, EText Style, const FLinearColor& Color)
-	{
-		RPGPanelSkin::Text(Canvas, String, static_cast<float>(X), static_cast<float>(Y), Style, Color, ERPGTextAlign::Center);
-	};
-	const FLinearColor Dim = RPGPanelSkin::GetToneColor(ETone::Dim);
-	const FLinearColor Off = RPGPanelSkin::GetToneColor(ETone::Off);
-
-	Canvas.Rect(0, 0, Screen.X + 1, Screen.Y + 1, FLinearColor(FColor(12, 11, 18)).CopyWithNewOpacity(0.96f * Appear));
-	Write(LOCTEXT("Title", "Choose your class").ToString(), Screen.X / 2, 14, EText::Title, RPGArtColor::Cream);
-	Write(LOCTEXT("Rule", "Your class decides your weapons. Each class has a save of its own.").ToString(), Screen.X / 2, 36, EText::Small, Dim);
-
+	RPGLetters::FKeepScale KeepScale;
+	FRPGArtPainter Painter(OutDrawElements, AllottedGeometry, LayerId);
+	const float Open = RPGAltar::GetOpening(GetAge());
+	RPGAltar::Back(Painter, Open);
+	Painter.Center(RPGAltar::Width, RPGAltar::Height);
+	Painter.SetOpacity(Open);
+	RPGAltar::Boards(Painter, 0.f, 0.f, RPGAltar::Width, RPGAltar::Height);
 	for (int32 Index = 0; Index < Cards.Num(); ++Index)
 	{
-		const FCard& Card = Cards[Index];
-		const FRPGArtRect Area = GetCard(Screen, Index);
-		const bool bMarked = Index == Marked;
-		const FLinearColor Color = Card.bPlayable ? Card.Color : Off;
-
-		// The marked card has a frame in the colour of its class.
-		if (bMarked)
-		{
-			Canvas.Rect(Area.X - 2, Area.Y - 2, Area.W + 4, Area.H + 4, Color);
-		}
-		Canvas.NineSlice(TEXT("tooltip"), Area.X, Area.Y, Area.W, Area.H, 8);
-		Canvas.Rect(Area.X + 3, Area.Y + 3, Area.W - 6, 72, Color.CopyWithNewOpacity(Card.bPlayable ? bMarked ? 0.22f : 0.12f : 0.05f));
-		Canvas.Rect(Area.X + 1, Area.Y + 1, Area.W - 2, 2, Color);
-
-		Write(Card.Name, Area.CenterX(), Area.Y + 80, EText::Title, Card.bPlayable ? RPGArtColor::Cream : Off);
-		Write(Card.Weapons, Area.CenterX(), Area.Y + 101, EText::Small, Color);
-		int32 Y = Area.Y + 116;
-		TArray<FString> Lines = RPGPanelSkin::Wrap(Card.Sentence, EText::Body, static_cast<float>(Area.W - 16));
-		if (Lines.Num() > SentenceLines)
-		{
-			Lines.SetNum(SentenceLines);
-		}
-		for (const FString& Line : Lines)
-		{
-			Write(Line, Area.CenterX(), Y, EText::Body, Card.bPlayable ? Dim : Off);
-			Y += 13;
-		}
-
-		const FText Label = !Card.bPlayable ? LOCTEXT("Sealed", "Sealed")
-			: Card.Level > 0 ? FText::Format(LOCTEXT("Continue", "Continue, level {0}"), Card.Level) : LOCTEXT("Begin", "Begin");
-		RPGPanelSkin::Button(Canvas, static_cast<float>(Area.X + 8), static_cast<float>(Area.Bottom() - 26), static_cast<float>(Area.W - 16), 20.f,
-			Label.ToString(), !Card.bPlayable ? RPGPanelSkin::EButton::Disabled
-				: bMarked ? RPGPanelSkin::EButton::Hovered : RPGPanelSkin::EButton::Ready);
+		DrawNiche(Painter, Index);
 	}
+	DrawMarked(Painter);
 	if (OnBack.IsBound())
 	{
-		const FRPGArtRect Back = GetBackButton(Screen);
-		RPGPanelSkin::Button(Canvas, static_cast<float>(Back.X), static_cast<float>(Back.Y), static_cast<float>(Back.W), static_cast<float>(Back.H),
-			LOCTEXT("Back", "Back").ToString(), Back.Contains(Mouse) ? RPGPanelSkin::EButton::Hovered : RPGPanelSkin::EButton::Ready);
+		RPGAltar::Button(Painter, BackButton, LOCTEXT("Back", "Back").ToString(), IsIn(BackButton, Mouse) ? bHeldBack ? ERPGButtonState::Pressed : ERPGButtonState::Hover : ERPGButtonState::Normal);
 	}
-
-	// The emblems are a picture of their own, over the cards.
-	Canvas.Raise();
-	for (int32 Index = 0; Index < Cards.Num(); ++Index)
-	{
-		const FRPGArtRect Area = GetCard(Screen, Index);
-		const bool bPlayable = Cards[Index].bPlayable;
-		RPGTreeArt::DrawEmblem(OutDrawElements, AllottedGeometry, Canvas.GetLayer(), GetPicture(0), Index,
-			FIntPoint(Area.CenterX(), Area.Y + 40), bPlayable ? FLinearColor::White : FLinearColor(0.09f, 0.085f, 0.11f, 1.f));
-	}
-	return Canvas.GetLayer();
+	Painter.SetOpacity(1.f);
+	RPGAltar::FView Frame;
+	Frame.Age = GetAge();
+	Frame.Title = LOCTEXT("Title", "Choose your class").ToString();
+	Painter.Text(LOCTEXT("Rule", "Your class decides your weapons. Each class has a save of its own.").ToString(), 306.f, 491.f, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
+	RPGAltar::Frame(Painter, Frame);
+	return Painter.GetLayer();
 }
 
 #undef LOCTEXT_NAMESPACE

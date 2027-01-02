@@ -27,6 +27,7 @@ import armoury_sheet
 import build_characters
 import characters
 import clothes
+import heroes_two_fit
 import render_preview
 import rpg_blender
 import wardrobe
@@ -34,7 +35,9 @@ from render_preview import finish, light, painted
 from sculpted import BAKED
 
 CODE = Path(__file__).resolve().parents[2] / "Source/RPG/Player/RPGWardrobeComponent.cpp"
-WEAPONS = {"Warrior": ("Greatswords", "SM_Weapon_SwordHeirloom", None), "Guardian": ("Shields", "SM_Weapon_ShieldTombdoor", "SM_Weapon_ShieldTombdoor_Off"), "Assassin": ("Daggers", "SM_Weapon_DaggerRegret", "SM_Weapon_DaggerRegret")}
+WEAPONS = {"Warrior": ("Greatswords", "SM_Weapon_SwordHeirloom", None), "Guardian": ("Shields", "SM_Weapon_ShieldTombdoor", "SM_Weapon_ShieldTombdoor_Off"), "Assassin": ("Daggers", "SM_Weapon_DaggerRegret", "SM_Weapon_DaggerRegret"),
+           "Reaper": ("Scythes", "SM_Weapon_ScytheBread", None), "Summoner": ("Bells", "SM_Weapon_BellSupper", None),
+           "Ranger": ("Bows", "SM_Weapon_BowBranch", "SM_Weapon_BowBranch_Off"), "Alchemist": ("Flasks", "SM_Weapon_FlaskVinegar", None)}
 _kept = {}
 
 
@@ -51,7 +54,9 @@ def fits():
             # Left and right are the other way round in the engine
             values[1], values[6] = -values[1], -values[6]
             found[name or "Mage"] = (Vector(values[:3]), values[3], values[4], rest[5], Vector(values[5:8]), values[8])
-    if len(found) != 4:
+    for name, fit in heroes_two_fit.FITS.items():
+        found.setdefault(name, (Vector(fit[0]), fit[1], fit[2], fit[3], Vector(fit[4]), fit[5]))
+    if len(found) < 4:
         raise RuntimeError(f"The table of fits in {CODE.name} has changed")
     return found
 

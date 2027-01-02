@@ -1,12 +1,16 @@
-# Gravemage
+# Gravetoll
 
 A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons built from monsters in a forge, and very bloody combat. **For adults: the game is very gory.**
 
-The blood forest and the castle are one open land with five bosses, six wandering mini bosses and four classes: Mage, Warrior, Guardian and Assassin. You fight with one weapon. In the forge each of its three blows takes a piece of a monster you killed, and two weapons can be merged into one. How that works is in [docs/FORGE.md](docs/FORGE.md). The C++ module and the project file are still called `RPG`.
+The blood forest is one open land around a mountain, with the castle on top: fifteen places, five bosses, six wandering mini bosses and a creek that runs from the ridge into the red river. There is always more than one way on. The fights are hard: stamina, few flasks, and the blood you lose stays where you died.
+
+There are eight classes: Mage, Warrior, Guardian, Assassin, Summoner, Reaper, Ranger and Alchemist. Each has its own weapons and an art of its own. You fight with one weapon. In the forge each of its three blows takes a piece of a monster you killed, and two weapons can be merged into one. How that works is in [docs/FORGE.md](docs/FORGE.md).
+
+The game was called Gravemage until version 0.8. The C++ module and the project file are still called `RPG`.
 
 ![The title screen](docs/pictures/title.jpg)
 
-![The forge, with a monster piece in each of the three blows](docs/pictures/forge.jpg)
+![The forge, where two weapons become one](docs/pictures/forge.jpg)
 
 ![The Red Courtyard](docs/pictures/courtyard.jpg)
 
@@ -14,9 +18,15 @@ The blood forest and the castle are one open land with five bosses, six wanderin
 
 ![The siege camp at the Gallows Gate](docs/pictures/gallows.jpg)
 
+![The ridge above the red river](docs/pictures/ridge.jpg)
+
+![Before the castle](docs/pictures/castle.jpg)
+
+![The Blood Altar](docs/pictures/altar.jpg)
+
 ## Get the demo
 
-Demo builds are published on the [Releases page](https://github.com/SamuelRosengarten/Gravemage/releases). They run on Windows only, with DirectX 12. The newest one there, 0.2, is older than this code. The build is not signed, so Windows may warn about an unknown publisher.
+Demo builds are published on the [Releases page](https://github.com/SamuelRosengarten/Gravetoll/releases). They run on Windows only, with DirectX 12. The build is not signed, so Windows may warn about an unknown publisher.
 
 ## Controls
 
@@ -26,13 +36,15 @@ Demo builds are published on the [Releases page](https://github.com/SamuelRoseng
 | Aim | Mouse |
 | Strike | Left mouse |
 | Attack of your weapon | Right mouse |
-| Dash | Space |
+| Art of your class | Q |
+| Roll | Space |
+| Flasks | H, G |
 | Zoom | Mouse wheel |
-| Bag | I |
+| Rest at a watchfire | Enter |
+| Character and bag | I |
 | Forge | K |
-| Upgrades | U |
+| Tree | U |
 | Map | M |
-| Health potion, potion of your class | H, G |
 | Pause (settings) | Esc |
 | Graphics preset, photo mode, gore level, upscaler | F5, F6, F7, F8 |
 
@@ -42,7 +54,7 @@ All keys but Esc, the wheel and the F keys can be changed in the settings.
 
 You need Unreal Engine 5.9, Visual Studio with the C++ game development tools, and [Git LFS](https://git-lfs.com).
 
-1. `git lfs install`, then `git clone https://github.com/SamuelRosengarten/Gravemage.git`.
+1. `git lfs install`, then `git clone https://github.com/SamuelRosengarten/Gravetoll.git`.
 2. Open `RPG.uproject` and let Unreal build the module, or run, from the folder of the project:
 
    ```powershell

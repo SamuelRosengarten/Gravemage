@@ -6,6 +6,9 @@
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGVisualComponent.h"
+#include "Crafting/RPGBond.h"
+#include "Crafting/RPGMerge.h"
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Engine/World.h"
@@ -16,11 +19,39 @@
 #include "InputMappingContext.h"
 #include "Forge/RPGForge.h"
 #include "Forge/RPGForgeScene.h"
+#include "Player/RPGClassComponent.h"
+#include "Player/RPGMageCharacter.h"
 #include "RPG.h"
+#include "TimerManager.h"
+
+namespace RPGFlaskTuning
+{
+	constexpr int32 FirstSips = 3;
+	constexpr int32 MostSips = 8;
+	constexpr int32 FirstPoolSips = 2;
+	constexpr int32 MostPoolSips = 5;
+	/** So many opened chests hold one more sip of life, and so many one more of the other. */
+	constexpr int32 ChestsPerSip = 4;
+	constexpr int32 ChestsPerPoolSip = 6;
+	/** Of all life, and of the whole pool. */
+	constexpr float LifeShare = 0.45f;
+	constexpr float PoolShare = 0.5f;
+	constexpr float SipSeconds = 0.9f;
+	constexpr float SipWalk = 0.35f;
+	/** With the upgrade QuickSip. Less than 1, or the hands would be free. */
+	constexpr float QuickSeconds = 0.45f;
+	constexpr float QuickWalk = 0.95f;
+	/** A key that is pressed this many seconds too early is not lost. */
+	constexpr double DrinkBuffer = 0.2;
+	constexpr int32 KillsPerSip = 8;
+}
 
 namespace RPGInventoryPrivate
 {
 	constexpr int32 MaxGold = 999999999;
+	constexpr int32 MaxMarrow = 9999;
+	/** After loading, until the screen is there. */
+	constexpr float TellAfter = 4.f;
 	constexpr double FullMessageInterval = 4.0;
 
 	const TCHAR* const EquipmentSources[URPGInventoryComponent::EquipmentSlotCount] =
@@ -43,6 +74,8 @@ URPGInventoryComponent::URPGInventoryComponent()
 	Slots.SetNum(SlotCount);
 	Equipped.Init(NAME_None, EquipmentSlotCount);
 	Belt.Init(NAME_None, RPGWandBelt::SlotCount);
+	LifeFlask.Sips = LifeFlask.Most = RPGFlaskTuning::FirstSips;
+	PoolFlask.Sips = PoolFlask.Most = RPGFlaskTuning::FirstPoolSips;
 }
 
 void URPGInventoryComponent::BeginPlay()
@@ -50,6 +83,29 @@ void URPGInventoryComponent::BeginPlay()
 	Super::BeginPlay();
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
+		Events->OnEnemyKilled.AddWeakLambda(this, [this](const FRPGEnemyKilledEvent& Event)
+		{
+			const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
+			if (Stats && Stats->HasPerk(ERPGPerk::RedRefill) && ++KillsSinceSip >= RPGFlaskTuning::KillsPerSip)
+			{
+				KillsSinceSip = 0;
+				LifeFlask.Sips = FMath::Min(LifeFlask.Most, LifeFlask.Sips + 1);
+				OnInventoryChanged.Broadcast();
+			}
+		});
+	}
+	if (URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner()))
+	{
+		Stats->OnRested.AddUObject(this, &URPGInventoryComponent::FillFlasks);
+	}
+	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+	{
+		Health->OnPostureBroken.AddUObject(this, &URPGInventoryComponent::StopDrinking);
+		Health->OnDeath.AddWeakLambda(this, [this](const FRPGDamageInfo&) { StopDrinking(); });
+	}
+	if (ARPGMageCharacter* Player = Cast<ARPGMageCharacter>(GetOwner()))
+	{
+		Player->OnDash.AddUObject(this, &URPGInventoryComponent::StopDrinking);
 	}
 }
 
@@ -57,6 +113,12 @@ void URPGInventoryComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
+		Events->OnEnemyKilled.RemoveAll(this);
+	}
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DrinkTimer);
+		World->GetTimerManager().ClearTimer(RulesTimer);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -131,7 +193,7 @@ void URPGInventoryComponent::ToggleInventory()
 {
 	bInventoryOpen = !bInventoryOpen;
 	bCraftingOpen = false;
-	URPGEventSubsystem::PlayCue(this, bInventoryOpen ? TEXT("MenuOpen") : TEXT("MenuClose"));
+	URPGEventSubsystem::PlayCue(this, bInventoryOpen ? TEXT("WingsOpen") : TEXT("MenuClose"));
 }
 
 void URPGInventoryComponent::ToggleCrafting()
@@ -143,7 +205,7 @@ void URPGInventoryComponent::ToggleCrafting()
 	}
 	bCraftingOpen = !bCraftingOpen;
 	bInventoryOpen = false;
-	URPGEventSubsystem::PlayCue(this, bCraftingOpen ? TEXT("MenuOpen") : TEXT("MenuClose"));
+	URPGEventSubsystem::PlayCue(this, bCraftingOpen ? TEXT("WingsOpen") : TEXT("MenuClose"));
 }
 
 const FRPGItemRow* URPGInventoryComponent::FindRow(FName ItemId) const
@@ -193,6 +255,11 @@ int32 URPGInventoryComponent::AddItem(FName ItemId, int32 Count)
 	else if (Row->Type == ERPGItemType::Gold)
 	{
 		AddGold(Count);
+		Remaining = 0;
+	}
+	else if (Row->Type == ERPGItemType::Potion)
+	{
+		AddGold(FMath::Max(0, Row->GoldValue) * (Count - PourIn(*Row, Count)));
 		Remaining = 0;
 	}
 	else
@@ -342,7 +409,13 @@ int32 URPGInventoryComponent::AddWands(const FRPGItemRow& Row, int32 Count)
 		{
 			break;
 		}
-		const FRPGItemRow* Wand = RegisterWand(Row.Wand.bInstance ? Row : RPGWandCraft::Roll(*Data, Row, Row.Rarity));
+		FRPGItemRow Found = Row.Wand.bInstance ? Row : RPGWandCraft::Roll(*Data, Row, Row.Rarity);
+		if (!Found.Wand.IsMerged() && Found.Wand.Fed == 0)
+		{
+			Found.Wand.Rank = FMath::Max(Found.Wand.Rank, GetFoundRank(Found.Rarity));
+			RPGBond::WorkOut(*Data, Found);
+		}
+		const FRPGItemRow* Wand = RegisterWand(Found);
 		if (!Wand)
 		{
 			UE_LOG(LogRPG, Warning, TEXT("The wand '%s' has no attack"), *Row.Id.ToString());
@@ -445,8 +518,10 @@ bool URPGInventoryComponent::EditWand(FName WandId, TFunctionRef<void(FRPGItemRo
 	Edit(Changed);
 	Changed.Id = WandId;
 	RPGWandCraft::Sanitize(Changed);
-	RPGWandCraft::SanitizeOaths(*Data, Changed);
 	RPGForge::Sanitize(*Data, Changed.Wand);
+	RPGBond::WorkOut(*Data, Changed);
+	// Another head may lead now.
+	RPGSpellFusion::FindOrBuild(*Data, Changed.Wand.SpellId);
 	// In place, so that everyone who holds the row sees the change.
 	Data->RegisterItem(Changed);
 	BroadcastWandsChanged();
@@ -455,6 +530,13 @@ bool URPGInventoryComponent::EditWand(FName WandId, TFunctionRef<void(FRPGItemRo
 
 int32 URPGInventoryComponent::GetPartRank(FName PartId) const
 {
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGTrophyRow* Part = Data ? Data->FindTrophy(PartId) : nullptr;
+	if (Part && Part->IsMixed())
+	{
+		// Whoever has both hearts can make one of them.
+		return Trophies.Contains(Part->MadeOf[0]) && Trophies.Contains(Part->MadeOf[1]) ? 1 : 0;
+	}
 	int32 Rank = 0;
 	for (const FName& Id : Trophies)
 	{
@@ -485,7 +567,8 @@ bool URPGInventoryComponent::AddTrophy(FName TrophyId)
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const FRPGTrophyRow* Part = Data ? Data->FindTrophy(TrophyId) : nullptr;
 	const int32 Rank = GetPartRank(TrophyId);
-	if (!Part || Rank >= (Part->Slot == ERPGPartSlot::Blow ? RPGForge::MostRank : 1))
+	// Mixed hearts are made, not found.
+	if (!Part || Part->IsMixed() || Rank >= (Part->Slot == ERPGPartSlot::Blow ? RPGForge::MostRank : 1))
 	{
 		return false;
 	}
@@ -508,6 +591,12 @@ bool URPGInventoryComponent::SetPart(FName WandId, ERPGPartSlot Slot, int32 Blow
 	// A weapon always has a grip.
 	if ((!PartId.IsNone() && (!Part || Part->Slot != Slot || GetPartRank(PartId) == 0)) || (PartId.IsNone() && Slot == ERPGPartSlot::Grip) || !CanChangeWands(true))
 	{
+		return false;
+	}
+	const FRPGItemRow* Weapon = FindRow(WandId);
+	if (Part && Part->IsMixed() && !(Weapon && Weapon->Wand.IsMerged()))
+	{
+		Notify(TEXT("Only a merged weapon holds two hearts."));
 		return false;
 	}
 	const bool bDone = EditWand(WandId, [Slot, Blow, PartId](FRPGItemRow& Row)
@@ -547,7 +636,7 @@ bool URPGInventoryComponent::RenameWand(FName WandId, const FString& Name)
 	return !Clean.IsEmpty() && CanChangeWands(true) && EditWand(WandId, [&Clean](FRPGItemRow& Wand) { Wand.DisplayName = Clean; });
 }
 
-FName URPGInventoryComponent::MergeWands(FName First, FName Second, const RPGWandCraft::FHeirPlan* Plan)
+FName URPGInventoryComponent::MergeWands(FName First, FName Second, const RPGMerge::FPlan* Plan)
 {
 	URPGDataSubsystem* Data = URPGDataSubsystem::GetMutable(this);
 	const TArray<FName> Owned = GetWands();
@@ -557,18 +646,20 @@ FName URPGInventoryComponent::MergeWands(FName First, FName Second, const RPGWan
 	{
 		return FName();
 	}
-	FRPGItemRow Result;
-	FRPGSpellRow Attack;
-	RPGWandCraft::FHeir Heir;
-	const bool bMade = RPGWandCraft::HasOaths(*Data, FirstRow->Wand.Family)
-		? RPGWandCraft::MakeHeir(*Data, *FirstRow, *SecondRow, Plan ? *Plan : RPGWandCraft::FHeirPlan(), true, Result, Attack, Heir)
-		: RPGWandCraft::Merge(*Data, *FirstRow, *SecondRow, Result, Attack);
-	if (!bMade)
+	const RPGMerge::FPlan Chosen = Plan ? *Plan : RPGMerge::Suggest(*Data, *FirstRow, *SecondRow, RPGBond::Fused);
+	if (!Chosen.Catalyst.IsNone() && CountItem(Chosen.Catalyst) == 0)
 	{
 		return FName();
 	}
-	Data->RegisterSpell(Attack);
-	const FRPGItemRow* Merged = RegisterWand(Result);
+	RPGMerge::FResult Result;
+	FString Problem;
+	if (!RPGMerge::Make(*Data, *FirstRow, *SecondRow, Chosen, Result, &Problem))
+	{
+		UE_LOG(LogRPG, Log, TEXT("Forge: no merge. %s"), *Problem);
+		return FName();
+	}
+	Data->RegisterSpell(Result.Attack);
+	const FRPGItemRow* Merged = RegisterWand(Result.Weapon);
 	if (!Merged)
 	{
 		return FName();
@@ -601,44 +692,43 @@ FName URPGInventoryComponent::MergeWands(FName First, FName Second, const RPGWan
 	{
 		PutInBag(FirstBag, Merged->Id);
 	}
-	BroadcastWandsChanged();
-	if (!Heir.Woken.IsNone())
+	if (const int32 Catalyst = FindBagSlot(Merged->Wand.Catalyst); Catalyst != INDEX_NONE)
 	{
-		const FRPGOathRow* Oath = Data->FindOath(Heir.Woken);
-		const FRPGSpellRow* Sleeper = Data->FindSpell(Heir.Woken);
-		Notify(FString::Printf(TEXT("Blood comes back: %s"), Oath ? *Oath->HonourName : Sleeper ? *Sleeper->DisplayName : TEXT("something")));
+		RemoveFromSlot(Catalyst, 1);
 	}
+	Marrow = FMath::Clamp(Marrow + Merged->Wand.Melted, 0, RPGInventoryPrivate::MaxMarrow);
+	UE_LOG(LogRPG, Log, TEXT("Forge: %s, %s, rank %d, strain %d of %d, measure %.2f, %d marrow melted, curse %s"), *Merged->DisplayName, *Merged->Wand.SpellId.ToString(),
+		Merged->Wand.Rank, Result.Strain, Result.Bears, Merged->Wand.Measure, Merged->Wand.Melted, *Merged->Wand.Curse.ToString());
+	BroadcastWandsChanged();
 	return Merged->Id;
 }
 
 bool URPGInventoryComponent::TakeApart(FName WandId)
 {
 	const FRPGItemRow* Row = FindRow(WandId);
-	if (!Row || !Row->Wand.IsMerged() || !GetWands().Contains(WandId) || !FindRow(Row->Wand.Parents[0]) || !FindRow(Row->Wand.Parents[1]))
+	if (!Row || !Row->Wand.IsMerged() || !GetWands().Contains(WandId) || !FindRow(Row->Wand.Parents[0]) || !FindRow(Row->Wand.Parents[1]) || !CanChangeWands(true))
 	{
 		return false;
 	}
-	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
-	if (Data && RPGWandCraft::HasOaths(*Data, Row->Wand.Family))
-	{
-		if (Row->Wand.bProven)
-		{
-			Notify(TEXT("It has made a name for itself. Its parents rest for good."));
-			return false;
-		}
-		if (!CanChangeWands(true))
-		{
-			return false;
-		}
-	}
 	const FName First = Row->Wand.Parents[0];
 	const FName Second = Row->Wand.Parents[1];
-	const int32 Temper = Row->Wand.Temper;
-	const int32 BeltSlot = CanUse(*Row) ? FindFreeBeltSlot() : INDEX_NONE;
-	const int32 BagSlot = FindFreeBagSlot();
-	if (BeltSlot == INDEX_NONE && BagSlot == INDEX_NONE)
+	const FName Catalyst = FindRow(Row->Wand.Catalyst) ? Row->Wand.Catalyst : FName();
+	// What melted has to be there again, or both originals and the marrow of their merging would be.
+	const int32 Left = Marrow + Row->Wand.Fed - Row->Wand.Melted;
+	if (Left < 0)
 	{
-		Notify(FString::Printf(TEXT("Two %s need two places. Make some room first."), GetNoun(true)));
+		Notify(FString::Printf(TEXT("What melted in the merge has been used. %d marrow more, and it can be undone."), -Left));
+		return false;
+	}
+	const int32 BeltSlot = CanUse(*Row) ? FindFreeBeltSlot() : INDEX_NONE;
+	int32 Free = 0;
+	for (const FRPGItemStack& Stack : Slots)
+	{
+		Free += Stack.IsEmpty() ? 1 : 0;
+	}
+	if (Free < (BeltSlot == INDEX_NONE ? 1 : 0) + (Catalyst.IsNone() ? 0 : 1))
+	{
+		Notify(FString::Printf(TEXT("Two %s need two places%s. Make some room first."), GetNoun(true), Catalyst.IsNone() ? TEXT("") : TEXT(", and the catalyst one more")));
 		return false;
 	}
 
@@ -657,15 +747,101 @@ bool URPGInventoryComponent::TakeApart(FName WandId)
 	}
 	else
 	{
-		PutInBag(BagSlot, Second);
+		PutInBag(FindFreeBagSlot(), Second);
 	}
-	// Forged again, the same two get the same temper. Nobody has to strike better than the last time.
-	EditWand(First, [Second, Temper](FRPGItemRow& Parent)
+	if (!Catalyst.IsNone())
 	{
-		Parent.Wand.TemperWith = Second;
-		Parent.Wand.TemperThen = Temper;
-	});
+		PutInBag(FindFreeBagSlot(), Catalyst);
+	}
+	Marrow = FMath::Min(Left, RPGInventoryPrivate::MaxMarrow);
 	BroadcastWandsChanged();
+	return true;
+}
+
+void URPGInventoryComponent::AddMarrow(int32 Amount)
+{
+	Marrow = FMath::Clamp(Marrow + Amount, 0, RPGInventoryPrivate::MaxMarrow);
+	BroadcastWandsChanged();
+}
+
+int32 URPGInventoryComponent::CountItem(FName ItemId) const
+{
+	int32 Count = 0;
+	for (const FRPGItemStack& Stack : Slots)
+	{
+		Count += !Stack.IsEmpty() && Stack.ItemId == ItemId ? Stack.Count : 0;
+	}
+	return Count;
+}
+
+int32 URPGInventoryComponent::GetHighestRank() const
+{
+	// Not the seals of the map: those are whole again in the next night, but what somebody has done stays done.
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const URPGClassComponent* Class = GetOwner() ? GetOwner()->FindComponentByClass<URPGClassComponent>() : nullptr;
+	const int32 Most = FMath::RoundToInt(RPGBond::Rule(TEXT("MostRank")));
+	TSet<FName> Broken;
+	for (const FName ZoneId : Data && Class ? Data->GetZoneIds() : TArray<FName>())
+	{
+		const FRPGZoneRow* Zone = Data->FindZone(ZoneId);
+		const TArray<FRPGPlaceRow>* Places = Data->FindWorld(ZoneId);
+		for (int32 Index = 0; Zone && Places && Index < Places->Num(); ++Index)
+		{
+			const FName Boss = (*Places)[Index].Boss;
+			if (!Boss.IsNone() && Boss != Zone->BossId && Class->GetKilledBosses().Contains(Boss))
+			{
+				Broken.Add(Boss);
+			}
+		}
+	}
+	return FMath::Clamp(1 + Broken.Num(), 1, FMath::Max(1, Most));
+}
+
+int32 URPGInventoryComponent::GetFoundRank(ERPGRarity Rarity) const
+{
+	// What a boss leaves is as good as it gets, and everything else a step behind, so that the one in the hand is not thrown away for it.
+	return Rarity >= ERPGRarity::Epic ? GetHighestRank() : FMath::Max(1, GetHighestRank() - 1);
+}
+
+bool URPGInventoryComponent::RaiseRank(FName WandId)
+{
+	const FRPGItemRow* Row = FindRow(WandId);
+	if (!Row || !CanChangeWands(true))
+	{
+		return false;
+	}
+	const int32 Next = Row->Wand.Rank + 1;
+	const int32 Price = RPGBond::GetRankPrice(Next);
+	if (Price <= 0 || Next > GetHighestRank())
+	{
+		Notify(Price <= 0 ? TEXT("It cannot become any better.") : TEXT("The fire is not hot enough. Every seal that breaks makes it hotter."));
+		return false;
+	}
+	if (Marrow < Price)
+	{
+		Notify(FString::Printf(TEXT("%d marrow more. Melt what you do not need."), Price - Marrow));
+		return false;
+	}
+	Marrow -= Price;
+	return EditWand(WandId, [Next, Price](FRPGItemRow& Wand)
+	{
+		Wand.Wand.Rank = Next;
+		Wand.Wand.Fed += Price;
+	});
+}
+
+bool URPGInventoryComponent::MeltWand(FName WandId)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGItemRow* Row = FindRow(WandId);
+	const int32 BagSlot = FindBagSlot(WandId);
+	if (!Data || !Row || !RPGWandCraft::IsWand(*Row) || BagSlot == INDEX_NONE || !CanChangeWands(true))
+	{
+		return false;
+	}
+	const int32 Worth = RPGBond::GetMeltWorth(*Data, *Row);
+	RemoveFromSlot(BagSlot, 1);
+	AddMarrow(Worth);
 	return true;
 }
 
@@ -675,13 +851,14 @@ void URPGInventoryComponent::GiveStarterWands()
 	{
 		return;
 	}
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	const FRPGClassRow* Class = RPGClasses::FindRow(GetOwner());
 	const TArray<FName> Starters = Class ? Class->StartWeapons : TArray<FName>{ RPGInventoryPrivate::PlainWand };
 	// The last one is the first with an attack of its own. The others wait in the bag to be forged into it.
 	for (int32 Index = Starters.Num() - 1; Index >= 0; --Index)
 	{
-		const FRPGItemRow* Base = FindRow(Starters[Index]);
-		const FRPGItemRow* Wand = Base ? RegisterWand(RPGWandCraft::Make(*Base)) : nullptr;
+		const FRPGItemRow* Base = Data ? FindRow(Starters[Index]) : nullptr;
+		const FRPGItemRow* Wand = Base ? RegisterWand(RPGWandCraft::Make(*Data, *Base)) : nullptr;
 		if (Wand && Belt[0].IsNone())
 		{
 			Belt[0] = Wand->Id;
@@ -718,9 +895,7 @@ bool URPGInventoryComponent::HasRoomFor(const FRPGItemRow& Row) const
 	{
 		Free += Stack.IsEmpty() ? 1 : 0;
 	}
-	// A bag full of old swords must not be the reason to die: each kind of potion that is not there keeps its place.
-	const int32 Kept = Row.Type == ERPGItemType::Potion ? 0 : (CountPotions(true) > 0 ? 0 : 1) + (CountPotions(false) > 0 ? 0 : 1);
-	return Free > Kept;
+	return Free > 0;
 }
 
 int32 URPGInventoryComponent::AddToBag(const FRPGItemRow& Row, int32 Count)
@@ -783,7 +958,7 @@ bool URPGInventoryComponent::UseSlot(int32 SlotIndex)
 		}
 		return PlaceOnBelt(Row->Id, BeltSlot);
 	}
-	return Row->Type == ERPGItemType::Potion ? DrinkSlot(SlotIndex, *Row) : EquipSlot(SlotIndex, *Row);
+	return EquipSlot(SlotIndex, *Row);
 }
 
 bool URPGInventoryComponent::EquipSlot(int32 SlotIndex, const FRPGItemRow& Row)
@@ -868,108 +1043,159 @@ void URPGInventoryComponent::AddGold(int32 Amount)
 	OnInventoryChanged.Broadcast();
 }
 
-void URPGInventoryComponent::DrinkHealthPotion()
-{
-	DrinkBest(true);
-}
-
-void URPGInventoryComponent::DrinkManaPotion()
-{
-	DrinkBest(false);
-}
-
 float URPGInventoryComponent::GetPotionPower() const
 {
 	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
 	return Stats ? FMath::Max(0.f, 1.f + Stats->GetStat(ERPGStat::PotionPower)) : 1.f;
 }
 
-void URPGInventoryComponent::DrinkBest(bool bHealth)
+FRPGFlaskView URPGInventoryComponent::GetFlask(bool bHealth) const
 {
-	const URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
-	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
-	if (!Health || !Stats)
-	{
-		return;
-	}
-	const float Missing = bHealth ? Health->GetMaxHealth() - Health->GetHealth() : Stats->GetMaxMana() - Stats->GetMana();
-
-	// The smallest potion that fills the bar, or the largest one when none does.
-	int32 BestSlot = INDEX_NONE;
-	const FRPGItemRow* BestRow = nullptr;
-	float BestAmount = 0.f;
-	for (int32 Index = 0; Index < Slots.Num(); ++Index)
-	{
-		const FRPGItemRow* Row = Slots[Index].IsEmpty() ? nullptr : FindRow(Slots[Index].ItemId);
-		const float Amount = !Row || Row->Type != ERPGItemType::Potion ? 0.f : (bHealth ? Row->HealAmount : Row->ManaAmount) * GetPotionPower();
-		if (Amount <= 0.f)
-		{
-			continue;
-		}
-		const bool bBetter = BestAmount >= Missing ? (Amount >= Missing && Amount < BestAmount) : Amount > BestAmount;
-		if (!BestRow || bBetter)
-		{
-			BestSlot = Index;
-			BestRow = Row;
-			BestAmount = Amount;
-		}
-	}
-
-	if (BestRow)
-	{
-		DrinkSlot(BestSlot, *BestRow);
-	}
-	else
-	{
-		Notify(bHealth ? FString(TEXT("No health potions. Try bleeding less."))
-			: Stats->GetResource() == ERPGResource::Mana ? FString(TEXT("No mana potions. Try thinking harder."))
-			: RPGClasses::NameResource(TEXT("No mana potions. Try hitting harder."), Stats->GetResource()));
-	}
-}
-
-bool URPGInventoryComponent::DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row)
-{
-	URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
-	URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
-	const UWorld* World = GetWorld();
-	if (!Health || !Stats || !World || !Health->IsAlive() || World->GetTimeSeconds() < PotionReadyTime)
-	{
-		return false;
-	}
-
-	const bool bHeals = Row.HealAmount > 0.f && Health->GetHealth() < Health->GetMaxHealth();
-	const bool bRestores = Row.ManaAmount > 0.f && Stats->GetMana() < Stats->GetMaxMana();
-	if (!bHeals && !bRestores)
-	{
-		return false;
-	}
-
-	Health->Heal(Row.HealAmount * GetPotionPower());
-	Stats->RestoreMana(Row.ManaAmount * GetPotionPower());
-	PotionReadyTime = World->GetTimeSeconds() + PotionCooldown;
-	RemoveFromSlot(SlotIndex, 1);
-	OnInventoryChanged.Broadcast();
-	return true;
-}
-
-int32 URPGInventoryComponent::CountPotions(bool bHealth) const
-{
-	int32 Total = 0;
-	for (const FRPGItemStack& Stack : Slots)
-	{
-		const FRPGItemRow* Row = Stack.IsEmpty() ? nullptr : FindRow(Stack.ItemId);
-		if (Row && Row->Type == ERPGItemType::Potion && (bHealth ? Row->HealAmount : Row->ManaAmount) > 0.f)
-		{
-			Total += Stack.Count;
-		}
-	}
-	return Total;
+	const FFlask& Flask = GetFlaskOf(bHealth);
+	FRPGFlaskView View;
+	View.Sips = Flask.Sips;
+	View.MostSips = Flask.Most;
+	View.Drinking = bDrinksLife == bHealth && GetPotionCooldownFraction() > 0.f ? 1.f - GetPotionCooldownFraction() : 0.f;
+	View.RefusedAt = Flask.RefusedAt;
+	return View;
 }
 
 float URPGInventoryComponent::GetPotionCooldownFraction() const
 {
 	const UWorld* World = GetWorld();
-	return World ? FMath::Clamp(static_cast<float>(PotionReadyTime - World->GetTimeSeconds()) / PotionCooldown, 0.f, 1.f) : 0.f;
+	return World && DrinkEnds > DrinkBegan ? FMath::Clamp(static_cast<float>((DrinkEnds - World->GetTimeSeconds()) / (DrinkEnds - DrinkBegan)), 0.f, 1.f) : 0.f;
+}
+
+void URPGInventoryComponent::FillFlasks()
+{
+	LifeFlask.Sips = LifeFlask.Most;
+	PoolFlask.Sips = PoolFlask.Most;
+	OnInventoryChanged.Broadcast();
+	UE_LOG(LogRPG, Log, TEXT("Flask: filled, %d and %d sips"), LifeFlask.Sips, PoolFlask.Sips);
+}
+
+void URPGInventoryComponent::SetFlaskFinds(int32 Chests)
+{
+	using namespace RPGFlaskTuning;
+
+	const int32 Life = FMath::Min(MostSips, FirstSips + Chests / ChestsPerSip);
+	const int32 Pool = FMath::Min(MostPoolSips, FirstPoolSips + Chests / ChestsPerPoolSip);
+	if (Life == LifeFlask.Most && Pool == PoolFlask.Most)
+	{
+		return;
+	}
+	// A new sip is full. Another character may have found less.
+	const bool bMore = Life > LifeFlask.Most || Pool > PoolFlask.Most;
+	LifeFlask.Sips = FMath::Clamp(LifeFlask.Sips + Life - LifeFlask.Most, 0, Life);
+	PoolFlask.Sips = FMath::Clamp(PoolFlask.Sips + Pool - PoolFlask.Most, 0, Pool);
+	LifeFlask.Most = Life;
+	PoolFlask.Most = Pool;
+	OnInventoryChanged.Broadcast();
+	if (bMore && HasBegunPlay())
+	{
+		Notify(TEXT("Old glass in the chest: your flask holds one more sip."));
+	}
+}
+
+int32 URPGInventoryComponent::PourIn(const FRPGItemRow& Potion, int32 Count)
+{
+	FFlask& Flask = Potion.HealAmount >= Potion.ManaAmount ? LifeFlask : PoolFlask;
+	const int32 Poured = FMath::Clamp(Flask.Most - Flask.Sips, 0, Count);
+	Flask.Sips += Poured;
+	return Poured;
+}
+
+void URPGInventoryComponent::Drink(bool bHealth)
+{
+	const UWorld* World = GetWorld();
+	if (!World || GetPotionCooldownFraction() > 0.f)
+	{
+		return;
+	}
+	bDrinksLife = bHealth;
+	DrinkWantedUntil = World->GetTimeSeconds() + RPGFlaskTuning::DrinkBuffer;
+	TryDrink();
+}
+
+void URPGInventoryComponent::TryDrink()
+{
+	using namespace RPGFlaskTuning;
+
+	ARPGMageCharacter* Player = Cast<ARPGMageCharacter>(GetOwner());
+	const UWorld* World = GetWorld();
+	if (!Player || !World || !Player->GetHealth()->IsAlive())
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	FFlask& Flask = bDrinksLife ? LifeFlask : PoolFlask;
+	URPGStatsComponent* Stats = Player->GetStats();
+	if (Flask.Sips <= 0)
+	{
+		Flask.RefusedAt = Now;
+		Notify(bDrinksLife ? FString(TEXT("The flask is empty. Only a watchfire fills it."))
+			: RPGClasses::NameResource(TEXT("No mana left in the flask. Only a watchfire fills it."), Stats->GetResource()));
+		return;
+	}
+	if (bDrinksLife ? Player->GetHealth()->GetHealthFraction() >= 1.f : Stats->GetMana() >= Stats->GetMaxMana())
+	{
+		return;
+	}
+	if (Player->IsStriking() || Player->IsRolling() || Player->IsHindered())
+	{
+		if (Now < DrinkWantedUntil)
+		{
+			World->GetTimerManager().SetTimer(DrinkTimer, this, &URPGInventoryComponent::TryDrink, 0.03f, false);
+		}
+		return;
+	}
+	const bool bQuick = Stats->HasPerk(ERPGPerk::QuickSip);
+	const float Seconds = bQuick ? QuickSeconds : SipSeconds;
+	DrinkBegan = Now;
+	DrinkEnds = Now + Seconds;
+	Player->SetDrinkScale(bQuick ? QuickWalk : SipWalk);
+	static const FName Sip(TEXT("Drink"));
+	Player->GetVisual()->PlayAction(Player->GetVisual()->HasAction(Sip) ? Sip : FName(TEXT("Cast")), Seconds);
+	World->GetTimerManager().SetTimer(DrinkTimer, this, &URPGInventoryComponent::Swallow, Seconds, false);
+	UE_LOG(LogRPG, Log, TEXT("Flask: a sip of %s begins, %.2f s"), bDrinksLife ? TEXT("life") : TEXT("the pool"), Seconds);
+}
+
+void URPGInventoryComponent::Swallow()
+{
+	ARPGMageCharacter* Player = Cast<ARPGMageCharacter>(GetOwner());
+	FFlask& Flask = bDrinksLife ? LifeFlask : PoolFlask;
+	if (Player && Player->GetHealth()->IsAlive() && Flask.Sips > 0)
+	{
+		--Flask.Sips;
+		URPGHealthComponent* Health = Player->GetHealth();
+		URPGStatsComponent* Stats = Player->GetStats();
+		if (bDrinksLife)
+		{
+			Health->Heal(Health->GetMaxHealth() * RPGFlaskTuning::LifeShare * GetPotionPower());
+		}
+		else
+		{
+			Stats->RestoreMana(Stats->GetMaxMana() * RPGFlaskTuning::PoolShare * GetPotionPower());
+		}
+		UE_LOG(LogRPG, Log, TEXT("Flask: swallowed, %d of %d left, life %.0f%%"), Flask.Sips, Flask.Most, 100.f * Health->GetHealthFraction());
+	}
+	StopDrinking();
+	OnInventoryChanged.Broadcast();
+}
+
+void URPGInventoryComponent::StopDrinking()
+{
+	// Nothing of a sip that is broken off is lost.
+	DrinkEnds = DrinkBegan;
+	DrinkWantedUntil = -1000.0;
+	if (const UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(DrinkTimer);
+	}
+	if (ARPGMageCharacter* Player = Cast<ARPGMageCharacter>(GetOwner()))
+	{
+		Player->SetDrinkScale(1.f);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -978,6 +1204,8 @@ float URPGInventoryComponent::GetPotionCooldownFraction() const
 void URPGInventoryComponent::ExportTo(URPGSaveGame& Save) const
 {
 	Save.Gold = Gold;
+	Save.LifeSips = LifeFlask.Sips;
+	Save.PoolSips = PoolFlask.Sips;
 	Save.Items = Slots;
 	Save.Equipment = Equipped;
 	Save.Belt = Belt;
@@ -998,6 +1226,7 @@ void URPGInventoryComponent::ExportTo(URPGSaveGame& Save) const
 			Pending.Append(Row->Wand.Parents);
 		}
 	}
+	Save.Marrow = Marrow;
 }
 
 bool URPGInventoryComponent::RepairWand(FRPGItemRow& Wand) const
@@ -1035,9 +1264,16 @@ bool URPGInventoryComponent::RepairWand(FRPGItemRow& Wand) const
 	{
 		Wand.Wand.Grip = Look->Wand.Grip;
 	}
-	RPGWandCraft::SanitizeOaths(*Data, Wand);
 	RPGForge::Sanitize(*Data, Wand.Wand);
 	return true;
+}
+
+void URPGInventoryComponent::TellOfRules()
+{
+	Notify(FString::Printf(TEXT("Your weapons have been forged anew: how hard they hit is a matter of their rank now. %d marrow was left over. It pays for ranks at the anvil."), Payback));
+	Payback = 0;
+	// This also saves, and then nobody hears of it again.
+	BroadcastWandsChanged();
 }
 
 const FRPGItemRow* URPGInventoryComponent::ImportItem(FName ItemId, TSet<FName>& SeenWands) const
@@ -1050,7 +1286,7 @@ const FRPGItemRow* URPGInventoryComponent::ImportItem(FName ItemId, TSet<FName>&
 	if (!Row->Wand.bInstance)
 	{
 		// A plain staff of version 1.
-		return RegisterWand(RPGWandCraft::Make(*Row));
+		return RegisterWand(RPGWandCraft::Make(*URPGDataSubsystem::Get(this), *Row));
 	}
 	// The same wand cannot be in two places.
 	bool bSeen = false;
@@ -1061,6 +1297,9 @@ const FRPGItemRow* URPGInventoryComponent::ImportItem(FName ItemId, TSet<FName>&
 void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 {
 	Gold = FMath::Clamp(Save.Gold, 0, RPGInventoryPrivate::MaxGold);
+	// Progression has told how large they are before this.
+	LifeFlask.Sips = Save.LifeSips < 0 ? LifeFlask.Most : FMath::Min(Save.LifeSips, LifeFlask.Most);
+	PoolFlask.Sips = Save.PoolSips < 0 ? PoolFlask.Most : FMath::Min(Save.PoolSips, PoolFlask.Most);
 	Trophies.Reset();
 	Reactions = Save.Reactions;
 	for (const FName& Id : Save.Trophies)
@@ -1075,9 +1314,14 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 	// First, because the bag, the toolbar and other wands name them.
 	URPGDataSubsystem* Data = URPGDataSubsystem::GetMutable(this);
 	TMap<FName, FRPGItemRow> Loaded;
+	Marrow = FMath::Clamp(Save.Marrow, 0, RPGInventoryPrivate::MaxMarrow);
+	Payback = 0;
 	for (const FRPGItemRow& Saved : Save.Wands)
 	{
+		// Before it had a field of its own
+		Marrow = Save.Marrow >= 0 ? Marrow : FMath::Clamp(Marrow + FMath::Max(0, Saved.Wand.Marrow), 0, RPGInventoryPrivate::MaxMarrow);
 		FRPGItemRow Wand = Saved;
+		Wand.Wand.Marrow = 0;
 		if (RPGWandCraft::IsInstanceId(Wand.Id) && RepairWand(Wand))
 		{
 			RPGWandCraft::Sanitize(Wand);
@@ -1088,19 +1332,7 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 	for (TPair<FName, FRPGItemRow>& Entry : Loaded)
 	{
 		TArray<FName>& Parents = Entry.Value.Wand.Parents;
-		const bool bHeir = Data && RPGWandCraft::HasOaths(*Data, Entry.Value.Wand.Family);
-		int32 Parts = 0;
-		bool bKnown = true;
-		for (const FName& Parent : Parents)
-		{
-			const FRPGItemRow* Original = Loaded.Find(Parent);
-			bKnown &= Original != nullptr;
-			Parts += Original && Data ? RPGSpellFusion::GetIngredients(*Data, Original->Wand.SpellId).Num() : 100;
-		}
-		// Originals always hold less than what was made from them, which rules out circles. Not so those of heirs, whose attacks may
-		// sleep: they are looked at below.
-		if (Parents.Num() != 2 || Parents[0] == Parents[1] || !Data || !bKnown
-			|| (!bHeir && Parts != RPGSpellFusion::GetIngredients(*Data, Entry.Value.Wand.SpellId).Num()))
+		if (Parents.Num() != 2 || Parents[0] == Parents[1] || !Loaded.Contains(Parents[0]) || !Loaded.Contains(Parents[1]))
 		{
 			Parents.Reset();
 		}
@@ -1137,13 +1369,33 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 	for (TPair<FName, FRPGItemRow>& Entry : Loaded)
 	{
 		CountGeneration(Entry.Key);
-		const TArray<FName>& Parents = Entry.Value.Wand.Parents;
 		// Whatever is tied into another wand cannot lie in the bag at the same time.
-		SeenWands.Append(Parents);
-		if (Data)
+		SeenWands.Append(Entry.Value.Wand.Parents);
+	}
+	// All of them, before any is changed: an old one finds its heads in those that are tied into it.
+	const TMap<FName, FRPGItemRow> AsSaved = Loaded;
+	for (TPair<FName, FRPGItemRow>& Entry : Loaded)
+	{
+		FRPGItemRow& Wand = Entry.Value;
+		if (!Data)
 		{
-			Data->RegisterItem(Entry.Value);
+			continue;
 		}
+		if (Wand.Wand.Rank <= 0)
+		{
+			const int32 Paid = RPGBond::BringUnderRules(*Data, Wand, GetHighestRank(), [&AsSaved](FName Id) { return AsSaved.Find(Id); });
+			// Only for what the player holds. What is tied into it comes back by the rules, but it was never lost.
+			Payback += SeenWands.Contains(Entry.Key) ? 0 : Paid;
+			UE_LOG(LogRPG, Log, TEXT("Forge: %s is under the rules now, rank %d, %d heads, %d marrow back"), *Wand.DisplayName, Wand.Wand.Rank, FMath::Max(1, Wand.Wand.Heads.Num()), Paid);
+		}
+		RPGBond::WorkOut(*Data, Wand);
+		RPGSpellFusion::FindOrBuild(*Data, Wand.Wand.SpellId);
+		Data->RegisterItem(Wand);
+	}
+	if (UWorld* World = Payback > 0 ? GetWorld() : nullptr)
+	{
+		Marrow = FMath::Clamp(Marrow + Payback, 0, RPGInventoryPrivate::MaxMarrow);
+		World->GetTimerManager().SetTimer(RulesTimer, this, &URPGInventoryComponent::TellOfRules, RPGInventoryPrivate::TellAfter, false);
 	}
 
 	Slots.Reset();
@@ -1171,7 +1423,13 @@ void URPGInventoryComponent::ImportFrom(const URPGSaveGame& Save)
 	{
 		const FRPGItemStack& Saved = Save.Items[Index];
 		const FRPGItemRow* Row = Saved.IsEmpty() ? nullptr : ImportItem(Saved.ItemId, SeenWands);
-		if (Row && Row->Type != ERPGItemType::Gold)
+		if (Row && Row->Type == ERPGItemType::Potion)
+		{
+			// From the time when one carried them by the dozen
+			Gold = FMath::Min(Gold + FMath::Max(0, Row->GoldValue) * FMath::Clamp(Saved.Count, 0, 99), RPGInventoryPrivate::MaxGold);
+			UE_LOG(LogRPG, Log, TEXT("Flask: %d of %s in the save became gold"), Saved.Count, *Row->Id.ToString());
+		}
+		else if (Row && Row->Type != ERPGItemType::Gold)
 		{
 			Slots[Index].ItemId = Row->Id;
 			Slots[Index].Count = FMath::Min(Saved.Count, RPGInventoryPrivate::GetMaxStack(*Row));

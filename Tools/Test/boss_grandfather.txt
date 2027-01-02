@@ -1,0 +1,21 @@
+# Every attack of HollowGrandfather once, by command, and then the scenes of its second and third phase. The log must say:
+#   Combat: HollowGrandfather begins   Swipe, Backswipe, Trunk (0.50 s held), Fell (0.70 s held), RootStamp, ThirstyRoot
+#   Combat: HollowGrandfather begins ..., special   RootLines, Eruptions, Bombs, Beds, Thorns
+#   Boss: HollowGrandfather begins phase 2, then phase 3, and the place changes: "changes the place, N beds" with the second one
+# No red shape lies on the ground but for what falls from above. Every mark that the colour of earth has breaks out of the ground.
+# Pictures: 1 the chain of three, 2 and 3 special attacks, 4 and 5 the scenes.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone Blackwood
+7 rpg.CombatTrace 1
+9.5 rpg.Peace 0
+10 rpg.SkipToBoss
+12 rpg.Attack HollowGrandfather
+15.5 shot showui filename="@OUT@/1-chain.png"
+25 shot showui filename="@OUT@/2-special.png"
+30 shot showui filename="@OUT@/3-special.png"
+36 rpg.BossPhase 2
+36.9 shot showui filename="@OUT@/4-second.png"
+40 rpg.BossPhase 3
+40.9 shot showui filename="@OUT@/5-third.png"
+44 quit

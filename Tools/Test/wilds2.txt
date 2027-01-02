@@ -35,6 +35,6 @@
 80 shot showui filename="@OUT@/10-sealed-door.png"
 81 rpg.Teleport 17880 53420
 86 shot showui filename="@OUT@/11-barricade.png"
-87 rpg.Teleport 16330 55400
+87 rpg.Teleport 37140 11200
 92 shot showui filename="@OUT@/12-way-to-the-courtyard.png"
 93 quit

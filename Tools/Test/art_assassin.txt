@@ -1,0 +1,93 @@
+# The art of the Assassin and its three paths. Written by arts.py. The log must say:
+#   Combat: art, out of the shadow into the back of ...      after the step behind somebody
+#   ... and OathVeteran is hit again by a finisher stab
+#   ... after AssassinThroat the wounded die of it
+#   ... after AssassinDouble the player is back where it stood, and the other place bursts
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Assassin
+4.00 rpg.CombatTrace 1
+4.10 rpg.XP 3000
+4.30 Input.+key Gamepad_RightY 1
+4.60 rpg.God
+4.65 rpg.Kill Enemies
+4.75 rpg.Teleport 30 1300
+4.85 rpg.Health 100
+4.90 rpg.Spawn OathVeteran 1 430
+5.50 Input.+key Q 1
+5.75 Input.-key Q
+5.83 shot showui filename="@OUT@/01-in-step.png"
+5.95 Input.+key LeftMouseButton 1
+6.05 Input.-key LeftMouseButton
+6.15 shot showui filename="@OUT@/02-in-stab.png"
+6.30 shot showui filename="@OUT@/03-in-after.png"
+# Out: walks down the screen, away from them
+12.90 rpg.Kill Enemies
+13.00 rpg.Teleport 30 1300
+13.10 rpg.Health 100
+13.15 rpg.Spawn OathVeteran 2 260
+13.75 Input.+key S 1
+13.85 Input.+key Q 1
+14.10 Input.-key Q
+14.18 shot showui filename="@OUT@/04-out-step.png"
+14.40 Input.-key S
+# AssassinThroat
+20.70 rpg.Art path AssassinThroat
+20.90 rpg.Kill Enemies
+21.00 rpg.Teleport 30 1300
+21.10 rpg.Health 100
+21.15 rpg.Spawn Oathbroken 4 400
+21.75 rpg.Mana 100
+21.80 Input.+key Q 1
+22.05 Input.-key Q
+22.13 shot showui filename="@OUT@/05-throat-step.png"
+22.25 Input.+key LeftMouseButton 1
+22.35 Input.-key LeftMouseButton
+22.45 shot showui filename="@OUT@/06-throat-stab.png"
+22.60 shot showui filename="@OUT@/07-throat-after.png"
+23.50 rpg.Mana 100
+23.55 Input.+key Q 1
+23.80 Input.-key Q
+23.88 shot showui filename="@OUT@/08-throat-again-step.png"
+24.00 Input.+key LeftMouseButton 1
+24.10 Input.-key LeftMouseButton
+24.20 shot showui filename="@OUT@/09-throat-again-stab.png"
+24.35 shot showui filename="@OUT@/10-throat-again-after.png"
+# AssassinDouble
+30.95 rpg.Art path AssassinDouble
+31.15 rpg.Kill Enemies
+31.25 rpg.Teleport 30 1300
+31.35 rpg.Health 100
+31.40 rpg.Spawn OathVeteran 1 430
+32.00 Input.+key Q 1
+32.25 Input.-key Q
+32.33 shot showui filename="@OUT@/11-double-step.png"
+32.45 Input.+key LeftMouseButton 1
+32.55 Input.-key LeftMouseButton
+32.65 shot showui filename="@OUT@/12-double-stab.png"
+32.80 shot showui filename="@OUT@/13-double-after.png"
+33.30 Input.+key Q 1
+33.55 Input.-key Q
+33.65 shot showui filename="@OUT@/14-double-back.png"
+# AssassinPlague
+40.15 rpg.Art path AssassinPlague
+40.35 rpg.Kill Enemies
+40.45 rpg.Teleport 30 1300
+40.55 rpg.Health 100
+40.60 rpg.Spawn OathVeteran 2 430
+41.20 Input.+key Q 1
+41.45 Input.-key Q
+41.65 Input.+key LeftMouseButton 1
+42.35 shot showui filename="@OUT@/15-plague.png"
+43.35 shot showui filename="@OUT@/16-plague-after.png"
+43.65 Input.-key LeftMouseButton
+# The screen of the paths, and that a path is kept: after the other class the log names it again
+43.95 rpg.Kill Enemies
+44.25 rpg.ArtPaths
+45.05 shot showui filename="@OUT@/17-paths.png"
+45.35 rpg.Key Escape
+45.85 rpg.Class Mage
+46.85 rpg.Class Assassin
+47.85 rpg.Art show
+48.35 rpg.Class Mage
+49.35 quit

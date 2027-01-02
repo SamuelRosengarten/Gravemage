@@ -1,0 +1,10 @@
+[
+	{"Id": "SoulGrandfather", "Traits": ["KillEcho", "Leech", "Keen"]},
+	{"Id": "SoulBroodmother", "Traits": ["Splitting", "Double", "Frenzy"]},
+	{"Id": "SoulGatekeeper", "Traits": ["Overcharge", "Echoing", "KillEcho"]},
+	{"Id": "SoulMalgrave", "Traits": ["Frenzy", "Keen", "Blood"]},
+	{"Id": "SoulSeraphine", "Traits": ["Blood", "Leech", "ThirdFree", "Double"]},
+	{"Id": "MatScreamingTooth", "Traits": ["Piercing", "Keen"]},
+	{"Id": "MatBeatingHeart", "Traits": ["Blood", "Leech"]},
+	{"Id": "MatBottledLastWords", "Traits": ["KillEcho", "Echoing"]}
+]

@@ -17,6 +17,7 @@ import kit_ground
 import kit_river as river
 import openwood
 import rpg_mesh as shapes
+import terrain
 from blackwood import CRIMSON, FIRE, FLAME, LAMP, MOON, VIEW_SLOPE, _clip, _line, _room, blood, fire, moon, smooth, wobble
 from kit_river import WATER_Z
 
@@ -28,7 +29,7 @@ FLOOD_Z = -16.0  # The water that stands in the meadows, shallower than the rive
 # The walkable ground of the wild places, by hand, in the numbers of each stage: at is its place in the world, holes are the
 # openings of the file of the world. They are here because each place, and both neighbouring stages, have to know all of them.
 PLACES = {
-    "wildsford": {"at": (0, 11700), "floors": [
+    "wildsford": {"floors": [
         # The near bank: the way in from the Blackwood, four meadows around two flooded ones, and the way out to the Red Ford
         [5240, -100, 5740, 900], [3900, 700, 6400, 1700], [3500, 1500, 4400, 4400], [4200, 2550, 6100, 3250], [5500, 1500, 6400, 4600],
         [3900, 4200, 6300, 5200], [5000, 5100, 5950, 5850], [5300, 5650, 5680, 6300], [2850, 3800, 3600, 4450],
@@ -39,7 +40,7 @@ PLACES = {
         # The toll road, up to the crossroads
         [11000, 2100, 13000, 3800], [12000, 3500, 13600, 6100],
     ], "holes": [[5240, -400, 5740, 100], [5300, 5960, 5680, 6380], [12000, 5950, 13600, 6200]]},
-    "wildsroad": {"at": (12000, 17760), "floors": [
+    "wildsroad": {"floors": [
         # From the crossroads into the field of stakes, which has a way on either side
         [0, -100, 1600, 900], [200, 700, 1500, 2200], [100, 2000, 900, 5200], [2100, 2000, 3000, 5200], [600, 2000, 2400, 2700],
         [600, 4500, 2400, 5200], [2900, 3000, 3700, 3600], [400, 5000, 1700, 6500],
@@ -51,7 +52,7 @@ PLACES = {
         # The place of execution, and on to the gallows hill
         [100, 13100, 3100, 14900], [200, 14700, 1500, 16000], [0, 15800, 1600, 16750],
     ], "holes": [[0, -200, 1600, 100], [0, 16540, 1600, 16840]]},
-    "wildshill": {"at": (8000, 34260), "bridged": True, "floors": [
+    "wildshill": {"bridged": True, "floors": [
         # In from the Red Ford, and the field of graves with a way on either side of the great pit
         [980, 0, 1400, 1040], [750, 800, 2000, 2300], [250, 1900, 1250, 3500], [250, 3300, 1550, 4750], [1300, 4200, 2900, 5100],
         [2150, 2900, 3100, 4400], [1700, 1950, 2900, 3000],
@@ -63,24 +64,32 @@ PLACES = {
         # The last slope, the turn of the road and the way to the wall
         [6000, 2400, 7300, 3500], [7100, 1900, 8500, 3700], [7400, 3500, 8600, 4900], [7000, 4600, 8200, 5600], [7000, 5500, 8600, 6140],
     ], "holes": [[980, -400, 1400, 100]]},
-    "wildswall": {"at": (15000, 40400), "bridged": True, "floors": [
+    "wildswall": {"bridged": True, "floors": [
         # Along the foot of the wall, the drop on the camera's side. The jetty over the bones, and the breach in the wall
         [0, -100, 1600, 700], [200, 600, 1500, 2500], [-200, 2400, 900, 3800], [-850, 2900, -100, 3350], [300, 3700, 1700, 4600],
         [0, 4400, 1500, 5700], [1200, 4900, 2250, 5500], [-100, 5600, 700, 6950], [1150, 5600, 1750, 6950], [0, 6850, 1600, 7900],
         [0, 7800, 1600, 8600],
     ], "holes": []},
-    "wildscastle": {"at": (13780, 49000), "bridged": True, "floors": [
+    "wildscastle": {"bridged": True, "floors": [
         # In from the Gallows Gate, and the forecourt around the dry fountain
-        [0, 3250, 820, 3570], [600, 2900, 1100, 3900], [900, 2300, 1900, 4300], [1600, 1900, 3000, 2950], [2700, 2300, 3800, 4300],
+        [0, 2800, 820, 4000], [600, 2700, 1100, 4060], [900, 2300, 1900, 4300], [1600, 1900, 3000, 2950], [2700, 2300, 3800, 4300],
         [1600, 3650, 3000, 4700],
         # From the wall, with the ruined stable beside it
         [1220, 0, 2820, 900], [1300, 700, 2500, 2100], [700, 100, 1350, 800],
         # The burnt market, the barricade of the guard, and on to the Red Courtyard
-        [900, 4200, 2000, 5400], [3600, 4100, 4400, 5000], [1900, 4500, 3100, 5500], [2200, 5300, 2950, 6000], [2250, 5900, 2850, 7600],
+        [900, 4200, 2000, 5400], [3600, 4100, 4400, 5000], [1900, 4500, 3100, 5500], [2000, 5300, 3150, 6000], [1860, 5900, 3260, 8200],
         # The way to the sealed door, the stairs' yard behind it and the way on to the Blood Altar
         [3600, 2000, 4700, 3000], [4520, 2000, 5520, 3000], [5420, 1400, 6900, 4200], [5900, 4100, 6380, 4780],
     ], "holes": []},
+    # The wild land of the round, made for its heights: the same rectangles as in terrain.CLEARINGS
+    **{name: {"floors": [[round(v * 100 - openwood.place(name)[k % 2]) for k, v in enumerate(c)] for c in terrain.CLEARINGS[first:last]], "holes": []}
+       for name, first, last in (("wildsmoor", 0, 6), ("wildsridge", 6, 13), ("wildsheath", 13, 20), ("wildsfoot", 20, 27), ("wildsmeadow", 27, 34))},
 }
+for _name, _place in PLACES.items():
+    _place["at"] = openwood.place(_name)
+PLACES["wildsheath"]["floors"].append([25600 - PLACES["wildsheath"]["at"][0], 34200 - PLACES["wildsheath"]["at"][1], 27200 - PLACES["wildsheath"]["at"][0], 43400 - PLACES["wildsheath"]["at"][1]])  # Down from the castle
+PLACES["wildsfoot"]["floors"].append([22400 - PLACES["wildsfoot"]["at"][0], 28700 - PLACES["wildsfoot"]["at"][1], 24000 - PLACES["wildsfoot"]["at"][0], 30150 - PLACES["wildsfoot"]["at"][1]])  # Up to the gate
+PLACES["wildsfoot"]["floors"].append([25000 - PLACES["wildsfoot"]["at"][0], 14900 - PLACES["wildsfoot"]["at"][1], 26600 - PLACES["wildsfoot"]["at"][0], 17500 - PLACES["wildsfoot"]["at"][1]])  # Up to the wall
 
 
 def places_seen_from(name):
@@ -91,6 +100,25 @@ def places_seen_from(name):
 
 def nearest(x, y, shapes_list):
     return min((_room(x, y, r) for r in shapes_list), default=1e6)
+
+
+def boxed(shapes_list):
+    """Every shape with the rectangle around it, so that near() can skip the far ones."""
+    result = []
+    for r in shapes_list:
+        points = r[2] if r[0] == "path" else [(r[1], r[2])] if r[0] == "round" else [(r[1], r[2]), (r[3], r[4])]
+        half = r[1] if r[0] == "path" else r[3] if r[0] == "round" else 0
+        result.append((min(p[0] for p in points) - half, min(p[1] for p in points) - half, max(p[0] for p in points) + half, max(p[1] for p in points) + half, r))
+    return result
+
+
+def near(x, y, boxes):
+    """The same as nearest(), for what boxed() has made."""
+    best = 1e6
+    for x0, y0, x1, y1, shape in boxes:
+        if x0 - x < best and x - x1 < best and y0 - y < best and y - y1 < best:
+            best = min(best, _room(x, y, shape))
+    return best
 
 
 def floor_rooms(floors, corner=110):
@@ -128,12 +156,13 @@ class Field:
     """
 
     def __init__(self, name, ways=(), river_arms=(), pools=(), others=(), water_from=None, pits=(), seen=(), voids=(), level=()):
-        self.floors = [list(f) for f in PLACES[name]["floors"]]
+        self.name, self.floors = name, [list(f) for f in PLACES[name]["floors"]]
         self.wild = places_seen_from(name) + list(seen)
         self.pits, self.voids, self.level = list(pits), list(voids), list(level)
         self.rooms, self.ways = floor_rooms(self.floors), list(ways)
         if PLACES[name].get("bridged"):
             self.rooms += floor_rooms(seams(self.floors), 60)
+        self.boxes = boxed(self.rooms)
         self.arms = [("path", *arm) for arm in river_arms]
         self.pools, self.others = list(pools), list(others)
         self.open = name if name in openwood.AT else None  # Its forest can be walked on, see openwood.py
@@ -146,7 +175,7 @@ class Field:
 
     def _dry(self, x, y):
         """Distance to the walkable earth, negative on it."""
-        return nearest(x, y, self.rooms) + 26 * wobble(x, y)
+        return near(x, y, self.boxes) + 26 * wobble(x, y)
 
     def _edge(self, x, y):
         """Distance to all walkable ground, with what leads over the water."""
@@ -264,7 +293,7 @@ def land(s, field, box, roads=(), reach=2700, step=105, tone_of=1.0, surface=Non
         return (v, v * (0.955 + 0.025 * w), v)
 
     x0, y0, x1, y1 = box
-    far = 2000 if field.open else 0
+    far, rock = 2000 if field.open else 0, openwood.Rock(field.name, field.ground, step)
     for i in range(int((x0 - reach - far) // step), int((x1 + reach + far) // step) + 1):
         for j in range(int((y0 - reach - far) // step), int((y1 + reach + far) // step) + 1):
             x, y = i * step, j * step
@@ -284,8 +313,10 @@ def land(s, field, box, roads=(), reach=2700, step=105, tone_of=1.0, surface=Non
             if field.pits and field.pit(x + step / 2, y + step / 2) < 90:
                 steep, wet = False, False  # The sides of a grave are earth, not rock
             material = "cliff_rock" if steep else "swamp_mud" if wet else surface(x + step / 2, y + step / 2) if surface else "forest_floor"
-            if steep and field.open:
-                openwood.crag(part(x, y, "Ground"), quad, lambda q: ((q[0] + q[1]) / kit.TILE["cliff_rock"], q[2] / kit.TILE["cliff_rock"]), tone)
+            if not (field.pits and field.pit(x + step / 2, y + step / 2) < 90) and field.water(x, y) > 0 and rock.lay(part(x, y, "Ground"), i, j, tone):
+                continue
+            if material == "forest_floor" and field.open:
+                openwood.earth(part(x, y, "Ground"), field.name, quad, tone)
                 continue
             lie = (lambda q: uv_of(q, kit.TILE[material])) if not steep else (lambda q: ((q[0] + q[1]) / kit.TILE[material], q[2] / kit.TILE[material]))
             part(x, y, "Ground").face(quad, [lie(q) for q in quad], material, [tone(q[0], q[1]) for q in quad], True)
@@ -458,7 +489,9 @@ def rim(s, planter, shape_of, box, tries, seed=3):
             planter.put(rng.choice(posts), x, y, 55, rng.uniform(0, 360), 1.0, z=z, tall=120)
 
 
-FLOWER = {"wildsford": ("aster1", "aster2"), "wildsroad": ("nightshade",), "wildshill": ("thistle2",)}
+FLOWER = {"wildsford": ("aster1", "aster2"), "wildsroad": ("nightshade",), "wildshill": ("thistle2",),
+          "wildsmoor": ("aster1",), "wildsridge": ("thistle2",), "wildsheath": ("thistle2",), "wildsfoot": ("nightshade",), "wildsmeadow": ("aster1", "aster2")}
+PALE = ("wildshill", "wildsridge", "wildsheath")  # Bare heights under pale grass
 
 
 def growth(s, field, box, seed, paved=lambda x, y: 0.0, wine=lambda x, y: 0.12):
@@ -468,7 +501,7 @@ def growth(s, field, box, seed, paved=lambda x, y: 0.0, wine=lambda x, y: 0.12):
     def mood(x, y):
         if field.open:
             # One hue for each place, and one flower: dark green below, pale grass on the bare hill
-            pale = field.open == "wildshill"
+            pale = field.open in PALE
             return kit_ground.Mood(ash=1.0 if pale else 0.0, wine=0.0, murk=0.0 if pale else 1.0, accents=FLOWER[field.open], tone=0.5 if pale else 0.66, trodden=0.9 * paved(x, y),
                                    lush=openwood.patches(x + openwood.AT[field.open][0], y + openwood.AT[field.open][1]))
         return kit_ground.Mood(ash=0.24, wine=wine(x, y), murk=1.0, accents=shore if field.water(x, y) < 330 else accents, tone=0.66, trodden=0.75 * paved(x, y))
@@ -488,6 +521,41 @@ def growth(s, field, box, seed, paved=lambda x, y: 0.0, wine=lambda x, y: 0.12):
     kit_ground.strew(s, seed, (box[0] - 500, box[1] - 500, box[2] + 500, box[3] + 500), field.edge, height, mood, reach=700.0)
 
 
+def box_of(name):
+    """The rectangle around the clearings of a place."""
+    floors = PLACES[name]["floors"]
+    return min(f[0] for f in floors), min(f[1] for f in floors), max(f[2] for f in floors), max(f[3] for f in floors)
+
+
+def compose(field, seed, kinds, places=(), roads=(), landmarks=(), scenes=None, keep=(), apart=1750, surface=None, paved=lambda x, y: 0.0, hedge=6000, after=()):
+    """A whole place of the wild land of the round. Everything is in the numbers of its stage, and flat: lift() raises it at the end.
+
+    places are functions (s, planter) that put down what was composed. landmarks, scenes, kinds and keep are those of openwood.plant().
+    roads are [(points, half width)] of old paving, paved(x, y) is 1 on them. after are functions (s, planter) for lights that must not be thinned.
+    Fires, chests and shrines of the file of the world stay free by themselves. Nothing tall belongs down the screen from a way.
+    """
+    from courtyard import Stage
+    name, box = field.open, box_of(field.open)
+    random.seed(seed)
+    s = Stage()
+    planter = Planter(s, field, seed + 1)
+    land(s, field, box, roads, surface=surface)
+    borders(s, field, box)
+    planter.taken += [(x, y, 150) for x, y in openwood.finds(name)]
+    openwood.brooks(s, name, planter)
+    for put in places:
+        put(s, planter)
+    openwood.plant(s, name, planter, seed + 2, kinds, keep=keep, scenes=scenes, landmarks=landmarks, apart=apart)
+    hedges(s, planter, box, hedge)
+    thin_lights(s, PLACES[name]["floors"] + openwood.floors(name))
+    for put in after:
+        put(s, planter)
+    kit_ground.hang(s)
+    growth(s, field, box, seed + 3, paved)
+    openwood.lift(s, name)
+    return s
+
+
 # What a view may cost
 
 # What the camera sees of the ground from about 28 and from 37 m, around a player: from and to up the screen, half its width there
@@ -500,11 +568,11 @@ def seen_from(px, py, at, far):
     return low <= x <= high and abs(at[1] - py) <= narrow + (wide - narrow) * (x - low) / (high - low)
 
 
-def thin_lights(s, floors, most=(10, 11), shadows=2):
+def thin_lights(s, floors, most=(6, 7), shadows=1):
     """Takes lights away until no view has more than `most` (at 28 and at 37 m) and `shadows` with shadows. The game adds a watchfire.
 
     The gaps in the crowns go first: they light open ground, which is meant to be dark. The last to go are the large lamps of the
-    landmarks. A lamp that loses its light still glows.
+    landmarks. A lamp that loses its light still glows. What is left shines a little wider for it.
     """
     worth = lambda l: l["candelas"] * l["radius"] * (0.25 if tuple(l["color"]) == MOON else 1.0)
     stands = [(x, y) for x0, y0, x1, y1 in floors for x in range(x0, x1 + 1, 200) for y in range(y0, y1 + 1, 200)]
@@ -517,14 +585,17 @@ def thin_lights(s, floors, most=(10, 11), shadows=2):
         casting = sorted((l for l in s.lights if l["shadows"] and l["tag"] != "sun" and seen_from(px, py, l["at"], 1)), key=worth)
         for l in casting[:max(0, len(casting) - shadows)]:
             l["shadows"] = False
+    for l in s.lights:
+        if l["tag"] != "sun":
+            l["radius"], l["candelas"] = round(l["radius"] * 1.25), round(l["candelas"] * 1.35, 1)
 
 
 # What keeps the neighbours off this land
 
-NEIGHBOURS = {"blackwood": (0, 0), "redford": (3740, 18560), "gallowsgate": (9190, 41120)}
-DOORWAY_AT = {"bloodaltar": (19880, 54480)}
+NEIGHBOURS = {name: openwood.place(name) for name in ("blackwood", "redford", "gallowsgate")}
+DOORWAY_AT = {"bloodaltar": openwood.place("bloodaltar")}
 # Only these places press on the neighbour (all of them when left out), and these of its parts are masonry that stays whole
-PRESSING = {"gallowsgate": ("wildshill", "wildscastle")}
+PRESSING = {"gallowsgate": ("wildshill", "wildsheath")}
 SPARED = {"gallowsgate": ("Gatehouse", "BarbicanWalls", "ChainedKeeper")}
 
 
@@ -534,7 +605,7 @@ def claims(names=()):
 
 
 # A neighbour of masonry is not pressed down: only what stands inside these boxes (world numbers) is taken out of it
-DOORWAYS = {"bloodaltar": [(19680, 53100, 20160, 53780)]}  # The way from the forecourt to the Blood Altar
+DOORWAYS = {"bloodaltar": [(29680, 30100, 30160, 30780)]}  # The way from the forecourt to the Blood Altar
 
 
 def _doorway(s, neighbour):

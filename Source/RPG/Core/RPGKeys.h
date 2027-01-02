@@ -13,6 +13,8 @@ enum class ERPGAction : uint8
 	Dash,
 	Weapon1,
 	Weapon2,
+	/** What only the class can do. */
+	Art,
 	HealthPotion,
 	ManaPotion,
 	Bag,

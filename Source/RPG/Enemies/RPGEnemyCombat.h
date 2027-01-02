@@ -19,6 +19,8 @@ struct FRPGEnemyAttack
 	FName SourceId;
 	/** Horizontal launch speed given to the player. */
 	float Knockback = 300.f;
+	/** What it wears off the player's posture, besides what the harm does. */
+	float Posture = 0.f;
 	FLinearColor Color = FLinearColor::White;
 	TWeakObjectPtr<AActor> Source;
 };
@@ -55,6 +57,13 @@ namespace RPGEnemyCombat
 	void SetShapeColor(UStaticMeshComponent* Shape, const FLinearColor& Color);
 
 	FRPGEnemyTarget FindTarget(const UObject* WorldContext);
+	/**
+	 * Lets Who go for somebody who serves the player instead, when that one is closer. Held is whom it went for before, and it does not change its
+	 * mind for a few steps, nor in the middle of a blow. InOutTarget is the player and stays the player when there is nobody.
+	 */
+	void TurnToServant(const AActor& Who, bool bCommitted, TWeakObjectPtr<APawn>& Held, FRPGEnemyTarget& InOutTarget);
+	/** The player and everybody who serves them, without Except. Empty for a player alone. */
+	TArray<FRPGEnemyTarget, TInlineAllocator<8>> FindOthers(const UObject* WorldContext, const APawn* Except);
 	float GetRadius(const AActor* Actor);
 
 	/** Sweeps a sphere against props and walls. Pawns, projectiles and pickups are ignored. */

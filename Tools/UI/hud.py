@@ -1,7 +1,7 @@
 """The sprites of the HUD: the block of the player at the top left, the bars of bosses and enemies, and what stands behind words.
 
-The frames are sculpted in Blender by hud_forge.py and wait in forged/. Here they come to the size of each scale of the interface, and what moves
-in them is painted with forge.py: blood, mana, a hot blade, plates, a string, the stone of the attack, flasks and wax. make_hud.py packs
+The frames are sculpted in Blender by hud_forge.py and wait in forged/. Here they come to the size of the sheet, and what moves
+in them is painted with forge.py: blood, mana, a hot blade, plates, a string, the stone of the attack, the flask and wax. make_hud.py packs
 all of it. Places are in hud_layout.py and have the same numbers in RPGHudPaint.cpp. Moving things are loops of FRAMES pictures called
 <name>_0 and so on, which the game blends into each other. What fills up is painted whole and cut by the game.
 """
@@ -16,7 +16,7 @@ from PIL import Image
 import pixel as px
 from forge import SS, Piece, blur, churn, finish, grid_of, hexes, ramp, ring, smooth, still, to_linear, to_srgb
 from hud_layout import (BELL, BELL_SWINGS, BRAZIER, FUSE, LOCK, POINTER, POINTER_WAYS, BLOCK, BOSS_CAP, BOSS_HIGH, BOSS_LONG, BOSS_TOP, CHANNEL, CLASSES, CREST, FLASK, FLASK_BELLY, HEALTH, OATH, OATH_WAX, RESOURCE, SCROLL,
-                        STONE, STONE_RADIUS)
+                        DROP, STAMINA, STONE, STONE_RADIUS)
 
 FRAMES = 8
 REPO = Path(__file__).resolve().parents[2]
@@ -32,6 +32,7 @@ BLOOD = hexes("140104 3d030a 7a0711 b80f17 e62a1e ff6a38 ffc08a")
 MANA = hexes("03061c 0a1650 1433a4 2263e0 48a2ff 9fdcff f2feff")
 SOUL = hexes("0b0420 260b56 52209a 8c46dc c58cff f4dcff")
 HEAT = hexes("1a0303 5c0a05 b32407 f2600c ffb02e ffe98c fffdea")
+LIFE = hexes("04140a 0b3318 1a6a2c 35a542 6fdb5c b9f78c f2ffd8")
 SPARK = hexes("0e1a04 2c4a0a 62941a a8d83a dcff7a fbffe0")
 HOLY = hexes("1c0e02 5a3408 a8701a e2b04a ffe08c fff8d8")
 TRAIL = hexes("2c0c06 6e2410 b85424 e8904a ffd08c")
@@ -161,28 +162,24 @@ def master(name):
 
 
 def sculpted(k, name, dull=False, x0=0, x1=None):
-    """A render at the size of one scale, in the few tones and with the dark line of everything else in the game."""
+    """A render at k pixels for a unit, with the dark line of everything else in the game."""
     a = master(name)
-    step = 6 // k
-    h, w = a.shape[0] // step, a.shape[1] // step
-    a = a[:h * step, :w * step].reshape(h, step, w, step, 4).mean(axis=(1, 3))
-    cover = a[..., 3]
+    h, w = a.shape[0] * k // 6, a.shape[1] * k // 6
+    if k != 6:
+        a = np.dstack([np.asarray(Image.fromarray(a[..., c].astype(np.float32), "F").resize((w, h), Image.Resampling.BOX if k < 6 else Image.Resampling.BICUBIC)) for c in range(4)])
+    cover = np.clip(a[..., 3], 0, 1)
     shown = to_srgb(a[..., :3] / np.maximum(cover, 1e-4)[..., None])
     if dull:
         shown = (shown.mean(-1, keepdims=True) * 0.85 + shown * 0.15) * np.array([0.60, 0.58, 0.62])
-    # Crisp edges, as if each pixel had been set by hand, and deeper shadows.
-    solid = (cover > 0.5)[..., None]
-    soft = blur(np.where(solid, shown, 0), 1) / np.maximum(blur(solid.astype(float), 1), 0.05)
-    shown = np.clip(shown + 0.42 * (shown - soft) * solid, 0, 1)
+    # A little sharper, with deeper shadows.
+    solid = cover[..., None]
+    soft = blur(shown * solid, 1) / np.maximum(blur(solid, 1), 0.05)
+    shown = np.clip(shown + 0.40 * (shown - soft) * solid, 0, 1)
     shown = np.clip(shown * 1.10 - 0.16 * shown * (1 - shown) * (1 - shown) * 2.2, 0, 1)
     grey = shown.mean(-1, keepdims=True)
     shown = np.clip(grey + (shown - grey) * 1.12, 0, 1)
-    bright = shown.max(-1, keepdims=True)
-    grid = px.BAYER[np.arange(h)[:, None] % 4, np.arange(w)[None, :] % 4][..., None]
-    wanted = np.clip(np.floor(bright * 26 + 0.5 + grid * 0.8) / 26, 0, 1)
-    shown = np.clip(shown * np.where(bright > 0.02, wanted / np.maximum(bright, 0.02), 1), 0, 1)
-    out = np.dstack([np.uint8(shown * 255 + 0.5), np.uint8(np.clip(cover, 0, 1) * 255 + 0.5)])
-    out[out[..., 3] < 6] = 0
+    out = np.uint8(np.dstack([shown, cover]) * 255 + 0.5)
+    out[out[..., 3] < 3] = 0
     return ring(out, k)[:, x0 * k:None if x1 is None else x1 * k].copy()
 
 
@@ -634,6 +631,51 @@ def part_glow(k, name):
     return halo({"mana": tube(X, Y, 2), "fury": blade_shape(X, Y), "energy": bow}.get(name, px.box(X, Y, x - 4, y - 2, x + w + 4, y + h + 2, 3)), k, 4.5, 0.9)
 
 
+# --- stamina, blood that is carried, and what wears down ------------------------------------------------------------
+
+def stamina_back(k):
+    rgb, a = pit(STAMINA[2], STAMINA[3], k, (0.004, 0.010, 0.006), (0.014, 0.040, 0.020), 61)
+    return still(rgb, a * 0.96, k)
+
+
+def stamina_frame(k):
+    """A slim channel of black iron, pointed like a thorn at its free end. The hollow begins at x 8 and y 4."""
+    w, h = STAMINA[2], STAMINA[3]
+    p = Piece(w + 26, h + 8, k, 63)
+    X, Y = p.X, p.Y
+    mid, far = 4 + h / 2, w + 8
+    p.add(px.polygon(X, Y, [(1, 1.4), (far + 1, 1.4), (far + 6, 2.6), (far + 16, mid), (far + 6, h + 5.4), (far + 1, h + 6.6), (1, h + 6.6)]), "iron", 0, 1.5)
+    p.hole(px.box(X, Y, 8, 4, far, 4 + h, 1.2))
+    for x in (4.4, far + 4.2):
+        p.add(np.abs(X - x) * 1.15 + np.abs(Y - mid) - 3.0, "gold", 1.3, 1.1)
+    for x in (w * 0.25 + 8, w * 0.5 + 8, w * 0.75 + 8):
+        p.add(np.maximum(np.abs(X - x) - 0.5, np.maximum(1.2 - Y, Y - 4.0)), "gold", 1.2, 0.4)
+    return p.render()
+
+
+def blood_drop(k):
+    """What the dead leave. It hangs heavy and has a light in it."""
+    w, h = DROP
+    X, Y = grid_of(w, h, k)
+    d = np.minimum(np.hypot(X - 8, (Y - 12.6) * 0.96) - 5.5, px.polygon(X, Y, px.curve([(8, 1), (8.2, 6), (13.3, 8.6), (13.2, 13)], 12) + px.curve([(2.8, 13), (2.7, 8.6), (7.8, 6), (8, 1)], 12)))
+    light = np.exp(-(((X - 5.9) / 1.3) ** 2 + ((Y - 11.2) / 2.3) ** 2)) * 0.62 + np.exp(-(((X - 9.8) / 2.6) ** 2 + ((Y - 15.6) / 1.4) ** 2)) * 0.22
+    value = 0.50 - 0.10 * (X - 8) / 5 - 0.05 * (Y - 10) / 8 + light - 0.26 * smooth(-1.6, 0, d)
+    return ring(still(ramp(BLOOD, np.clip(value, 0, 1)), smooth(0.12, -0.12, d), k), k)
+
+
+def thread(k, w, h):
+    """A thin line of light, white for tinting: the balance of an enemy that wears down."""
+    X, Y = grid_of(w, h, k)
+    v = (Y - h / 2) / (h / 2)
+    return still(np.ones((*X.shape, 3)) * (0.55 + 0.45 * np.exp(-(v / 0.5) ** 2))[..., None], smooth(1.02, 0.7, np.abs(v)) * np.ones(X.shape), k)
+
+
+def thread_back(k, w, h):
+    X, Y = grid_of(w, h, k)
+    d = px.box(X, Y, 0.4, 0.4, w - 0.4, h - 0.4, 0.8)
+    return still(np.full((*X.shape, 3), 0.006), smooth(0.3, -0.3, d) * 0.86, k)
+
+
 # --- bosses and enemies ---------------------------------------------------------------------------------------------
 
 FOES = {"foe": (40, 4), "elite": (64, 5)}
@@ -1030,8 +1072,8 @@ def jobs():
            "mana_back": (mana_back,), "mana_glass": (glass, rw, rh, 17, (0.75, 0.88, 1.0)), "fury_back": (blade,), "resolve_back": (resolve_back,), "energy_back": (energy_back,),
            "price_mark": (price_mark, False), "price_short": (price_mark, True), "stone_dead": (stone,), "stone_glow": (stone_glow,), "stone_flare": (stone_flare,),
            "flask_back": (flask_back,), "flask_front": (flask_front,), "flask_empty": (flask_front, True),
-           "oath_mount": (sculpted, "Oath"), "oath_mount_broken": (sculpted, "Oath", True), "oath_cracks": (oath_cracks,), "oath_glow": (oath_glow,), "ember": (ember, False), "ember_core": (ember, True),
-           "scroll": (scroll,), "scroll_rod": (scroll_rod,), "smear": (smear,), "strap": (strap,), "strap_stone": (strap_stone,), "splat": (splat,),
+           "stamina_back": (stamina_back,), "stamina_frame": (stamina_frame,), "blood_drop": (blood_drop,),
+           "posture_back": (thread_back, 68, 4), "posture": (thread, 64, 2), "boss_posture_back": (thread_back, BOSS_LONG, 5), "boss_posture": (thread, BOSS_LONG, 3), "smear": (smear,), "strap": (strap,), "strap_stone": (strap_stone,), "splat": (splat,),
            "boss_back": (boss_back,), "boss_rail": (sculpted, "BossRail"), "boss_left": (sculpted, "BossCaps", False, 0, half), "boss_right": (sculpted, "BossCaps", False, half, 2 * half),
            "boss_crest": (sculpted, "BossCrest"), "boss_glass": (glass, BOSS_LONG, BOSS_HIGH, 19)}
     out |= {"clock": (sculpted, "Clock"), "flourish": (sculpted, "Flourish"), "lock": (sculpted, "Lock"), "brazier": (sculpted, "Brazier"), "moment_glow": (moment_glow,), "fuse_back": (fuse_back,),
@@ -1051,14 +1093,13 @@ def jobs():
         fw, fh = FOES[name]
         out[f"{name}_frame"], out[f"{name}_back"] = (foe_frame, name), (foe_back, name)
         out[f"{name}_fill"], out[f"{name}_trail"] = (liquid, fw, fh, BLOOD, 0.2, 5, 1, 0, 0.14), (liquid, fw, fh, TRAIL, 0.2, 6, 1, 0, 0.1)
-    for name, colour in oaths().items():
-        out[f"oath_{name}"], out[f"oath_{name}_broken"] = (oath_seal, name, colour), (oath_seal, name, colour, True)
     for i in range(5):
-        out[f"shard_{i}"], out[f"drop_{i}"], out[f"wax_{i}"] = (shard, i), (drop, i), (wax_shard, i)
+        out[f"drop_{i}"], out[f"wax_{i}"] = (drop, i), (wax_shard, i)
     for f in range(FRAMES):
         t = f / FRAMES
         out[f"health_fill_{f}"] = (liquid, w, h, BLOOD, t, 21, 1.0, 9)
         out[f"health_front_{f}"] = (lip, h, BLOOD, t, 1)
+        out[f"stamina_fill_{f}"] = (liquid, STAMINA[2], STAMINA[3], LIFE, t, 41, 1.0, 5, 0.10)
         out[f"xp_fill_{f}"] = (xp_fill, t)
         out[f"mana_fill_{f}"] = (mana_fill, t)
         out[f"mana_front_{f}"] = (lip, rh, MANA, t, 2)

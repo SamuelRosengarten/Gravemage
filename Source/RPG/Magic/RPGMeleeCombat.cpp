@@ -4,6 +4,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Crafting/RPGWandFX.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
@@ -208,7 +209,7 @@ namespace RPGMeleeCombat
 		const FRotator Rotation = Player.GetActorRotation();
 		for (int32 Attempt = 0; Attempt < LandingAttempts; ++Attempt)
 		{
-			const FVector Spot = FMath::Lerp(Landing, Start, static_cast<double>(Attempt) / LandingAttempts);
+			const FVector Spot = RPGTerrain::Stand(Player, FVector2D(FMath::Lerp(Landing, Start, static_cast<double>(Attempt) / LandingAttempts)));
 			// Never into the river or the abyss.
 			if ((!Events || Events->HasFloor(Spot)) && Player.TeleportTo(Spot, Rotation))
 			{
@@ -289,7 +290,7 @@ namespace RPGMeleeCombat
 	/** One blow on the ground and its wave. */
 	static void Strike(const FRPGSpellCast& Spell, UWorld* World, const FVector& Ground, const FVector& Direction, float DamageScale)
 	{
-		const FVector Foot(Ground.X, Ground.Y, 0.0);
+		const FVector Foot = RPGTerrain::Drop(World, FVector(Ground.X, Ground.Y, 0.0));
 		RPGSpellCombat::RememberLook(Spell, World);
 		if (Spell.Row.Execute > 0.f)
 		{
@@ -503,7 +504,7 @@ namespace RPGMeleeCombat
 				Child.Row.Radius *= LooseReach;
 				if (ARPGSpellFXManager* FX = ARPGSpellFXManager::Get(World))
 				{
-					FX->Telegraph(FVector(Ground.X, Ground.Y, 0.0), Child.Row.Radius, Child.Row.Color, LooseLeapDelay);
+					FX->Telegraph(RPGTerrain::Drop(World, FVector(Ground.X, Ground.Y, 0.0)), Child.Row.Radius, Child.Row.Color, LooseLeapDelay);
 				}
 				After(World, LooseLeapDelay, [Child, Ground, Forward](UWorld* Living) { Strike(Child, Living, Ground, Forward, 1.f); });
 			}

@@ -1,0 +1,14 @@
+# The save of a Mage from 0.8 with a wand that was merged too often, copied into Saved_Test/SaveGames just before, see oldsave. Every weapon
+# is still there, brought under the rules of docs/POWER.md, and what it lost is marrow. The player is told once.
+1 rpg.Class Mage
+4 rpg.Blood
+4.5 shot showui filename="@OUT@/1-world.png"
+6 rpg.Forge open
+7 rpg.Forge say
+8.5 shot showui filename="@OUT@/2-forge.png"
+9 rpg.Forge socket 0
+10 shot showui filename="@OUT@/3-weapons.png"
+10.5 rpg.Forge close
+11.5 rpg.Key I
+14 shot showui filename="@OUT@/4-bag.png"
+15 quit

@@ -1,0 +1,58 @@
+# Stamina, commitment and the roll. Every line that proves something begins with "Combat:". The log must say, in this order:
+#   blow 1 of 3, 2 of 3, 3 of 3, then   no strike, N stamina   for the press while exhausted
+#   no roll, N stamina                  right after it
+#   roll 1, untouchable for 0.28 s, open for 0.20 s, 400 cm, then roll 2 with 0.20 and 0.28, and roll 3 with 0.13 and 0.36
+#   a blow is buffered for ...          the press at 20.15, and then the dash strike: RunningCut comes out of the roll, never sooner than 0.28 s after it
+#   blow 1 of 3 at 24, and the roll that is pressed while it falls comes only after it was carried through: look at the times of the log
+#   perfect dodge                       of Console at 27.55
+# The second strike at 29 is wound up when the roll comes: no hit of the world by it, and the next blow is 1 of 3 or the dash strike.
+0 fresh
+0.5 rpg.Zone Courtyard
+3.5 rpg.Class Warrior
+4.0 rpg.CombatTrace 1
+4.5 rpg.Kill Enemies
+4.6 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+# Held until nothing is left
+5.0 Input.+key LeftMouseButton 1
+9.5 Input.-key LeftMouseButton
+9.55 Input.+key LeftMouseButton 1
+9.6 Input.-key LeftMouseButton
+9.65 Input.+key SpaceBar 1
+9.7 Input.-key SpaceBar
+9.8 shot showui filename="@OUT@/1-exhausted.png"
+# Three in a row, with the bar full again
+14.0 Input.+key W 1
+14.1 Input.+key SpaceBar 1
+14.15 Input.-key SpaceBar
+14.25 shot showui filename="@OUT@/2-roll.png"
+14.62 Input.+key SpaceBar 1
+14.67 Input.-key SpaceBar
+15.15 Input.+key SpaceBar 1
+15.2 Input.-key SpaceBar
+15.6 Input.-key W
+# A strike out of a roll, pressed while it still protects
+18.5 rpg.Teleport 30 1300
+20.0 Input.+key SpaceBar 1
+20.05 Input.-key SpaceBar
+20.15 Input.+key LeftMouseButton 1
+20.2 Input.-key LeftMouseButton
+# A roll that is pressed a moment before the blow is over
+24.0 Input.+key LeftMouseButton 1
+24.05 Input.-key LeftMouseButton
+24.3 Input.+key SpaceBar 1
+24.35 Input.-key SpaceBar
+# Struck at the beginning of a roll
+27.5 Input.+key SpaceBar 1
+27.52 Input.-key SpaceBar
+27.55 rpg.Health 60
+# A strike that is only wound up is dropped by the roll
+29.0 rpg.TimeScale 0.2
+29.1 Input.+key LeftMouseButton 1
+29.2 Input.-key LeftMouseButton
+29.4 Input.+key SpaceBar 1
+29.5 Input.-key SpaceBar
+31.0 shot showui filename="@OUT@/3-dropped.png"
+31.5 rpg.TimeScale 1
+32 rpg.Class Mage
+33 quit

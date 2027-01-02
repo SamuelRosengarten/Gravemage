@@ -2,6 +2,7 @@
 
 #include "Components/SceneComponent.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Crafting/RPGWeaponModel.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -51,7 +52,7 @@ ARPGSpellShelter* ARPGSpellShelter::Open(UWorld* World, const FRPGSpellCast& InS
 
 	FActorSpawnParameters Parameters;
 	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ARPGSpellShelter* Shelter = World->SpawnActor<ARPGSpellShelter>(FVector(Location.X, Location.Y, 0.0), FRotator::ZeroRotator, Parameters);
+	ARPGSpellShelter* Shelter = World->SpawnActor<ARPGSpellShelter>(RPGTerrain::Drop(World, FVector(Location.X, Location.Y, 0.0)), FRotator::ZeroRotator, Parameters);
 	if (Shelter)
 	{
 		Shelter->bLoose = bSecondary;

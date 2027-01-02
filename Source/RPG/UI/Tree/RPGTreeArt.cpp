@@ -102,8 +102,12 @@ FString RPGTreeArt::GetStatName(ERPGStat Stat)
 	case ERPGStat::AreaSize: return LOCTEXT("AreaSize", "Size of attacks").ToString();
 	case ERPGStat::SummonPower: return LOCTEXT("SummonPower", "Servant strength").ToString();
 	case ERPGStat::AfflictionPower: return LOCTEXT("AfflictionPower", "Bleed, burn, poison").ToString();
-	case ERPGStat::PotionPower: return LOCTEXT("PotionPower", "Potion strength").ToString();
+	case ERPGStat::PotionPower: return LOCTEXT("PotionPower", "Strength of the flasks").ToString();
 	case ERPGStat::HealthRegen: return LOCTEXT("HealthRegen", "Health per second").ToString();
+	case ERPGStat::MaxStamina: return LOCTEXT("MaxStamina", "Stamina").ToString();
+	case ERPGStat::StaminaRegen: return LOCTEXT("StaminaRegen", "Stamina comes back faster").ToString();
+	case ERPGStat::PostureDamage: return LOCTEXT("PostureDamage", "Harm to enemy posture").ToString();
+	case ERPGStat::Poise: return LOCTEXT("Poise", "Your own posture").ToString();
 	default: return FString();
 	}
 }

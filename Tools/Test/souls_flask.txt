@@ -1,0 +1,46 @@
+# The two flasks. The log must say, in this order:
+#   Flask: a sip of life begins, 0.90 s     and   swallowed, 2 of 3 left, life 95%   nine tenths of a second later
+#   Flask: a sip of life begins             at 11, and no "swallowed" after it: the roll breaks it off and nothing is lost
+#   Flask: swallowed, 1 of 3 left, then 0 of 3 left, and no sip at 22: the screen says that the flask is empty
+#   Flask: a sip of the pool begins         and   swallowed, 1 of 2 left
+#   rpg.GiveItem: HealthPotionSmall, 0 did not fit   the potions fill the flask, and what is too much is gold
+#   Flask: filled, 3 and 2 sips             at the camp, then after the fourth chest the screen shows 4 sips of life
+# Picture 1 shows the walk while drinking, 3 the flask after the chests. No potion may lie on the ground or in the bag.
+0 fresh
+1 rpg.Peace 1
+2 rpg.CombatTrace 1
+6 rpg.Teleport 20 900
+7 rpg.Health 50
+7.5 Input.+key W 1
+7.6 Input.+key H 1
+7.65 Input.-key H
+8.0 shot showui filename="@OUT@/1-drinks.png"
+9.0 Input.-key W
+10.5 rpg.Health 50
+11.0 Input.+key H 1
+11.05 Input.-key H
+11.4 Input.+key SpaceBar 1
+11.45 Input.-key SpaceBar
+14.0 Input.+key H 1
+14.05 Input.-key H
+18.0 rpg.Health 50
+18.5 Input.+key H 1
+18.55 Input.-key H
+21.5 rpg.Health 50
+22.0 Input.+key H 1
+22.05 Input.-key H
+22.2 shot showui filename="@OUT@/2-empty.png"
+23.0 rpg.Mana 20
+23.1 Input.+key G 1
+23.15 Input.-key G
+25.0 rpg.GiveItem HealthPotionSmall 5
+# The camp, which is a fire that still has to be lit
+26.0 rpg.Teleport 20 200
+28.0 rpg.Teleport -300 1200
+29.5 rpg.Teleport 3100 7200
+31.5 rpg.Teleport 6900 8300
+33.5 rpg.Teleport -1600 900
+35.5 shot showui filename="@OUT@/3-four-chests.png"
+36 rpg.Key I
+37.5 shot showui filename="@OUT@/4-bag.png"
+38 quit

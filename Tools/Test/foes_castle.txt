@@ -1,0 +1,38 @@
+# The garrison. The log must say, each with "Combat:":
+#   OathVeteran takes it on the shield, N% of its posture left       from 8.5 on, and then OathVeteran is broken and kneels
+#   OathVeteran begins Chop, Bash, Hew (0.40 s held), ShieldRush
+#   OathCaptain begins Sweep, BackSweep, LastWord, Verdict (0.55 s held), Horn and "calls the others with Horn", NoRespite
+#   GraveArcher begins Arrow, HeldArrow (0.60 s held), Knife, makes the step Away, begins ThirstyArrow
+#   SpoolPuppet begins Jerk, Needle, Needles, CutStrings
+# At 38 the player drinks beside the captain: OathCaptain begins NoRespite within half a second.
+# Pictures: 1 sparks on the shield, 2 the captain's raised blade, 3 the archer's bow, 4 the puppet.
+0 fresh
+0.5 rpg.Class Warrior
+1.6 rpg.Peace 1
+2 rpg.Zone Courtyard
+5 rpg.CombatTrace 1
+5.1 rpg.God
+5.2 rpg.Steady 1
+5.5 rpg.Kill Enemies
+5.7 rpg.Teleport 30 1300
+5.9 Input.+key Gamepad_RightY 1
+6.2 rpg.Spawn OathVeteran 1 190
+7.5 Input.+key LeftMouseButton 1
+9 shot showui filename="@OUT@/1-shield.png"
+13 Input.-key LeftMouseButton
+13.4 rpg.Attack OathVeteran
+19.5 rpg.Kill Enemies
+19.8 rpg.Spawn OathCaptain 1 260
+20 rpg.Attack OathCaptain
+24.9 shot showui filename="@OUT@/2-captain.png"
+28.5 rpg.Kill Enemies
+28.8 rpg.Spawn GraveArcher 1 420
+28.9 rpg.Spawn SpoolPuppet 1 220
+29 rpg.Attack All
+29.8 shot showui filename="@OUT@/3-archer.png"
+33 shot showui filename="@OUT@/4-puppet.png"
+36 rpg.Kill Enemies
+36.3 rpg.Spawn OathCaptain 1 330
+38 Input.+key H 1
+38.05 Input.-key H
+42 quit

@@ -47,8 +47,15 @@ public:
 	/** Where to walk in a straight line to get from one point to the other: the way through to the next floor, or To itself. */
 	FVector GetWaypoint(const FVector& From, const FVector& To) const;
 
-	/** Only a few regular enemies attack at the same time, so that a crowd stays readable. */
-	bool HasFreeAttackSlot() const;
+	/** Two strike at the same time and one may shoot. All others wait for their turn. Whoever asks does not count. */
+	bool MayStrike(const ARPGEnemyCharacter& Who, bool bShot) const;
+	/**
+	 * Which way to walk around the player while waiting: 1 is counterclockwise seen from above, -1 the other way, 0 as it likes. Away from the next
+	 * one of its own, so that they stand on all sides, and otherwise into the way on which the player is going.
+	 */
+	float GetWayAround(const ARPGEnemyCharacter& Who, const AActor& Player) const;
+	/** Everybody within Radius who hears Caller wakes up, and need not wait for the next attack. */
+	void Rally(const ARPGEnemyCharacter& Caller, float Radius);
 
 	/** Whoever holds the player reports it. Nobody else begins an attack meanwhile, and nobody takes hold again for a while. */
 	void ReportHold(float Seconds);

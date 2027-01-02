@@ -1,34 +1,66 @@
 [
  { "Family": "Greatsword",
   "Blows": [
-   {"Name": "Sweep", "Action": "Swing1", "Kind": "Cut", "Weight": "Medium", "Time": 0.68, "WindUp": 0.15, "Damage": 1.0, "Reach": 235, "Arc": 150, "Knockback": 460, "Step": 110},
-   {"Name": "BackSweep", "Action": "Swing2", "Kind": "Cut", "Weight": "Heavy", "Time": 0.76, "WindUp": 0.17, "Damage": 1.12, "Reach": 255, "Arc": 190, "Knockback": 760, "Step": 90},
-   {"Name": "Earthsplitter", "Action": "Finisher", "Shape": "Slam", "Kind": "Slam", "Weight": "Finisher", "Death": "Crushed", "Time": 1.0, "WindUp": 0.3, "Damage": 1.7, "Reach": 130, "Radius": 150, "Knockback": 1150, "Step": 70, "Split": 430, "SplitDamage": 0.5}
+   {"Name": "Sweep", "Action": "Swing1", "Kind": "Cut", "Weight": "Medium", "Time": 0.68, "WindUp": 0.15, "Stamina": 24, "Damage": 1.0, "Reach": 235, "Arc": 150, "Knockback": 460, "Step": 110},
+   {"Name": "BackSweep", "Action": "Swing2", "Kind": "Cut", "Weight": "Heavy", "Time": 0.76, "WindUp": 0.17, "Stamina": 28, "Damage": 1.12, "Reach": 255, "Arc": 190, "Knockback": 760, "Step": 90},
+   {"Name": "Earthsplitter", "Action": "Finisher", "Shape": "Slam", "Kind": "Slam", "Weight": "Finisher", "Death": "Crushed", "Time": 1.0, "WindUp": 0.3, "Stamina": 35, "Damage": 1.7, "Reach": 130, "Radius": 150, "Knockback": 1150, "Step": 70, "Split": 430, "SplitDamage": 0.5}
   ],
-  "DashStrike": {"Name": "RunningCut", "Action": "DashStrike", "Kind": "Cut", "Weight": "Heavy", "Death": "Halves", "Time": 0.74, "WindUp": 0.1, "Damage": 1.15, "Reach": 260, "Arc": 210, "Knockback": 900, "Step": 160}
+  "DashStrike": {"Name": "RunningCut", "Action": "DashStrike", "Kind": "Cut", "Weight": "Heavy", "Death": "Halves", "Time": 0.74, "WindUp": 0.1, "Stamina": 22, "Damage": 1.15, "Reach": 260, "Arc": 210, "Knockback": 900, "Step": 160}
  },
  { "Family": "SwordShield",
   "Blows": [
-   {"Name": "Cut", "Action": "Swing1", "Kind": "Cut", "Weight": "Medium", "Time": 0.46, "WindUp": 0.08, "Damage": 1.0, "Reach": 190, "Arc": 120, "Knockback": 220, "Step": 90},
-   {"Name": "ShieldBash", "Action": "Swing2", "Kind": "Bash", "Weight": "Heavy", "Time": 0.5, "WindUp": 0.1, "Damage": 0.5, "bCritical": true, "Reach": 160, "Arc": 95, "Knockback": 820, "Step": 140},
-   {"Name": "Stab", "Action": "Finisher", "Kind": "Stab", "Weight": "Finisher", "Death": "Head", "Time": 0.64, "WindUp": 0.16, "Damage": 1.5, "Reach": 265, "Arc": 32, "Knockback": 420, "Step": 130}
+   {"Name": "Cut", "Action": "Swing1", "Kind": "Cut", "Weight": "Medium", "Time": 0.46, "WindUp": 0.08, "Stamina": 16, "Damage": 1.0, "Reach": 190, "Arc": 120, "Knockback": 220, "Step": 90},
+   {"Name": "ShieldBash", "Action": "Swing2", "Kind": "Bash", "Weight": "Heavy", "Time": 0.5, "WindUp": 0.1, "Stamina": 20, "Damage": 0.5, "bCritical": true, "Reach": 160, "Arc": 95, "Knockback": 820, "Step": 140},
+   {"Name": "Stab", "Action": "Finisher", "Kind": "Stab", "Weight": "Finisher", "Death": "Head", "Time": 0.64, "WindUp": 0.16, "Stamina": 24, "Damage": 1.5, "Reach": 265, "Arc": 32, "Knockback": 420, "Step": 130}
   ],
-  "DashStrike": {"Name": "ShieldCharge", "Action": "DashStrike", "Shape": "Lunge", "Kind": "Bash", "Weight": "Heavy", "Death": "Crushed", "Time": 0.62, "WindUp": 0.04, "Damage": 0.65, "bCritical": true, "Reach": 270, "Radius": 85, "Speed": 2300, "Knockback": 1250}
+  "DashStrike": {"Name": "ShieldCharge", "Action": "DashStrike", "Shape": "Lunge", "Kind": "Bash", "Weight": "Heavy", "Death": "Crushed", "Time": 0.62, "WindUp": 0.04, "Stamina": 18, "Damage": 0.65, "bCritical": true, "Reach": 270, "Radius": 85, "Speed": 2300, "Knockback": 1250}
  },
  { "Family": "Dagger",
   "Blows": [
-   {"Name": "TwoCuts", "Action": "Swing1", "Kind": "Cut", "Weight": "Light", "Time": 0.36, "WindUp": 0.04, "Damage": 1.02, "Hits": 2, "HitInterval": 0.08, "Reach": 160, "Arc": 105, "Knockback": 90, "Step": 120},
-   {"Name": "CrossCut", "Action": "Swing2", "Kind": "Cut", "Weight": "Light", "Time": 0.42, "WindUp": 0.06, "Damage": 1.25, "Hits": 2, "HitInterval": 0.06, "Reach": 175, "Arc": 135, "Knockback": 110, "Step": 120},
-   {"Name": "SlipThrough", "Action": "Finisher", "Shape": "Lunge", "Kind": "Stab", "Weight": "Finisher", "Death": "Head", "Time": 0.62, "WindUp": 0.1, "Damage": 3.65, "Reach": 330, "Radius": 70, "Speed": 3300, "Knockback": 70, "bThrough": true}
+   {"Name": "TwoCuts", "Action": "Swing1", "Kind": "Cut", "Weight": "Light", "Time": 0.36, "WindUp": 0.04, "Stamina": 12, "Damage": 1.02, "Hits": 2, "HitInterval": 0.08, "Reach": 160, "Arc": 105, "Knockback": 90, "Step": 120},
+   {"Name": "CrossCut", "Action": "Swing2", "Kind": "Cut", "Weight": "Light", "Time": 0.42, "WindUp": 0.06, "Stamina": 14, "Damage": 1.25, "Hits": 2, "HitInterval": 0.06, "Reach": 175, "Arc": 135, "Knockback": 110, "Step": 120},
+   {"Name": "SlipThrough", "Action": "Finisher", "Shape": "Lunge", "Kind": "Stab", "Weight": "Finisher", "Death": "Head", "Time": 0.62, "WindUp": 0.1, "Stamina": 20, "Damage": 3.65, "Reach": 330, "Radius": 70, "Speed": 3300, "Knockback": 70, "bThrough": true}
   ],
-  "DashStrike": {"Name": "Pirouette", "Action": "DashStrike", "Kind": "Spin", "Weight": "Medium", "Death": "Halves", "Time": 0.5, "WindUp": 0.03, "Damage": 1.5, "Hits": 2, "HitInterval": 0.09, "Reach": 185, "Arc": 360, "Knockback": 160, "Step": 60}
+  "DashStrike": {"Name": "Pirouette", "Action": "DashStrike", "Kind": "Spin", "Weight": "Medium", "Death": "Halves", "Time": 0.5, "WindUp": 0.03, "Stamina": 14, "Damage": 1.5, "Hits": 2, "HitInterval": 0.09, "Reach": 185, "Arc": 360, "Knockback": 160, "Step": 60}
  },
  { "Family": "Wand",
   "Blows": [
-   {"Name": "QuickBolt", "Action": "Swing1", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Light", "Time": 0.22, "WindUp": 0.0, "Damage": 0.85, "Radius": 42, "Speed": 3000, "Knockback": 160},
-   {"Name": "SecondBolt", "Action": "Swing2", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Light", "Time": 0.24, "WindUp": 0.0, "Damage": 0.85, "Radius": 42, "Speed": 3000, "Knockback": 160},
-   {"Name": "Burst", "Action": "Finisher", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Finisher", "Death": "Halves", "Time": 0.46, "WindUp": 0.12, "Damage": 1.6, "Radius": 115, "Speed": 2300, "Knockback": 620}
+   {"Name": "QuickBolt", "Action": "Swing1", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Light", "Time": 0.34, "WindUp": 0.0, "Stamina": 12, "Damage": 1.31, "Radius": 42, "Speed": 3000, "Knockback": 160},
+   {"Name": "SecondBolt", "Action": "Swing2", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Light", "Time": 0.36, "WindUp": 0.0, "Stamina": 12, "Damage": 1.28, "Radius": 42, "Speed": 3000, "Knockback": 160},
+   {"Name": "Burst", "Action": "Finisher", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Finisher", "Death": "Halves", "Time": 0.66, "WindUp": 0.12, "Stamina": 20, "Damage": 2.3, "Radius": 115, "Speed": 2300, "Knockback": 620}
   ],
-  "DashStrike": {"Name": "Recoil", "Action": "DashStrike", "Shape": "Nova", "Kind": "Bolt", "Weight": "Heavy", "Time": 0.5, "WindUp": 0.0, "Damage": 1.45, "Radius": 230, "Knockback": 850}
+  "DashStrike": {"Name": "Recoil", "Action": "DashStrike", "Shape": "Nova", "Kind": "Bolt", "Weight": "Heavy", "Time": 0.5, "WindUp": 0.0, "Stamina": 16, "Damage": 1.45, "Radius": 230, "Knockback": 850}
+ },
+ { "Family": "Bell",
+  "Blows": [
+   {"Name": "Toll", "Action": "Swing1", "Shape": "Nova", "Kind": "Bolt", "Weight": "Medium", "Time": 0.74, "WindUp": 0.2, "Stamina": 19, "Damage": 1.0, "Radius": 215, "Knockback": 260},
+   {"Name": "SecondToll", "Action": "Swing2", "Shape": "Nova", "Kind": "Bolt", "Weight": "Medium", "Time": 0.8, "WindUp": 0.24, "Stamina": 22, "Damage": 1.1, "Radius": 265, "Knockback": 340},
+   {"Name": "Knell", "Action": "Finisher", "Shape": "Nova", "Kind": "Slam", "Weight": "Finisher", "Death": "Crushed", "Time": 1.15, "WindUp": 0.42, "Stamina": 33, "Damage": 1.75, "Radius": 345, "Knockback": 820}
+  ],
+  "DashStrike": {"Name": "HandBell", "Action": "DashStrike", "Shape": "Nova", "Kind": "Bolt", "Weight": "Heavy", "Time": 0.66, "WindUp": 0.06, "Stamina": 19, "Damage": 1.2, "Radius": 220, "Knockback": 620}
+ },
+ { "Family": "Scythe",
+  "Blows": [
+   {"Name": "Reap", "Action": "Swing1", "Kind": "Cut", "Weight": "Heavy", "Time": 0.88, "WindUp": 0.25, "Stamina": 27, "Damage": 1.0, "Reach": 285, "Arc": 190, "Knockback": 300, "Step": 90},
+   {"Name": "ReapBack", "Action": "Swing2", "Kind": "Cut", "Weight": "Heavy", "Time": 0.94, "WindUp": 0.28, "Stamina": 30, "Damage": 1.12, "Reach": 300, "Arc": 215, "Knockback": 380, "Step": 80},
+   {"Name": "Gather", "Action": "Finisher", "Kind": "Spin", "Weight": "Finisher", "Death": "Halves", "Time": 1.28, "WindUp": 0.46, "Stamina": 39, "Damage": 1.95, "Reach": 315, "Arc": 360, "Knockback": -620, "Step": 40}
+  ],
+  "DashStrike": {"Name": "Gleaning", "Action": "DashStrike", "Kind": "Cut", "Weight": "Heavy", "Death": "Head", "Time": 0.86, "WindUp": 0.14, "Stamina": 24, "Damage": 1.15, "Reach": 300, "Arc": 240, "Knockback": 420, "Step": 170}
+ },
+ { "Family": "Bow",
+  "Blows": [
+   {"Name": "Loose", "Action": "Swing1", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Medium", "Time": 0.64, "WindUp": 0.3, "Stamina": 15, "Damage": 1.0, "Radius": 26, "Speed": 3200, "Knockback": 180},
+   {"Name": "LooseAgain", "Action": "Swing2", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Medium", "Time": 0.62, "WindUp": 0.28, "Stamina": 15, "Damage": 1.0, "Radius": 26, "Speed": 3200, "Knockback": 180},
+   {"Name": "FullDraw", "Action": "Finisher", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Finisher", "Death": "Head", "Time": 1.14, "WindUp": 0.64, "Stamina": 27, "Damage": 2.1, "Radius": 36, "Speed": 4300, "Knockback": 640}
+  ],
+  "DashStrike": {"Name": "SpringBack", "Action": "DashStrike", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Medium", "Time": 0.7, "WindUp": 0.02, "Stamina": 20, "Damage": 0.45, "Hits": 3, "Radius": 28, "Speed": 2900, "Knockback": 380, "Recoil": 270}
+ },
+ { "Family": "Flask",
+  "Blows": [
+   {"Name": "Vial", "Action": "Swing1", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Light", "Time": 0.7, "WindUp": 0.18, "Stamina": 15, "Damage": 1.0, "Radius": 105, "Speed": 1500, "Knockback": 140},
+   {"Name": "SecondVial", "Action": "Swing2", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Light", "Time": 0.7, "WindUp": 0.18, "Stamina": 15, "Damage": 1.0, "Radius": 105, "Speed": 1500, "Knockback": 140},
+   {"Name": "Demijohn", "Action": "Finisher", "Shape": "Projectile", "Kind": "Bolt", "Weight": "Finisher", "Death": "Crushed", "Time": 1.1, "WindUp": 0.38, "Stamina": 27, "Damage": 1.8, "Radius": 180, "Speed": 1350, "Knockback": 560}
+  ],
+  "DashStrike": {"Name": "Spill", "Action": "DashStrike", "Shape": "Nova", "Kind": "Bolt", "Weight": "Medium", "Time": 0.6, "WindUp": 0.04, "Stamina": 16, "Damage": 1.0, "Radius": 190, "Knockback": 420}
  }
 ]

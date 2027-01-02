@@ -17,6 +17,7 @@
 namespace RPGEnemyHazardTuning
 {
 	constexpr float FallTime = 0.5f;
+	constexpr float ClodInterval = 0.09f;
 	constexpr float FallHeight = 1500.f;
 	constexpr float RiseTime = 0.08f;
 	constexpr float HoldTime = 0.35f;
@@ -243,6 +244,28 @@ ARPGEnemyHazard* ARPGEnemyHazard::SpawnFlood(UWorld* World, const FRPGEnemyAttac
 	return Hazard;
 }
 
+ARPGEnemyHazard* ARPGEnemyHazard::SpawnBed(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location, float InRadius, float InDelay, float Seconds)
+{
+	ARPGEnemyHazard* Hazard = SpawnCircle(World, ERPGEnemyHazardStyle::Bed, InAttack, Location, InRadius, InDelay);
+	if (Hazard)
+	{
+		Hazard->StayTime = Seconds;
+		Hazard->BreakGround();
+	}
+	return Hazard;
+}
+
+void ARPGEnemyHazard::Hush()
+{
+	Telegraph->ShowNothing(Delay - Elapsed);
+}
+
+void ARPGEnemyHazard::BreakGround()
+{
+	bBreaksGround = true;
+	Telegraph->SetEarthen();
+}
+
 void ARPGEnemyHazard::Stand(float Seconds)
 {
 	bStands = true;
@@ -277,6 +300,10 @@ void ARPGEnemyHazard::Tick(float DeltaSeconds)
 	else if (Style == ERPGEnemyHazardStyle::Web)
 	{
 		TickWeb();
+	}
+	else if (Style == ERPGEnemyHazardStyle::Bed)
+	{
+		TickBed(DeltaSeconds);
 	}
 	else if (Style == ERPGEnemyHazardStyle::Flood)
 	{
@@ -936,6 +963,17 @@ void ARPGEnemyHazard::TickCircle()
 {
 	namespace Tuning = RPGEnemyHazardTuning;
 
+	if (bBreaksGround && !bStruck && Elapsed >= NextClod)
+	{
+		NextClod = Elapsed + Tuning::ClodInterval;
+		if (ARPGFXField* Field = GetArt())
+		{
+			// Thicker and thicker until it is out.
+			const FVector Spot = GetActorLocation() + FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * Radius * FMath::Sqrt(FMath::FRand());
+			RPGFX::Debris(*Field, Spot, 2 + FMath::RoundToInt32(3.f * Elapsed / FMath::Max(0.1f, Delay)), 330.f, 14.f, ERPGFXRamp::Rock);
+			RPGFX::Smoke(*Field, Spot + FVector(0.f, 0.f, 12.f), Radius * 0.35f, 1, ERPGFXRamp::Smoke, 0.5f);
+		}
+	}
 	if (Style == ERPGEnemyHazardStyle::Thrown && !bStruck)
 	{
 		TickThrown();
@@ -1092,6 +1130,72 @@ void ARPGEnemyHazard::TickThorns(float DeltaSeconds)
 		const FVector Direction = FRotator(0.f, FMath::Fmod(137.508f * Sprouts++, 360.f), 0.f).Vector();
 		RPGFX::Sprout(*Field, ERPGFXSheet::Roots, GetActorLocation() + Direction * (Radius + FMath::FRandRange(70.f, 150.f)),
 			FMath::FRandRange(180.f, 250.f), ERPGFXRamp::Bark, RPGFX::GetHostileRamp(Attack.Element), 0.f, 2.4f);
+	}
+}
+
+void ARPGEnemyHazard::TickBed(float DeltaSeconds)
+{
+	namespace Tuning = RPGEnemyHazardTuning;
+
+	if (Elapsed >= Delay + StayTime)
+	{
+		Destroy();
+		return;
+	}
+	const bool bGrown = Elapsed >= Delay;
+	if (bGrown)
+	{
+		const FRPGEnemyTarget Target = RPGEnemyCombat::FindTarget(this);
+		const FVector Away = Target.Pawn ? Target.Pawn->GetActorLocation() - GetActorLocation() : FVector::ZeroVector;
+		const bool bInside = Target.IsValidTarget() && Away.Size2D() < Radius * 0.9f;
+		// The first bite comes late enough to roll out again.
+		TimeOutside = bInside ? TimeOutside + DeltaSeconds : 0.f;
+		if (TimeOutside >= Tuning::ThornBite)
+		{
+			TimeOutside = 0.f;
+			RPGEnemyCombat::HitTarget(Target, Attack, Away);
+		}
+	}
+	ARPGFXField* Field = GetArt();
+	if (!Field)
+	{
+		return;
+	}
+	if (bGrown && !bStruck)
+	{
+		bStruck = true;
+		RPGFX::Eruption(*Field, GetActorLocation(), Radius, Attack.Element, 1.f);
+		// Its edge stays readable, in the colour of earth.
+		FRPGFXSprite Edge;
+		Edge.Sheet = ERPGFXSheet::Telegraph;
+		Edge.SetFrames(static_cast<int32>(ERPGFXMark::Circle), 1);
+		Edge.SetRamps(ERPGFXRamp::Bark, ERPGFXRamp::Bark);
+		Edge.SetSize(Radius * 2.f);
+		Edge.ProgressStart = Edge.ProgressEnd = 0.999f;
+		Edge.bFlat = true;
+		Edge.Lifetime = 0.f;
+		Edge.FadeIn = 0.2f;
+		Edge.Glow = 0.5f;
+		Edge.Cover = 0.7f;
+		Edge.Importance = ERPGFXImportance::Key;
+		Edge.Follow = Root.Get();
+		Front = Field->Spawn(Edge);
+	}
+	if (Elapsed < NextFlames)
+	{
+		return;
+	}
+	// Every thorn is renewed a little before it fades. The golden angle spreads them.
+	NextFlames = Elapsed + (bGrown ? 0.34f : Tuning::ClodInterval);
+	const float Out = Radius * (0.25f + 0.65f * FMath::Frac(0.618f * Sprouts));
+	const FVector Spot = GetActorLocation() + FRotator(0.f, FMath::Fmod(137.508f * Sprouts++, 360.f), 0.f).Vector() * Out;
+	if (bGrown)
+	{
+		RPGFX::Sprout(*Field, ERPGFXSheet::Roots, Spot, FMath::FRandRange(90.f, 140.f), ERPGFXRamp::Bark, RPGFX::GetHostileRamp(Attack.Element), 0.f, 2.8f);
+	}
+	else
+	{
+		RPGFX::Debris(*Field, Spot, 3, 330.f, 14.f, ERPGFXRamp::Rock);
 	}
 }
 

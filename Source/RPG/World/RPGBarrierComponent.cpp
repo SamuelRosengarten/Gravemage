@@ -1,6 +1,7 @@
 #include "World/RPGBarrierComponent.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Math/RandomStream.h"
@@ -56,7 +57,7 @@ void URPGBarrierComponent::Setup(const FBox2D& InArea, int32 InFight, TArray<TOb
 	SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 	SetCanEverAffectNavigation(false);
 	SetBoxExtent(FVector(Half.X, Half.Y, Height * 0.5), false);
-	SetRelativeLocation(FVector(Middle.X, Middle.Y, Height * 0.5 - 50.0));
+	SetRelativeLocation(FVector(Middle.X, Middle.Y, RPGTerrain::GetZ(this, Middle, 0.0) + Height * 0.5 - 50.0));
 
 	TArray<FTransform> Plants[UE_ARRAY_COUNT(Kinds)];
 	FRandomStream Random(int32(HashCombine(GetTypeHash(Middle.X), GetTypeHash(Middle.Y))));
@@ -69,7 +70,7 @@ void URPGBarrierComponent::Setup(const FBox2D& InArea, int32 InFight, TArray<TOb
 		const FVector2D Cell((Index / Columns + 0.5) / Rows * 2.0 - 1.0, (Index % Columns + 0.5) / Columns * 2.0 - 1.0);
 		const FVector2D Point = Middle + Cell * Half + FVector2D(Random.FRandRange(-14.0, 14.0), Random.FRandRange(-14.0, 14.0));
 		const int32 Kind = Pattern[(Index / Skip) % UE_ARRAY_COUNT(Pattern)];
-		Plants[Kind].Emplace(FRotator(Random.FRandRange(-9.0, 9.0), Random.FRandRange(0.0, 360.0), Random.FRandRange(-9.0, 9.0)), FVector(Point, 0.0),
+		Plants[Kind].Emplace(FRotator(Random.FRandRange(-9.0, 9.0), Random.FRandRange(0.0, 360.0), Random.FRandRange(-9.0, 9.0)), RPGTerrain::Drop(this, FVector(Point, 0.0)),
 			FVector(Random.FRandRange(Kinds[Kind].MinScale, Kinds[Kind].MaxScale)));
 	}
 

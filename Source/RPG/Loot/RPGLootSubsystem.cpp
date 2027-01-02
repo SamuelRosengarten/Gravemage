@@ -6,6 +6,8 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
+#include "Crafting/RPGBond.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -23,14 +25,14 @@ namespace RPGLootPrivate
 	constexpr float GroundMargin = 45.f;
 	constexpr float BodyRadius = 30.f;
 	constexpr float ItemSpacing = 55.f;
-	/** Few drops, each worth a step. Kills between two things to wear, and between two potions. */
+	/** Few drops, each worth a step. Kills between two things to wear. */
 	const FIntPoint WornEvery(22, 32);
-	constexpr int32 PotionEvery = 7;
-	/** Hurt and without a potion */
-	constexpr int32 PotionInNeed = 3;
-	constexpr int32 EnoughPotions = 5;
+
 	/** Chance that somebody with a name on the list of the rich leaves something to wear. */
 	constexpr float RichWorn = 0.35f;
+	/** Kills between two catalysts, and how many of one kind are worth a step. What is more than that is gold. */
+	const FIntPoint CatalystEvery(55, 80);
+	constexpr int32 MostCatalysts = 2;
 	constexpr int32 GoldPile = 25;
 }
 
@@ -94,8 +96,9 @@ void URPGLootSubsystem::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	// Under the red moon every death counts twice.
 	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
 	const int32 Worth = Events ? FMath::Max(1, Events->LootRolls) : 1;
-	KillsSincePotion += Worth;
+
 	KillsSinceWorn += Worth;
+	KillsSinceCatalyst += Worth;
 	DropTable(*Table, Event.Location, Event.KillingBlow.Knockback, Event.bBoss, Worth);
 }
 
@@ -120,8 +123,8 @@ void URPGLootSubsystem::DropTable(const FRPGLootTableRow& Table, const FVector& 
 	const float Luck = GetPlayerLuck();
 	const URPGInventoryComponent* Bag = FindBag();
 	TArray<TPair<FName, float>> Worn;
-	TArray<TPair<FName, float>> Health;
-	TArray<TPair<FName, float>> Mana;
+	TArray<TPair<FName, float>> Catalysts;
+
 	FName GoldId;
 	bool bRich = bFull;
 	for (const FRPGLootEntry& Entry : Table.Entries)
@@ -142,12 +145,24 @@ void URPGLootSubsystem::DropTable(const FRPGLootTableRow& Table, const FVector& 
 			GoldOwed += FMath::FRand() < Entry.Chance ? Count * Worth : 0;
 			break;
 		case ERPGItemType::Material:
+			// The soul of a boss is worth nothing in gold, and there is only one of each.
+			if (Item->GoldValue <= 0)
+			{
+				if (!Bag || !Owns(*Bag, Item->Id))
+				{
+					SpawnItem(Item->Id, 1, Location, Throw);
+				}
+				break;
+			}
+			// What can go into a merge is kept, when it is time for one.
+			if (RPGBond::FindCatalyst(Item->Id) && Bag && Bag->CountItem(Item->Id) < RPGLootPrivate::MostCatalysts)
+			{
+				Catalysts.Emplace(Item->Id, Entry.Chance);
+			}
 			// Nobody wants to pick up a tongue. It is worth what it would have been sold for.
 			GoldOwed += FMath::FRand() < Entry.Chance ? Count * Item->GoldValue : 0;
 			break;
-		case ERPGItemType::Potion:
-			(Item->HealAmount > 0.f ? Health : Mana).Emplace(Item->Id, Entry.Chance);
-			break;
+
 		case ERPGItemType::Hat:
 		case ERPGItemType::Robe:
 		case ERPGItemType::Ring:
@@ -170,15 +185,12 @@ void URPGLootSubsystem::DropTable(const FRPGLootTableRow& Table, const FVector& 
 		}
 		return !Id.IsNone();
 	};
-	// More of them than the player can use in a fight are only litter.
-	const bool bWantsHealth = !Bag || Bag->CountPotions(true) < RPGLootPrivate::EnoughPotions;
-	const bool bWantsMana = !Bag || Bag->CountPotions(false) < RPGLootPrivate::EnoughPotions;
+
 	if (bFull)
 	{
-		// A boss or a chest leaves something to wear, and something for the road.
+		// A boss or a chest leaves something to wear.
 		KillsSinceWorn = Drop(Worn) ? 0 : KillsSinceWorn;
-		Drop(Health);
-		Drop(Mana);
+
 	}
 	else if ((bRich && FMath::FRand() < RPGLootPrivate::RichWorn) || KillsSinceWorn >= NextWorn)
 	{
@@ -188,10 +200,12 @@ void URPGLootSubsystem::DropTable(const FRPGLootTableRow& Table, const FVector& 
 			NextWorn = FMath::RandRange(RPGLootPrivate::WornEvery.X, RPGLootPrivate::WornEvery.Y);
 		}
 	}
-	else if ((bWantsHealth || bWantsMana) && (bRich || KillsSincePotion >= (IsInNeed() ? RPGLootPrivate::PotionInNeed : RPGLootPrivate::PotionEvery)))
+
+	// A table without one leaves the waiting to the next. Bosses and chests give no more of them than anybody else.
+	if (Catalysts.Num() > 0 && KillsSinceCatalyst >= NextCatalyst && Drop(Catalysts))
 	{
-		const bool bHealth = bWantsHealth && (!bWantsMana || IsInNeed() || FMath::FRand() < 0.6f);
-		KillsSincePotion = Drop(bHealth ? Health : Mana) ? 0 : KillsSincePotion;
+		KillsSinceCatalyst = 0;
+		NextCatalyst = FMath::RandRange(RPGLootPrivate::CatalystEvery.X, RPGLootPrivate::CatalystEvery.Y);
 	}
 
 	// Gold comes in piles that are worth a step, not in a coin for every corpse.
@@ -224,13 +238,7 @@ bool URPGLootSubsystem::Owns(const URPGInventoryComponent& Bag, FName ItemId)
 	return Bag.GetSlots().ContainsByPredicate([ItemId](const FRPGItemStack& Stack) { return !Stack.IsEmpty() && Stack.ItemId == ItemId; });
 }
 
-bool URPGLootSubsystem::IsInNeed() const
-{
-	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
-	const URPGHealthComponent* Health = URPGHealthComponent::Find(PC ? PC->GetPawn() : nullptr);
-	const URPGInventoryComponent* Bag = FindBag();
-	return Health && Bag && Health->GetHealthFraction() < 0.5f && Bag->CountPotions(true) == 0;
-}
+
 
 FName URPGLootSubsystem::PickWeighted(const TArray<TPair<FName, float>>& From)
 {
@@ -329,7 +337,7 @@ bool URPGLootSubsystem::CanLandAt(const FVector& Point) const
 		}
 	}
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGLootSpace), false);
-	return !GetWorld()->OverlapAnyTestByObjectType(FVector(Point.X, Point.Y, SpawnHeight), FQuat::Identity,
+	return !GetWorld()->OverlapAnyTestByObjectType(FVector(Point.X, Point.Y, RPGTerrain::GetZ(this, FVector2D(Point), 0.0) + SpawnHeight), FQuat::Identity,
 		FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(BodyRadius), Params);
 }
 
@@ -355,7 +363,7 @@ FVector URPGLootSubsystem::ChooseLandingPoint(const FVector& Origin, const FVect
 	constexpr int32 Tries = 16;
 	const float FirstAngle = FMath::FRandRange(0.f, UE_TWO_PI);
 	const FVector Lean = ThrowDirection.GetSafeNormal2D();
-	const FVector Start(Origin.X, Origin.Y, RPGLootPrivate::SpawnHeight);
+	const FVector Start(Origin.X, Origin.Y, RPGTerrain::GetZ(this, FVector2D(Origin), 0.0) + RPGLootPrivate::SpawnHeight);
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(RPGLootLanding), false);
 	for (int32 Try = 0; Try < Tries; ++Try)
 	{
@@ -368,8 +376,7 @@ FVector URPGLootSubsystem::ChooseLandingPoint(const FVector& Origin, const FVect
 		{
 			End = Start + Offset * FMath::Max(0.f, Hit.Time - 0.2f);
 		}
-		// The playable ground is flat at zero.
-		End.Z = 0.f;
+		End = RPGTerrain::Drop(this, FVector(End.X, End.Y, 0.0));
 		// The last tries accept a crowded place.
 		if (CanLandAt(End) && (Try >= Tries / 2 || !IsTaken(End)))
 		{
@@ -411,12 +418,12 @@ FVector URPGLootSubsystem::PullTowardsPlayer(const FVector& Origin) const
 			const FVector Point = Best - Direction * FMath::FRandRange(0.f, FMath::Min(150.f, Reached)) + Side * FMath::FRandRange(-90.f, 90.f);
 			if (CanLandAt(Point) && !IsTaken(Point))
 			{
-				return Point;
+				return RPGTerrain::Drop(this, Point);
 			}
 		}
 		if (!Events || Events->HasFloor(Best))
 		{
-			return Best;
+			return RPGTerrain::Drop(this, Best);
 		}
 	}
 
@@ -436,7 +443,7 @@ FVector URPGLootSubsystem::PullTowardsPlayer(const FVector& Origin) const
 			}
 		}
 	}
-	return Nearest;
+	return RPGTerrain::Drop(this, FVector(Nearest.X, Nearest.Y, 0.0));
 }
 
 void URPGLootSubsystem::SpawnItem(FName ItemId, int32 Count, const FVector& Origin, const FVector& ThrowDirection)
@@ -452,7 +459,7 @@ void URPGLootSubsystem::SpawnItem(FName ItemId, int32 Count, const FVector& Orig
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Params.ObjectFlags |= RF_Transient;
-	const FVector Start(Origin.X, Origin.Y, RPGLootPrivate::SpawnHeight);
+	const FVector Start(Origin.X, Origin.Y, RPGTerrain::GetZ(this, FVector2D(Origin), 0.0) + RPGLootPrivate::SpawnHeight);
 	if (ARPGPickup* Pickup = GetWorld()->SpawnActor<ARPGPickup>(ARPGPickup::StaticClass(), Start, FRotator::ZeroRotator, Params))
 	{
 		Pickup->InitPickup(*Row, Count, ChooseLandingPoint(Origin, ThrowDirection));

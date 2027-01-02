@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGTerrain.h"
 #include "Crafting/RPGWandFX.h"
 #include "Crafting/RPGWeaponModel.h"
 #include "Engine/HitResult.h"
@@ -182,6 +183,9 @@ void ARPGSpellProjectile::BuildVisual()
 		Model = RPGWandFX::AddGore(this, TEXT("SM_Gore_Arm"), RPGSpellProjectileTuning::ArmLength * Scale);
 		FX->AttachProjectile(RootComponent, Spell.Look, BodySize, Model ? ERPGFXBody::Halo : ERPGFXBody::Skull);
 		break;
+	case ERPGSpellBody::Arrow:
+		FX->AttachProjectile(RootComponent, Spell.Look, 30.f * Scale, ERPGFXBody::Arrow);
+		break;
 	case ERPGSpellBody::Sword:
 	case ERPGSpellBody::Shield:
 	case ERPGSpellBody::Knife:
@@ -258,7 +262,7 @@ void ARPGSpellProjectile::TickFlight(float DeltaSeconds)
 		Speed *= FMath::Lerp(1.f, RPGSpellProjectileTuning::TurnSpeed, Progress * Progress);
 	}
 	const float Step = FMath::Max(0.f, FMath::Min(Speed * DeltaSeconds, Remaining));
-	FVector End = Start + Direction * Step;
+	FVector End = RPGTerrain::Follow(this, Start, Start + Direction * Step);
 
 	// On the way back it slips past the props, or it could get stuck behind one.
 	FHitResult Wall;
@@ -471,7 +475,7 @@ void ARPGSpellProjectile::TickFurrow(float DeltaSeconds)
 {
 	const FVector Start = GetActorLocation();
 	const float Step = FMath::Min(Spell.Row.Speed * DeltaSeconds, Spell.Row.Range - Travelled);
-	FVector End = Start + Direction * FMath::Max(0.f, Step);
+	FVector End = RPGTerrain::Follow(this, Start, Start + Direction * FMath::Max(0.f, Step));
 
 	FHitResult Wall;
 	const bool bWall = RPGSpellCombat::SweepWorld(GetWorld(), Start, End, FCollisionShape::MakeSphere(RPGSpellProjectileTuning::WallRadius),
@@ -493,7 +497,7 @@ void ARPGSpellProjectile::TickFurrow(float DeltaSeconds)
 		// Each at its own place, also when one step covers two of them.
 		const FVector Spot = End - Direction * FMath::Max(0.f, Travelled - NextEruption);
 		NextEruption += Spacing;
-		Erupt(FVector(Spot.X, Spot.Y, 0.0));
+		Erupt(RPGTerrain::Drop(this, FVector(Spot.X, Spot.Y, 0.0)));
 	}
 
 	if (bWall || !bGround || Travelled >= Spell.Row.Range - 1.f)

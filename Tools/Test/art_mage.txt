@@ -1,0 +1,105 @@
+# The art of the Mage and its three paths. Written by arts.py. The log must say:
+#   Combat: art, Final Word (AAA), 3 sigils        three strikes and the key
+#   Combat: art, <name of a mixture>, 3 sigils      the candle first, then strikes
+#   ... after MagePlanted the spell goes off later, when somebody steps on it or the key is pressed again
+#   ... after MageWeaver twice within four seconds, after MageInk with 1 sigils and less life
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Mage
+4.00 rpg.CombatTrace 1
+4.10 rpg.XP 3000
+4.30 Input.+key Gamepad_RightY 1
+# MageInk
+4.60 rpg.Art path MageInk
+4.80 rpg.Kill Enemies
+4.90 rpg.Teleport 30 1300
+5.00 rpg.Health 100
+5.05 rpg.Spawn OathVeteran 1 560
+5.65 Input.+key LeftMouseButton 1
+5.95 Input.-key LeftMouseButton
+6.05 shot showui filename="@OUT@/01-ink-sigils.png"
+6.15 Input.+key Q 1
+6.40 Input.-key Q
+6.78 shot showui filename="@OUT@/02-ink-a.png"
+7.08 shot showui filename="@OUT@/03-ink-b.png"
+# None
+8.88 rpg.Art path None
+9.08 rpg.God
+9.13 rpg.Kill Enemies
+9.23 rpg.Teleport 30 1300
+9.33 rpg.Health 100
+9.38 rpg.Spawn OathVeteran 3 420
+9.98 Input.+key LeftMouseButton 1
+11.28 Input.-key LeftMouseButton
+11.38 shot showui filename="@OUT@/04-three-strikes-sigils.png"
+11.48 Input.+key Q 1
+11.73 Input.-key Q
+12.11 shot showui filename="@OUT@/05-three-strikes-a.png"
+12.41 shot showui filename="@OUT@/06-three-strikes-b.png"
+14.21 rpg.GiveWand WandCandle 1
+14.41 rpg.Kill Enemies
+14.51 rpg.Teleport 30 1300
+14.61 rpg.Health 100
+14.66 rpg.Spawn OathVeteran 3 420
+15.26 Input.+key RightMouseButton 1
+15.36 Input.-key RightMouseButton
+16.26 Input.+key LeftMouseButton 1
+17.16 Input.-key LeftMouseButton
+17.26 shot showui filename="@OUT@/07-mixture-sigils.png"
+17.36 Input.+key Q 1
+17.61 Input.-key Q
+17.99 shot showui filename="@OUT@/08-mixture-a.png"
+18.29 shot showui filename="@OUT@/09-mixture-b.png"
+# MagePlanted
+20.09 rpg.Art path MagePlanted
+20.29 rpg.Kill Enemies
+20.39 rpg.Teleport 30 1300
+20.49 rpg.Health 100
+20.54 rpg.Spawn OathVeteran 3 700
+21.14 Input.+key LeftMouseButton 1
+22.44 Input.-key LeftMouseButton
+22.54 shot showui filename="@OUT@/10-planted-sigils.png"
+22.64 Input.+key Q 1
+22.89 Input.-key Q
+23.27 shot showui filename="@OUT@/11-planted-a.png"
+23.57 shot showui filename="@OUT@/12-planted-b.png"
+26.37 Input.+key LeftMouseButton 1
+27.67 Input.-key LeftMouseButton
+27.77 shot showui filename="@OUT@/13-planted-again-sigils.png"
+27.87 Input.+key Q 1
+28.12 Input.-key Q
+28.50 shot showui filename="@OUT@/14-planted-again-a.png"
+28.80 shot showui filename="@OUT@/15-planted-again-b.png"
+29.60 Input.+key Q 1
+29.85 Input.-key Q
+30.05 shot showui filename="@OUT@/16-set-off.png"
+# MageWeaver
+31.05 rpg.Art path MageWeaver
+31.25 rpg.Kill Enemies
+31.35 rpg.Teleport 30 1300
+31.45 rpg.Health 100
+31.50 rpg.Spawn OathVeteran 3 420
+33.60 Input.+key LeftMouseButton 1
+34.90 Input.-key LeftMouseButton
+35.00 shot showui filename="@OUT@/17-weaver-sigils.png"
+35.10 Input.+key Q 1
+35.35 Input.-key Q
+35.73 shot showui filename="@OUT@/18-weaver-a.png"
+36.03 shot showui filename="@OUT@/19-weaver-b.png"
+37.33 Input.+key LeftMouseButton 1
+38.23 Input.-key LeftMouseButton
+38.33 shot showui filename="@OUT@/20-weaver-again-sigils.png"
+38.43 Input.+key Q 1
+38.68 Input.-key Q
+39.06 shot showui filename="@OUT@/21-weaver-again-a.png"
+39.36 shot showui filename="@OUT@/22-weaver-again-b.png"
+# The screen of the paths, and that a path is kept: after the other class the log names it again
+40.66 rpg.Kill Enemies
+40.96 rpg.ArtPaths
+41.76 shot showui filename="@OUT@/23-paths.png"
+42.06 rpg.Key Escape
+42.56 rpg.Class Warrior
+43.56 rpg.Class Mage
+44.56 rpg.Art show
+45.06 rpg.Class Mage
+46.06 quit

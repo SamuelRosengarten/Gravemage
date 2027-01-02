@@ -89,6 +89,8 @@ struct FRPGHudState
 
 	TWeakObjectPtr<AActor> Boss;
 	FString BossName;
+	/** The visual of its row, for its face. */
+	FName BossFace;
 	double BossTime = 0.0;
 	float BossTrail = 1.f;
 
@@ -115,6 +117,15 @@ struct FRPGHudState
 	/** Of the maximum health. */
 	float Shield = 0.f;
 	double HealTime = -1000.0;
+
+	/** Smoothed, as health is. The trail waits a moment. */
+	float Stamina = 1.f;
+	float StaminaTrail = 1.f;
+	double StaminaTime = -1000.0;
+	/** Counts up to what is carried. Negative before the first frame. */
+	float BloodShown = -1.f;
+	int32 Blood = 0;
+	double BloodTime = -1000.0;
 
 	/** The last time a key was pressed without the mana for its wand. */
 	double ManaRefusedTime = -1000.0;
@@ -168,6 +179,11 @@ public:
 	URPGInventoryComponent* GetPlayerInventory() const;
 	const IRPGSpellSource* GetSpellSource() const;
 	const IRPGProgressSource* GetProgressSource() const;
+	const IRPGBodySource* GetBodySource() const;
+	const IRPGFlaskSource* GetFlaskSource() const;
+	const IRPGFireSource* GetFireSource() const;
+	/** How far the posture of somebody is worn down: 0 stands firm, 1 is broken. */
+	static float GetStrain(const AActor* Who);
 	/** Title, pause, settings, hints and the end of the demo. */
 	const URPGShellComponent* GetShell() const { return Shell; }
 	/** Celebrates the current level once more, for tests. The game's own level does not change. */
@@ -192,6 +208,7 @@ private:
 	void ShowRestored(float Value, float MaxValue, float& LastValue, float& LastMax, ERPGNumberStyle Style);
 	void TrackAttack();
 	void TrackRefusal();
+	void TrackBody(float RealDelta);
 	void TrackFoes(float RealDelta);
 	void TrackExperience(float RealDelta);
 	void TrackNight(float RealDelta);
@@ -216,6 +233,8 @@ private:
 	float LastMaxMana = 0.f;
 	int32 CursorScale = 0;
 	TSharedPtr<SWidget> Overlay;
+	TSharedPtr<SWidget> Minimap;
+	TSharedPtr<SWidget> ArtGauge;
 	TSharedPtr<SWidget> InventoryPanel;
 	TSharedPtr<SWidget> CraftingPanel;
 	TSharedPtr<SWidget> TryPanel;

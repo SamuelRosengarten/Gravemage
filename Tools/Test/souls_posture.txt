@@ -1,0 +1,41 @@
+# Posture on both sides. The log must say, each with "Combat:":
+#   OathVeteran is broken and kneels for 2.0 s      after the first whole chain
+#   OathVeteran is executed for N and lives, or is executed when it dies of it   by the next heavy blow. N is about 2.5 times an ordinary blow
+#   Oathbroken is executed                          if one of the crowd is met on its knees
+#   RedRevenant is broken and kneels for 2.0 s      a boss, after about four chains and only between two of its attacks, and it never dies of an execution
+#   block costs N stamina, N left                   and   the player's posture is broken   for the Guardian who holds the shield too long
+# Pictures: 1 somebody on the knees, 2 an execution, 3 the boss, 4 the player on the knees.
+0 fresh
+0.5 rpg.Zone Courtyard
+3.5 rpg.Class Warrior
+4.0 rpg.God
+4.1 rpg.CombatTrace 1
+# Nobody runs out of breath while it is on, and no blow is critical
+4.2 rpg.Steady 1
+4.5 rpg.Kill Enemies
+4.6 rpg.Teleport 30 1300
+4.8 Input.+key Gamepad_RightY 1
+5.0 rpg.Spawn OathVeteran 1 190
+5.6 Input.+key LeftMouseButton 1
+8.3 shot showui filename="@OUT@/1-kneels.png"
+9.0 shot showui filename="@OUT@/2-executed.png"
+14.5 Input.-key LeftMouseButton
+14.8 rpg.Kill Enemies
+14.9 rpg.Teleport 30 1300
+15.0 rpg.Spawn RedRevenant 1 230
+15.6 Input.+key LeftMouseButton 1
+27.5 shot showui filename="@OUT@/3-boss.png"
+29.5 Input.-key LeftMouseButton
+29.8 rpg.Kill Enemies
+# A shield is asked before the protection against all harm, so it gets heavy although nothing hurts
+30.0 rpg.Steady 0
+30.2 rpg.Class Guardian
+31.0 rpg.Teleport 30 1300
+31.1 rpg.ResetWands
+31.2 rpg.GiveWand ShieldTombdoor 1
+31.3 rpg.Spawn Oathbroken 6 170
+31.8 Input.+key RightMouseButton 1
+34.0 shot showui filename="@OUT@/4-player.png"
+36 Input.-key RightMouseButton
+36.5 rpg.Class Mage
+37.5 quit

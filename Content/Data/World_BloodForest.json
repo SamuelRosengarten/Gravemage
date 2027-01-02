@@ -1,9 +1,17 @@
 [
 	{
 		"Id": "Blackwood", "Stage": "Blackwood", "At": [0, 0], "Name": "The Blackwood", "Boss": "HollowGrandfather",
-		"LevelMin": 1, "LevelMax": 12, "RowLevels": [1, 5],
+		"LevelMin": 1, "LevelMax": 24, "RowLevels": [1, 5],
 		"Open": [{"Area": [5240, 11300, 5740, 11800], "To": "WildsFord"}],
-		"Spots": [480, -1680, -1280, -1200, 1680, -720, -1760, 880, 2080, 1360, -1760, 2320, -480, 2600, 3440, 3120, 1600, 3600, 320, 3600, -320, 4720, 2280, 4960, 3680, 5040, 960, 5040, 1600, 6320, -80, 6400, 3760, 6560, 5360, 6720, 2360, 7720, 7040, 8160, 880, 8560, 3040, 9760, 2640, 11120, 4160, 11920],
+		"Packs": [
+			{"Text": "Something is eating what is left of the camp.", "Enemies": {"Slime": 3, "ThornWolf": 1}},
+			{"Text": "Eyes between the trees.", "Enemies": {"ThornWolf": 3}},
+			{"Text": "The leaves turn red here. Something breathes in them.", "Enemies": {"SporeShroom": 1, "Slime": 2, "ThornWolf": 1}},
+			{"Text": "The thicket has fed well.", "Enemies": {"SporeShroom": 2, "Slime": 2}},
+			{"Text": "Stragglers of the Oathbroken, sent to fetch more bodies.", "Enemies": {"Straggler": 2, "ThornWolf": 2}},
+			{"Text": "They have followed the blood.", "Enemies": {"ThornWolf": 2, "SporeShroom": 1, "Straggler": 1}}
+		],
+		"Spots": [1180, -2634, 4700, -2474, -1060, -1834, 2060, -794, 3980, -634, -1700, 1046, 5100, 1126, 1740, 2726, 4860, 2966, -420, 3606, -2740, 3766, 3500, 4246, 5980, 4566, 1500, 4726, -500, 6006, 2700, 6326, 5100, 6646, 1180, 7446, -1700, 7606, 7580, 8566, 2220, 8966, 300, 9126, 3180, 10406, 5580, 12326],
 		"Watchfires": [
 			{"Id": "BlackwoodCamp", "Name": "The burnt camp", "At": [120, 200]},
 			{"Id": "BlackwoodGrove", "Name": "Below the grove", "At": [4020, 8300]}
@@ -13,14 +21,14 @@
 	},
 	{
 		"Id": "WildsFord", "Stage": "WildsFord", "Sound": "Blackwood", "At": [0, 11700], "Name": "The drowned fields",
-		"LevelMin": 2, "LevelMax": 12, "RowLevels": [4, 6],
+		"LevelMin": 2, "LevelMax": 24, "RowLevels": [4, 6],
 		"Packs": [
-			{"Text": "They were lying in the wet grass.", "Enemies": {"ThornWolf": 4}},
-			{"Text": "The fields still have somebody to bury.", "Enemies": {"Straggler": 3, "Slime": 3}},
-			{"Text": "The reeds were not empty.", "Enemies": {"Drowned": 3, "Slime": 2}}
+			{"Text": "They were lying in the wet grass.", "Enemies": {"ThornWolf": 3, "Straggler": 1}},
+			{"Text": "The fields still have somebody to bury.", "Enemies": {"Straggler": 2, "Slime": 2}},
+			{"Text": "The reeds were not empty.", "Enemies": {"Drowned": 2, "Slime": 1, "SporeShroom": 1}}
 		],
 		"Open": [{"Area": [5240, -400, 5740, 100], "To": "Blackwood"}, {"Area": [5300, 5960, 5680, 6380], "To": "RedFord"}, {"Area": [12000, 5950, 13600, 6200], "To": "WildsRoad"}],
-		"Spots": [2400, -1620, 3600, -20, 2080, 540, 5440, 700, 11280, 940, 14000, 1340, 8560, 1500, 2640, 2060, 4240, 2860, 10320, 3020, 8720, 3020, 1680, 3340, 3040, 4220, 13840, 4300, 5360, 4540, 8240, 4580, 11120, 5180, 1040, 5420, 13040, 6300, 3840, 6380, 8800, 6540, 15360, 6700, 10400, 7820, 7920, 8300],
+		"Spots": [3580, -800, 11500, -800, 780, 0, 10140, 560, 2700, 720, 5660, 880, 12540, 960, 8260, 1240, 14380, 2000, 10780, 2400, 2700, 2480, -420, 2960, 8420, 3800, 15100, 3840, 13460, 4640, 2060, 4720, 4540, 5000, 10620, 5200, 8060, 6320, 12220, 6320, 15340, 6720, 860, 6720, 10300, 7920, 7980, 9120],
 		"Watchfires": [
 			{"Id": "FordFields", "Name": "The drowned fields", "At": [6000, 2600]},
 			{"Id": "FordCrossroads", "Name": "The crossroads", "At": [12800, 2800]}
@@ -29,9 +37,16 @@
 	},
 	{
 		"Id": "RedFord", "Stage": "RedFord", "At": [3740, 18560], "Name": "The Red Ford", "Boss": "Broodmother",
-		"LevelMin": 3, "LevelMax": 12, "RowLevels": [5, 7],
+		"LevelMin": 3, "LevelMax": 24, "RowLevels": [5, 7],
 		"Open": [{"Area": [1560, -900, 1940, -480], "To": "WildsFord"}, {"Area": [5240, 15300, 5660, 15950], "To": "WildsHill"}],
-		"Spots": [540, -1200, 4380, -800, -1700, -800, 5420, 560, -2980, 800, 140, 1200, 5100, 2400, 1180, 2640, -1540, 2880, 3500, 4520, 1380, 4920, 6060, 5520, -2020, 6720, 1980, 7040, 4380, 7200, 7180, 7200, 5260, 9600, 8780, 10400, 2020, 11040, 4060, 11280, 6060, 11600, 3180, 13360, 7180, 15600, 2780, 15760],
+		"Packs": [
+			{"Text": "The reeds part. What stands up in them has been down there for weeks.", "Enemies": {"Drowned": 3, "SporeShroom": 1}},
+			{"Text": "They hold on to whatever they reach.", "Enemies": {"Drowned": 2, "Slime": 2, "SporeShroom": 1}},
+			{"Text": "Stragglers of the Oathbroken were looting the huts.", "Enemies": {"Straggler": 2, "ThornWolf": 2}},
+			{"Text": "Something small and quick runs under the boards.", "Enemies": {"Broodling": 4, "Drowned": 1}},
+			{"Text": "What was wrapped is not dead yet.", "Enemies": {"Drowned": 2, "Broodling": 3}}
+		],
+		"Spots": [80, -420, -1600, -260, 3920, 60, -4400, 1420, -2640, 1420, 5120, 1580, 800, 2060, -2000, 3020, 3360, 3180, 5920, 3500, 4480, 5180, 1680, 5260, -2720, 5420, -1040, 7020, 7120, 7100, 4240, 7340, 1760, 7340, 8640, 10540, 5360, 10540, 2200, 11500, 4080, 12300, 2080, 13340, 7200, 13980, 2960, 15100],
 		"Watchfires": [
 			{"Id": "RedFordBank", "Name": "The near bank", "At": [1700, 300]},
 			{"Id": "RedFordBridge", "Name": "The long bridge", "At": [2600, 8900]},
@@ -42,14 +57,14 @@
 	},
 	{
 		"Id": "WildsRoad", "Stage": "WildsRoad", "Sound": "Blackwood", "At": [12000, 17760], "Name": "The old road",
-		"LevelMin": 3, "LevelMax": 12, "RowLevels": [6, 8],
+		"LevelMin": 3, "LevelMax": 24, "RowLevels": [6, 8],
 		"Packs": [
-			{"Text": "Deserters. They kept their knives.", "Enemies": {"Straggler": 4, "GraveArcher": 1}},
-			{"Text": "The hounds know this road.", "Enemies": {"CarrionHound": 4}},
-			{"Text": "Crows rise, and then they do not fly away.", "Enemies": {"CrowSwarm": 3, "Straggler": 2}}
+			{"Text": "Deserters. They kept their knives.", "Enemies": {"Oathbroken": 3, "GraveArcher": 1}},
+			{"Text": "The hounds know this road.", "Enemies": {"CarrionHound": 3}},
+			{"Text": "Crows rise, and then they do not fly away.", "Enemies": {"CrowSwarm": 2, "Oathbroken": 2}}
 		],
 		"Open": [{"Area": [0, -200, 1600, 100], "To": "WildsFord"}, {"Area": [0, 16540, 1600, 16840], "To": "WildsHill"}],
-		"Spots": [3120, -1600, -1840, -400, 240, 400, 2880, 960, -3200, 1280, 5120, 2160, -960, 2560, 1520, 3840, -2400, 4560, 4000, 4880, 240, 6000, 5280, 7120, -1600, 7760, 1920, 8080, 4320, 9760, -160, 10240, 2240, 11720, 4240, 12000, 240, 12960, 2320, 13920, 4480, 14160, -1120, 15040, 480, 16800, 2880, 17120],
+		"Spots": [3100, -1620, 1580, -20, -500, 300, -2820, 380, 3340, 1260, 6140, 2220, -4020, 2380, -1220, 2780, 3980, 3500, 1580, 3820, -2180, 5260, 3420, 5740, 900, 6300, 5900, 6700, 2860, 8300, -740, 8380, 6220, 9740, 1140, 9820, 3580, 11660, 300, 12020, 2500, 14220, -1140, 15020, 620, 16780, 3020, 17100],
 		"Watchfires": [
 			{"Id": "RoadMilestone", "Name": "The milestone", "At": [800, 2200]},
 			{"Id": "RoadEnd", "Name": "The end of the old road", "At": [800, 14800]}
@@ -59,14 +74,14 @@
 	},
 	{
 		"Id": "WildsHill", "Stage": "WildsHill", "Sound": "GallowsGate", "At": [8000, 34260], "Name": "Below the gallows",
-		"LevelMin": 4, "LevelMax": 12, "RowLevels": [7, 9],
+		"LevelMin": 4, "LevelMax": 24, "RowLevels": [7, 9],
 		"Open": [{"Area": [1000, 6000, 1380, 6400], "To": "GallowsGate"}],
 		"Packs": [
-			{"Text": "A watch that nobody ever relieved.", "Enemies": {"Oathbroken": 3, "GraveArcher": 2}},
-			{"Text": "They are fed from the gallows.", "Enemies": {"CarrionHound": 5}},
-			{"Text": "The hangman has walked down to meet you.", "Enemies": {"Hangman": 2, "Straggler": 3}}
+			{"Text": "A watch that nobody ever relieved.", "Enemies": {"Oathbroken": 3, "GraveArcher": 1}},
+			{"Text": "They are fed from the gallows.", "Enemies": {"CarrionHound": 3, "Oathbroken": 1}},
+			{"Text": "The hangman has walked down to meet you.", "Enemies": {"Hangman": 1, "Oathbroken": 3}}
 		],
-		"Spots": [2960, -1620, 6720, -1220, -1760, -740, 5600, 300, 7440, 540, 2000, 540, 9360, 700, 3760, 860, -720, 1500, 6080, 2140, 9920, 2300, 4480, 2300, 3280, 3340, 440, 3780, 9840, 3980, -1200, 3980, 5400, 4060, 8080, 4380, 2640, 4780, 1280, 5340, 3920, 5500, 7440, 5980, -800, 6140, -880, 8380],
+		"Spots": [2780, -1680, -740, -1600, 6540, -1200, -2020, 480, 380, 640, 9980, 720, 6540, 1360, -3860, 1760, 4140, 1760, -580, 2320, 10060, 2800, 2660, 3240, 5820, 3760, 8380, 4320, 11500, 4880, 380, 4920, 2780, 5360, -1780, 6000, 5900, 6480, 8140, 6480, 10380, 7120, 12700, 7920, -500, 7920, 8380, 8720],
 		"Watchfires": [
 			{"Id": "HillFoot", "Name": "The foot of the hill", "At": [1200, 2200]},
 			{"Id": "HillTurn", "Name": "The turn of the road", "At": [7800, 2600]}
@@ -75,9 +90,16 @@
 	},
 	{
 		"Id": "GallowsGate", "Stage": "GallowsGate", "At": [9190, 41120], "Name": "The Gallows Gate", "Boss": "Gatekeeper",
-		"LevelMin": 5, "LevelMax": 12, "RowLevels": [7, 10],
-		"Open": [{"Area": [-190, -900, 190, -460], "To": "WildsHill"}, {"Area": [4150, 11130, 4800, 11450], "To": "WildsCastle"}],
-		"Spots": [-1750, 400, -1670, 2240, 210, 2520, -2470, 3840, 490, 4160, -1110, 4320, 2010, 4800, -470, 5600, -2310, 5600, 970, 5920, -1510, 6480, 1850, 7120, -2310, 7440, -550, 7440, 1210, 8080, -1270, 9040, 650, 9200],
+		"LevelMin": 5, "LevelMax": 24, "RowLevels": [7, 10],
+		"Open": [{"Area": [-190, -900, 190, -460], "To": "WildsHill"}, {"Area": [4150, 11130, 4800, 11450], "To": "WildsHeath"}],
+		"Packs": [
+			{"Text": "Some of them have been cut down. They are looking for who did it.", "Enemies": {"Oathbroken": 3, "CrowSwarm": 1}},
+			{"Text": "The dogs of the camp have learned to eat here.", "Enemies": {"CarrionHound": 3, "Hangman": 1}},
+			{"Text": "The hangmen still have rope.", "Enemies": {"Hangman": 1, "Oathbroken": 2, "CrowSwarm": 1}},
+			{"Text": "Nobody told this army that the siege is over.", "Enemies": {"Oathbroken": 3, "GraveArcher": 1}},
+			{"Text": "A veteran counts his men. You are one too many.", "Enemies": {"OathVeteran": 1, "Oathbroken": 2, "GraveArcher": 1}}
+		],
+		"Spots": [-1770, 380, -1850, 1900, -410, 2060, 1030, 2220, -2170, 3180, -410, 3340, 1110, 3620, -970, 4460, -2410, 4620, 550, 4780, 2150, 5420, -2490, 5980, 70, 5980, 1350, 6620, -1210, 7260, 2150, 7900, 390, 8060, -2170, 8380, -1050, 9180, 4710, 12860],
 		"Watchfires": [
 			{"Id": "GallowsHill", "Name": "Gallows hill", "At": [0, 300]},
 			{"Id": "GallowsBreach", "Name": "The breach", "At": [2500, 9700]}
@@ -86,14 +108,15 @@
 		"Shrines": [{"Id": "GallowsShrine", "At": [2250, 4900]}]
 	},
 	{
-		"Id": "WildsWall", "Stage": "WildsWall", "Sound": "GallowsGate", "At": [15000, 40400], "Name": "Under the wall",
-		"LevelMin": 5, "LevelMax": 12, "RowLevels": [8, 10],
+		"Id": "WildsWall", "Stage": "WildsWall", "Sound": "GallowsGate", "At": [25000, 17400], "Name": "Under the wall",
+		"LevelMin": 5, "LevelMax": 24, "RowLevels": [8, 10],
+		"Open": [{"Area": [-40, -500, 1640, 60], "To": "WildsFoot"}],
 		"Packs": [
-			{"Text": "They hold the wall against everyone.", "Enemies": {"Oathbroken": 3, "GraveArcher": 2}},
-			{"Text": "Rope creaks over the road.", "Enemies": {"Hangman": 2, "Oathbroken": 2}},
-			{"Text": "The crows follow the army.", "Enemies": {"CrowSwarm": 4, "Oathbroken": 1}}
+			{"Text": "They hold the wall against everyone.", "Enemies": {"Oathbroken": 3, "GraveArcher": 1}},
+			{"Text": "Rope creaks over the road.", "Enemies": {"Hangman": 1, "Oathbroken": 2}},
+			{"Text": "The crows follow the army.", "Enemies": {"CrowSwarm": 2, "Oathbroken": 2}}
 		],
-		"Spots": [460, 3700, 1420, 4020, 340, 4740, 1860, 5220, 980, 5380, 180, 5540],
+		"Spots": [1260, -500, 140, 3380, 1420, 4020, 340, 4900, 1500, 5940],
 		"Watchfires": [
 			{"Id": "WallFoot", "Name": "Under the wall", "At": [800, 1600]},
 			{"Id": "WallGap", "Name": "The gap in the wall", "At": [800, 7600]}
@@ -101,16 +124,16 @@
 		"Chests": [{"Id": "WallChest", "At": [-650, 3120], "Loot": "Loot_Elite"}]
 	},
 	{
-		"Id": "WildsCastle", "Stage": "WildsCastle", "Sound": "Courtyard", "At": [13780, 49000], "Name": "Before the castle",
-		"LevelMin": 6, "LevelMax": 12, "RowLevels": [10, 11],
-		"Open": [{"Area": [-440, 3250, 100, 3570], "To": "GallowsGate"}, {"Area": [5900, 4680, 6380, 4980], "To": "BloodAltar"}],
+		"Id": "WildsCastle", "Stage": "WildsCastle", "Sound": "Courtyard", "At": [23780, 26000], "Name": "Before the castle",
+		"LevelMin": 6, "LevelMax": 24, "RowLevels": [10, 11],
+		"Open": [{"Area": [-440, 2760, 100, 4040], "To": "WildsFoot"}, {"Area": [1860, 8000, 3260, 8600], "To": "WildsHeath"}, {"Area": [5900, 4680, 6380, 4980], "To": "BloodAltar"}],
 		"Door": [5180, 2000, 5250, 3000],
 		"Packs": [
-			{"Text": "The guard of the castle has not been told that it is dead.", "Enemies": {"OathVeteran": 1, "Oathbroken": 4}},
-			{"Text": "Arrows from the battlements.", "Enemies": {"GraveArcher": 3, "Oathbroken": 2}},
-			{"Text": "The kennels stand open.", "Enemies": {"CarrionHound": 5, "OathVeteran": 1}}
+			{"Text": "The guard of the castle has not been told that it is dead.", "Enemies": {"OathVeteran": 1, "Oathbroken": 3}},
+			{"Text": "Arrows from the battlements.", "Enemies": {"GraveArcher": 2, "Oathbroken": 2}},
+			{"Text": "The kennels stand open.", "Enemies": {"CarrionHound": 3, "OathVeteran": 1}}
 		],
-		"Spots": [1020, 440, 2420, 720, 820, 3440, 6540, 3640, 3500, 4080, 2420, 4640, 1220, 5000, 2540, 5960],
+		"Spots": [1200, 606, 2520, 806, -280, 3086, 6560, 3646, 1240, 4086, 4080, 4446, 2720, 5006, 2200, 6726, 2680, 8486],
 		"Watchfires": [
 			{"Id": "CastleForecourt", "Name": "The forecourt", "At": [2400, 2600]},
 			{"Id": "CastleStairs", "Name": "The foot of the stairs", "At": [5600, 2100]}
@@ -118,9 +141,9 @@
 		"Chests": [{"Id": "CastleChest", "At": [1000, 300], "Loot": "Loot_Elite"}]
 	},
 	{
-		"Id": "Courtyard", "Stage": "Courtyard", "At": [16330, 57500], "Name": "The Red Courtyard", "Boss": "RedRevenant",
-		"LevelMin": 7, "LevelMax": 12, "RowLevels": [10, 12],
-		"Open": [{"Area": [-300, -1600, 300, -780], "To": "WildsCastle"}],
+		"Id": "Courtyard", "Stage": "Courtyard", "At": [36930, 12000], "Name": "The Red Courtyard", "Boss": "RedRevenant",
+		"LevelMin": 7, "LevelMax": 24, "RowLevels": [10, 12],
+		"Open": [{"Area": [-620, -1700, 620, -780], "To": "WildsRidge"}],
 		"Watchfires": [
 			{"Id": "CourtyardMeadow", "Name": "The meadow", "At": [210, -800]}
 		],
@@ -128,15 +151,100 @@
 		"Shrines": [{"Id": "CourtyardShrine", "At": [640, 800]}]
 	},
 	{
-		"Id": "BloodAltar", "Stage": "BloodAltar", "At": [19880, 54480], "Name": "The Blood Altar", "Boss": "BloodWeaver",
-		"LevelMin": 9, "LevelMax": 12, "RowLevels": [11, 12],
+		"Id": "BloodAltar", "Stage": "BloodAltar", "At": [29880, 31480], "Name": "The Blood Altar", "Boss": "BloodWeaver",
+		"LevelMin": 9, "LevelMax": 24, "RowLevels": [11, 12],
 		"Open": [{"Area": [-200, -900, 280, -700], "To": "WildsCastle"}],
-		"Spots": [1740, 1900, 940, 2540, -20, 2700, 1740, 2860, 1580, 3740, 2060, 4460, 1260, 4780, 2060, 5500],
+		"Packs": [
+			{"Text": "The congregation is still on its knees. It was told to wait for you.", "Enemies": {"Oathbroken": 3, "GraveArcher": 2}},
+			{"Text": "Something has been sleeping under the pews.", "Enemies": {"CarrionHound": 3, "OathVeteran": 1}},
+			{"Text": "The captain of the guard has guarded his own tomb for a hundred years.", "Enemies": {"OathCaptain": 1, "OathVeteran": 1, "GraveArcher": 1}},
+			{"Text": "They were all counted, and every one of them is missing.", "Enemies": {"Oathbroken": 2, "SpoolPuppet": 2, "GraveArcher": 1}},
+			{"Text": "Her threads are not all wound up yet.", "Enemies": {"SpoolPuppet": 3, "Hangman": 1}}
+		],
+		"Spots": [1740, 2060, -20, 2380, 1740, 3900, 2060, 6140],
 		"Watchfires": [
 			{"Id": "AltarStairs", "Name": "The stairs", "At": [0, 500]},
 			{"Id": "AltarThreshold", "Name": "Her threshold", "At": [3000, 7640]}
 		],
 		"Chests": [{"Id": "AltarChest", "At": [1800, 2900], "Loot": "Loot_Elite"}],
 		"Shrines": [{"Id": "AltarShrine", "At": [2180, 4780]}]
+	},
+	{
+		"Id": "WildsMoor", "Stage": "WildsMoor", "Sound": "Blackwood", "At": [10000, 0], "Name": "The high moor",
+		"LevelMin": 2, "LevelMax": 24, "RowLevels": [4, 7],
+		"Packs": [
+			{"Text": "The moor gives nobody back. It lends them out.", "Enemies": {"Drowned": 3, "SporeShroom": 1}},
+			{"Text": "They came up here to cut peat.", "Enemies": {"Straggler": 2, "ThornWolf": 2}},
+			{"Text": "Something pulls itself out of the black water.", "Enemies": {"Drowned": 2, "Slime": 2}}
+		],
+		"Spots": [-5220, -234, 15500, 566, 10860, 806, 5820, 966, 2140, 1526, -2420, 4006, 2540, 4646, 17100, 4646, 12620, 4966, 6700, 4966, 20060, 7126, 4460, 7286, 9420, 8086, 12780, 8246, -2660, 9046, 2060, 9446, 15660, 9766, 5980, 9926, 21100, 10806, 9420, 12406, 16620, 13526, 4460, 13606, 13180, 14486, 10140, 15606],
+		"Watchfires": [
+			{"Id": "MoorEdge", "Name": "The edge of the moor", "At": [600, 7000]},
+			{"Id": "MoorTarn", "Name": "The black water", "At": [11600, 10500]}
+		],
+		"Chests": [{"Id": "MoorChest", "At": [5900, 700], "Loot": "Loot_Elite"}, {"Id": "MoorChest2", "At": [15600, 2900], "Loot": "Loot_Common"}],
+		"Shrines": [{"Id": "MoorShrine", "At": [5300, 11000]}]
+	},
+	{
+		"Id": "WildsRidge", "Stage": "WildsRidge", "Sound": "GallowsGate", "At": [30000, 6000], "Name": "The ridge",
+		"LevelMin": 5, "LevelMax": 24, "RowLevels": [8, 11],
+		"Packs": [
+			{"Text": "The last watch still looks for a signal.", "Enemies": {"Oathbroken": 2, "GraveArcher": 2}},
+			{"Text": "Hounds run where the wind is.", "Enemies": {"CarrionHound": 3}},
+			{"Text": "They were sent up here so that nobody would hear them.", "Enemies": {"OathVeteran": 1, "Oathbroken": 2}}
+		],
+		"Spots": [1980, -980, 8860, 1420, 4940, 1500, -20, 2300, 9180, 4300, 2220, 4380, 5020, 5340, -340, 5900, 2620, 7420, 1660, 10460, 6620, 10620, 4980, 13540, 2220, 15500, 10940, 15500, 7500, 15820, 11660, 18860, 7180, 19180, 10620, 21420, 7980, 22380, 11660, 24140, 9020, 27420, 11580, 31660, 9140, 33380, 9660, 36300],
+		"Watchfires": [
+			{"Id": "RidgePass", "Name": "The pass", "At": [1700, 1900]},
+			{"Id": "RidgeBehind", "Name": "Behind the castle", "At": [10200, 25200]}
+		],
+		"Chests": [{"Id": "RidgeChest", "At": [4400, 13600], "Loot": "Loot_Elite"}, {"Id": "RidgeChest2", "At": [11000, 31800], "Loot": "Loot_Elite"}]
+	},
+	{
+		"Id": "WildsHeath", "Stage": "WildsHeath", "Sound": "GallowsGate", "At": [16000, 44000], "Name": "The windy heath",
+		"LevelMin": 5, "LevelMax": 24, "RowLevels": [8, 11],
+		"Packs": [
+			{"Text": "The mill still grinds. Nobody brings corn.", "Enemies": {"Hangman": 1, "Oathbroken": 2}},
+			{"Text": "The crows have the heath to themselves.", "Enemies": {"CrowSwarm": 2, "CarrionHound": 2}},
+			{"Text": "They ran out of the gate, and no further.", "Enemies": {"Oathbroken": 3, "GraveArcher": 1}}
+		],
+		"Spots": [10940, -9594, 7180, -7914, 10460, -6234, 9980, -2874, 4380, -2794, 23900, -1994, 15180, -474, -820, 6, 19820, 166, 2860, 486, 10220, 806, 6660, 1846, 23500, 2246, 17100, 2246, 12300, 3766, 2140, 4006, 20220, 4886, 16140, 5366, 8300, 6166, -1220, 7766, 2940, 7926, 13660, 8726, 10140, 9206, 6140, 10326],
+		"Watchfires": [
+			{"Id": "HeathFoot", "Name": "The lower heath", "At": [1300, 1700]},
+			{"Id": "HeathTop", "Name": "Above the heath", "At": [15100, 1500]}
+		],
+		"Chests": [{"Id": "HeathChest", "At": [6500, 8100], "Loot": "Loot_Elite"}, {"Id": "HeathChest2", "At": [11950, -1230], "Loot": "Loot_Common"}],
+		"Shrines": [{"Id": "HeathShrine", "At": [14900, 6300]}]
+	},
+	{
+		"Id": "WildsFoot", "Stage": "WildsFoot", "Sound": "GallowsGate", "At": [17000, 15000], "Name": "The foot of the mountain",
+		"LevelMin": 4, "LevelMax": 24, "RowLevels": [7, 10],
+		"Packs": [
+			{"Text": "They were carving a saint. Nobody told them to stop.", "Enemies": {"Oathbroken": 3, "Hangman": 1}},
+			{"Text": "What falls from the castle is eaten here.", "Enemies": {"CarrionHound": 3, "Slime": 1}},
+			{"Text": "Archers on the steps of the rock.", "Enemies": {"GraveArcher": 2, "Oathbroken": 2}}
+		],
+		"Spots": [9660, -1460, 5820, -820, 3100, -420, 3420, 2300, 8340, 2300, 5260, 4780, 940, 5260, 5500, 7820, 380, 8940, 3020, 9580, 5500, 10780, 3020, 12540, 7180, 14060, 5100, 15060, 2060, 16060, 4620, 17340, 780, 19180, 4220, 19740, 6140, 21180, 2860, 21620, 5420, 24220, 2380, 24780, 7100, 26780, 4060, 27500],
+		"Watchfires": [
+			{"Id": "FootQuarry", "Name": "The quarry", "At": [2800, 7400]},
+			{"Id": "FootGate", "Name": "Below the castle gate", "At": [2700, 14400]}
+		],
+		"Chests": [{"Id": "FootChest", "At": [2800, 22200], "Loot": "Loot_Elite"}, {"Id": "FootChest2", "At": [4500, 900], "Loot": "Loot_Common"}]
+	},
+	{
+		"Id": "WildsMeadow", "Stage": "WildsMeadow", "Sound": "RedFord", "At": [-5000, 6000], "Name": "The low meadow",
+		"LevelMin": 2, "LevelMax": 24, "RowLevels": [4, 7],
+		"Packs": [
+			{"Text": "What the river takes, it leaves here.", "Enemies": {"Drowned": 3, "Slime": 1}},
+			{"Text": "Wolves come down to the falls to drink.", "Enemies": {"ThornWolf": 3, "SporeShroom": 1}},
+			{"Text": "They were looking for boots in the wreck.", "Enemies": {"Straggler": 3}}
+		],
+		"Spots": [3980, 780, 860, 2460, 5900, 3180, 3500, 4940, -340, 6860, 2500, 7980, 5500, 8620, 3180, 11500, -340, 12620, 4780, 15020, 1580, 15020, 300, 17820, 1740, 20620, -180, 23180, 4140, 23340, 5500, 25980, 2780, 27500, 7980, 27580, 5500, 29500, 9420, 32300, 4700, 32540, 7140, 34260, 4860, 36460, 8620, 36940],
+		"Watchfires": [
+			{"Id": "MeadowFalls", "Name": "Below the red falls", "At": [1200, 9200]},
+			{"Id": "MeadowEnd", "Name": "The end of the meadow", "At": [5900, 27700]}
+		],
+		"Chests": [{"Id": "MeadowChest", "At": [1000, 18600], "Loot": "Loot_Elite"}, {"Id": "MeadowChest2", "At": [7300, 34400], "Loot": "Loot_Common"}],
+		"Shrines": [{"Id": "MeadowShrine", "At": [800, 23500]}]
 	}
 ]

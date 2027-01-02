@@ -1,5 +1,8 @@
 #include "Graphics/RPGSettings.h"
 
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "Camera/CameraModifier_CameraShake.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -24,20 +27,42 @@ namespace RPGSettingsPrivate
 		const TCHAR* Name;
 		/** Engine scalability level: 1 medium, 2 high, 3 epic. */
 		int32 Scalability;
-		/** Internal resolution before temporal upscaling. */
-		float ScreenPercentage;
+		/** Rows of the picture before it is upscaled, on a screen of 1080, 1440 and 2160 rows. Between them it is measured out. */
+		float Rows[3];
 		int32 HardwareRayTracing;
 	};
+	constexpr float ScreenRows[3] = { 1080.f, 1440.f, 2160.f };
 
-	// Balanced is the default and targets 60 fps at 1080p on an RTX 3060.
+	// Balanced is the default and is made for 60 frames a second on an RTX 3060, whatever the screen.
 	const FPreset Presets[] =
 	{
-		{ TEXT("Performance"), 1, 58.f, 0 },
-		{ TEXT("Balanced"), 2, 67.f, 1 },
-		{ TEXT("Ultra"), 3, 100.f, 1 },
+		{ TEXT("Performance"), 1, { 720.f, 900.f, 1080.f }, 0 },
+		{ TEXT("Balanced"), 2, { 900.f, 1080.f, 1270.f }, 1 },
+		{ TEXT("Quality"), 2, { 1080.f, 1260.f, 1440.f }, 1 },
+		{ TEXT("Ultra"), 3, { 1080.f, 1440.f, 2160.f }, 1 },
 	};
 	constexpr int32 PresetCount = UE_ARRAY_COUNT(Presets);
 	constexpr int32 DefaultPreset = 1;
+
+	/** How large the inner picture is, in percent of the screen. */
+	float GetScreenPercentage(const FPreset& Preset)
+	{
+		const FViewport* Viewport = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+		const float Rows = Viewport ? static_cast<float>(Viewport->GetSizeXY().Y) : 0.f;
+		if (Rows < 1.f)
+		{
+			return 67.f;
+		}
+		float Wanted = Preset.Rows[0];
+		for (int32 Index = 1; Index < UE_ARRAY_COUNT(ScreenRows); ++Index)
+		{
+			Wanted = Rows > ScreenRows[Index - 1] ? FMath::GetMappedRangeValueClamped(FVector2f(ScreenRows[Index - 1], ScreenRows[Index]), FVector2f(Preset.Rows[Index - 1], Preset.Rows[Index]), Rows) : Wanted;
+		}
+		return FMath::Clamp(Wanted / Rows * 100.f, 33.f, 100.f);
+	}
+
+	/** Settings from before the inner picture followed the screen. Their Ultra was far too slow on large screens. */
+	constexpr int32 CurrentVersion = 2;
 
 	struct FUpscaler
 	{
@@ -80,6 +105,7 @@ void URPGSettings::SetDefaults()
 	MusicVolume = 0.7f;
 	EffectsVolume = 1.f;
 	Preset = RPGSettingsPrivate::DefaultPreset;
+	Version = 0;
 	Upscaler = INDEX_NONE;
 	EffectBrightness = 1.f;
 	Gore = 2;
@@ -170,6 +196,20 @@ void URPGSettings::ApplyAll(UWorld* World)
 {
 	using namespace RPGSettingsPrivate;
 
+	if (Version < CurrentVersion)
+	{
+		Version = CurrentVersion;
+		Preset = DefaultPreset;
+		// The fastest one that there is, see docs/UPSCALERS.md
+		Upscaler = INDEX_NONE;
+	}
+	static bool bFollows = false;
+	if (!bFollows)
+	{
+		bFollows = true;
+		FViewport::ViewportResizedEvent.AddLambda([](FViewport*, uint32) { URPGSettings::Get().ApplyPreset(); });
+	}
+
 	// The file can be edited by hand.
 	MasterVolume = FMath::Clamp(MasterVolume, 0.f, 1.f);
 	MusicVolume = FMath::Clamp(MusicVolume, 0.f, 1.f);
@@ -202,9 +242,18 @@ void URPGSettings::ApplyPreset() const
 		Engine->SetOverallScalabilityLevel(Chosen.Scalability);
 		Engine->ApplyNonResolutionSettings();
 	}
-	SetVariable(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Chosen.ScreenPercentage));
+	const float Percentage = GetScreenPercentage(Chosen);
+	SetVariable(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage));
 	SetVariable(TEXT("r.Lumen.HardwareRayTracing"), FString::FromInt(Chosen.HardwareRayTracing));
-	UE_LOG(LogRPG, Log, TEXT("Graphics preset: %s"), Chosen.Name);
+	// What nobody sees from so far above, measured at 4K with the test "costs"
+	const bool bUltra = Preset == PresetCount - 1;
+	SetVariable(TEXT("r.MotionBlurQuality"), TEXT("0"));
+	SetVariable(TEXT("r.MegaLights.NumSamplesPerPixel"), bUltra ? TEXT("4") : TEXT("2"));
+	SetVariable(TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), bUltra ? TEXT("7") : TEXT("3"));
+	SetVariable(TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"), bUltra ? TEXT("4") : TEXT("2"));
+	// The older and cheaper network. Cards like the RTX 3060 need twice as long for the newer one.
+	SetVariable(TEXT("r.NGX.DLSS.Preset"), bUltra ? TEXT("0") : TEXT("5"));
+	UE_LOG(LogRPG, Log, TEXT("Graphics preset: %s, %.0f%% of the screen"), Chosen.Name, Percentage);
 }
 
 void URPGSettings::ApplyUpscaler() const

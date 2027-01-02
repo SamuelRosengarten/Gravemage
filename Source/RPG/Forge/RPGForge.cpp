@@ -1,6 +1,9 @@
 #include "Forge/RPGForge.h"
 
 #include "Core/RPGDataSubsystem.h"
+#include "Crafting/RPGBond.h"
+#include "Forge/RPGForgeComponent.h"
+#include "GameFramework/Actor.h"
 #include "Magic/RPGCombo.h"
 #include "Magic/RPGSpellCombat.h"
 
@@ -11,6 +14,45 @@ namespace
 		const FRPGTrophyRow* Row = Id.IsNone() ? nullptr : Data.FindTrophy(Id);
 		return Row && Row->Slot == Slot ? Row : nullptr;
 	}
+
+	URPGForgeComponent* FindForge(const AActor* Player)
+	{
+		return Player ? Player->FindComponentByClass<URPGForgeComponent>() : nullptr;
+	}
+}
+
+FName RPGForge::GetOwnAttack(const AActor* Player, const FRPGItemRow& Weapon)
+{
+	const URPGForgeComponent* Forge = Weapon.Wand.Bond == RPGBond::Chained || Weapon.Wand.Bond == RPGBond::Grafted ? FindForge(Player) : nullptr;
+	return Forge ? Forge->GetOwnAttack(Weapon) : Weapon.Wand.SpellId;
+}
+
+bool RPGForge::IsGraftAwake(const AActor* Player, const FRPGItemRow& Weapon)
+{
+	const URPGForgeComponent* Forge = Weapon.Wand.Bond == RPGBond::Grafted ? FindForge(Player) : nullptr;
+	return Forge && Forge->IsGraftAwake(Weapon);
+}
+
+void RPGForge::NoteOwnAttack(const AActor* Player, const FRPGItemRow& Weapon)
+{
+	if (URPGForgeComponent* Forge = FindForge(Player))
+	{
+		Forge->NoteOwnAttack(Weapon);
+	}
+}
+
+float RPGForge::GetBondStamina(const FRPGWandProps& Weapon)
+{
+	const FRPGBondRow* Bond = RPGBond::FindBond(Weapon.Bond);
+	return Bond ? Bond->Stamina : 0.f;
+}
+
+const FRPGSpellRow* RPGForge::FindTwin(const URPGDataSubsystem& Data, const FRPGWandProps& Weapon, float& OutPower)
+{
+	const FRPGBondRow* Bond = Weapon.Bond == RPGBond::Twinned ? RPGBond::FindBond(Weapon.Bond) : nullptr;
+	const TArray<FName> Attacks = Bond ? RPGBond::GetAttacks(Data, Weapon) : TArray<FName>();
+	OutPower = Bond ? Bond->Second : 0.f;
+	return Attacks.Num() > 1 ? Data.FindSpell(Attacks[1]) : nullptr;
 }
 
 const FRPGTrophyRow* RPGForge::FindGrip(const URPGDataSubsystem& Data, const FRPGWandProps& Weapon)
@@ -34,10 +76,15 @@ void RPGForge::ShapeBlow(const URPGDataSubsystem& Data, const FRPGWandProps& Wea
 	{
 		Row.Time *= Grip->Tempo;
 		Row.WindUp *= Grip->Tempo;
+		Row.Stamina *= Grip->Tempo;
 		Row.Damage *= Grip->Damage * (bDash ? Grip->Dash : 1.f);
 		Row.Reach *= Grip->Reach;
 		Row.Radius *= FMath::Sqrt(Grip->Reach);
 		Row.Knockback *= Grip->Push;
+	}
+	if (const FRPGCurseRow* Curse = RPGBond::FindCurse(Weapon.Curse))
+	{
+		Row.Stamina *= 1.f + Curse->Stamina * Weapon.CurseDepth;
 	}
 	static const FName Heavy(TEXT("Heavy"));
 	if (const FRPGTrophyRow* Piece = FindPiece(Data, Weapon, Blow); Piece && Piece->Nature == Heavy)
@@ -83,11 +130,11 @@ TConstArrayView<RPGForge::FReaction> RPGForge::GetReactions()
 		{ TEXT("LiveWater"), { TEXT("Wet") }, { TEXT("Lightning") }, TEXT("Live water"), TEXT("Lightning runs through the puddle and everyone in it.") },
 		{ TEXT("BlackIce"), { TEXT("Wet") }, { TEXT("Frost") }, TEXT("Black ice"), TEXT("The puddle freezes, and they slip and fall.") },
 		{ TEXT("Feast"), { TEXT("Bleed") }, { TEXT("Bite") }, TEXT("Feast"), TEXT("You are healed by what you tear out of them.") },
-		{ TEXT("Quartered"), { TEXT("Bind") }, { TEXT("Heavy") }, TEXT("Quartered"), TEXT("Whoever is held is torn apart: twice the harm.") },
+		{ TEXT("Quartered"), { TEXT("Bind") }, { TEXT("Heavy") }, TEXT("Quartered"), TEXT("Whoever is held is torn apart: a third more harm.") },
 		{ TEXT("Harvest"), { TEXT("Pull"), TEXT("Void") }, {}, TEXT("Gathered harvest"), TEXT("The third blow is stronger for everyone it finds together.") },
 		{ TEXT("LastBell"), { TEXT("Guard") }, { TEXT("Toll") }, TEXT("Last bell"), TEXT("Your ward bursts outwards.") },
 		{ TEXT("Pinned"), { TEXT("Pierce") }, { TEXT("Bind") }, TEXT("Pinned"), TEXT("Arrows and crows nail them to the ground.") },
-		{ TEXT("Obsession"), {}, {}, TEXT("Obsession"), TEXT("The same piece three times: the third blow does it three times as strongly.") },
+		{ TEXT("Obsession"), {}, {}, TEXT("Obsession"), TEXT("The same piece three times: the third blow does it almost twice as strongly.") },
 	};
 	return All;
 }

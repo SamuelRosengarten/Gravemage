@@ -39,10 +39,6 @@ def flat(values):
 def floors(module):
     if hasattr(module, "FLOORS"):
         return flat(module.FLOORS)
-    if module.__name__ == "courtyard":
-        # The meadow, the bridge and the court
-        return [-620, -1500, 620, module.RIVER_WEST, -module.BRIDGE_HALF, module.RIVER_WEST, module.BRIDGE_HALF, module.COURT_WEST,
-                module.COURT_SOUTH, module.COURT_WEST, module.COURT_NORTH, module.COURT_EAST]
     return []
 
 
@@ -116,7 +112,8 @@ class Ground:
 def check(data):
     """What would spoil the area, as a list of sentences. Areas in the older form have their own rules and are not checked."""
     fight = data["encounter"]
-    if "boss" not in fight:
+    # Open land has no lanes, and its neighbours close it: Tools/Data/world.py judges it
+    if "boss" not in fight or data.get("open"):
         return []
     problems = [f"{key} is missing" for key in ("start", "fights", "boss") if key not in fight]
     problems += [f"boss has no {key}" for key in ("at", "trigger", "court") if key not in fight["boss"]]

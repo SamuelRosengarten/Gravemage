@@ -9,6 +9,7 @@
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Core/RPGZoomComponent.h"
 #include "Engine/LocalPlayer.h"
@@ -42,7 +43,27 @@ namespace
 	/** How much of the class's colour lies over the shared model. The Mage keeps the colours it was painted in. */
 	constexpr float ClassTint = 0.55f;
 
-	constexpr float DodgeClip = 0.34f;
+	// The roll. Each one that follows another without a rest protects less, leaves the player open for longer and does not go as far.
+	constexpr float RollStamina = 25.f;
+	constexpr float RollImmune[] = { 0.28f, 0.2f, 0.13f };
+	constexpr float RollOpen[] = { 0.2f, 0.28f, 0.36f };
+	constexpr float RollDistance[] = { 400.f, 340.f, 280.f };
+	constexpr double RollRest = 0.9;
+	/** A key that is pressed this many seconds too early is not lost. */
+	constexpr double DashBuffer = 0.2;
+
+	// Posture: what the harm of an enemy wears down, for each part of all life, and how long the player is on the knees.
+	constexpr float PlayerPosture = 100.f;
+	constexpr float PostureRecovers = 5.f;
+	constexpr float PosturePerLife = 110.f;
+	constexpr float KneelSeconds = 1.5f;
+	constexpr float KneelMove = 0.02f;
+	/** The blow of an enemy against somebody on the knees. */
+	constexpr float KneelHarm = 1.5f;
+
+	// The tree
+	constexpr float CoolHeadPool = 0.33f;
+	constexpr float UnshakenHarm = 0.5f;
 	/** A perfect dodge: real seconds of slow motion and its speed, share of the whole pool, and how long the next blow may wait. */
 	constexpr float DodgeSlowSeconds = 0.38f;
 	constexpr float DodgeSlowSpeed = 0.35f;
@@ -143,6 +164,11 @@ void ARPGMageCharacter::BeginPlay()
 
 	Health->OnDamaged.AddUObject(this, &ARPGMageCharacter::HandleDamaged);
 	Health->OnDeath.AddUObject(this, &ARPGMageCharacter::HandleDeath);
+	Health->OnFilterDamage.AddUObject(this, &ARPGMageCharacter::HandleDashFilter);
+	Health->OnPostureBroken.AddUObject(this, &ARPGMageCharacter::HandlePostureBroken);
+	Health->InitPosture(PlayerPosture, PostureRecovers);
+	Health->bAnyBlowExecutes = true;
+	Health->ExecutionScale = KneelHarm;
 	Stats->OnStatsChanged.AddUObject(this, &ARPGMageCharacter::ApplyStats);
 	Health->InitHealth(Stats->GetStat(ERPGStat::MaxHealth));
 	ApplyStats();
@@ -162,7 +188,8 @@ void ARPGMageCharacter::ApplyStats()
 {
 	Health->SetMaxHealth(Stats->GetStat(ERPGStat::MaxHealth));
 	Health->Armor = Stats->GetStat(ERPGStat::Armor);
-	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(100.f, Stats->GetStat(ERPGStat::MoveSpeed)) * MoveScale;
+	const float Slowest = FMath::Min3(MoveScale, DrinkScale, IsStriking() ? CommitScale : 1.f);
+	GetCharacterMovement()->MaxWalkSpeed = FMath::Max(100.f, Stats->GetStat(ERPGStat::MoveSpeed)) * (bKneels ? KneelMove : Slowest);
 }
 
 void ARPGMageCharacter::ApplyClassLook()
@@ -203,6 +230,7 @@ void ARPGMageCharacter::SetCarried(bool bInCarried)
 	{
 		return;
 	}
+	EndRoll();
 	bCarried = bInCarried;
 	// Who dies on the way stays down. The respawn brings the legs back.
 	if (Health->IsAlive())
@@ -332,17 +360,49 @@ void ARPGMageCharacter::Zoom(const FInputActionValue& Value)
 
 void ARPGMageCharacter::Dash()
 {
-	if (!IsDashReady())
+	if (IsDashReady())
+	{
+		BeginRoll();
+		return;
+	}
+	DashWantedUntil = GetWorld()->GetTimeSeconds() + DashBuffer;
+	if (Health->IsAlive() && !bCarried && !Roll.bActive && !Stats->CanSpendStamina(RollStamina))
+	{
+		Stats->RefuseStamina();
+		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: no roll, %.0f stamina"), Stats->GetStamina());
+	}
+}
+
+void ARPGMageCharacter::BeginRoll()
+{
+	DashWantedUntil = -1000.0;
+	if (!Stats->TrySpendStamina(RollStamina, true))
 	{
 		return;
 	}
-	NextDashTime = GetWorld()->GetTimeSeconds() + DashCooldown;
+	const double Now = GetWorld()->GetTimeSeconds();
+	RollsInRow = Now - RollEnded < RollRest ? RollsInRow + 1 : 0;
+	const int32 Tired = FMath::Clamp(RollsInRow - (Stats->HasPerk(ERPGPerk::SecondRoll) ? 1 : 0), 0, 2);
 
 	const FVector Input = GetLastMovementInputVector();
 	const FVector Direction = Input.IsNearlyZero() ? GetActorForwardVector() : Input.GetSafeNormal2D();
-	LaunchCharacter(Direction * DashSpeed, true, false);
+	BlowFalls = -1000.0;
+	CommittedUntil = -1000.0;
+	Roll = FRoll();
+	Roll.Immune = RollImmune[Tired];
+	Roll.Seconds = RollImmune[Tired] + RollOpen[Tired];
+	Roll.Distance = RollDistance[Tired];
+	Roll.bActive = true;
+	ApplyStats();
+	// The roll moves the body itself, so that it goes as far at any frame rate. The velocity is for whoever wants to know how fast it is.
+	GetCharacterMovement()->SetMovementMode(MOVE_None);
+	GetCharacterMovement()->Velocity = Direction * (2.f * Roll.Distance / Roll.Seconds);
+	// The clip rolls the way the body looks.
+	FaceTowards(Direction, Roll.Seconds);
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: roll %d, untouchable for %.2f s, open for %.2f s, %.0f cm, %.0f stamina left"), RollsInRow + 1,
+		Roll.Immune, Roll.Seconds - Roll.Immune, Roll.Distance, Stats->GetStamina());
 
-	LastDash = GetWorld()->GetTimeSeconds();
+	LastDash = Now;
 	DashDirection = Direction;
 	bDodgeRewarded = false;
 	// Bound anew each time: the last one that was bound is asked first, and shields and oaths must not hear of a blow that never landed.
@@ -353,7 +413,7 @@ void ARPGMageCharacter::Dash()
 	static const FName Dodge(TEXT("Dodge"));
 	if (Visual->HasAction(Dodge))
 	{
-		Visual->PlayAction(Dodge, DodgeClip);
+		Visual->PlayAction(Dodge, Roll.Seconds);
 	}
 	else
 	{
@@ -362,10 +422,122 @@ void ARPGMageCharacter::Dash()
 	OnDash.Broadcast();
 }
 
+void ARPGMageCharacter::TickRoll(float DeltaSeconds)
+{
+	if (!Roll.bActive)
+	{
+		return;
+	}
+	Roll.Elapsed += DeltaSeconds;
+	const float Share = FMath::Clamp(Roll.Elapsed / Roll.Seconds, 0.f, 1.f);
+	const float Gone = Roll.Distance * (1.f - FMath::Square(1.f - Share));
+	const FVector Move = DashDirection * FMath::Max(0.f, Gone - Roll.Done);
+	Roll.Done = Gone;
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	if (!Move.IsNearlyZero() && (!Events || Events->HasFloor(GetActorLocation() + Move)))
+	{
+		FHitResult Blocker;
+		AddActorWorldOffset(Move, true, &Blocker);
+		if (Blocker.bBlockingHit && !Blocker.bStartPenetrating)
+		{
+			// Along the wall or past the body, not into it.
+			FVector Along = FVector::VectorPlaneProject(Move * (1.f - Blocker.Time), Blocker.Normal);
+			Along.Z = 0.0;
+			if (!Events || Events->HasFloor(GetActorLocation() + Along))
+			{
+				AddActorWorldOffset(Along, true);
+			}
+		}
+	}
+	GetCharacterMovement()->Velocity = DashDirection * (2.f * Roll.Distance / Roll.Seconds * (1.f - Share));
+	if (Share >= 1.f)
+	{
+		EndRoll();
+	}
+}
+
+void ARPGMageCharacter::EndRoll()
+{
+	if (!Roll.bActive)
+	{
+		return;
+	}
+	Roll.bActive = false;
+	RollEnded = GetWorld()->GetTimeSeconds();
+	// Who dies on the way stays down. The respawn brings the legs back.
+	if (Health->IsAlive() && !bCarried)
+	{
+		GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+	}
+}
+
+void ARPGMageCharacter::Commit(float FallsIn, float Seconds, float WalkScale)
+{
+	EndRoll();
+	const double Now = GetWorld()->GetTimeSeconds();
+	BlowFalls = Now + FallsIn;
+	CommittedUntil = Now + FMath::Max(FallsIn, Seconds);
+	CommitScale = WalkScale;
+	ApplyStats();
+}
+
+bool ARPGMageCharacter::IsStriking() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < CommittedUntil;
+}
+
+bool ARPGMageCharacter::IsHindered() const
+{
+	return DrinkScale < 1.f || bKneels;
+}
+
+void ARPGMageCharacter::SetDrinkScale(float Scale)
+{
+	if (DrinkScale != Scale)
+	{
+		DrinkScale = Scale;
+		ApplyStats();
+	}
+}
+
+double ARPGMageCharacter::GetStillSeconds() const
+{
+	return GetWorld()->GetTimeSeconds() - StillSince;
+}
+
+void ARPGMageCharacter::HandlePostureBroken()
+{
+	EndRoll();
+	CommittedUntil = -1000.0;
+	DashWantedUntil = -1000.0;
+	Health->Break(KneelSeconds);
+	bKneels = true;
+	ApplyStats();
+	Visual->PlayAction(TEXT("Hit"), KneelSeconds);
+	// The same as in ARPGEnemyCharacter::Kneel: the legs disappear in the ground, which is what kneeling looks like from above.
+	Visual->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -CapsuleHalfHeight * 1.5f), FRotator(-16.f, 0.f, 0.f));
+	URPGEventSubsystem::PlayCue(this, TEXT("ArmorHit"));
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: the player's posture is broken"));
+}
+
+void ARPGMageCharacter::StandUp()
+{
+	if (bKneels)
+	{
+		bKneels = false;
+		Visual->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -CapsuleHalfHeight), FRotator::ZeroRotator);
+		ApplyStats();
+	}
+}
+
 void ARPGMageCharacter::HandleDashFilter(const FRPGDamageInfo& Info, float& Amount)
 {
 	const double Since = GetWorld()->GetTimeSeconds() - LastDash;
-	if (Info.SourceTeam == ERPGTeam::Neutral || Amount <= 0.f || Since > DashInvulnerability)
+	if (Info.SourceTeam == ERPGTeam::Enemy && IsStriking() && Stats->HasPerk(ERPGPerk::Unshaken))
+	{
+		Amount *= UnshakenHarm;
+	}
+	if (Info.SourceTeam == ERPGTeam::Neutral || Amount <= 0.f || Since > Roll.Immune)
 	{
 		return;
 	}
@@ -380,7 +552,7 @@ void ARPGMageCharacter::HandleDashFilter(const FRPGDamageInfo& Info, float& Amou
 void ARPGMageCharacter::RewardDodge(const FRPGDamageInfo& Info)
 {
 	DodgeBonusUntil = GetWorld()->GetTimeSeconds() + DodgeBonusSeconds;
-	Stats->RestoreMana(Stats->GetMaxMana() * DodgePool);
+	Stats->RestoreMana(Stats->GetMaxMana() * (Stats->HasPerk(ERPGPerk::CoolHead) ? CoolHeadPool : DodgePool));
 	Visual->HitFlash(1.f);
 	URPGEventSubsystem::PlayCue(this, TEXT("PerfectDodge"));
 	if (ARPGFXField* Field = ARPGFXField::Get(this))
@@ -406,7 +578,10 @@ bool ARPGMageCharacter::TakeDodgeBonus()
 
 bool ARPGMageCharacter::IsDashReady() const
 {
-	return GetWorld()->GetTimeSeconds() >= NextDashTime && Health->IsAlive() && !bCarried;
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bFallen = Now >= BlowFalls && Now < CommittedUntil;
+	return Health->IsAlive() && !bCarried && !Roll.bActive && !bFallen && !bKneels
+		&& (Stats->CanSpendStamina(RollStamina) || Stats->HasPerk(ERPGPerk::BloodPrice));
 }
 
 void ARPGMageCharacter::Protect(float Seconds)
@@ -469,7 +644,12 @@ void ARPGMageCharacter::UpdateAim()
 	FVector Origin, Direction;
 	if (PC->DeprojectMousePositionToWorld(Origin, Direction) && Direction.Z < -UE_KINDA_SMALL_NUMBER)
 	{
-		AimPoint = Origin + Direction * ((GetActorLocation().Z - Origin.Z) / Direction.Z);
+		// On the height of the body, over whatever ground the cursor points at
+		const FVector Chest(0.0, 0.0, CapsuleHalfHeight);
+		if (RPGTerrain::Hit(this, Origin - Chest, Direction, GetActorLocation().Z - CapsuleHalfHeight, AimPoint))
+		{
+			AimPoint += Chest;
+		}
 	}
 }
 
@@ -481,7 +661,24 @@ void ARPGMageCharacter::Tick(float DeltaSeconds)
 	{
 		return;
 	}
+	RPGTerrain::Rescue(*this);
 	UpdateAim();
+	TickRoll(DeltaSeconds);
+	const double Now = GetWorld()->GetTimeSeconds();
+	StillSince = Roll.bActive || bCarried || GetVelocity().Size2D() > 30.0 ? Now : StillSince;
+	if (bKneels && !Health->IsBroken())
+	{
+		StandUp();
+	}
+	if (CommittedUntil > 0.0 && Now >= CommittedUntil)
+	{
+		CommittedUntil = -1000.0;
+		ApplyStats();
+	}
+	if (Now < DashWantedUntil && IsDashReady())
+	{
+		BeginRoll();
+	}
 
 	if (FaceAimUntil > 0.f)
 	{
@@ -501,9 +698,15 @@ void ARPGMageCharacter::HandleDamaged(const FRPGDamageInfo& Info, float Applied)
 {
 	Visual->HitFlash(1.f);
 	const float Now = GetWorld()->GetTimeSeconds();
+	if (Info.SourceTeam == ERPGTeam::Enemy && !(IsStriking() && Stats->HasPerk(ERPGPerk::Unshaken)))
+	{
+		Health->WearPosture(PosturePerLife * Applied / FMath::Max(1.f, Health->GetMaxHealth()) / FMath::Max(0.2f, 1.f + Stats->GetStat(ERPGStat::Poise)));
+	}
 	if (!Info.Knockback.IsNearlyZero() && Now >= NextPushTime)
 	{
 		NextPushTime = Now + PushInterval;
+		// Caught in the open part of it.
+		EndRoll();
 		LaunchCharacter(Info.Knockback, true, false);
 	}
 	// Not for the price of a blood wand, which must not buy safety. The dead need none.
@@ -515,6 +718,9 @@ void ARPGMageCharacter::HandleDamaged(const FRPGDamageInfo& Info, float Applied)
 
 void ARPGMageCharacter::HandleDeath(const FRPGDamageInfo& Info)
 {
+	EndRoll();
+	StandUp();
+	DashWantedUntil = -1000.0;
 	Visual->PlayAction(TEXT("Death"), 0.8f);
 	GetCharacterMovement()->DisableMovement();
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -534,8 +740,11 @@ void ARPGMageCharacter::Respawn()
 	}
 	Visual->ResetActions();
 	bCarried = false;
+	CommittedUntil = -1000.0;
 	Health->InitHealth(Stats->GetStat(ERPGStat::MaxHealth));
 	Stats->ResetResource();
+	Stats->Rest();
+	ApplyStats();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	Protect(RespawnMercy);
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))

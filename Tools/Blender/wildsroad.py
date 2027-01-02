@@ -21,7 +21,7 @@ from courtyard import Stage
 from kit_wilds import CRIMSON, FIRE, FLAME, LAMP, blood, fire, moon
 
 CAMERA = dict(wilds.CAMERA)
-MATERIALS = {}  # All of its surfaces are those of the Blackwood, the Red Ford and the Gallows Gate
+MATERIALS = {"steps": ["BoulderOld"]}  # All of its surfaces are those of the Blackwood, the Red Ford and the Gallows Gate
 ENCOUNTER = {}
 BOX = (0, -100, 3950, 16750)
 CLEARINGS = wilds.PLACES["wildsroad"]["floors"]
@@ -261,7 +261,7 @@ def trees(s, planter):
         return rng.choice(pines), 120, 780, 130, 0
 
     openwood.islands(s, "wildsroad", planter, 83, kind, paved)
-    openwood.plant(s, "wildsroad", planter, 73, kind, landmarks=[(wonders.sword_of_the_king, -1100, 6900, 420), (wonders.great_mother, 4300, 10200, 620), (wonders.burning_beacon, 4600, 6250, 420)])
+    openwood.plant(s, "wildsroad", planter, 73, kind, landmarks=[(wonders.sword_of_the_king, -300, 6700, 420), (wonders.great_mother, 4300, 10200, 620), (wonders.burning_beacon, 4600, 6250, 420)])
     wilds.woods(s, planter, BOX, thick, kind, 9000)
     # In the islands between the ways
     for x, y in ((1250, 6650), (1650, 12900), (900, 9550), (2200, 8980), (1900, 5350), (2000, 1950)):
@@ -282,7 +282,8 @@ def build():
     wilds.hedges(s, planter, BOX, 13000)
     for x, y in ((-700, 1500), (-800, 6000), (4300, 4800), (-700, 10500), (4200, 12500), (-600, 15200)):
         s.effect("mist", (x, y, ground(x, y) + 120), 700, (0.3, 0.38, 0.6))
-    wilds.thin_lights(s, CLEARINGS + openwood.floors("wildsroad"), (9, 10))
+    wilds.thin_lights(s, CLEARINGS + openwood.floors("wildsroad"))
     wilds.kit_ground.hang(s)
     wilds.growth(s, FIELD, BOX, 43, paved)
+    openwood.lift(s, "wildsroad")
     return s

@@ -91,6 +91,11 @@ namespace RPGLootStyle
 		{ TEXT("MatScreamingTooth"), TEXT("MatScreamingTooth") },
 		{ TEXT("MatBeatingHeart"), TEXT("MatBeatingHeart") },
 		{ TEXT("MatBottledLastWords"), TEXT("MatBottledLastWords") },
+		{ TEXT("SoulGrandfather"), TEXT("MatBeatingHeart") },
+		{ TEXT("SoulBroodmother"), TEXT("MatBeatingHeart") },
+		{ TEXT("SoulGatekeeper"), TEXT("MatBeatingHeart") },
+		{ TEXT("SoulMalgrave"), TEXT("MatBeatingHeart") },
+		{ TEXT("SoulSeraphine"), TEXT("MatBeatingHeart") },
 	};
 
 	/** Which model an item has on the ground. New items look like the plainest one of their type until they get their own. */

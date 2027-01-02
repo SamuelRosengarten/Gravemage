@@ -3,6 +3,7 @@
 #include "Core/RPGHealthComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 
 /** Read by Tools/Balance/simulate.py. */
 namespace RPGResourceTuning
@@ -27,6 +28,32 @@ namespace RPGResourceTuning
 	/** Fury and resolve stay this long after the last blow, then a full pool is empty after FadeSeconds. */
 	constexpr float FadeAfter = 6.f;
 	constexpr float FadeSeconds = 12.f;
+}
+
+/** What a blow costs is in Content/Data/Combos.json, a roll in RPGMageCharacter.cpp, a block in RPGMeleeComponent.cpp. */
+namespace RPGStaminaTuning
+{
+	constexpr float MostStamina = 100.f;
+	constexpr float StaminaPerSecond = 45.f;
+	/** Nothing comes back for this long after it was last used. */
+	constexpr float StaminaPause = 0.6f;
+	constexpr float LongBreathPause = 0.25f;
+	/** Who used up everything waits until so much is back, and it comes more slowly. */
+	constexpr float ExhaustedUntil = 25.f;
+	constexpr float ExhaustedShare = 0.6f;
+	constexpr float GuardingShare = 0.35f;
+	/** Cornered: below this share of life. */
+	constexpr float CorneredLife = 0.35f;
+	constexpr float CorneredShare = 2.f;
+	/** Blood price: share of all life for each point of stamina that is not there. */
+	constexpr float LifePerStamina = 0.002f;
+
+	/** A measurement of weapons must not measure the breath of whoever swings them. */
+	static bool IsMeasuring()
+	{
+		static const IConsoleVariable* const Steady = IConsoleManager::Get().FindConsoleVariable(TEXT("rpg.Steady"));
+		return Steady && Steady->GetInt() > 0;
+	}
 }
 
 URPGStatsComponent::URPGStatsComponent()
@@ -59,6 +86,7 @@ void URPGStatsComponent::BeginPlay()
 void URPGStatsComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	TickStamina(DeltaTime);
 	Quiet += DeltaTime;
 	const float Regen = GetStat(ERPGStat::ManaRegen);
 	switch (Resource)
@@ -116,8 +144,111 @@ void URPGStatsComponent::SetModifiers(FName Source, const TMap<ERPGStat, float>&
 	}
 
 	Mana = FMath::Min(Mana, GetMaxMana());
+	Stamina = FMath::Min(Stamina, GetMaxStamina());
 	OnStatsChanged.Broadcast();
 	OnManaChanged.Broadcast(Mana, GetMaxMana());
+}
+
+float URPGStatsComponent::GetMaxStamina() const
+{
+	return FMath::Max(10.f, RPGStaminaTuning::MostStamina * (1.f + GetStat(ERPGStat::MaxStamina)));
+}
+
+bool URPGStatsComponent::IsCornered() const
+{
+	const URPGHealthComponent* Health = HasPerk(ERPGPerk::Cornered) ? URPGHealthComponent::Find(GetOwner()) : nullptr;
+	return Health && Health->IsAlive() && Health->GetHealthFraction() < RPGStaminaTuning::CorneredLife;
+}
+
+void URPGStatsComponent::TickStamina(float DeltaTime)
+{
+	using namespace RPGStaminaTuning;
+
+	Breath += DeltaTime;
+	if (Stamina >= GetMaxStamina() || Breath < (HasPerk(ERPGPerk::LongBreath) ? LongBreathPause : StaminaPause))
+	{
+		return;
+	}
+	const float Share = (bExhausted ? ExhaustedShare : 1.f) * (bGuarding ? GuardingShare : 1.f) * (IsCornered() ? CorneredShare : 1.f);
+	RestoreStamina(StaminaPerSecond * FMath::Max(0.1f, 1.f + GetStat(ERPGStat::StaminaRegen)) * Share * DeltaTime);
+}
+
+bool URPGStatsComponent::CanSpendStamina(float Amount) const
+{
+	return Amount <= 0.f || (!bExhausted && Stamina > 0.f) || RPGStaminaTuning::IsMeasuring();
+}
+
+bool URPGStatsComponent::TrySpendStamina(float Amount, bool bPressed)
+{
+	if (CanSpendStamina(Amount))
+	{
+		DrainStamina(Amount);
+		return true;
+	}
+	URPGHealthComponent* Health = bPressed && HasPerk(ERPGPerk::BloodPrice) ? URPGHealthComponent::Find(GetOwner()) : nullptr;
+	const float Price = Health ? Health->GetMaxHealth() * RPGStaminaTuning::LifePerStamina * Amount : 0.f;
+	if (Health && Health->GetHealth() > Price + 1.f)
+	{
+		FRPGDamageInfo Wound;
+		Wound.Amount = Price;
+		Wound.SourceTeam = ERPGTeam::Neutral;
+		Wound.SourceId = TEXT("BloodPrice");
+		Wound.HitLocation = GetOwner()->GetActorLocation();
+		Wound.Instigator = GetOwner();
+		Health->ApplyDamage(Wound);
+		return Health->IsAlive();
+	}
+	if (bPressed)
+	{
+		RefuseStamina();
+	}
+	return false;
+}
+
+bool URPGStatsComponent::DrainStamina(float Amount)
+{
+	if (Amount <= 0.f || RPGStaminaTuning::IsMeasuring())
+	{
+		return true;
+	}
+	const bool bEnough = Stamina >= Amount;
+	Stamina = FMath::Max(0.f, Stamina - Amount);
+	bExhausted |= Stamina <= 0.f;
+	Breath = 0.f;
+	return bEnough;
+}
+
+void URPGStatsComponent::RestoreStamina(float Amount)
+{
+	Stamina = FMath::Min(GetMaxStamina(), Stamina + FMath::Max(0.f, Amount));
+	bExhausted = bExhausted && Stamina < RPGStaminaTuning::ExhaustedUntil;
+}
+
+void URPGStatsComponent::RefuseStamina()
+{
+	StaminaRefusedAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
+	OnStaminaRefused.Broadcast();
+}
+
+FRPGBodyView URPGStatsComponent::GetBodyView() const
+{
+	FRPGBodyView View;
+	View.Stamina = GetStaminaShare();
+	View.bExhausted = bExhausted;
+	View.RefusedAt = StaminaRefusedAt;
+	if (const URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
+	{
+		View.Posture = Health->GetPostureShare();
+		View.bBroken = Health->IsBroken();
+	}
+	return View;
+}
+
+void URPGStatsComponent::Rest()
+{
+	Stamina = GetMaxStamina();
+	bExhausted = false;
+	OnRested.Broadcast();
 }
 
 bool URPGStatsComponent::TrySpendMana(float Amount)

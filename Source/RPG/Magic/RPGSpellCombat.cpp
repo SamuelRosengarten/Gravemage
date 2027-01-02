@@ -1,5 +1,6 @@
 #include "Magic/RPGSpellCombat.h"
 
+#include "Core/RPGTerrain.h"
 #include "HAL/IConsoleManager.h"
 
 #include "CollisionQueryParams.h"
@@ -22,6 +23,7 @@
 #include "Magic/RPGSpellGroundArea.h"
 #include "Magic/RPGSpellProjectile.h"
 #include "Magic/RPGSpellShield.h"
+#include "Player/RPGClassComponent.h"
 #include "RPG.h"
 #include "TimerManager.h"
 
@@ -165,11 +167,23 @@ namespace RPGSpellCombat
 		return Center + (Source - Center).GetSafeNormal2D() * Victim.GetSimpleCollisionRadius() * 0.8;
 	}
 
+	/** What one hit wears off a posture. Ordinary enemies have about 60, bosses several hundred. */
+	static float GetPostureOf(ERPGBlowWeight Weight)
+	{
+		switch (Weight)
+		{
+		case ERPGBlowWeight::Light: return 9.f;
+		case ERPGBlowWeight::Medium: return 18.f;
+		case ERPGBlowWeight::Heavy: return 30.f;
+		default: return 42.f;
+		}
+	}
+
 	/** How much more a blow does because of the state that the victim is in, and from where it comes. */
 	static float GetOpening(const FRPGSpellCast& Spell, const AActor& Victim, const URPGHealthComponent& Health)
 	{
 		const float Life = Health.GetHealthFraction();
-		float Scale = 1.f + FMath::Max(0.f, Spell.Row.Execute) * (1.f - Life);
+		float Scale = (1.f + FMath::Max(0.f, Spell.Row.Execute) * (1.f - Life)) * (Life > 0.999f ? Spell.OpeningScale : 1.f);
 		if (const AActor* Attacker = Spell.Row.BackStab > 0.f ? Spell.Caster.Get() : nullptr)
 		{
 			const FVector Way = (Victim.GetActorLocation() - Attacker->GetActorLocation()).GetSafeNormal2D();
@@ -226,6 +240,12 @@ namespace RPGSpellCombat
 		Info.bCritical = bCritical;
 		Info.SourceId = Spell.WandId;
 		Info.Blow = Spell.BlowIndex;
+		if (Spell.Kind != ERPGBlowKind::None)
+		{
+			// Not what pieces and payloads do by themselves.
+			Info.Posture = GetPostureOf(Spell.Weight) * Spell.PostureScale * FMath::Clamp(DamageScale, 0.3f, 1.5f);
+			Info.bHeavy = Spell.Weight == ERPGBlowWeight::Heavy || Spell.Weight == ERPGBlowWeight::Finisher;
+		}
 		Info.HitLocation = HitLocation;
 		Info.Knockback = Knockback * (bCritical ? CriticalKnockbackScale : 1.f);
 		Info.Instigator = Spell.Caster;
@@ -279,9 +299,8 @@ namespace RPGSpellCombat
 		if (Spell.Row.LifeSteal > 0.f)
 		{
 			AActor* Thief = Spell.Caster.Get();
-			if (URPGHealthComponent* ThiefHealth = URPGHealthComponent::Find(Thief))
+			if (URPGClassComponent::StealLife(Thief, Applied, Spell.Row.LifeSteal) > 0.f)
 			{
-				ThiefHealth->Heal(Applied * Spell.Row.LifeSteal);
 				if (SpendBudget(World, 0.5f))
 				{
 					RPGWandFX::LifeDrain(Thief->GetWorld(), VictimLocation, Thief->GetActorLocation());
@@ -759,7 +778,7 @@ namespace RPGSpellCombat
 			{
 				Child.Row.Count = FMath::Max(3, FMath::RoundToInt(Child.Row.Count * 0.6f));
 			}
-			ARPGSpellGroundArea::Open(World, Child, FVector(Location.X, Location.Y, 0.0), true);
+			ARPGSpellGroundArea::Open(World, Child, RPGTerrain::Drop(World, FVector(Location.X, Location.Y, 0.0)), true);
 			break;
 		case ERPGSpellShape::Shield:
 			ARPGSpellShield::Raise(Spell.Caster.Get(), Child, Child.Row.Damage * Child.SpellPower);
