@@ -3,6 +3,7 @@
 #include "Components/SceneComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Enemies/RPGEnemyHazard.h"
 #include "Enemies/RPGEnemySpawnSubsystem.h"
@@ -100,7 +101,7 @@ namespace RPGHuntTuning
 					const FVector From(Hunter->GetActorLocation().X, Hunter->GetActorLocation().Y, Point.Z);
 					if (Trap->IsOpen() && (!Events || Events->HasFloor(Point)) && !RPGEnemyCombat::SweepObstacles(World, From + Lift, Point + Lift, 40.f, Hit))
 					{
-						Player.Pawn->SetActorLocation(FVector(Point.X, Point.Y, Player.Pawn->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+						Player.Pawn->SetActorLocation(RPGTerrain::Stand(*Player.Pawn, FVector2D(Point)), false, nullptr, ETeleportType::TeleportPhysics);
 						UE_LOG(LogRPG, Display, TEXT("Trap: the player stands behind one"));
 						return;
 					}
@@ -616,7 +617,7 @@ FVector ARPGHuntsman::GetHerdPlace(int32 Place) const
 	{
 		return GetGroundLocation();
 	}
-	const FVector Player(Target.Pawn->GetActorLocation().X, Target.Pawn->GetActorLocation().Y, Home.Z);
+	const FVector Player(Target.Pawn->GetActorLocation().X, Target.Pawn->GetActorLocation().Y, RPGTerrain::GetZ(this, FVector2D(Target.Pawn->GetActorLocation()), Home.Z));
 	// Away from the closest trap. Without one, behind the back of whoever looks at him.
 	FVector Away = GetTargetDirection();
 	double Closest = TNumericLimits<double>::Max();
@@ -891,7 +892,7 @@ void ARPGHuntsman::ThrowTraps()
 		return;
 	}
 	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
-	const FVector Player(Target.Pawn->GetActorLocation().X, Target.Pawn->GetActorLocation().Y, Home.Z);
+	const FVector Player(Target.Pawn->GetActorLocation().X, Target.Pawn->GetActorLocation().Y, RPGTerrain::GetZ(this, FVector2D(Target.Pawn->GetActorLocation()), Home.Z));
 	const FVector Hand = RPGEnemyCombat::GetBonePlace(Visual, HandBone, GetActorLocation() + FVector(0.f, 0.f, 40.f));
 	const FVector Lift(0.f, 0.f, 45.f);
 	// One between the two of them, and the others where the player would like to go.
@@ -957,7 +958,7 @@ void ARPGHuntsman::StepIntoTrap(ARPGJawTrap& Trap)
 	NextTraps = FMath::Max(NextTraps, Clock + CaughtSeconds + 1.f);
 	URPGEventSubsystem::PlayCue(this, TEXT("HuntsmanCaught"));
 	const FVector Place = Trap.GetActorLocation();
-	SetActorLocation(FVector(Place.X, Place.Y, GetActorLocation().Z), true);
+	SetActorLocation(RPGTerrain::Stand(*this, FVector2D(Place)), true);
 	Celebrate(Place + FVector(0.f, 0.f, 40.f), 420.f);
 	Daze(CaughtSeconds);
 	Wound(CaughtShare, TEXT("Huntsman_Trap"));

@@ -3,16 +3,17 @@
 #include "CoreMinimal.h"
 #include "Core/RPGInterfaces.h"
 #include "UI/Art/SRPGMenuScreens.h"
+#include "UI/Map/RPGMapSheet.h"
 
 class UActorComponent;
 class UWorld;
 
 /**
- * The map of an open world: one painted sheet under a veil that lifts where the player has been, with the watchfires, the strongholds
- * and their seals, whatever happens in the night, and the player. What is on it comes from IRPGWorldProgress::GetWorldMap.
+ * The wing of the altarpiece with the map of an open world: the painted panel, bare wood with a faint drawing where nobody has been, with
+ * the watchfires, the faces of those who hold the strongholds, whatever happens in the night, and the player. What is on it comes from IRPGWorldProgress::GetWorldMap.
  * Mouse: click chooses a burning watchfire, double click travels there. Keys and gamepad: directions choose, Enter travels.
- * The sheet is Content/UI/map_<zone>.png, or map_biome1.png until there is one. It shows MapArea of the zone in Zones.json, with world
- * X up and world Y to the right, so that everything lies where the picture shows it.
+ * The pictures are those of FRPGMapSheet. They show MapArea of the zone in Zones.json, with world X up and world Y to the right, so that
+ * everything lies where it lies in the land. Layout: units of RPGAltar.h, repeated in Tools/UI/mock_altar.py.
  */
 class SRPGWorldMapScreen : public SRPGMenuScreen
 {
@@ -48,20 +49,24 @@ private:
 	/** To the burning fire that lies best in a direction on the sheet. */
 	void Step(const FVector2D& Direction);
 
-	/** Top left of the sheet on the screen. A small window shows the part around the chosen fire. */
-	FIntPoint GetSheet(const FIntPoint& Screen) const;
-	FIntPoint ToSheet(const FIntPoint& Sheet, const FVector2D& Point) const;
+	/** From the world to the field of the altarpiece. */
+	FVector2f ToSheet(const FVector2D& Point) const;
 	bool IsSeen(const FVector2D& Point) const;
 	int32 FindFireAt(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) const;
+	int32 FindHoldAt(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) const;
+	IRPGGoalSource* GetGoals() const;
+	/** Makes it the goal, which the small map shows. */
+	void Follow(const FVector2D& At, const FString& Name);
 
-	void DrawLand(FRPGArtPainter& Painter, const FIntPoint& Sheet) const;
-	void DrawVeil(FRPGArtPainter& Painter, const FIntPoint& Sheet) const;
-	/** Works out the torn edge of the veil. */
-	void TearVeil();
-	void DrawFires(FRPGArtPainter& Painter, const FIntPoint& Sheet) const;
-	void DrawEvent(FRPGArtPainter& Painter, const FIntPoint& Sheet) const;
-	void DrawPanel(FRPGArtPainter& Painter, const FIntPoint& Screen) const;
-	FRPGArtRect GetPanel(const FIntPoint& Screen) const;
+	void DrawFires(FRPGArtPainter& Painter) const;
+	void DrawHolds(FRPGArtPainter& Painter) const;
+	void DrawEvent(FRPGArtPainter& Painter) const;
+	/** What is known about the chosen fire, and the seals. */
+	void DrawSlip(FRPGArtPainter& Painter) const;
+	/** What the signs mean. */
+	void DrawLegend(FRPGArtPainter& Painter) const;
+	/** The slip lies in a lower corner, on the other side of what was chosen. */
+	FRPGArtRect GetSlip() const;
 
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<UActorComponent> Progress;
@@ -69,20 +74,18 @@ private:
 	FSimpleDelegate OnTravelled;
 	/** As it was when the map was opened. The game stands still meanwhile. */
 	FRPGWorldMapView View;
+	FVector2D Followed = FVector2D(1.0e9, 1.0e9);
 	/** Of View.Fires. */
 	int32 Chosen = INDEX_NONE;
 	int32 Hovered = INDEX_NONE;
 	bool bRefused = false;
 
-	struct FVeilRun
-	{
-		int32 X = 0;
-		int32 Y = 0;
-		int32 Width = 0;
-		int32 Height = 1;
-		/** 1 is the thin edge of the veil, 3 covers the land. */
-		int32 Depth = 0;
-	};
-	/** In art pixels of the sheet. */
-	TArray<FVeilRun> VeilRuns;
+	/** Of View.Strongholds, or none. */
+	int32 HoveredHold = INDEX_NONE;
+	int32 HoveredGable = INDEX_NONE;
+	/** Of View.Strongholds: whose face each of them shows. */
+	TArray<FName> Faces;
+	/** How much of the land was seen, from 0 to 1. */
+	float Known = 0.f;
+	TUniquePtr<FRPGMapSheet> Sheet;
 };

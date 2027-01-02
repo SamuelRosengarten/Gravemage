@@ -379,6 +379,10 @@ class Drifts:
         return best[2], best[3] if inside else None
 
 
+# What stands in open land, by its one hue: at the feet of things, and in drifts of its own. The names are those of kit_clearing.CLUMPS
+CLUMPS = {"murk": (("blue", "fern", "moss", "clover"), ("blue", "blue", "moss", "clover", "fern")), "ash": (("gold", "moss", "fern"), ("gold", "gold", "moss", "stalk")),
+          "wine": (("red", "fern", "moss"), ("red", "red", "red", "stalk", "moss"))}
+CLUMP_ROOM = 46.0  # One clump in a square of this size, where they stand thickest
 KINDS = {name: [k for k in PICTURES if k.rstrip("0123456789") == name] for name in {k.rstrip("0123456789") for k in PICTURES}}
 # How far up the screen something hides the ground, per centimetre of height
 VIEW_SLOPE = 1.4
@@ -501,6 +505,7 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0,
 
     camps makes it open land: [(x, y)] where monsters may stand, so that all stays low and dark there. finds are [(x, y)] worth a path.
     """
+    import kit_clearing as clearing_kit  # here, because only open land needs it
     edge, ground = Lattice(edge, 50.0), Lattice(ground, grid)
     rng, bed = random.Random(seed), Bed()
     patches, tones, drifts = Noise(seed), Noise(seed + 1), Drifts(seed, mood)
@@ -528,15 +533,20 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0,
                 continue
             m = mood(x, y)
             if camps is not None:
-                # An even carpet of one grass. Only roads, puddles and the middle of camps are bare
-                camp = near_camp(x, y)
-                free = m.lush * (1 - 0.6 * smooth(380, reach, d)) * (1 - 0.85 * m.trodden) * (1 - 0.35 * camp) * (1 - 0.95 * worn(x, y))
-                clump = patches(x, y, 260)
-                if rng.random() > max(free, 0.8 * close * (1 - 0.6 * m.trodden)) * smooth(0.1, 0.34, clump + 0.35 * (free - 0.5)):
-                    continue
-                low = camp > 0.4 or -d > 120 or rng.random() < 0.55
-                size = "low" if low and close < 0.5 or camp > 0.4 else "tall" if close > 0.5 and d > -40 and rng.random() < 0.35 else "mid"
-                bed.put(plant(rng.choice(KINDS[f"{drifts(x, y)[0]}_{size}"])), x, y, z, rng.uniform(-24, 24), rng.uniform(0.9, 1.2), tone_at(x, y, m) * (1 - 0.2 * camp))
+                # As in the clearing: plants stand at the feet of things and in drifts of one kind, with calm open earth between them
+                camp, worn_here = near_camp(x, y), 1 - 0.95 * worn(x, y)
+                patch, drift = patches(x, y, 120), tones(x, y, 330)
+                wild = (1 - m.trodden) * (1 - 0.8 * camp) * worn_here * (1 - 0.6 * smooth(380, reach, d))
+                foot = 0.8 * close * smooth(0.22, 0.5, patch + 0.1) * (1 - 0.7 * m.trodden) * worn_here
+                inside_drift = 0.62 * wild * smooth(0.47, 0.62, drift * 0.75 + patch * 0.3) * (0.3 + 0.7 * m.lush)
+                hue, dice = drifts(x, y)[0], rng.random()
+                if dice < max(foot, inside_drift) * (step / CLUMP_ROOM) ** 2:
+                    kind = rng.choice(CLUMPS[hue][0 if foot > inside_drift else 1])
+                    size = rng.uniform(0.72, 1.12) * (0.75 if camp > 0.4 else 1.08 - 0.3 * (1 - close) if foot > inside_drift else 1.0)
+                    bed.put(clearing_kit.clump(kind, rng.randint(1, 3)), x, y, z, rng.uniform(-28, 28), size, (0.72 + 0.5 * patch + rng.uniform(-0.1, 0.1)) * (1 - 0.15 * camp))
+                elif dice > 1 - 0.16 * wild * m.lush:
+                    # Between them a little low grass, which keeps the earth from looking swept
+                    bed.put(plant(rng.choice(KINDS[f"{hue}_low"])), x, y, z, rng.uniform(-24, 24), rng.uniform(0.8, 1.1), tone_at(x, y, m))
                 continue
             if d < 0:
                 free = 0.95 - (0.8 - 0.5 * m.lush) * smooth(35, 300, -d)

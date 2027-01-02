@@ -49,6 +49,9 @@ void URPGBurnComponent::Apply(AActor* Victim, const FRPGDamageInfo& Hit, ERPGEle
 	Ailment->TickDamage.Element = Element;
 	Ailment->TickDamage.bCritical = false;
 	Ailment->TickDamage.Knockback = FVector::ZeroVector;
+	// It hurts, but it is no blow: nobody loses their stance to a fire.
+	Ailment->TickDamage.Posture = 0.f;
+	Ailment->TickDamage.Blow = 0;
 }
 
 bool URPGBurnComponent::IsAiling(const AActor* Actor)

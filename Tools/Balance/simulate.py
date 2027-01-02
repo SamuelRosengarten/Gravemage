@@ -5,13 +5,13 @@
     python Tools/Balance/simulate.py --runs 200 --seed 3
     python Tools/Balance/simulate.py --class Warrior    or Guardian, Assassin: their weapons and their resource. The Mage without it
     python Tools/Balance/simulate.py --area Blackwood   an area with fights along a path, from a new game
-    python Tools/Balance/simulate.py --area RedFord     (or GallowsGate) the areas before it are played first, and their levels, wands and potions kept
+    python Tools/Balance/simulate.py --area RedFord     (or GallowsGate) the areas before it are played first, and their levels and wands kept
 
 An area with a path is read from Content/Data/<Id>.json. While that file does not exist, the waves in PLANNED stand in for it.
 Whoever dies there starts the whole fight over, but keeps experience and loot.
 
 Read from the project, never copied here:
-  Enemies.json, Zones.json and Courtyard.json (waves, gates), Spells.json, Items.json, LootTables.json and WandDrops.json,
+  Enemies.json and EnemyAttacks.json, Zones.json and Courtyard.json (waves, gates), Spells.json, Items.json, LootTables.json and WandDrops.json,
   and from the C++ the boss move tables, attack slots, wave pacing, level curve, level stats and dash. A constant that cannot
   be found stops the program, so that it cannot silently go out of date.
   Wands are the version of one attack each. Until that is merged its data is read with git from the branch in --wands.
@@ -24,9 +24,11 @@ Mirrored formulas:
                    enough the blow is plain: two thirds of the damage and no payloads
   energy           stands still after an attack and then grows fast
   cooldowns        Cooldown * Recharge per wand, plus cast time and cast delay between any two casts
-  enemies          approach, distance bands, attack slots, wind-up, recovery, interval, stagger and knockback
-  boss             three phases, move choice, wind-up, steps, pauses, summons, what it keeps when the player dies
-  rewards          experience, level-ups that heal, potions and wands by their drop rules, slots that open with levels
+  enemies          approach, distance bands, turns, the choice among their attacks, wind-up and hold, chains, recovery, interval, stagger and knockback
+  boss             three phases with a scene in between, move choice, wind-up, steps, chains, openings, summons, what it keeps when the player dies
+  stamina          each strike costs what its chain costs on average, and comes back after the pause in RPGStaminaTuning
+  flasks           the sips, shares and seconds of RPGFlaskTuning. Full at the start of an area and after every death
+  rewards          experience, level-ups that heal, wands by their drop rules, slots that open with levels
 
 Assumptions, none of them measured on a person:
   * Players differ in the numbers of PLAYERS: how often a shot hits, how often a telegraphed attack is dodged, how much of the
@@ -34,19 +36,26 @@ Assumptions, none of them measured on a person:
   * The court is an empty rectangle: no pillars to hide behind or get stuck on.
   * Shots hit by chance, not by flight. Areas hit whoever stands inside them.
   * Between two waves the average player merges one spare wand from the bag into the plainest one on the toolbar, the strong
-    player two, the weak player one in every other pause. Merged attacks follow the rules of RPGSpellFusion and RPGWandCraft for damage, mana,
-    cooldown and size. What a carried attack does is simplified: it hits up to three enemies around the impact.
+    player two, the weak player one in every other pause. Merged attacks follow the rules of RPGSpellFusion, RPGMerge and RPGBond for damage,
+    mana, cooldown and size: fused, without traits, curses and finish, with the measure of merge_budget.py. What is left in the bag is melted, and
+    marrow pays for the ranks that broken seals allow. Every area before this one is a broken seal. What a carried attack does is simplified: it hits up to three enemies around the impact.
     Special effects of the named fusions, other than their damage and mana, and the traits of wands are left out.
+  * Answers of an enemy to drinking, circling and running away are drawn like any other attack, half as often. Feints, steps, calls and shields are left out.
+    A held blow is dodged a little less often, which is what it is for.
   * The melee classes walk up to their target and stay there. A guard goes up when somebody near winds up, catches four blows in
     five, and comes down after 1.2 seconds. Backstabs, traits and the steps of a lunge are left out.
+  * Experience becomes levels at once, as if there were a fire after every fight, and no blood is lost at a grave.
+  * Nobody rolls for lack of stamina, nobody is broken or executed, and nothing of the upgrade tree is bought.
   * Nobody changes hats, robes or rings, which make every player a little stronger than shown.
   * Attacks that only the boss drops are not used.
 """
 
 import argparse
+import importlib
 import json
 import math
 import multiprocessing
+import os
 import random
 import re
 import statistics
@@ -143,9 +152,9 @@ def boss_profile(text, row):
         pause[int(index)] = float(value)
     moves = []
     for line in re.findall(r"\{ (\.Pattern = [^}]*)\}", body):
-        move = dict(Phases="P1 | P2 | P3", Windup=0.8, Count=1, Repeat=1, Interval=0.4, Size=100.0, Speed=0.0, Delay=0.8, Damage=1.0, Cooldown=4.0)
+        move = dict(Phases="P1 | P2 | P3", Windup=0.8, Count=1, Repeat=1, Interval=0.4, Size=100.0, Speed=0.0, Delay=0.8, Damage=1.0, Cooldown=4.0, Open=0.0, bFirst=False)
         for key, value in re.findall(r"\.(\w+) = ([^,]+?)\s*(?:,|$)", line):
-            move[key] = value if key in ("Pattern", "Phases") else float(value.rstrip("f"))
+            move[key] = value if key in ("Pattern", "Phases") else value == "true" if key == "bFirst" else float(value.rstrip("f"))
         move["Phases"] = [int(p) for p in re.findall(r"P(\d)", move["Phases"])]
         moves.append(move)
     if not moves:
@@ -153,6 +162,21 @@ def boss_profile(text, row):
     minion = re.search(r"MinionId = TEXT\(\"(\w+)\"\)", body)
     egg = re.search(r"EggId = TEXT\(\"(\w+)\"\)", body)
     return dict(minion=minion and minion.group(1), egg=egg and egg.group(1), pause=pause, moves=moves)
+
+
+ATTACK = dict(Shape="Arc", When="Any", Windup=0.7, Hold=0.0, Reach=180.0, Lunge=0.0, Width=45.0, Speed=0.0, Count=1, Harm=1.0, Recovery=0.6, Near=0.0, Far=160.0, Weight=1.0,
+              Cooldown=0.0, Follow=None, FollowChance=1.0, Phases=[])
+
+
+def attacks_of(rows, enemy):
+    """The blows of a kind. From before there were rows, or for those without one: what the row of the enemy says."""
+    found = [dict(ATTACK, **row) for row in rows if enemy["Id"] in row["Enemies"] and row.get("Shape", "Arc") not in ("Guard", "Feint", "Step", "Call", "Threat")]
+    for act in found:
+        act["Weight"] *= 1.0 if act["When"] == "Any" else 0.5
+    if found or enemy["Behavior"] == "Boss":
+        return found
+    shape = {"Ranged": "Shot", "Charger": "Charge"}.get(enemy["Behavior"], "Arc")
+    return [dict(ATTACK, Name="Row", Shape=shape, Windup=enemy["AttackWindup"], Reach=enemy["AttackRange"], Far=enemy["AttackRange"] * (0.75 if shape == "Arc" else 0.9), Recovery=0.45)]
 
 
 class Game:
@@ -167,6 +191,10 @@ class Game:
         self.pool = {name: constant(text, name, where) for name in ("EnergyPause", "EnergyPauseShare", "EnergySeconds", "FuryPerBlow", "ResolvePerBlow", "ResolvePerBlock", "ResolvePerParry",
             "ExtraHitShare", "MaxExtraHits", "BlowInterval", "FuryPerWound", "MinWoundFury", "MaxWoundFury", "FadeAfter", "FadeSeconds")} if self.resource != "Mana" else {}
         self.enemies = source.rows("Content/Data/Enemies.json")
+        path = "Content/Data/EnemyAttacks.json"
+        known = git_show(ref, path) if ref else (ROOT / path).read_text(encoding="utf-8-sig")
+        rows = json.loads(known) if known else []
+        self.attacks = {name: attacks_of(rows, row) for name, row in self.enemies.items()}
         zones = source.rows("Content/Data/Zones.json")
         if area not in zones:
             sys.exit(f"Zones.json has no area {area}")
@@ -199,9 +227,17 @@ class Game:
         text = source.wand_text(where)
         self.fuse = {name: constant(text, name, where) for name in ("ManaDiscount", "MaxManaCost", "SlowestCooldownShare", "OtherCooldownShare",
             "GiantCooldown", "CarrierDamage", "CarrierDamagePerExtra", "CarrierSize", "PayloadDamage", "MaxCarrierWeight", "MaxPayloadWeight", "MinCastTime")}
-        where = "Source/RPG/Crafting/RPGWandCraft.cpp"
-        text = source.wand_text(where)
-        self.craft = {name: constant(text, name, where) for name in ("StatShare", "MergePower", "WorseShare")}
+        # Ranks, marrow and the measure of merged weapons, docs/POWER.md. Before these rules existed, every merge added to the numbers of both.
+        path = "Content/Data/MergeRules.json"
+        known = git_show(ref, path) if ref else (ROOT / path).read_text(encoding="utf-8-sig")
+        self.rules = {row["Id"]: row["Value"] for row in json.loads(known)} if known else None
+        if self.rules:
+            os.environ["MERGE_BUDGET_REF"] = ref
+            self.budget = importlib.import_module("merge_budget")
+        else:
+            where = "Source/RPG/Crafting/RPGWandCraft.cpp"
+            text = source.wand_text(where)
+            self.craft = {name: constant(text, name, where) for name in ("StatShare", "MergePower", "WorseShare")}
 
         where = "Source/RPG/World/RPGEncounterComponent.cpp"
         text = source.text(where)
@@ -212,6 +248,8 @@ class Game:
 
         where = "Source/RPG/Enemies/RPGEnemySpawnSubsystem.cpp"
         self.slots = int(constant(source.text(where), "MaxSimultaneousAttackers", where))
+        # Before they had a turn of their own, archers took one of the others.
+        self.shot_slots = int(constant(source.text(where), "MaxSimultaneousShots", where, 0))
 
         where = "Source/RPG/Enemies/RPGEnemyCharacter.cpp"
         text = source.text(where)
@@ -225,6 +263,8 @@ class Game:
         self.boss = boss_profile(text, self.enemies[self.boss_id])
         # Before these rules existed, everyone healed completely when the player died.
         self.boss_recovery = constant(text, "BossRecovery", where, 1.0)
+        self.second, self.third = constant(text, "SecondPhase", where), constant(text, "ThirdPhase", where)
+        self.scene = constant(text, "SceneSeconds", where, 0.0)
         self.max_minions = int(constant(text, "MaxMinions", where))
         self.boss_leaves_charge = constant(text, "ChargeLength", where)
         self.puppet_feeds = constant(text, "PuppetFeeds", where, 0.0)
@@ -242,6 +282,15 @@ class Game:
 
         where = "Source/RPG/Core/RPGStatsComponent.cpp"
         self.base = {name: float(value) for name, value in re.findall(r"BaseStats\.Add\(ERPGStat::(\w+), ([\d.]+)f\)", source.text(where))}
+        # Before there was stamina nobody ran out of it, and before there were flasks nobody had one.
+        text = source.text(where)
+        self.breath = {name: constant(text, name, where, other) for name, other in
+                       (("MostStamina", 1e9), ("StaminaPerSecond", 0.0), ("StaminaPause", 0.0), ("ExhaustedUntil", 0.0), ("ExhaustedShare", 1.0))}
+        where = "Source/RPG/Loot/RPGInventoryComponent.cpp"
+        text = source.text(where)
+        self.flask = {name: constant(text, name, where, 0.0) for name in ("FirstSips", "FirstPoolSips", "LifeShare", "PoolShare", "SipSeconds")}
+        combo = next((row for row in json.loads(source.text("Content/Data/Combos.json")) if row["Family"] == self.family), None)
+        self.strike_cost = sum(b.get("Stamina", 0.0) for b in combo["Blows"]) / len(combo["Blows"]) if combo else 0.0
 
     def xp_to_next(self, level):
         a, b, c = self.curve
@@ -264,7 +313,7 @@ class Foe:
         self.state, self.until = "chase", 0.0
         self.next_attack = random.uniform(0.2, 0.7)
         self.next_stagger = 0.0
-        self.next_vomit = 0.0
+        self.blow, self.ready = None, {}
         # Of an egg
         self.hatches, self.brood = None, 0
         self.slow_until = 0.0
@@ -273,9 +322,9 @@ class Foe:
 
 
 class Wand:
-    def __init__(self, spell, stats, props, rarity):
-        """stats: what the wand adds to power, crit chance and crit damage. props: cast delay, recharge and price of mana."""
-        self.spell, self.stats, self.props, self.rarity = spell, stats, props, rarity
+    def __init__(self, spell, stats, props, rarity, heads=(), rank=1):
+        """stats: what the wand adds to power, crit chance and crit damage. props: cast delay, recharge and price of mana. heads: rows of Items.json."""
+        self.spell, self.stats, self.props, self.rarity, self.heads, self.rank = spell, stats, props, rarity, tuple(heads), rank
         self.power, self.crit, self.crit_damage = 1 + stats[0], stats[1], stats[2]
         self.mana = spell["ManaCost"] * props[2]
         self.cooldown = spell["Cooldown"] * props[1]
@@ -334,10 +383,26 @@ def fuse(game, first, second):
     return row
 
 
+def ranked(game, item, rank):
+    """What a weapon adds under the rules of docs/POWER.md: harm by its rank, and the critical hits of its leading head."""
+    stats = item.get("Stats", {})
+    return [game.rules["RankHarm"] * (rank - 1), stats.get("CritChance", 0), stats.get("CritDamage", 0)]
+
+
 def merge(game, a, b):
     spell = fuse(game, a.spell, b.spell)
     if not spell:
         return None
+    if game.rules:
+        # RPGMerge with the plan that it suggests: fused, the first one leads. Every number comes from the heads and the rank, and the measure
+        # lowers the harm of all that is in it.
+        heads, rank = a.heads + b.heads, max(a.rank, b.rank)
+        share = game.budget.measure(game.budget.Weapon(heads, "Fused"))
+        spell["Damage"] *= share
+        spell["Payloads"] = [(inner, power * share) for inner, power in spell["Payloads"]]
+        bond, lead = game.budget.BOND["Fused"], game.items[heads[0]]
+        props = [lead["Wand"].get("CastDelay", 0), lead["Wand"].get("Recharge", 1) * bond["Recharge"], lead["Wand"].get("ManaMultiplier", 1) * bond["Cost"]]
+        return Wand(spell, ranked(game, lead, rank), props, max(a.rarity, b.rarity), heads, rank)
     rule = game.craft
     stats = [max(x, y) + rule["StatShare"] * min(x, y) for x, y in zip(a.stats, b.stats)]
     stats[0] = min(1.5, stats[0] + rule["MergePower"])
@@ -351,9 +416,12 @@ class Run:
         self.t = 0.0
         self.level, self.xp = 1, 0
         self.shield, self.shield_until = 0.0, 0.0
-        self.potions = {"HealAmount": [], "ManaAmount": []}
+        self.sips = {"life": 0, "pool": 0}
         self.potion_ready = 0.0
+        self.stamina, self.breath_at, self.exhausted = game.breath["MostStamina"], 0.0, False
+        self.strike_id = game.items[game.hero["StartWeapons"][0]]["Wand"]["SpellId"]
         self.belt, self.bag = [None] * 6, []
+        self.seals, self.marrow = 0, 0
         self.melee = game.family != "Wand"
         self.belt[0], self.belt[1] = [self.make(name) for name in game.hero["StartWeapons"]]
         self.quiet, self.pause, self.last_blow, self.extra, self.casts, self.plains = 99.0, 0.0, -99.0, 0, 0, 0
@@ -371,7 +439,8 @@ class Run:
         self.reset_log()
 
     def travel(self, game):
-        """On to the next area with everything that was won. The way there heals."""
+        """On to the next area with everything that was won. The way there heals, and the seal behind is broken."""
+        self.seals += 1
         self.g = game
         self.enter(game.fights[0]["place"])
         self.foes, self.areas, self.gate = [], [], 0
@@ -385,6 +454,7 @@ class Run:
     def refill(self):
         self.hp = self.stat("MaxHealth")
         self.mana = 0.0 if self.g.resource in ("Fury", "Resolve") else self.stat("MaxMana")
+        self.sips = {"life": int(self.g.flask["FirstSips"]), "pool": int(self.g.flask["FirstPoolSips"])}
 
     def build(self, amount):
         self.quiet = 0.0
@@ -418,12 +488,40 @@ class Run:
         rarity = max(rarity, base)
         power = RARITY_POWER[rarity] - RARITY_POWER[base] + (random.uniform(0, 0.05) if rarity > base else 0)
         stats, props = item.get("Stats", {}), item["Wand"]
+        if self.g.rules:
+            # What a boss leaves has the highest rank there is, everything else one less. Traits are left out.
+            rank = max(1, self.highest_rank() - (0 if rarity >= 3 else 1))
+            return Wand(self.g.spells[props["SpellId"]], ranked(self.g, item, rank),
+                        [props.get("CastDelay", 0), props.get("Recharge", 1), props.get("ManaMultiplier", 1)], rarity, (item_id,), rank)
         return Wand(self.g.spells[props["SpellId"]],
                     [stats.get("SpellPower", 0) + power, stats.get("CritChance", 0) + (0.035 if rarity >= 2 else 0), stats.get("CritDamage", 0)],
                     [props.get("CastDelay", 0), props.get("Recharge", 1), props.get("ManaMultiplier", 1)], rarity)
 
+    def highest_rank(self):
+        return min(int(self.g.rules["MostRank"]), 1 + self.seals)
+
+    def raise_ranks(self):
+        """What lies in the bag is melted as soon as there is a rank to pay for, and the strongest weapon gets it."""
+        worn = [s for s in range(6) if self.belt[s] and self.belt[s].rank < self.highest_rank()]
+        if not worn:
+            return
+        self.marrow += sum(self.g.rules["Melt" + RARITY[w.rarity]] for w in self.bag)
+        self.bag = []
+        for slot in sorted(worn, key=lambda s: -self.belt[s].spell["Damage"] / max(0.3, self.belt[s].cooldown)):
+            old = self.belt[slot]
+            price = self.g.rules[f"RankPrice{old.rank + 1}"]
+            if self.marrow >= price:
+                self.marrow -= price
+                self.belt[slot] = Wand(old.spell, ranked(self.g, self.g.items[old.heads[0]], old.rank + 1), old.props, old.rarity, old.heads, old.rank + 1)
+
     def craft(self):
-        """The rest between two waves: spare wands go into the plainest ones on the toolbar. The bolt stays as it is."""
+        """The rest between two waves: spare wands go into the plainest ones on the toolbar, and what is left pays for ranks."""
+        self.merge_spares()
+        if self.g.rules:
+            self.raise_ranks()
+
+    def merge_spares(self):
+        """The bolt stays as it is."""
         for _ in range(int(self.p["merges"] + random.random())):
             spare = max(self.bag, key=lambda w: w.rarity, default=None)
             if not spare or spare.spell["Shape"] in ("Blink", "Shield"):
@@ -456,13 +554,7 @@ class Run:
         self.log["kills"] += 1
         self.kills += 1
         self.gain(row["XP"])
-        table = next((t for t in self.g.loot.values() if row["Id"] in t.get("EnemyIds", [])), None) or self.g.loot.get(row["LootTableId"])
-        for entry in table["Entries"] if table else []:
-            item = self.g.items.get(entry["ItemId"], {})
-            if item.get("Type") == "Potion" and random.random() < entry["Chance"] and random.random() < self.p["loot"]:
-                for kind in self.potions:
-                    if item.get(kind):
-                        self.potions[kind] += [item[kind]] * random.randint(entry["MinCount"], entry["MaxCount"])
+
         drop = next((d for d in self.g.drops.values() if row["Id"] in d.get("EnemyIds", [])), None) \
             or next((d for d in self.g.drops.values() if row["LootTableId"] in d.get("LootTables", [])), None)
         if not drop:
@@ -615,6 +707,10 @@ class Run:
 
     def grow(self, dt):
         self.quiet += dt
+        rules = self.g.breath
+        if self.t - self.breath_at > rules["StaminaPause"]:
+            self.stamina = min(rules["MostStamina"], self.stamina + rules["StaminaPerSecond"] * (rules["ExhaustedShare"] if self.exhausted else 1.0) * dt)
+            self.exhausted = self.exhausted and self.stamina < rules["ExhaustedUntil"]
         kind, rule, most = self.g.resource, self.g.pool, self.stat("MaxMana")
         if kind == "Mana":
             self.mana = min(most, self.mana + self.stat("ManaRegen") * dt)
@@ -695,23 +791,21 @@ class Run:
     def drink(self):
         if self.t < self.potion_ready:
             return
-        for kind, value, top, below in (("HealAmount", self.hp, self.stat("MaxHealth"), self.p["drink"]), ("ManaAmount", self.mana, self.stat("MaxMana"), 0.15)):
-            stock = self.potions[kind]
-            if kind == "ManaAmount" and self.g.resource == "Energy":
+        for kind, value, top, below in (("life", self.hp, self.stat("MaxHealth"), self.p["drink"]), ("pool", self.mana, self.stat("MaxMana"), 0.15)):
+            if kind == "pool" and self.g.resource != "Mana" or not self.sips[kind] or value >= top * below:
                 continue
-            if stock and value < top * below:
-                missing = top - value
-                enough = [a for a in stock if a >= missing]
-                pick = min(enough) if enough else max(stock)
-                stock.remove(pick)
-                if kind == "HealAmount":
-                    self.hp = min(top, self.hp + pick)
-                    self.log["healed"] += pick
-                else:
-                    self.mana = min(top, self.mana + pick)
-                self.log["potions"] += 1
-                self.potion_ready = self.t + 1.5
-                return
+            self.sips[kind] -= 1
+            if kind == "life":
+                gained = min(top - self.hp, top * self.g.flask["LifeShare"])
+                self.hp += gained
+                self.log["healed"] += gained
+            else:
+                self.mana = min(top, self.mana + top * self.g.flask["PoolShare"])
+            self.log["potions"] += 1
+            # The hands are busy for as long as it takes.
+            self.potion_ready = self.t + self.g.flask["SipSeconds"]
+            self.next_cast = max(self.next_cast, self.potion_ready)
+            return
 
     def cast(self, alive):
         """The dearest attack that is ready and worth it, else the bolt."""
@@ -724,6 +818,8 @@ class Run:
         # What can be paid first, the dearest of it, and only then plain blows.
         for wand in sorted((w for w in self.belt if w), key=lambda w: (short(w), -w.spell["ManaCost"])):
             spell = wand.spell
+            if self.exhausted and wand.spell["Id"] == self.strike_id:
+                continue
             lazy = self.p["react"] if spell["Cooldown"] > 0.75 else 0.0
             if self.t < wand.ready + lazy or short(wand) and not plain:
                 continue
@@ -753,6 +849,11 @@ class Run:
             self.next_cast = self.t + 0.1
             return
         weak = short(choice)
+        if choice.spell["Id"] == self.strike_id:
+            self.stamina -= self.g.strike_cost
+            self.breath_at = self.t
+            self.exhausted = self.stamina <= 0
+            self.stamina = max(0.0, self.stamina)
         self.casts, self.plains = self.casts + 1, self.plains + weak
         if not weak and choice.mana > 0:
             self.mana -= price(choice)
@@ -904,19 +1005,17 @@ class Run:
         if row["MoveSpeed"] <= 0:
             return
         ready = self.t >= foe.next_attack
-        if row["Id"] == "Drowned" and ready and 130 < gap < 360 and self.t >= foe.next_vomit and self.t >= self.held_until:
-            foe.next_vomit = self.t + 6.5
-            foe.state, foe.until = "recover", self.t + row["AttackWindup"] + 0.7
-            foe.next_attack = foe.until + row["AttackInterval"]
-            if random.random() >= self.p["ranged"] + 0.1:
-                self.hurt(row["Damage"] * 0.85)
-            return
-        if ready and gap <= reach * (0.75 if behavior == "Melee" else 0.9):
-            busy = sum(1 for f in self.foes if f.health > 0 and f.row["Behavior"] != "Boss" and f.state in ("windup", "charge"))
-            if busy < self.g.slots and self.t >= self.held_until:
-                foe.state, foe.until = "windup", self.t + row["AttackWindup"] / slow
-                return
-            foe.next_attack = self.t + random.uniform(0.2, 0.5)
+        if ready:
+            usable = [a for a in self.g.attacks[row["Id"]] if a["Weight"] > 0 and a["Near"] <= gap <= a["Far"] and self.t >= foe.ready.get(a["Name"], 0)]
+            if usable:
+                chosen = random.choices(usable, [a["Weight"] for a in usable])[0]
+                shot = lambda a: self.g.shot_slots > 0 and a["Shape"] in ("Shot", "Drop", "Noose")
+                busy = sum(1 for f in self.foes if f.health > 0 and f.row["Behavior"] != "Boss" and f.state in ("windup", "charge") and shot(f.blow) == shot(chosen))
+                if busy < (self.g.shot_slots if shot(chosen) else self.g.slots) and self.t >= self.held_until:
+                    foe.blow = chosen
+                    foe.state, foe.until = "windup", self.t + (chosen["Windup"] + chosen["Hold"]) / slow
+                    return
+                foe.next_attack = self.t + random.uniform(0.1, 0.3)
         near, far = {"Ranged": (0.45, 0.85), "Charger": (0.0 if ready else 0.35, 0.8)}.get(behavior, (0.0 if ready else 0.4, 0.6 if ready else 1.2))
         speed = row["MoveSpeed"] * dt
         if gap > reach * far:
@@ -927,51 +1026,37 @@ class Run:
             foe.x, foe.y = foe.x - dy * speed * 0.4, foe.y + dx * speed * 0.4
 
     def blow(self, foe, gap):
-        row, behavior = foe.row, foe.row["Behavior"]
-        if behavior == "Melee":
-            # The circle lies in front of the body. Whoever has left it is safe.
-            hit = gap <= row["AttackRange"] + 40 and random.random() >= self.p["melee"]
+        row, act = foe.row, foe.blow
+        shape = act["Shape"]
+        # Shots are seen later than weapons. A blow that is held back catches those who move too early.
+        dodge = self.p["ranged" if shape in ("Shot", "Drop", "Noose") else "melee"] - (0.12 if act["Hold"] > 0.2 else 0.0)
+        reach = {"Shot": 9999, "Drop": 9999, "Noose": act["Reach"]}.get(shape, act["Reach"] + act["Lunge"])
+        hit = gap <= reach + 20 and random.random() >= dodge
+        harm, recover = row["Damage"] * act["Harm"], act["Recovery"]
+        if shape in ("Grab", "Noose"):
+            # Whoever does not roll out of it suffers the rest as well. The others wait, and take no hold for a while.
+            first = 0.4 if shape == "Grab" else 0.35
             if hit:
-                self.hurt(row["Damage"])
-            recover = 0.4
-            if row["Id"] == "Drowned":
-                # Its arms close. Whoever does not dash out of them is bitten as well. The others wait, and take no hold for a while.
-                if hit and self.t >= self.next_hold:
-                    self.next_hold = self.t + 0.95 + 5.0
-                    self.held_until = self.t + 0.95
+                self.hurt(harm * first)
+                if self.t >= self.next_hold:
+                    held = 0.95 if shape == "Grab" else min(1.5, max(0.45, gap / 520 + 0.15))
+                    self.next_hold, self.held_until = self.t + held + 5.0, self.t + held
                     self.mercy_until = self.t
+                    recover += held
                     if random.random() >= self.p["melee"]:
-                        self.hurt(row["Damage"] * 0.6)
-                recover = 0.8
-        elif behavior == "Charger":
-            if gap <= row["AttackRange"] * 1.35 and random.random() >= self.p["melee"]:
-                self.hurt(row["Damage"])
-            length = row["AttackRange"] * 1.35
+                        self.hurt(harm * (1 - first))
+        elif hit:
+            self.hurt(harm)
+        if shape in ("Charge", "Leap"):
             dx, dy, d = self.towards(foe)
+            length = act["Reach"] if shape == "Charge" else min(act["Reach"], gap)
             foe.x, foe.y = self.inside(foe.x + dx * length, foe.y + dy * length)
-            recover = 0.6 + length / 1400
-        else:
-            shots = {"Nature": 3, "Lightning": 2}.get(row["Element"], 1)
-            chance = (1 - self.p["ranged"]) * (1.25 if shots > 1 else 1.0)
-            if row["Id"] == "Hangman":
-                # A noose that catches drags its victim in. Whoever does not dash out of it is strangled as well. The others wait.
-                caught = gap <= row["AttackRange"] * 1.12 and random.random() >= self.p["ranged"]
-                if caught:
-                    self.hurt(row["Damage"])
-                if caught and self.t >= self.next_hold:
-                    haul = min(1.5, max(0.45, gap / 520 + 0.15))
-                    self.next_hold, self.held_until = self.t + haul + 5.0, self.t + haul
-                    self.mercy_until = self.t
-                    if random.random() >= self.p["melee"]:
-                        dx, dy, _ = self.towards(foe)
-                        self.x, self.y = self.inside(foe.x + dx * 110, foe.y + dy * 110)
-                        self.hurt(row["Damage"] * 0.7)
-                foe.state, foe.until = "recover", self.t + (1.5 if caught else 0.6)
-                foe.next_attack = self.t + row["AttackInterval"] * random.uniform(0.85, 1.2)
-                return
-            if gap <= row["AttackRange"] * 1.6 and random.random() < chance:
-                self.hurt(row["Damage"])
-            recover = 0.35
+            recover += length / max(300, act["Speed"]) if shape == "Charge" else 0.5
+        foe.ready[act["Name"]] = self.t + act["Cooldown"]
+        follow = next((a for a in self.g.attacks[row["Id"]] if a["Name"] == act["Follow"]), None) if act["Follow"] else None
+        if follow and random.random() < act["FollowChance"] and gap <= follow["Far"] + 140:
+            foe.blow, foe.state, foe.until = follow, "windup", self.t + follow["Windup"] + follow["Hold"]
+            return
         foe.state, foe.until = "recover", self.t + recover
         foe.next_attack = self.t + row["AttackInterval"] * random.uniform(0.85, 1.2)
 
@@ -1033,6 +1118,8 @@ class Run:
         boss = Foe(row, self.g.boss_at)
         self.foes = [boss]
         phase, move, ready_at, last = 1, None, {}, None
+        opened = set()
+        blows = self.g.attacks[row["Id"]]
         next_move, start = self.t + 1.2, self.t
         self.thorns, bite = None, 0.0
         self.strung, self.flooded_until, flood_bite, fed = False, 0.0, 0.0, self.t
@@ -1042,7 +1129,7 @@ class Run:
                 return False
             if self.hp <= 0:
                 fraction = boss.health / row["MaxHealth"]
-                began = 1.0 if fraction > 0.66 or self.g.boss_recovery >= 1 else 0.66 if fraction > 0.33 else 0.33
+                began = 1.0 if fraction > self.g.second or self.g.boss_recovery >= 1 else self.g.second if fraction > self.g.third else self.g.third
                 boss.health = row["MaxHealth"] * min(began, fraction + self.g.boss_recovery)
                 self.foes = [boss]
                 self.die(lambda: None)
@@ -1058,7 +1145,7 @@ class Run:
             if self.strung and self.t >= fed + 1.0:
                 # Everybody on a thread feeds her, but never back into a phase that is over.
                 fed = self.t
-                top = row["MaxHealth"] * (0.33 if phase == 3 else 0.66 if phase == 2 else 1.0)
+                top = row["MaxHealth"] * (self.g.third if phase == 3 else self.g.second if phase == 2 else 1.0)
                 hanging = sum(1 for f in self.foes if f.minion and f.health > 0)
                 if boss.health < top:
                     boss.health = min(top, boss.health + row["MaxHealth"] * self.g.puppet_feeds * hanging)
@@ -1068,24 +1155,28 @@ class Run:
                 if random.random() < (1 - self.p["boss"]) * 0.6:
                     self.hurt(self.flood)
             fraction = boss.health / row["MaxHealth"]
-            wanted = 3 if fraction <= 0.33 else 2 if fraction <= 0.66 else 1
+            wanted = 3 if fraction <= self.g.third else 2 if fraction <= self.g.second else 1
             if wanted > phase:
                 phase, ready_at = wanted, {}
+                if self.g.scene:
+                    move, next_move, opened = None, self.t + self.g.scene, set()
+                    continue
                 move = dict(Pattern="Slam", Windup=1.2, Count=1, Repeat=1, Interval=0.4, Size=430.0, Speed=650.0, Delay=0.8, Damage=0.8, Cooldown=0.0, key=None)
                 move["at"], move["step"] = self.t + 1.2, 0
             dx, dy, d = self.towards(boss)
             gap = max(0.0, d - boss.radius - PLAYER_RADIUS)
             if move:
                 if self.t >= move["at"]:
+                    opens = move.get("Open", 0.0)
                     move = self.boss_step(boss, move, gap, phase)
                     if not move:
-                        next_move = self.t + profile["pause"][phase - 1]
+                        next_move = self.t + max(profile["pause"][phase - 1], opens)
                 continue
             if self.t >= next_move:
                 usable = []
                 minions = len(self.foes) - 1
                 for key, entry in enumerate(profile["moves"]):
-                    if phase not in entry["Phases"] or self.t < ready_at.get(key, 0):
+                    if phase not in entry["Phases"] or self.t < ready_at.get(key, 0) or entry["Pattern"] == "Beds":
                         continue
                     pattern = entry["Pattern"]
                     if pattern == "Slam" and gap >= entry["Size"] or pattern == "Charge" and gap <= 150 or pattern == "Summon" and minions + entry["Count"] > self.g.max_minions \
@@ -1095,8 +1186,20 @@ class Run:
                     usable.append(key)
                 if len(usable) > 1 and last in usable:
                     usable.remove(last)
+                near = [a for a in blows if a["Weight"] > 0 and a["Near"] <= gap <= a["Far"] and self.t >= ready_at.get(a["Name"], 0) and (not a["Phases"] or phase in a["Phases"])]
+                first = [k for k in usable if profile["moves"][k].get("bFirst") and k not in opened]
+                special = 0.9 * (2 if gap > 350 else 1) if usable else 0.0
+                weight = sum(a["Weight"] for a in near)
+                if near and not first and random.random() * (weight + special) >= special:
+                    move = self.body_move(random.choices(near, [a["Weight"] for a in near])[0])
+                    move["at"] = self.t + move["Windup"]
+                    ready_at[move["act"]["Name"]] = self.t + move["act"]["Cooldown"]
+                    continue
+                if first:
+                    usable = first
+                    opened.add(first[0])
                 if usable:
-                    last = next((k for k in usable if profile["moves"][k]["Pattern"] in ("Thorns", "Puppets", "Flood")), None) or random.choice(usable)
+                    last = first[0] if first else next((k for k in usable if profile["moves"][k]["Pattern"] in ("Thorns", "Puppets", "Flood")), None) or random.choice(usable)
                     move = dict(profile["moves"][last], key=last, step=0)
                     move["at"] = self.t + move["Windup"]
                     ready_at[last] = self.t + move["Windup"] + move["Cooldown"] + 1.0
@@ -1107,6 +1210,11 @@ class Run:
         self.foes.clear()
         return True
 
+    @staticmethod
+    def body_move(act):
+        return dict(Pattern="Body", Windup=act["Windup"] + act["Hold"], Damage=act["Harm"], Count=1, Repeat=1, Interval=0.1, Delay=0.0, Size=0.0, Speed=0.0, Open=act["Recovery"],
+                    key=None, step=0, act=act)
+
     def boss_step(self, boss, move, gap, phase):
         """Performs one step and returns the move until its last one is done."""
         pattern, step = move["Pattern"], move["step"]
@@ -1115,6 +1223,16 @@ class Run:
         miss = self.p["boss"] - (0.15 if self.t < self.webbed_until else 0.0)
         steps = move["Count"]
         wait = move["Interval"]
+        if pattern == "Body":
+            act = move["act"]
+            reach = 9999 if act["Shape"] in ("Shot", "Charge") else act["Reach"] + act["Lunge"] + 20
+            if gap <= reach and random.random() >= miss - (0.1 if act["Hold"] > 0.2 else 0.0):
+                self.hurt(damage)
+            if act["Follow"] and random.random() < act["FollowChance"]:
+                follow = self.body_move(next(a for a in self.g.attacks[boss.row["Id"]] if a["Name"] == act["Follow"]))
+                follow["at"] = self.t + follow["Windup"]
+                return follow
+            return None
         if pattern == "Slam":
             hit = step == 0 and gap <= move["Size"] and random.random() >= miss
             if hit:
@@ -1265,7 +1383,7 @@ def play_area(game, run, skill):
 
     def record(name, start, level, done):
         entry = dict(run.log, name=name, time=run.t - start, level=level, end_level=run.level, done=done, health=run.stat("MaxHealth"),
-                     potions_left=len(run.potions["HealAmount"]))
+                     potions_left=run.sips["life"])
         stages.append(entry)
         run.reset_log()
 
@@ -1346,7 +1464,7 @@ def main():
         results = pool.map(play_all, jobs)
     for name, runs in zip(PLAYERS, results):
         print(f"{name.upper()}")
-        print("  stage    level   kills  time to kill  damage/s   hurt   healed  potions   lowest health  deaths/run  died in")
+        print("  stage    level   kills  time to kill  damage/s   hurt   healed     sips   lowest health  deaths/run  died in")
         for index in range(len(runs[0][0])):
             stage = [stages[index] for stages, *_ in runs]
             mid = lambda key: statistics.median(s[key] for s in stage)

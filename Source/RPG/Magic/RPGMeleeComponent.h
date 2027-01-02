@@ -39,6 +39,8 @@ public:
 	void RaiseGuard(const FRPGSpellCast& Spell, int32 SlotIndex);
 	void HoldGuard(int32 SlotIndex);
 	void LowerGuard();
+	/** The same without the blow that gives back what it took. */
+	void DropGuard();
 	bool IsGuarding() const { return Guard.bUp; }
 
 	/**
@@ -143,6 +145,8 @@ private:
 
 	void HandleFilter(const FRPGDamageInfo& Info, float& Amount);
 	void HandleDeath(const FRPGDamageInfo& Info);
+	/** What holding the shield costs: breath, and footing. Returns false when it breaks. */
+	bool BearBlock(float Amount, bool bParry);
 	void StopEverything();
 
 	ARPGMageCharacter* GetPlayer() const;

@@ -26,6 +26,11 @@ struct FRPGEnemyKilledEvent;
  * It never changes health, mana, positions or cooldowns. It does not merge wands or change what it wears, but it swears oaths and
  * keeps them as long as its life does not depend on it.
  * After the boss it walks through the exit, if there is one. On a journey it goes on in the next area, otherwise it stops there.
+ * It has three grades: weak, average and strong. They see an attack 0.35, 0.28 and 0.22 seconds after it began, overlook some, roll too early when a
+ * weapon is held back, roll once more for nothing, and forget their stamina, each as often as its grade says.
+ * It writes down every wound, what it died of, how long everybody lived from the first wound on, and every try at a boss. Tools/Balance/deaths.py
+ * reads that.
+ * It keeps enough stamina for a roll, drinks when nobody is about to strike, and goes back to a fire with an empty flask or with blood for a level.
  * In an open world it lights fires, opens chests, clears camps and kills the bosses, whatever is closest and not too hard. On a journey
  * it goes on until every boss is dead, otherwise it stops after the first. rpg.JourneyOrder gives it an order of bosses.
  * Started with rpg.Autoplay. Everything it logs begins with "Autoplay:".
@@ -44,15 +49,24 @@ private:
 	{
 		const TCHAR* Name = TEXT("average");
 		/** Share of the attacks that it notices at all. */
-		float Notice = 0.75f;
+		float Notice = 0.82f;
 		/** Seconds from the first sign of an attack to the first step aside. */
-		float Reaction = 0.3f;
+		float Reaction = 0.28f;
 		/** Largest error in degrees. */
 		float AimError = 7.f;
 		/** Share of the time spent attacking. */
 		float Uptime = 0.7f;
 		/** Drinks below this share of its health. */
 		float Drink = 0.45f;
+		/** How often it rolls when a held blow should have fallen, and not when it falls. */
+		float Fooled = 0.4f;
+		/** How often a second roll follows the first one for nothing. */
+		float Panic = 0.18f;
+		/** Stops striking below this share of its stamina, so that there is enough left for a roll. And how often it forgets that. */
+		float Breath = 0.28f;
+		float Greed = 0.2f;
+		/** Seconds by which its rolls are early or late, at most. */
+		float Sloppy = 0.09f;
 	};
 
 	/** An attack it has seen, or overlooked. */
@@ -60,6 +74,10 @@ private:
 	{
 		double ReactAt = 0.0;
 		bool bNoticed = false;
+		/** Which attack of the same enemy. */
+		int32 Serial = 0;
+		bool bFooled = false;
+		float RollLead = 0.15f;
 	};
 
 	/** A wave or the boss fight. */
@@ -86,6 +104,7 @@ private:
 	int32 GetLevel() const;
 	void HandleDamage(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 	void HandleKill(const FRPGEnemyKilledEvent& Event);
+	void HandleBoss(AActor* Boss, FName BossId, bool bActive);
 	void HandleNotification(const FText& Message);
 
 	// Decisions
@@ -93,7 +112,8 @@ private:
 	void Look(ARPGMageCharacter& Mage);
 	/** Where to go to get out of everything it has noticed, or zero. Sets bWantsDash when walking is too slow. */
 	FVector FindWayOut(const FVector& Me);
-	bool Notices(const AActor* Threat);
+	/** Null while it has not seen it, or never will. */
+	const FNotice* Notices(const AActor* Threat, int32 Serial = 0);
 	FVector ChooseWalk(const FVector& Me);
 	FVector ChooseErrand(const FVector& Me);
 	/**
@@ -105,6 +125,10 @@ private:
 	/** Turns away from walls. */
 	FVector Steer(const FVector& Me, const FVector& Wanted, bool bStayOnFloor) const;
 	void ChooseWand(const ARPGMageCharacter& Mage);
+	/** Presses the key of the class's art when the art itself thinks that this is the moment. */
+	void UseArt(const ARPGMageCharacter& Mage);
+	/** Buys levels and nodes of the tree, and takes a path of the art, while it stands at a fire. */
+	void UseFire(ARPGMageCharacter& Mage);
 	/** Puts what was found into the weapon. */
 	void UseParts(URPGInventoryComponent* Inventory);
 	bool CanSee(const FVector& Me, const AActor* Other) const;
@@ -137,6 +161,15 @@ private:
 
 	FStage Stage;
 	FStage Total;
+	/** The last thing that hurt it. */
+	FName LastHarm;
+	/** When each enemy was wounded for the first time. */
+	TMap<TWeakObjectPtr<const AActor>, double> FirstWounds;
+	TMap<FName, int32> Tries;
+	double TrySince = 0.0;
+	/** Until the next decision it does not look at its stamina. */
+	bool bGreedy = false;
+	double NextGreed = 0.0;
 	bool bStageOpen = false;
 	bool bBossStage = false;
 	bool bWasDead = false;
@@ -164,6 +197,7 @@ private:
 	bool bWantsDash = false;
 	double DashAt = 0.0;
 	double NextDash = 0.0;
+	double PanicAt = 0.0;
 	float StrafeSide = 1.f;
 	double NextStrafe = 0.0;
 	FVector ProgressPoint = FVector::ZeroVector;
@@ -189,6 +223,13 @@ private:
 	double HoldUntil = 0.0;
 	double NextCast = 0.0;
 	double NextPotion = 0.0;
+	double NextArt = 0.0;
+	/** The key of the art is down until then. */
+	double ArtUntil = 0.0;
+	double NextFire = 0.0;
+	/** Every rest wakes the camps, so it does not go back again at once. */
+	double NextRest = 0.0;
+
 	double NextParts = 0.0;
 };
 

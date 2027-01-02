@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Core/RPGDataRows.h"
-#include "Crafting/RPGPanelSkin.h"
 #include "InputCoreTypes.h"
+#include "UI/Art/RPGAltar.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -13,11 +13,11 @@ class URPGInventoryComponent;
 class URPGWardrobeComponent;
 
 /**
- * The bag: what is worn, everything carried and the numbers of the player. It stands on the right. On the left is the player, as
- * URPGWardrobeComponent shows them, and things are dragged onto the body and off it.
+ * The first wing of the altarpiece: the player in a niche, as URPGWardrobeComponent shows them, with what is worn in slots around the body,
+ * and on the right the bag, what is known about the thing under the hand, and the numbers of the player. Things are dragged onto the body
+ * and off it. Everything is in units of the field, see RPGAltar.h. Tools/UI/mock_altar.py shows the same without the engine.
  *
- * While the figure is there, the whole screen belongs to the bag. Otherwise, as in a fight, only the window itself handles the mouse:
- * other events stay unhandled and bubble up to the game viewport. Arrows, Enter and Delete do the same as the mouse, and so does a gamepad.
+ * While the figure is there, the whole screen belongs to the bag. Arrows, Enter and Delete do the same as the mouse, and so does a gamepad.
  */
 class SRPGInventoryPanel : public SLeafWidget
 {
@@ -53,8 +53,9 @@ private:
 	/** What is under a point. At most one index is set. */
 	struct FHit
 	{
+		/** On the right, where the bag is, or on a slot. */
 		bool bInWindow = false;
-		/** On the figure, and not in the window. The indices then name what is worn there. */
+		/** On the figure, and not on a slot. The indices then name what is worn there. */
 		bool bOnBody = false;
 		int32 BagIndex = INDEX_NONE;
 		int32 EquipmentIndex = INDEX_NONE;
@@ -64,11 +65,10 @@ private:
 	};
 
 	const URPGWardrobeComponent* GetFigure() const;
-	/** Point and ScreenSize are in units of the canvas. */
-	FHit HitTest(const FVector2f& Point, const FVector2f& ScreenSize) const;
+	FHit HitTest(const FVector2f& Point) const;
 	FHit HitTestEvent(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent, FVector2f& OutPoint);
 	/** The frame of a place on the body, around its middle. False while the figure is not there. */
-	bool GetBodyArea(int32 Place, const FVector2f& ScreenSize, FVector2f& OutMiddle, FVector2f& OutHalf) const;
+	bool GetBodyArea(int32 Place, FVector2f& OutMiddle, FVector2f& OutHalf) const;
 	/** Where an item goes on the body, or INDEX_NONE. */
 	static int32 GetBodyPlace(const FRPGItemRow& Row);
 
@@ -81,24 +81,27 @@ private:
 	bool IsDragging() const;
 	/** To the nearest slot that way. */
 	void MoveFocus(const FVector2f& Way);
-	/** Any item, in a slot of Size. Wands show their attack as well. */
-	void DrawItem(RPGPanelSkin::FCanvas& Painter, const FRPGItemRow& Row, float X, float Y, float Size, float Opacity = 1.f) const;
+	/** Any item, in a slot of Size. Weapons show their attack as well. */
+	void DrawItem(FRPGArtPainter& Painter, const FRPGItemRow& Row, float X, float Y, float Size, float Opacity = 1.f) const;
 
-	void DrawWorn(RPGPanelSkin::FCanvas& Painter, const URPGInventoryComponent& Inventory, const FVector2f& Origin, const FHit& Hover) const;
-	void DrawBag(RPGPanelSkin::FCanvas& Painter, const URPGInventoryComponent& Inventory, const FVector2f& Origin, const FHit& Hover) const;
-	/** With what the item under the mouse would change. */
-	void DrawStats(RPGPanelSkin::FCanvas& Painter, const ARPGHUD& Hud, const URPGInventoryComponent& Inventory, const FVector2f& Origin, const FHit& Hover) const;
+	/** The niche, threads from the slots to the body, and the name of the class. */
+	void DrawWorn(FRPGArtPainter& Painter, const ARPGHUD& Hud, const URPGInventoryComponent& Inventory, const FHit& Hover, float Time) const;
+	void DrawBag(FRPGArtPainter& Painter, const URPGInventoryComponent& Inventory, const FHit& Hover) const;
+	/** With what the thing under the hand would change. */
+	void DrawStats(FRPGArtPainter& Painter, const ARPGHUD& Hud, const URPGInventoryComponent& Inventory, const FHit& Hover) const;
 	/** The corners around the place on the body where the dragged item goes. */
-	void DrawTarget(RPGPanelSkin::FCanvas& Painter, const FHit& Hover) const;
-	void DrawHints(RPGPanelSkin::FCanvas& Painter, const FVector2f& Origin) const;
-	void DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGInventoryComponent& Inventory, const FHit& Hover) const;
+	void DrawTarget(FRPGArtPainter& Painter, const FHit& Hover) const;
+	/** Everything about one thing, on parchment: beside what is worn, when it can be compared. */
+	void DrawSlip(FRPGArtPainter& Painter, const URPGInventoryComponent& Inventory, const FHit& Hover) const;
+	TArray<RPGAltar::FHint> GetHints() const;
 	const FRPGItemRow* FindItem(FName ItemId) const;
 
 	TWeakObjectPtr<ARPGHUD> HudPtr;
 	TSharedPtr<IInputProcessor> KeyInput;
-	/** In units of the canvas. Far outside while the mouse is elsewhere. With the keys it is the middle of the chosen slot. */
+	/** In the field. Far outside while the mouse is elsewhere. With the keys it is the middle of the chosen slot. */
 	FVector2f MousePoint = FVector2f(-1000.f, -1000.f);
-	FVector2f LastScreen = FVector2f(960.f, 540.f);
+	/** Of the widget, in units. */
+	FIntPoint LastScreen = FIntPoint(960, 540);
 	bool bKeys = false;
 	/** Item under the left button while it is held. */
 	FName PressedItem;

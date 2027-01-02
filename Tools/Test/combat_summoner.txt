@@ -1,0 +1,111 @@
+# The chain of the Summoner, blow by blow. Written by combat.py. Each line of the log that proves something begins with "Combat:":
+#   blow 1 of 3: Toll, Medium Bolt
+#   blow 2 of 3: SecondToll, Medium Bolt
+#   blow 3 of 3: Knell, Finisher Slam
+#   dash strike: HandBell
+#   <enemy> is crushed   the finisher kills
+#   is raised, ... serve | servants are sent | a corpse bursts   the art of the class
+#   perfect dodge of Console   and after it: the blow after a perfect dodge is 1.5 times as strong
+#   a blow is buffered for ...
+#   ... was moved N cm   far for the Slime (65 health), little for the OathCaptain (2700 health)
+# and "Frames:" gives the frame times of a fight. The class goes back to Mage at the end.
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Summoner
+4.00 rpg.God
+4.20 rpg.CombatTrace 1
+4.80 Input.+key Gamepad_RightY 1
+5.30 rpg.Kill Enemies
+5.35 rpg.Teleport 30 1300
+5.45 rpg.Spawn Oathbroken 5 200
+6.10 rpg.TimeScale 0.2
+6.30 Input.+key LeftMouseButton 1
+7.15 shot showui filename="@OUT@/1-Toll-a.png"
+7.52 shot showui filename="@OUT@/1-Toll-b.png"
+7.90 shot showui filename="@OUT@/1-Toll-c.png"
+11.05 shot showui filename="@OUT@/2-SecondToll-a.png"
+11.42 shot showui filename="@OUT@/2-SecondToll-b.png"
+11.80 shot showui filename="@OUT@/2-SecondToll-c.png"
+15.95 shot showui filename="@OUT@/3-Knell-a.png"
+16.32 shot showui filename="@OUT@/3-Knell-b.png"
+16.70 shot showui filename="@OUT@/3-Knell-c.png"
+19.25 Input.-key LeftMouseButton
+19.65 rpg.Kill Enemies
+19.70 rpg.Teleport 30 1300
+19.80 rpg.Spawn Straggler 3 165
+20.25 rpg.TimeScale 0.35
+21.15 Input.+key LeftMouseButton 1
+34.89 shot showui filename="@OUT@/4-kill-a.png"
+35.01 Input.-key LeftMouseButton
+35.41 shot showui filename="@OUT@/4-kill-b.png"
+37.01 shot showui filename="@OUT@/4-kill-c.png"
+37.58 rpg.Kill Enemies
+37.63 rpg.Teleport 30 1300
+37.73 rpg.Spawn Oathbroken 6 480
+37.88 Input.+key W 1
+37.98 Input.-key W
+38.18 rpg.TimeScale 0.3
+38.58 Input.+key SpaceBar 1
+38.68 Input.-key SpaceBar
+38.83 Input.+key LeftMouseButton 1
+39.08 Input.-key LeftMouseButton
+39.25 shot showui filename="@OUT@/5-HandBell-a.png"
+39.48 shot showui filename="@OUT@/5-HandBell-b.png"
+39.75 shot showui filename="@OUT@/5-HandBell-c.png"
+41.18 rpg.TimeScale 1
+41.28 rpg.Kill Enemies
+41.33 rpg.Teleport 30 1300
+41.43 rpg.Spawn Oathbroken 1 420
+42.78 Input.+key SpaceBar 1
+42.85 rpg.Wound 0.9
+42.88 Input.-key SpaceBar
+43.00 shot showui filename="@OUT@/6-perfect-dodge.png"
+43.68 Input.+key LeftMouseButton 1
+43.78 Input.-key LeftMouseButton
+44.98 rpg.Kill Enemies
+45.03 rpg.Teleport 30 1300
+45.13 rpg.Spawn Slime 1 170
+45.88 Input.+key LeftMouseButton 1
+47.96 shot showui filename="@OUT@/7-small.png"
+48.87 Input.-key LeftMouseButton
+49.27 rpg.Kill Enemies
+49.32 rpg.Teleport 30 1300
+49.42 rpg.Spawn OathCaptain 1 170
+50.17 Input.+key LeftMouseButton 1
+52.25 shot showui filename="@OUT@/8-big.png"
+53.16 Input.-key LeftMouseButton
+53.56 rpg.Kill Enemies
+53.61 rpg.Teleport 30 1300
+53.71 rpg.Spawn Oathbroken 4 190
+54.46 rpg.Frames 1
+54.46 Input.+key LeftMouseButton 1
+59.46 Input.-key LeftMouseButton
+59.56 Input.+key LeftMouseButton 1
+59.66 Input.-key LeftMouseButton
+59.76 Input.+key LeftMouseButton 1
+59.86 Input.-key LeftMouseButton
+59.96 Input.+key LeftMouseButton 1
+60.06 Input.-key LeftMouseButton
+60.16 Input.+key LeftMouseButton 1
+60.26 Input.-key LeftMouseButton
+60.76 rpg.Frames 0
+61.06 rpg.Kill Enemies
+61.11 rpg.Teleport 30 1300
+61.21 rpg.Spawn Straggler 3 165
+61.86 rpg.Kill Enemies
+62.76 rpg.Art press
+62.81 rpg.Art release
+63.06 shot showui filename="@OUT@/9-art-1.png"
+63.56 rpg.Art press
+63.61 rpg.Art release
+63.86 shot showui filename="@OUT@/9-art-2.png"
+64.16 rpg.Spawn Oathbroken 3 420
+64.76 rpg.Art press
+65.16 rpg.Art release
+65.41 shot showui filename="@OUT@/9-art-4.png"
+67.86 rpg.Art press
+67.91 rpg.Art release
+68.16 shot showui filename="@OUT@/9-art-5.png"
+70.06 rpg.Kill Enemies
+70.26 rpg.Class Mage
+70.96 quit

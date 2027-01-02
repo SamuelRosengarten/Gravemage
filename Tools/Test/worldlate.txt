@@ -1,0 +1,11 @@
+# The bot plays the later half of the world with the levels and blood it would have by then: from the Red Ford to the altar.
+#   .\Tools\Test\run.ps1 worldlate -TimeoutSeconds 5400
+0 fresh
+1 rpg.Class Warrior
+2 rpg.Seed 11
+3 rpg.XP 4000
+4 rpg.JourneyOrder RedFord,GallowsGate,Courtyard
+4.5 rpg.Teleport 5440 18860
+5 rpg.Autoplay 1 average quit journey
+1200 shot showui filename="@OUT@/1200.png"
+5300 quit

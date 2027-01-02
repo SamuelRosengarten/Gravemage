@@ -5,6 +5,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -311,7 +312,7 @@ void ARPGGoreField::AddStain(const FVector& Position, float Radius, float GrowSp
 	}
 	FStain& Stain = Stains[NextStain];
 	// Every stain gets its own height within one centimetre, so overlapping ones do not flicker.
-	Stain.Position = FVector(Position.X, Position.Y, RPGGoreField::StainHeight + NextStain * (1.f / RPGGoreField::MaxStains));
+	Stain.Position = FVector(Position.X, Position.Y, RPGTerrain::GetZ(this, FVector2D(Position), 0.0) + RPGGoreField::StainHeight + NextStain * (1.f / RPGGoreField::MaxStains));
 	Stain.Yaw = Direction.IsNearlyZero() ? FMath::FRandRange(0.f, 360.f) : Direction.Rotation().Yaw;
 	Stain.Stretch = Direction.IsNearlyZero() ? FMath::FRandRange(1.f, 1.35f) : FMath::FRandRange(1.4f, 2.6f);
 	Stain.TargetRadius = Radius;
@@ -513,15 +514,16 @@ void ARPGGoreField::TickHalves(float DeltaSeconds)
 			}
 			const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
 			const bool bGround = !Events || Events->HasFloor(Half.Position);
-			if (bGround && Half.Position.Z <= HalfRest && Half.Velocity.Z < 0.0)
+			const double Ground = RPGTerrain::GetZ(this, FVector2D(Half.Position), 0.0);
+			if (bGround && Half.Position.Z <= Ground + HalfRest && Half.Velocity.Z < 0.0)
 			{
-				Half.Position.Z = HalfRest;
+				Half.Position.Z = Ground + HalfRest;
 				Half.Degrees = HalfDegrees;
 				Half.bFlying = false;
 				AddPool(Half.Position, 75.f);
 				Spray(Half.Position, FVector::ZeroVector, 18, 0.6f);
 			}
-			else if (Half.Position.Z < AbyssHeight)
+			else if (Half.Position.Z < Ground + AbyssHeight)
 			{
 				Half.Life = 0.f;
 				Upper->SetVisibility(false);
@@ -637,13 +639,14 @@ void ARPGGoreField::TickPieces(ERPGGoreChunk Kind, float DeltaSeconds)
 				}
 			}
 
-			const float RestHeight = Piece.Scale.GetMin() * (Layer.bSculpted ? 7.f : 50.f);
-			if (Piece.Position.Z < RPGGoreField::AbyssHeight)
+			const double Ground = RPGTerrain::GetZ(this, FVector2D(Piece.Position), 0.0);
+			const double RestHeight = Ground + Piece.Scale.GetMin() * (Layer.bSculpted ? 7.f : 50.f);
+			if (Piece.Position.Z < Ground + RPGGoreField::AbyssHeight)
 			{
 				Piece.Life = 0.f;
 			}
 			// Below the ground it is already falling past the edge, and does not climb back.
-			else if (Piece.Position.Z <= RestHeight && Piece.Position.Z > -60.f && Piece.Velocity.Z < 0.f && (!Events || Events->HasFloor(Piece.Position)))
+			else if (Piece.Position.Z <= RestHeight && Piece.Position.Z > Ground - 60.0 && Piece.Velocity.Z < 0.f && (!Events || Events->HasFloor(Piece.Position)))
 			{
 				Piece.Position.Z = RestHeight;
 				const FVector Travel = Piece.Velocity.GetSafeNormal2D();
@@ -696,7 +699,7 @@ void ARPGGoreField::TickStains(float DeltaSeconds)
 			bStainsActive = true;
 		}
 		const float Width = Stain.Radius / 50.f;
-		StainTransforms[Index] = FTransform(FRotator(0.f, Stain.Yaw, 0.f), Stain.Position, FVector(Width * Stain.Stretch, Width, 0.004f));
+		StainTransforms[Index] = FTransform(RPGTerrain::LayFlat(this, Stain.Position, Stain.Yaw, Stain.Radius), Stain.Position, FVector(Width * Stain.Stretch, Width, 0.004f));
 	}
 	StainMesh->BatchUpdateInstancesTransforms(0, StainTransforms, true, true, true);
 }

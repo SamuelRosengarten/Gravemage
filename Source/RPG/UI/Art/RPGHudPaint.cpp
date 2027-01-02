@@ -2,6 +2,7 @@
 
 #include "Core/RPGClasses.h"
 #include "Core/RPGDataRows.h"
+#include "UI/Art/RPGAltar.h"
 
 namespace RPGHudPaintPrivate
 {
@@ -23,13 +24,21 @@ namespace RPGHudPaintPrivate
 	constexpr float StoneRadius = 6.6f;
 	constexpr int32 StoneKeyX = 246;
 	constexpr int32 StoneKeyY = 43;
-	constexpr int32 FlaskX[FRPGPlayerView::FlaskCount] = { 90, 140 };
-	constexpr int32 FlaskY = 61;
-	/** The belly of a flask in its picture. */
+	constexpr FRPGArtRect StaminaCell = { 92, 65, 118, 5 };
+	constexpr int32 FlaskX[FRPGPlayerView::FlaskCount] = { 86, 130 };
+	constexpr int32 FlaskY = 72;
+	/** From the corner of a flask: the number of its sips, and its key. */
+	constexpr int32 SipsX = 33;
+	constexpr int32 SipsY = 8;
+	constexpr int32 KeyX = 33;
+	constexpr int32 KeyY = 19;
+	/** The belly of the flask in its picture. */
 	constexpr float FlaskTop = 14.f;
 	constexpr float FlaskDepth = 19.f;
-	constexpr int32 GoldX = 190;
-	constexpr int32 GoldY = 74;
+	constexpr int32 DropX = 176;
+	constexpr int32 DropY = 76;
+	constexpr int32 BloodX = 195;
+	constexpr int32 BloodY = 82;
 
 	/** The end of a liquid begins this much before it. */
 	constexpr float LipInset = 5.f;
@@ -42,7 +51,6 @@ namespace RPGHudPaintPrivate
 	constexpr int32 BossTop = 10;
 	constexpr int32 BossLong = 288;
 	constexpr int32 SmearWidth = 400;
-	constexpr int32 StrapWidth = 220;
 
 	/** What a resource looks like, in the order of ERPGResource. The frame is that of the class which brought the resource. */
 	struct FLook
@@ -230,22 +238,330 @@ namespace RPGHudPaintPrivate
 		}
 	}
 
-	void DrawFlask(FRPGArtPainter& Painter, const FRPGPlayerView& View, int32 Index, int32 X, int32 Y)
+	/** Green and quick: what the last effort took stays pale for a moment. */
+	void DrawStamina(FRPGArtPainter& Painter, const FRPGPlayerView& View, int32 X, int32 Y)
 	{
-		const float Left = static_cast<float>(X + FlaskX[Index]);
-		const float Top = static_cast<float>(Y + FlaskY);
-		if (View.Flasks[Index] <= 0)
+		const float Left = static_cast<float>(X + StaminaCell.X);
+		const float Top = static_cast<float>(Y + StaminaCell.Y);
+		const float End = StaminaCell.W * View.Stamina;
+		Painter.Forged(TEXT("stamina_back"), Left, Top);
+		Painter.Forged(TEXT("stamina_fill_0"), Left, Top, FLinearColor(1.f, 0.9f, 0.55f, 0.8f), FRPGForgedCut::Across(End, StaminaCell.W * View.StaminaTrail));
+		// Out of breath: it turns to the colour of old leaves until it has come back.
+		const FLinearColor Tint = View.bExhausted ? FLinearColor(1.f, 0.55f, 0.28f, 0.6f + 0.3f * FMath::Sin(View.Time * 10.f)) : FLinearColor::White;
+		Painter.ForgedLoop(TEXT("stamina_fill"), Left, Top, View.Time, 6.f, Tint, FRPGForgedCut::Across(0.f, End));
+		if (View.StaminaRefused > 0.f)
 		{
-			Painter.Forged(TEXT("flask_empty"), Left, Top);
-			return;
+			Painter.Forged(TEXT("stamina_fill_0"), Left, Top, Glow(RPGArtColor::Red, View.StaminaRefused));
 		}
-		// It fills again while the next sip has to wait.
-		const FRPGForgedCut Filled = FRPGForgedCut::Down(FlaskTop + FlaskDepth * FMath::Clamp(View.Drunk, 0.f, 1.f), 36.f);
-		Painter.Forged(TEXT("flask_back"), Left, Top);
-		Painter.ForgedLoop(Index == 0 ? FName(TEXT("flask_Health")) : GetLook(View.Resource).Flask, Left, Top, View.Time + Index, 3.f, FLinearColor::White, Filled, 4);
-		Painter.Forged(TEXT("flask_front"), Left, Top);
+		Painter.Forged(TEXT("stamina_frame"), Left - 8.f, Top - 4.f);
 	}
 
+	void DrawFlask(FRPGArtPainter& Painter, const FRPGPlayerView& View, int32 Index, int32 X, int32 Y)
+	{
+		const FRPGPlayerView::FFlask& Flask = View.Flasks[Index];
+		if (Flask.Most <= 0)
+		{
+			return;
+		}
+		const float Left = X + FlaskX[Index] + FMath::Sin(View.Time * 60.f) * 1.5f * Flask.Refused;
+		const float Top = static_cast<float>(Y + FlaskY);
+		if (Flask.Sips <= 0)
+		{
+			Painter.Forged(TEXT("flask_empty"), Left, Top);
+		}
+		else
+		{
+			// As full as there are sips left. The one that is being drunk still counts until it is swallowed.
+			const float Full = FMath::Clamp((Flask.Sips - Flask.Drinking) / Flask.Most, 0.f, 1.f);
+			Painter.Forged(TEXT("flask_back"), Left, Top);
+			Painter.ForgedLoop(Index == 0 ? FName(TEXT("flask_Health")) : GetLook(View.Resource).Flask, Left, Top, View.Time + Index, 3.f, FLinearColor::White,
+				FRPGForgedCut::Down(FlaskTop + FlaskDepth * (1.f - Full), 36.f), 4);
+			Painter.Forged(TEXT("flask_front"), Left, Top);
+		}
+		Painter.Text(FString::FromInt(Flask.Sips), X + FlaskX[Index] + SipsX, Y + FlaskY + SipsY, ERPGPixelFont::Bold,
+			Flask.Refused > 0.f ? RPGArtColor::Red : Flask.Sips > 0 ? RPGArtColor::Cream : RPGArtColor::Disabled, ERPGTextAlign::Center);
+		Painter.KeyPlate(Flask.Key, X + FlaskX[Index] + KeyX, Y + FlaskY + KeyY);
+	}
+
+	/** A line of light that grows from its middle to both ends. Width is the whole of it, Sprite is as wide as SpriteWidth. */
+	void DrawStrain(FRPGArtPainter& Painter, FName Back, FName Line, float SpriteWidth, float Middle, float Y, float Width, float Strain, float Time)
+	{
+		if (Strain <= 0.01f)
+		{
+			return;
+		}
+		// The ground is 2 wider on both sides and cut in the middle, so that it keeps its ends.
+		const float Half = Width * 0.5f + 2.f;
+		const float Whole = SpriteWidth + (SpriteWidth > 100.f ? 0.f : 4.f);
+		Painter.Forged(Back, Middle - Half, Y - 1.f, FLinearColor::White, FRPGForgedCut::Across(0.f, Half));
+		Painter.Forged(Back, Middle + Half - Whole, Y - 1.f, FLinearColor::White, FRPGForgedCut::Across(Whole - Half, Whole));
+		const float Reach = Width * 0.5f * FMath::Clamp(Strain, 0.f, 1.f);
+		// Close to breaking it burns.
+		const float Heat = Rise(Strain, 0.6f, 1.f);
+		const float Beat = 1.f - 0.3f * Heat * (0.5f + 0.5f * FMath::Sin(Time * 14.f));
+		const FLinearColor Color = FMath::Lerp(FLinearColor(FColor(226, 190, 122)), FLinearColor(FColor(255, 118, 40)), Heat) * Beat;
+		Painter.Forged(Line, Middle - SpriteWidth * 0.5f, Y, Color.CopyWithNewOpacity(1.f), FRPGForgedCut::Across(SpriteWidth * 0.5f - Reach, SpriteWidth * 0.5f + Reach));
+	}
+}
+
+namespace RPGHudPaintPrivate
+{
+	// The carved block, as at scene_hud in Tools/UI/altar.py.
+	constexpr FRPGArtRect VesselCell = { 66, 12, 184, 18 };
+	constexpr float PoolX = 66.f;
+	constexpr float PoolY = 36.5f;
+	constexpr float PoolWidth = 126.f;
+	constexpr float PoolHeight = 9.f;
+	constexpr float BreathX = 66.f;
+	constexpr float BreathY = 50.5f;
+	constexpr float BreathWidth = 118.f;
+	constexpr float BreathHeight = 5.f;
+	constexpr float SealX = 34.f;
+	constexpr float SealY = 36.f;
+	constexpr float SealRadius = 20.5f;
+	constexpr float SocketX = 204.f;
+	constexpr float SocketY = 41.f;
+	constexpr float ShieldX = 34.f;
+	constexpr float ShieldY = 70.f;
+	/** Beds for the charge of the art along the seal, in degrees. */
+	constexpr float PipAngles[] = { 150.f, 184.f, 218.f, 252.f, 286.f };
+	constexpr float FlaskScale = 0.74f;
+	constexpr float FlaskStep = 46.f;
+
+	/** Colours of the game glow and may be far above 1. */
+	FLinearColor Tame(const FLinearColor& Color)
+	{
+		const float Peak = FMath::Max3(Color.R, Color.G, FMath::Max(Color.B, 0.01f));
+		return FMath::Lerp(Color * (1.f / Peak), FLinearColor::White, 0.12f).CopyWithNewOpacity(1.f);
+	}
+
+	/** The middle strip of the art of a resource, which is twice as high as the cell. */
+	void DrawCarvedPool(FRPGArtPainter& Painter, const FRPGPlayerView& View, float X, float Y)
+	{
+		const float End = PoolWidth * View.Pool;
+		const auto Strip = [End](float From) { return FRPGForgedCut{ 0.f, End, From, From + PoolHeight }; };
+		const FLinearColor Body = GetBodyTint(View);
+		switch (View.Resource)
+		{
+		case ERPGResource::Fury:
+			Painter.ForgedLoop(TEXT("fury_ember"), X, Y - 4.5f, View.Time, 7.f, Body, Strip(4.5f));
+			Painter.ForgedLoop(TEXT("fury_hot"), X, Y - 4.5f, View.Time, 7.f, Alpha(IsDull(View) ? 0.f : FMath::Max(Rise(View.Pool, 0.3f, 0.9f), 0.6f * View.Gained)), Strip(4.5f));
+			break;
+		case ERPGResource::Resolve:
+			for (int32 Index = 0; Index < Plates; ++Index)
+			{
+				const float Part = FMath::Clamp(View.Pool * Plates - Index, 0.f, 1.f);
+				const int32 Step = Part >= 0.995f ? 5 : FMath::Min(4, FMath::FloorToInt32(Part * 5.f));
+				Painter.Forged(FName(TEXT("plate"), Step + 1), X + Index * PlateWidth, Y - 2.5f, Body, FRPGForgedCut::Down(2.5f, 2.5f + PoolHeight));
+			}
+			break;
+		case ERPGResource::Energy:
+			Painter.ForgedLoop(TEXT("energy_fill"), X, Y - 4.5f, View.Time, 14.f, GetBodyTint(View, 1.f - 0.7f * View.Spent), Strip(4.5f));
+			Painter.ForgedLoop(TEXT("energy_snap"), X, Y - 4.5f, View.Time, 22.f, Alpha(View.Spent), Strip(4.5f));
+			break;
+		default:
+			Painter.ForgedLoop(TEXT("mana_fill"), X, Y - 4.5f, View.Time, 7.f, Body, Strip(4.5f));
+			break;
+		}
+		// A fight that gives something lights it up, and a refusal turns it red.
+		const FLinearColor Light = View.Refused > 0.f ? Glow(RPGArtColor::Red, 0.55f * View.Refused) : Glow(RPGClasses::GetResourceColor(View.Resource), 0.35f * View.Gained);
+		Painter.Rect(X, Y, PoolWidth, PoolHeight, Light);
+	}
+
+	void DrawCarvedFlask(FRPGArtPainter& Painter, const FRPGPlayerView& View, int32 Index, float X, float Y)
+	{
+		const FRPGPlayerView::FFlask& Flask = View.Flasks[Index];
+		if (Flask.Most <= 0)
+		{
+			return;
+		}
+		const float Left = X + 70.f + Index * FlaskStep + FMath::Sin(View.Time * 60.f) * 1.5f * Flask.Refused;
+		const float Top = Y + 60.f;
+		const FRPGForgedCut All{};
+		if (Flask.Sips <= 0)
+		{
+			Painter.Forged(TEXT("flask_empty"), Left, Top, FLinearColor::White, All, FlaskScale);
+		}
+		else
+		{
+			// As full as there are sips left. The one that is being drunk still counts until it is swallowed.
+			const float Full = FMath::Clamp((Flask.Sips - Flask.Drinking) / Flask.Most, 0.f, 1.f);
+			Painter.Forged(TEXT("flask_back"), Left, Top, FLinearColor::White, All, FlaskScale);
+			Painter.ForgedLoop(Index == 0 ? FName(TEXT("flask_Health")) : GetLook(View.Resource).Flask, Left, Top, View.Time + Index, 3.f, FLinearColor::White,
+				FRPGForgedCut::Down(FlaskTop + FlaskDepth * (1.f - Full), 36.f), 4, FlaskScale);
+			Painter.Forged(TEXT("flask_front"), Left, Top, FLinearColor::White, All, FlaskScale);
+		}
+	}
+
+	/** One silhouette for all classes: a vessel of blood on burnt wood, and the seal of the art at its left end. */
+	void DrawCarvedPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View, float X, float Y)
+	{
+		const bool bLow = View.HealthPoints > 0 && View.HealthGoal < RPGHudPaint::LowHealth;
+		const float Need = bLow ? 1.f - View.HealthGoal / RPGHudPaint::LowHealth : 0.f;
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(View.Time * 6.f);
+		const FLinearColor Dark(FColor(10, 5, 9));
+
+		// Light behind it, for what just happened.
+		const FLinearColor Halo = View.LevelWon > 0.f ? RPGArtColor::Gold : View.Healed > 0.f ? RPGArtColor::Green : RPGArtColor::Red;
+		const float Shine = View.LevelWon > 0.f ? View.LevelWon : View.Healed > 0.f ? 0.7f * View.Healed : bLow ? 0.25f + 0.35f * Pulse : 0.5f * View.Hurt;
+		Painter.Light(X + SealX, Y + SealY, 62.f, Halo, 0.6f * Shine);
+		Painter.Light(X + VesselCell.CenterX(), Y + 21.f, 120.f, Halo, 0.35f * Shine);
+
+		// What one sees through the holes of the frame.
+		Painter.Rect(X + VesselCell.X - 1.f, Y + VesselCell.Y - 1.f, VesselCell.W + 2.f, VesselCell.H + 2.f, Dark);
+		Painter.Rect(X + PoolX - 1.f, Y + PoolY - 1.f, PoolWidth + 2.f, PoolHeight + 2.f, Dark);
+		Painter.Rect(X + BreathX - 1.f, Y + BreathY - 1.f, BreathWidth + 2.f, BreathHeight + 2.f, Dark);
+		Painter.Rect(X + SealX - SealRadius, Y + SealY - SealRadius, 2.f * SealRadius, 2.f * SealRadius, FLinearColor(FColor(16, 9, 14)));
+		DrawHealth(Painter, View, FMath::RoundToInt32(X) + VesselCell.X - HealthCell.X, FMath::RoundToInt32(Y) + VesselCell.Y - HealthCell.Y, bLow, Pulse);
+		DrawCarvedPool(Painter, View, X + PoolX, Y + PoolY);
+		const float Breath = BreathWidth * View.Stamina;
+		Painter.Forged(TEXT("stamina_fill_0"), X + BreathX, Y + BreathY, FLinearColor(1.f, 0.9f, 0.55f, 0.8f), FRPGForgedCut::Across(Breath, BreathWidth * View.StaminaTrail));
+		// Out of breath: it turns to the colour of old leaves until it has come back.
+		Painter.ForgedLoop(TEXT("stamina_fill"), X + BreathX, Y + BreathY, View.Time, 6.f,
+			View.bExhausted ? FLinearColor(1.f, 0.55f, 0.28f, 0.6f + 0.3f * FMath::Sin(View.Time * 10.f)) : FLinearColor::White, FRPGForgedCut::Across(0.f, Breath));
+		Painter.Forged(TEXT("stamina_fill_0"), X + BreathX, Y + BreathY, Glow(RPGArtColor::Red, View.StaminaRefused));
+		// The stone fills while the attack rests and burns when it is ready.
+		Painter.Forged(TEXT("stone_dead"), X + SocketX - 8.f, Y + SocketY - 8.f);
+		const bool bReady = View.bHasAttack && !View.bWeak && View.Ready >= 1.f;
+		if (View.bHasAttack && !View.bWeak)
+		{
+			Painter.Forged(GetLook(View.Resource).Stone, X + SocketX - 8.f, Y + SocketY - 8.f, Alpha(bReady ? 1.f : 0.45f), FRPGForgedCut::Down(8.f + StoneRadius * (1.f - 2.f * View.Ready), 16.f));
+		}
+
+		// The seal: who one is, dark while the art rests, and rising colour for arts that fill up.
+		const FLinearColor Own = Tame(View.ArtColor);
+		const bool bArt = !View.Art.ArtId.IsNone();
+		const float Rest = bArt ? FMath::Clamp(View.Art.Cooldown, 0.f, 1.f) : 0.f;
+		const float Lit = Rest > 0.f ? 0.45f : 1.f;
+		Painter.CarvedCentered(FName(*(TEXT("emblem_") + View.ClassId.ToString())), X + SealX, Y + SealY, 1.f, FLinearColor(Lit, Lit, Lit, 1.f));
+		if (View.Art.Charge >= 0.f)
+		{
+			const float High = 2.f * SealRadius * FMath::Clamp(View.Art.Charge, 0.f, 1.f);
+			Painter.Rect(X + SealX - SealRadius, Y + SealY + SealRadius - High, 2.f * SealRadius, High, Own.CopyWithNewOpacity(0.42f));
+		}
+		if (Rest > 0.f)
+		{
+			// The shade runs out upwards.
+			Painter.Rect(X + SealX - SealRadius, Y + SealY - SealRadius, 2.f * SealRadius, 2.f * SealRadius * Rest, RPGArtColor::Shadow.CopyWithNewOpacity(0.55f));
+		}
+		if (View.Art.bPrimed || View.ArtRefused > 0.f)
+		{
+			Painter.Light(X + SealX, Y + SealY, 24.f, View.ArtRefused > 0.f ? RPGArtColor::Red : Own, View.ArtRefused > 0.f ? 0.6f * View.ArtRefused : 0.3f + 0.2f * Pulse);
+		}
+
+		const float Shake = FMath::Sin(View.Time * 70.f) * 1.5f * View.ArtRefused;
+		Painter.Carved(TEXT("hud"), X + Shake * 0.3f, Y);
+
+		// Over the frame.
+		for (int32 Index = 0; Index < FMath::Min(View.Art.Most, static_cast<int32>(UE_ARRAY_COUNT(PipAngles))); ++Index)
+		{
+			const float Angle = FMath::DegreesToRadians(PipAngles[Index]);
+			const FVector2f At(X + SealX + FMath::Cos(Angle) * (SealRadius + 5.5f), Y + SealY + FMath::Sin(Angle) * (SealRadius + 5.5f));
+			const bool bFull = Index < View.Art.Gathered;
+			const FLinearColor Color = View.Art.Colors.IsValidIndex(Index) ? Tame(View.Art.Colors[Index]) : Own;
+			if (bFull)
+			{
+				Painter.Forged(TEXT("stone_glow"), At.X - 20.f, At.Y - 20.f, Color.CopyWithNewOpacity(View.Art.bPrimed ? 0.45f + 0.4f * Pulse : 0.3f));
+			}
+			Painter.Forged(bFull ? TEXT("pip_on") : TEXT("pip_off"), At.X - 4.75f, At.Y - 5.5f, bFull ? Color : FLinearColor::White);
+		}
+		if (bReady)
+		{
+			const float Flare = 1.f - Rise(View.SinceReady, 0.f, FlareTime);
+			const FLinearColor Color = RPGClasses::GetResourceColor(View.Resource);
+			Painter.Forged(TEXT("stone_glow"), X + SocketX - 20.f, Y + SocketY - 20.f, Glow(Color, 0.5f + 0.12f * FMath::Sin(View.Time * 2.2f) + 0.35f * Flare));
+			Painter.Forged(TEXT("stone_flare"), X + SocketX - 32.f, Y + SocketY - 20.f, Glow(FMath::Lerp(Color, FLinearColor::White, 0.5f * Flare), Flare));
+		}
+		if (View.bHasAttack && View.Price > 0.f)
+		{
+			Painter.Forged(View.bWeak ? TEXT("price_short") : TEXT("price_mark"), X + PoolX + PoolWidth * FMath::Min(View.Price, 1.f) - 4.5f, Y + PoolY - 4.5f);
+		}
+		if (View.SinceHurt < SpillTime)
+		{
+			// Blood spills where the vessel was hit.
+			for (int32 Index = 0; Index < 5; ++Index)
+			{
+				const float Angle = -1.9f + Index * 0.55f;
+				const float Age = View.SinceHurt;
+				Painter.Forged(FName(TEXT("drop"), Index + 1), X + VesselCell.X + VesselCell.W * View.Health - 4.f + FMath::Cos(Angle) * 70.f * Age,
+					Y + VesselCell.Y + 5.f + FMath::Sin(Angle) * 60.f * Age + 190.f * Age * Age, Alpha(1.5f * (1.f - Age / SpillTime)));
+			}
+		}
+		// The player's own posture, while blows wear it down.
+		DrawStrain(Painter, TEXT("boss_posture_back"), TEXT("boss_posture"), BossLong, X + VesselCell.CenterX(), Y + 2.f, 150.f, View.Strain, View.Time);
+		// Experience: a hair of light in the wood.
+		Painter.Rect(X + BreathX, Y + 58.2f, 84.f, 1.25f, Dark);
+		Painter.Rect(X + BreathX, Y + 58.2f, 84.f * View.XP, 1.25f, FMath::Lerp(FLinearColor(FColor(206, 196, 232)), RPGArtColor::Gold, View.LevelWon));
+		for (int32 Index = 0; Index < FRPGPlayerView::FlaskCount; ++Index)
+		{
+			DrawCarvedFlask(Painter, View, Index, X, Y);
+		}
+		const float GainedX = X + 166.f;
+		if (View.BloodGained > 0.f)
+		{
+			Painter.Forged(TEXT("stone_glow"), GainedX + 8.f - 20.f, Y + 73.f - 20.f, Glow(RPGArtColor::Red, 0.9f * View.BloodGained));
+		}
+		RPGAltar::Soot(Painter, GainedX + 24.f, Y + 69.f, 84.f, 0.8f);
+		Painter.Forged(TEXT("blood_drop"), GainedX, Y + 62.f);
+
+		// Letters and keys.
+		const float Middle = static_cast<float>(X + VesselCell.CenterX());
+		Painter.Text(FString::FromInt(View.HealthPoints), Middle - 3.f, Y + VesselCell.Y + 4.5f, ERPGPixelFont::Name, FLinearColor(bLow ? FColor(255, 186, 160) : FColor(255, 250, 236)), ERPGTextAlign::Right);
+		const FString Most = FString::Printf(TEXT("/ %d"), View.MaxHealthPoints);
+		Painter.Text(Most, Middle + 2.f, Y + VesselCell.Y + 5.5f, ERPGPixelFont::Text, FLinearColor(FColor(236, 196, 180)));
+		if (View.ShieldPoints > 0)
+		{
+			Painter.Text(FString::Printf(TEXT("+%d"), View.ShieldPoints), Middle + 9.f + FRPGArtPainter::MeasureText(Most), Y + VesselCell.Y + 5.5f, ERPGPixelFont::Bold, RPGArtColor::Frost);
+		}
+		Painter.Text(FString::FromInt(View.Level), X + ShieldX, Y + ShieldY - 5.f, ERPGPixelFont::Name, FMath::Lerp(RPGArtColor::Cream, RPGArtColor::Gold, View.LevelWon), ERPGTextAlign::Center);
+		Painter.Text(FText::AsNumber(View.Blood).ToString(), GainedX + 20.f, Y + 67.f, ERPGPixelFont::Name, FMath::Lerp(FLinearColor(FColor(240, 190, 176)), RPGArtColor::White, View.BloodGained));
+		for (int32 Index = 0; Index < FRPGPlayerView::FlaskCount; ++Index)
+		{
+			const FRPGPlayerView::FFlask& Flask = View.Flasks[Index];
+			if (Flask.Most > 0)
+			{
+				const float At = X + 94.f + Index * FlaskStep;
+				Painter.Text(FString::FromInt(Flask.Sips), At, Y + 65.f, ERPGPixelFont::Name, Flask.Refused > 0.f ? RPGArtColor::Red : Flask.Sips > 0 ? RPGArtColor::Cream : RPGArtColor::Disabled, ERPGTextAlign::Center);
+				Painter.KeyPlate(Flask.Key, At, Y + 77.f);
+			}
+		}
+		if (View.bHasAttack)
+		{
+			Painter.KeyPlate(View.AttackKey, X + SocketX + 17.f, Y + SocketY - 7.f);
+		}
+		if (bArt)
+		{
+			Painter.KeyPlate(View.ArtKey, X + 56.f, Y + 62.f);
+		}
+	}
+
+	/** A vessel between two hands of bone, with the face of the boss in a golden wreath. Scale is below 1 on narrow screens. */
+	void DrawCarvedBoss(FRPGArtPainter& Painter, const FString& Name, FName Face, float Middle, float Y, float Scale, float Fraction, float Trail, float Strain, float Time)
+	{
+		// BOSS and BOSS_BAR in Tools/UI/altar.py.
+		constexpr float WholeHalf = 192.f;
+		constexpr float BarX = 48.f;
+		constexpr float BarY = 27.f;
+		constexpr float BarHeight = 12.f;
+		const float Left = Middle - WholeHalf * Scale;
+		const float FillX = Left + BarX * Scale;
+		const float FillY = Y + (BarY + 1.f) * Scale;
+		const float End = BossLong * FMath::Clamp(Fraction, 0.f, 1.f);
+		const auto Inside = [](float From, float To) { return FRPGForgedCut::Across(From, To); };
+		Painter.Rect(FillX - Scale, Y + (BarY - 1.f) * Scale, (BossLong + 2.f) * Scale, (BarHeight + 2.f) * Scale, FLinearColor(FColor(10, 5, 9)));
+		Painter.Forged(TEXT("boss_trail"), FillX, FillY, FLinearColor::White, Inside(End, BossLong * FMath::Clamp(Trail, 0.f, 1.f)), Scale);
+		Painter.ForgedLoop(TEXT("boss_fill"), FillX, FillY, Time, 3.f, FLinearColor::White, Inside(0.f, End), 4, Scale);
+		if (Fraction > 0.01f && Fraction < 0.985f)
+		{
+			Painter.ForgedLoop(TEXT("boss_front"), FillX + (End - LipInset) * Scale, FillY, Time, 3.5f, FLinearColor::White, FRPGForgedCut(), 4, Scale);
+		}
+		Painter.Carved(TEXT("boss"), Left, Y, Scale);
+		Painter.Light(Middle, Y + 10.f * Scale, 40.f, FLinearColor(FColor(255, 40, 30)), 0.14f + 0.05f * FMath::Sin(Time * 2.4f));
+		RPGAltar::Medal(Painter, Middle, Y + 10.f * Scale, Face, RPGAltar::EMedal::Big, Scale);
+		DrawStrain(Painter, TEXT("boss_posture_back"), TEXT("boss_posture"), BossLong, Middle, Y + (BarY + BarHeight + 3.f) * Scale, BossLong * 0.84f * Scale, Strain, Time);
+		RPGAltar::Soot(Painter, Middle, Y + 56.f * Scale, FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Name) + 110.f);
+		Painter.Text(Name, Middle, Y + 54.f * Scale, ERPGPixelFont::Name, RPGArtColor::Cream, ERPGTextAlign::Center);
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -260,6 +576,11 @@ void RPGHudPaint::DrawPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View
 	Y += FMath::RoundToInt32(FMath::Sin(View.Time * 61.f + 1.f) * 1.2f * View.Hurt);
 	const float Left = static_cast<float>(X);
 	const float Top = static_cast<float>(Y);
+	if (Painter.HasCarved() && Painter.HasForged())
+	{
+		DrawCarvedPlayer(Painter, View, Left, Top);
+		return;
+	}
 	const bool bLow = View.HealthPoints > 0 && View.HealthGoal < LowHealth;
 	const float Need = bLow ? 1.f - View.HealthGoal / LowHealth : 0.f;
 	const float Pulse = 0.5f + 0.5f * FMath::Sin(View.Time * 6.f);
@@ -271,6 +592,7 @@ void RPGHudPaint::DrawPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View
 		Painter.Rect(X + HealthCell.X, Y + HealthCell.Y, FMath::RoundToInt32(HealthCell.W * View.Health), HealthCell.H, FLinearColor(FColor(190, 24, 30)));
 		Painter.Rect(X + ResourceCell.X, Y + ResourceCell.Y, ResourceCell.W, ResourceCell.H, RPGArtColor::Shadow);
 		Painter.Rect(X + ResourceCell.X, Y + ResourceCell.Y, FMath::RoundToInt32(ResourceCell.W * View.Pool), ResourceCell.H, RPGClasses::GetResourceColor(View.Resource) * 0.6f);
+		Painter.Rect(X + StaminaCell.X, Y + StaminaCell.Y, StaminaCell.W * View.Stamina, StaminaCell.H, FLinearColor(FColor(64, 168, 70)));
 	}
 
 
@@ -302,10 +624,14 @@ void RPGHudPaint::DrawPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View
 				Top + HealthCell.Y + 5.f + FMath::Sin(Angle) * 60.f * Age + 190.f * Age * Age, Alpha(1.5f * (1.f - Age / SpillTime)));
 		}
 	}
-	for (int32 Index = 0; Index < FRPGPlayerView::FlaskCount; ++Index)
+	DrawStamina(Painter, View, X, Y);
+	// The player's own posture, while blows wear it down.
+	DrawStrain(Painter, TEXT("boss_posture_back"), TEXT("boss_posture"), BossLong, static_cast<float>(X + HealthCell.CenterX()), Top + 1.f, 150.f, View.Strain, View.Time);
+	if (View.BloodGained > 0.f)
 	{
-		DrawFlask(Painter, View, Index, X, Y);
+		Painter.Forged(TEXT("stone_glow"), Left + DropX + 8.f - 20.f, Top + DropY + 11.f - 20.f, Glow(RPGArtColor::Red, 0.9f * View.BloodGained));
 	}
+	Painter.Forged(TEXT("blood_drop"), Left + DropX, Top + DropY);
 
 	// Letters and keys.
 	const FString Now = FString::FromInt(View.HealthPoints);
@@ -322,13 +648,11 @@ void RPGHudPaint::DrawPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View
 		FLinearColor(View.Refused > 0.f ? FColor(255, 150, 130) : IsDull(View) ? FColor(196, 176, 170) : FColor(255, 250, 236)), ERPGTextAlign::Center);
 	Painter.Text(FString::FromInt(View.Level), X + LevelX + 1, Y + LevelY - 8, ERPGPixelFont::Title,
 		FMath::Lerp(RPGArtColor::Cream, RPGArtColor::Gold, View.LevelWon), ERPGTextAlign::Center);
-	Painter.Sprite(TEXT("item_Gold_16"), X + GoldX, Y + GoldY);
-	Painter.Text(FText::AsNumber(View.Gold).ToString(), X + GoldX + 18, Y + GoldY + 4, ERPGPixelFont::Bold, FLinearColor(FColor(240, 200, 116)));
+	Painter.Text(FText::AsNumber(View.Blood).ToString(), X + BloodX, Y + BloodY, ERPGPixelFont::Bold,
+		FMath::Lerp(FLinearColor(FColor(240, 190, 176)), RPGArtColor::White, View.BloodGained));
 	for (int32 Index = 0; Index < FRPGPlayerView::FlaskCount; ++Index)
 	{
-		Painter.Text(FString::Printf(TEXT("x%d"), View.Flasks[Index]), X + FlaskX[Index] + 27, Y + FlaskY + 11, ERPGPixelFont::Bold,
-			View.Flasks[Index] > 0 ? RPGArtColor::Cream : RPGArtColor::Disabled);
-		Painter.KeyPlate(View.FlaskKeys[Index], X + FlaskX[Index] + 34, Y + FlaskY + 21);
+		DrawFlask(Painter, View, Index, X, Y);
 	}
 	if (View.bHasAttack)
 	{
@@ -339,11 +663,16 @@ void RPGHudPaint::DrawPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View
 // ---------------------------------------------------------------------------------------------------------------------
 // Enemies
 
-void RPGHudPaint::DrawBoss(FRPGArtPainter& Painter, const FString& Name, int32 Middle, int32 Y, int32 Length, float Fraction, float Trail, float Time)
+void RPGHudPaint::DrawBoss(FRPGArtPainter& Painter, const FString& Name, int32 Middle, int32 Y, int32 Length, float Fraction, float Trail, float Strain, float Time, FName Face)
 {
 	using namespace RPGHudPaintPrivate;
 
 	Length = FMath::Clamp(Length, 96, BossLong);
+	if (Painter.HasCarved() && Painter.HasForged())
+	{
+		DrawCarvedBoss(Painter, Name, Face, static_cast<float>(Middle), static_cast<float>(Y) - 2.f, static_cast<float>(Length) / BossLong, Fraction, Trail, Strain, Time);
+		return;
+	}
 	const int32 Left = Middle - Length / 2;
 	const float FillX = static_cast<float>(Left);
 	const float FillY = static_cast<float>(Y + BossTop);
@@ -370,11 +699,12 @@ void RPGHudPaint::DrawBoss(FRPGArtPainter& Painter, const FString& Name, int32 M
 	Painter.Forged(TEXT("boss_left"), FillX - BossCap, Top);
 	Painter.Forged(TEXT("boss_right"), FillX + Length - 8.f, Top);
 	Painter.Forged(TEXT("boss_crest"), static_cast<float>(Middle - 52), static_cast<float>(Y - 23));
-	DrawSmear(Painter, Middle, Y + 25, FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Bold) + 90);
-	Painter.Text(Name, Middle, Y + 34, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Center);
+	DrawStrain(Painter, TEXT("boss_posture_back"), TEXT("boss_posture"), BossLong, Middle, Y + 28.f, Length * 0.8f, Strain, Time);
+	DrawSmear(Painter, Middle, Y + 27, FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Bold) + 90);
+	Painter.Text(Name, Middle, Y + 36, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Center);
 }
 
-void RPGHudPaint::DrawFoe(FRPGArtPainter& Painter, int32 Middle, int32 Y, bool bElite, float Fraction, float Trail)
+void RPGHudPaint::DrawFoe(FRPGArtPainter& Painter, int32 Middle, int32 Y, bool bElite, float Fraction, float Trail, float Strain, float Time)
 {
 	static const FName Parts[2][4] =
 	{
@@ -391,6 +721,7 @@ void RPGHudPaint::DrawFoe(FRPGArtPainter& Painter, int32 Middle, int32 Y, bool b
 	Painter.Forged(Names[1], X + 7.f, Top + 3.f, FLinearColor::White, FRPGForgedCut::Across(End, Width * FMath::Clamp(Trail, 0.f, 1.f)));
 	Painter.Forged(Names[2], X + 7.f, Top + 3.f, FLinearColor::White, FRPGForgedCut::Across(0.f, End));
 	Painter.Forged(Names[3], X, Top);
+	RPGHudPaintPrivate::DrawStrain(Painter, TEXT("posture_back"), TEXT("posture"), 64.f, static_cast<float>(Middle), Top + (bElite ? 12.f : 11.f), static_cast<float>(Width), Strain, Time);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -400,17 +731,13 @@ void RPGHudPaint::DrawSmear(FRPGArtPainter& Painter, int32 Middle, int32 Y, int3
 {
 	using namespace RPGHudPaintPrivate;
 
+	if (Painter.HasCarved())
+	{
+		RPGAltar::Soot(Painter, static_cast<float>(Middle), Y + 9.f, Width * 1.1f);
+		return;
+	}
 	// Both ends of one long stroke, which meet in the middle.
 	const float Half = 0.5f * FMath::Min(Width, SmearWidth);
 	Painter.Forged(TEXT("smear"), Middle - Half, static_cast<float>(Y), FLinearColor::White, FRPGForgedCut::Across(0.f, Half));
 	Painter.Forged(TEXT("smear"), Middle + Half - SmearWidth, static_cast<float>(Y), FLinearColor::White, FRPGForgedCut::Across(SmearWidth - Half, static_cast<float>(SmearWidth)));
-}
-
-void RPGHudPaint::DrawStrap(FRPGArtPainter& Painter, int32 Right, int32 Y, int32 Width, const FLinearColor& Color)
-{
-	using namespace RPGHudPaintPrivate;
-
-	const float Left = static_cast<float>(Right - StrapWidth);
-	Painter.Forged(TEXT("strap"), Left, static_cast<float>(Y), FLinearColor::White, FRPGForgedCut::Across(static_cast<float>(FMath::Max(0, StrapWidth - Width)), static_cast<float>(StrapWidth)));
-	Painter.Forged(TEXT("strap_stone"), Right - 10.4f, Y + 6.f, Color);
 }

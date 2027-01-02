@@ -42,6 +42,34 @@ ASKED_ELSEWHERE = {"Click", "Hover", "ItemPlace", "MenuOpen", "MenuClose"}
 # Cues that have their sounds before any code asks for them: the lines are still missing in files of other owners
 # (RPGMageCharacter::RewardDodge and RPGWandBeltComponent::Release).
 PLANNED_CUES = {"PerfectDodge", "FinisherWand"}
+# 0.9, cut before the C++ asks for them. Behind each group the file and line in Source/RPG where it belongs.
+PLANNED_CUES |= {  # Those that are played by now stay here, it does no harm.
+    "SigilGathered", "SigilLoosed",                 # Classes/RPGArtMage.cpp:95 AddSigil, :377 SendOut (now FinisherWand)
+    "RageStage", "RageFull",                        # Classes/RPGArtWarrior.cpp:83 (now Heartbeat, FireCast)
+    "Parry",                                        # Magic/RPGMeleeComponent.cpp:959 (now ArmorHit)
+    "ShadowIn", "ShadowOut",                        # Classes/RPGArtAssassin.cpp:209 EnterShadow, :230 LeaveShadow
+    "BellToll", "BellSecondToll", "BellKnell",      # Magic/RPGWandBeltComponent.cpp:129 (now SpotBell, BellringerToll)
+    "ServantRaise", "ServantSend", "CorpseBurst",   # Classes/RPGArtSummoner.cpp:231, :374, :251; :315 is the tap, now SpotBell
+    "ScytheReap", "ScytheReapBack", "ScytheGather", # Magic/RPGMeleeComponent.cpp:480, :429 (now SwingHeavy, FinisherGreatsword)
+    "LifePaid", "ReapMark", "ReapHarvest",          # Classes/RPGArtReaper.cpp:187, :84 AddMark, :250
+    "RangerDraw", "BowLoose", "BowHeavyShot",       # Classes/RPGArtRanger.cpp:143, Magic/RPGWandBeltComponent.cpp:130, Classes/RPGArtRanger.cpp:276
+    "HawkDive",                                     # Classes/RPGArtRanger.cpp:315
+    "FlaskThrow", "FlaskBreaks", "PuddleHiss",      # Magic/RPGWandBeltComponent.cpp:131 and Classes/RPGArtAlchemist.cpp:484, then :117 Pour
+    "ArtReaction_Firedamp", "ArtReaction_LiveWater", "ArtReaction_BlackIce", "ArtReaction_Steam", "ArtReaction_Harvest",
+    "ArtReaction_Fizz",                             # Classes/RPGArtAlchemist.cpp:257 Say, "ArtReaction_" + Reaction
+    "ForgeHeat",                                    # Forge/SRPGForgePanel.cpp:768 Anvil.Begin
+    "ForgeMiss",                                    # Forge/SRPGForgePanel.cpp:501, a blow with a poor score
+    "ForgeStrikeOnePerfect", "ForgeStrikeTwoPerfect", "ForgeStrikeThreePerfect",  # Forge/SRPGForgePanel.cpp:501, score over 0.85
+    "ForgeQuench_Water", "ForgeQuench_Blood", "ForgeQuench_Oil",  # Forge/SRPGForgePanel.cpp:518, "ForgeQuench_" + Finish
+    "ForgeCurse", "ForgeRank",                      # Forge/SRPGForgePanel.cpp:519 when the result is cursed, :537 (now MergeSuccess)
+    "WingsOpen", "WingTurn",                        # Loot/RPGInventoryComponent.cpp:196 and :208, UI/Shell/RPGShellComponent.cpp:553 TurnTo
+    "ParchmentShow", "SlotSet",                     # UI/SRPGInventoryPanel.cpp:628, Forge/SRPGForgePanel.cpp:473
+    "BonePoint", "WaxSealBreaks",                   # UI/Tree/SRPGUpgradeScreen.cpp:367, UI/Fire/SRPGArtScreen.cpp:89
+    "BrookNear", "BrookFar",                        # Audio/RPGAudioSubsystem.cpp:1443, loops at places as UpdateQuiet holds them
+    "WindMoor", "WindHeath", "AmbMeadowNight",      # beds for an AREAS line once the land has such places
+    "StepGravel", "StepWet",                        # Audio/RPGAudioSubsystem.cpp:919, the ground under the hero
+    "LamplighterFadeWindup", "NewlywedsThrowWindup",  # Enemies/RPGLamplighter.cpp:709, Enemies/RPGNewlywed.cpp:358
+}
 # The lands after the Red Courtyard have no sounds yet. The mixer knows their names and plays nothing.
 LANDS = re.compile(r"Step(Grass|Snow|Mud)|BossRoar_(?!RedRevenant)|Amb(Wind|Night|Swamp|Hell|Machine)|Spot(Owl|Rumble|Machine)")
 # Seconds until a sudden sound has to be there. The others may swell.
@@ -54,8 +82,8 @@ LOOP_ENDS = 90
 # Rhythm is not in it, so this only finds close relatives.
 ALIKE = 2.0
 # All imported sounds together. The editor packs them to about two thirds. Raised from 94 MB for the blows, the living world,
-# the forge and the calm forest.
-BUDGET = 118e6
+# the forge and the calm forest, and from 118 MB for the five new classes of 0.9.
+BUDGET = 128e6
 PACKED = 0.64
 
 
@@ -199,10 +227,11 @@ def compare_names():
         known |= set(re.findall(r'"([A-Za-z_]+)"', block.group(1))) if block else set()
     # The other features ask through the event subsystem.
     for path in CODE.parent.rglob("*.cpp"):
-        for call in re.findall(r"\bPlayCue\((?:this|World|Hero|Model\.Inventory|HudPtr\.Get\(\)), ([^;]*)\);", path.read_text(encoding="utf-8")):
-            used |= set(re.findall(r'TEXT\("([A-Za-z_]+)"\)', call))
+        for call in re.findall(r"\b(?:PlayCue(?:At)?|RPGArt::Cue)\(([^;]*)\);", path.read_text(encoding="utf-8")):
+            # Not the ends of names that are put together, as in Id + TEXT("Voice").
+            used |= set(re.findall(r'(?<!\+ )TEXT\("([A-Za-z_]+)"\)', call))
         # Or through a table of cues, such as the notes of the Choir.
-        for table in re.findall(r"\w+Cues\[\w*\] = \{(.*?)\};", path.read_text(encoding="utf-8")):
+        for table in re.findall(r"\w*Cues\[\w*\] = \{(.*?)\};", path.read_text(encoding="utf-8")):
             used |= set(re.findall(r'TEXT\("([A-Za-z0-9_]+)"\)', table))
     cues = set(SOUNDS)
     listed = {line.split()[0] for line in LIST.read_text(encoding="utf-8").splitlines() if line and not line.startswith("area ")}

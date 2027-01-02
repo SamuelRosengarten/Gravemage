@@ -10,7 +10,7 @@
 class FSlateWindowElementList;
 
 /**
- * The art of the bag and the merging table: slots, buttons, a picture of every item, and a smaller cut of the pixel font.
+ * The art of the bag, the forge and the watchfire: windows, slots, buttons and the parts of weapons, painted much finer than they are shown.
  * Tools/UI/make_panels.py draws both files, Content/UI/panel_atlas.png and panel_atlas.json. Only for the game thread.
  */
 class FRPGPanelArt
@@ -23,11 +23,10 @@ public:
 	bool IsReady() const { return Picture.IsValid() && Picture->IsReady(); }
 
 	const FRPGUIArt::FSprite* Find(FName Name) const { return Sprites.Find(Name); }
-	const FRPGUIArt::FFont& GetSmallFont() const { return SmallFont; }
 
 	/** Shows the whole picture. Copy it and set the UV region to show one sprite. Only when ready. */
 	const FSlateBrush& GetBrush() const { return Picture->GetBrush(); }
-	FIntPoint GetTextureSize() const { return Picture->GetSize(); }
+	FVector2f GetTextureSize() const { return FVector2f(Picture->GetSize()); }
 
 private:
 	FRPGPanelArt();
@@ -38,15 +37,13 @@ private:
 
 	TUniquePtr<FRPGUIPicture> Picture;
 	TMap<FName, FRPGUIArt::FSprite> Sprites;
-	FRPGUIArt::FFont SmallFont;
 };
 
 /**
- * Draws the panels, inside OnPaint of a leaf widget. One unit is one pixel of the art, always a whole number of screen pixels:
- * 2 at 1080p, 3 at 1440p and 4 at 4K. Positions are whole units.
+ * Draws the panels, inside OnPaint of a leaf widget, in the units of FRPGArtPainter: the screen is 540 of them high.
  *
- * Two textures are in use: this one, and the one of FRPGArtPainter with the wands, spells, large letters and key plates. What Kit()
- * draws lies above what the canvas draws, whatever the order, until Raise() puts a new layer over everything so far.
+ * Two textures are in use: this one, and the one of FRPGArtPainter with the weapons, spells and key plates. What Kit() draws, and all
+ * letters, lie above what the canvas draws, whatever the order, until Raise() puts a new layer over everything so far.
  */
 class FRPGPanelCanvas
 {
@@ -65,25 +62,24 @@ public:
 
 	bool HasArt() const { return Art.IsReady(); }
 	bool HasSprite(FName Name) const { return Art.Find(Name) != nullptr; }
-	void Rect(int32 X, int32 Y, int32 Width, int32 Height, const FLinearColor& Color);
+	void Rect(float X, float Y, float Width, float Height, const FLinearColor& Color);
 	/** Unknown names draw nothing. */
-	void Sprite(FName Name, int32 X, int32 Y, const FLinearColor& Tint = FLinearColor::White);
+	void Sprite(FName Name, float X, float Y, const FLinearColor& Tint = FLinearColor::White);
 	/** The same in any size, for the large pictures. False when there is none of this name. */
-	bool Picture(FName Name, int32 X, int32 Y, int32 Width, int32 Height, const FLinearColor& Tint = FLinearColor::White);
+	bool Picture(FName Name, float X, float Y, float Width, float Height, const FLinearColor& Tint = FLinearColor::White);
 	/** A straight line between two points. */
 	void Line(const FVector2f& From, const FVector2f& To, const FLinearColor& Color, float Thickness = 1.f);
-	/** Corners keep their size, the rest is stretched from the pixel in the middle. */
-	void NineSlice(FName Name, int32 X, int32 Y, int32 Width, int32 Height, int32 Border);
+	/** Corners keep their size, the rest is stretched from the middle of the sprite. */
+	void NineSlice(FName Name, float X, float Y, float Width, float Height, float Border, const FLinearColor& Tint = FLinearColor::White);
 
-	/** Capitals of 7 pixels. X is the left edge, the centre or the right edge. Y is the top of the capitals. */
-	void SmallText(const FString& String, int32 X, int32 Y, const FLinearColor& Color, ERPGTextAlign Align = ERPGTextAlign::Left);
+	/** Capitals of 7. X is the left edge, the centre or the right edge. Y is the top of the capitals. */
+	void SmallText(const FString& String, float X, float Y, const FLinearColor& Color, ERPGTextAlign Align = ERPGTextAlign::Left);
 	static int32 MeasureSmallText(const FString& String);
 	static TArray<FString> WrapSmallText(const FString& String, int32 MaxWidth);
 
 private:
-	static int32 GetPixelScale(const FGeometry& AllottedGeometry);
-	/** Draws a rectangle of the texture. */
-	void Quad(const FIntRect& From, int32 X, int32 Y, int32 Width, int32 Height, const FLinearColor& Tint);
+	/** Draws a part of the texture, as FSprite::GetRegion gives it. */
+	void Quad(const FBox2f& Region, float X, float Y, float Width, float Height, const FLinearColor& Tint);
 
 	FSlateWindowElementList& Elements;
 	const FRPGPanelArt& Art;

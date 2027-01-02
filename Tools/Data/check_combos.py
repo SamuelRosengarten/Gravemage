@@ -14,8 +14,11 @@ ROOT = Path(__file__).resolve().parents[2]
 CRIT = 1 + 0.05 * 0.75
 CRIT_DAMAGE = 1.75
 # Damage per second of the strikes at commit ea390e3, in parts of StrikePower: every third swing was a third stronger, of a flurry only its last cut.
-BEFORE = {"Greatsword": 37 * (2 + 1.35) / 3 / 0.72, "SwordShield": 42 * (2 + 1.35) / 3 / 0.52, "Dagger": 8 * (3 + 3 + 3.35) / 3 / 0.5, "Wand": 11 / 0.28}
-STRIKES = {"Greatsword": "WideCleave", "SwordShield": "CarvingLesson", "Dagger": "SpoonFlurry", "Wand": "ArcaneBolt"}
+BEFORE = {"Greatsword": 37 * (2 + 1.35) / 3 / 0.72, "SwordShield": 42 * (2 + 1.35) / 3 / 0.52, "Dagger": 8 * (3 + 3 + 3.35) / 3 / 0.5, "Wand": 11 / 0.28,
+          # Never had a strike without a chain: this is what they are meant to deal. Servants, marks, aimed shots and puddles come on top.
+          "Bell": 34, "Scythe": 58, "Bow": 51, "Flask": 31}
+STRIKES = {"Greatsword": "WideCleave", "SwordShield": "CarvingLesson", "Dagger": "SpoonFlurry", "Wand": "ArcaneBolt",
+           "Bell": "SupperTime", "Scythe": "FirstFruits", "Bow": "LuckyShot", "Flask": "SourGrapes"}
 LIMIT = 0.10
 
 

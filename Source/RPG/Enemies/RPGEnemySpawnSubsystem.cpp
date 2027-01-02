@@ -2,8 +2,10 @@
 
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGTerrain.h"
 #include "Enemies/RPGBossCharacter.h"
 #include "Enemies/RPGCoffin.h"
+#include "Enemies/RPGEnemyAttackTable.h"
 #include "Enemies/RPGEnemyCharacter.h"
 #include "Enemies/RPGEnemyCombat.h"
 #include "Enemies/RPGWandererCharacter.h"
@@ -14,7 +16,14 @@
 
 namespace RPGEnemySpawning
 {
-	constexpr int32 MaxSimultaneousAttackers = 4;
+	constexpr int32 MaxSimultaneousAttackers = 2;
+	constexpr int32 MaxSimultaneousShots = 1;
+	/** Who waits around the player: how far away, and how many degrees they want between each other. */
+	constexpr double Surrounds = 1000.0;
+	constexpr double ApartDegrees = 65.0;
+	constexpr double InTheWayDegrees = 20.0;
+	/** Slower than this the player is not on the way to anywhere. */
+	constexpr double WalksSpeed = 200.0;
 	/** Seconds after a grip during which the hands of the others only hit. */
 	constexpr float PauseBetweenHolds = 5.f;
 	/** Free space wanted between two bodies, in cm. */
@@ -85,7 +94,7 @@ AActor* URPGEnemySpawnSubsystem::SpawnEnemy(FName EnemyId, const FTransform& Gro
 
 	// Upright and unscaled: the size comes from the row.
 	const FRotator Facing(0.0, GroundTransform.Rotator().Yaw, 0.0);
-	const FVector Location = GroundTransform.GetLocation() + FVector(0.0, 0.0, ARPGEnemyCharacter::GetHalfHeightFor(*Row));
+	const FVector Location = RPGTerrain::Drop(this, GroundTransform.GetLocation()) + FVector(0.0, 0.0, ARPGEnemyCharacter::GetHalfHeightFor(*Row));
 	const FTransform SpawnTransform(Facing, Location);
 
 	ARPGEnemyCharacter* Enemy = GetWorld()->SpawnActorDeferred<ARPGEnemyCharacter>(EnemyClass, SpawnTransform, nullptr, nullptr,
@@ -249,19 +258,65 @@ bool URPGEnemySpawnSubsystem::CanTakeHold() const
 	return HeldUntil <= 0.0 || GetWorld()->GetTimeSeconds() > HeldUntil + RPGEnemySpawning::PauseBetweenHolds;
 }
 
-bool URPGEnemySpawnSubsystem::HasFreeAttackSlot() const
+bool URPGEnemySpawnSubsystem::MayStrike(const ARPGEnemyCharacter& Who, bool bShot) const
 {
 	if (GetWorld()->GetTimeSeconds() < HeldUntil)
 	{
 		return false;
 	}
-	int32 Attackers = 0;
+	int32 Strikes = 0;
+	int32 Shots = 0;
 	for (const ARPGEnemyCharacter* Enemy : Enemies)
 	{
-		if (IsValid(Enemy) && !Enemy->IsBoss() && Enemy->IsAttacking())
+		if (!IsValid(Enemy) || Enemy == &Who || !Enemy->TakesTurn())
 		{
-			++Attackers;
+			continue;
+		}
+		// The whole attack of a boss counts as one strike, whatever it is made of.
+		const FRPGEnemyAttackRow* Attack = Enemy->IsBoss() ? nullptr : Enemy->GetAct();
+		++(Attack && RPGEnemyAttackTable::IsShot(*Attack) ? Shots : Strikes);
+	}
+	return bShot ? Shots < RPGEnemySpawning::MaxSimultaneousShots : Strikes < RPGEnemySpawning::MaxSimultaneousAttackers;
+}
+
+float URPGEnemySpawnSubsystem::GetWayAround(const ARPGEnemyCharacter& Who, const AActor& Player) const
+{
+	using namespace RPGEnemySpawning;
+
+	const auto GetAngle = [&Player](const FVector& Point) { return (Point - Player.GetActorLocation()).Rotation().Yaw; };
+	const double Mine = GetAngle(Who.GetActorLocation());
+	double Nearest = 360.0;
+	for (const ARPGEnemyCharacter* Other : Enemies)
+	{
+		if (!IsValid(Other) || Other == &Who || !Other->IsAwake() || FVector::Dist2D(Other->GetActorLocation(), Player.GetActorLocation()) > Surrounds)
+		{
+			continue;
+		}
+		const double Apart = FRotator::NormalizeAxis(GetAngle(Other->GetActorLocation()) - Mine);
+		Nearest = FMath::Abs(Apart) < FMath::Abs(Nearest) ? Apart : Nearest;
+	}
+	if (FMath::Abs(Nearest) < ApartDegrees)
+	{
+		return Nearest > 0.0 ? -1.f : 1.f;
+	}
+	const FVector Velocity = Player.GetVelocity();
+	if (Velocity.Size2D() < WalksSpeed)
+	{
+		return 0.f;
+	}
+	const double ToHeading = FRotator::NormalizeAxis(Velocity.Rotation().Yaw - Mine);
+	return FMath::Abs(ToHeading) < InTheWayDegrees ? 0.f : ToHeading > 0.0 ? 1.f : -1.f;
+}
+
+void URPGEnemySpawnSubsystem::Rally(const ARPGEnemyCharacter& Caller, float Radius)
+{
+	for (int32 Index = 0; Index < Enemies.Num(); ++Index)
+	{
+		ARPGEnemyCharacter* Other = Enemies[Index];
+		if (IsValid(Other) && Other != &Caller && !Other->IsBoss() && FVector::Dist2D(Caller.GetActorLocation(), Other->GetActorLocation()) < Radius)
+		{
+			Other->Alert();
+			Other->Hurry();
 		}
 	}
-	return Attackers < RPGEnemySpawning::MaxSimultaneousAttackers;
 }

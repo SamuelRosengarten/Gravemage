@@ -4,6 +4,7 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Crafting/RPGWandFX.h"
 #include "Engine/HitResult.h"
@@ -15,6 +16,7 @@
 #include "Magic/RPGMeleeFX.h"
 #include "Magic/RPGSpellFXManager.h"
 #include "Magic/RPGSpellShelter.h"
+#include "Player/RPGClassComponent.h"
 #include "Player/RPGMageCharacter.h"
 #include "RPG.h"
 #include "TimerManager.h"
@@ -40,6 +42,7 @@ namespace RPGMeleeTuning
 	constexpr float GreatswordLength = 118.f;
 	constexpr float SwordLength = 62.f;
 	constexpr float DaggerLength = 45.f;
+	constexpr float ScytheLength = 132.f;
 	constexpr float HandReach = 38.f;
 	/** A cut reaches a little further than the steel, and the trail shows it up to this. */
 	constexpr float LongestStretch = 1.6f;
@@ -85,6 +88,13 @@ namespace RPGMeleeTuning
 	constexpr float AnswerDamage = 0.9f;
 	/** A shield that took a lot answers louder. */
 	constexpr float FullAnswerDamage = 1.35f;
+	/** Stamina and posture that a blow against the shield takes: always so much, and more by the share of all life that it would have cost. */
+	constexpr float BlockStamina = 6.f;
+	constexpr float BlockStaminaPerLife = 110.f;
+	constexpr float BlockPosture = 8.f;
+	constexpr float BlockPosturePerLife = 130.f;
+	constexpr float ParryCost = 0.3f;
+	constexpr float StoneArmCost = 0.5f;
 	constexpr float FreezeRadius = 460.f;
 	constexpr float FreezeSeconds = 2.f;
 }
@@ -101,6 +111,7 @@ void URPGMeleeComponent::BeginPlay()
 	{
 		Health->OnFilterDamage.AddUObject(this, &URPGMeleeComponent::HandleFilter);
 		Health->OnDeath.AddUObject(this, &URPGMeleeComponent::HandleDeath);
+		Health->OnPostureBroken.AddUObject(this, &URPGMeleeComponent::StopEverything);
 	}
 }
 
@@ -110,6 +121,7 @@ void URPGMeleeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		Health->OnFilterDamage.RemoveAll(this);
 		Health->OnDeath.RemoveAll(this);
+		Health->OnPostureBroken.RemoveAll(this);
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -131,11 +143,7 @@ void URPGMeleeComponent::StopEverything()
 	EndSpin(false);
 	EndMotion(false);
 	BreakOff();
-	if (Guard.bUp)
-	{
-		Guard.bUp = false;
-		RPGMeleeFX::EndGuard(GetWorld(), Guard.Arc);
-	}
+	DropGuard();
 	SlowUntil = 0.0;
 	AmbushUntil = 0.0;
 	if (ARPGMageCharacter* Player = GetPlayer())
@@ -256,7 +264,8 @@ void URPGMeleeComponent::FollowWeapon(const FRPGSpellCast& Spell, float Delay, f
 		Plan.Style.Life *= 0.55f;
 		Plan.Style.Width *= 0.6f;
 	}
-	Plan.Length = Family == ERPGWeaponFamily::Dagger ? DaggerLength : Family == ERPGWeaponFamily::SwordShield ? SwordLength : GreatswordLength;
+	Plan.Length = Family == ERPGWeaponFamily::Dagger ? DaggerLength : Family == ERPGWeaponFamily::SwordShield ? SwordLength
+		: Family == ERPGWeaponFamily::Scythe ? ScytheLength : GreatswordLength;
 	const float Reach = Spell.Row.Shape == ERPGSpellShape::Whirl ? Spell.Row.Radius : Spell.Row.Range;
 	Plan.Stretch = FMath::Clamp((Reach * 0.85f - HandReach) / Plan.Length, 1.f, LongestStretch);
 	Plan.Delay = Delay;
@@ -418,7 +427,7 @@ void URPGMeleeComponent::Release(const FRPGSpellCast& Spell)
 	if (Spell.Weight == ERPGBlowWeight::Finisher && Spell.Row.Family != ERPGWeaponFamily::Wand)
 	{
 		URPGEventSubsystem::PlayCue(this, Spell.Row.Family == ERPGWeaponFamily::Dagger ? TEXT("FinisherDagger")
-			: Spell.Row.Family == ERPGWeaponFamily::SwordShield ? TEXT("FinisherSwordShield") : TEXT("FinisherGreatsword"));
+			: Spell.Row.Family == ERPGWeaponFamily::Scythe ? TEXT("ScytheGather") : Spell.Row.Family == ERPGWeaponFamily::SwordShield ? TEXT("FinisherSwordShield") : TEXT("FinisherGreatsword"));
 	}
 	switch (Spell.Row.Shape)
 	{
@@ -468,7 +477,8 @@ void URPGMeleeComponent::Cut(FFlurry& Flurry)
 	if (Blow.Weight != ERPGBlowWeight::Finisher)
 	{
 		static const TCHAR* const SwingCues[] = { TEXT("SwingLight"), TEXT("SwingMedium"), TEXT("SwingHeavy") };
-		URPGEventSubsystem::PlayCue(this, SwingCues[FMath::Clamp(static_cast<int32>(Blow.Weight), 0, 2)]);
+		URPGEventSubsystem::PlayCue(this, Blow.Row.Family != ERPGWeaponFamily::Scythe ? SwingCues[FMath::Clamp(static_cast<int32>(Blow.Weight), 0, 2)]
+			: Blow.BlowIndex == 2 ? TEXT("ScytheReapBack") : TEXT("ScytheReap"));
 	}
 
 	const RPGMeleeCombat::FCut Result = RPGMeleeCombat::Cut(Blow, GetWorld(), Player->GetActorLocation(), Direction, Blow.Row.Arc, bBackhand, 1.f);
@@ -729,7 +739,7 @@ void URPGMeleeComponent::TickMotion(float DeltaTime)
 	Motion.Elapsed += DeltaTime;
 	const float Alpha = FMath::Clamp(Motion.Elapsed / Motion.Duration, 0.f, 1.f);
 	const FVector Before = Player->GetActorLocation();
-	const FVector Now = FMath::Lerp(Motion.Start, Motion.End, static_cast<double>(Alpha));
+	const FVector Now = RPGTerrain::Stand(*Player, FVector2D(FMath::Lerp(Motion.Start, Motion.End, static_cast<double>(Alpha))));
 	Player->SetActorLocation(Now);
 
 	if (Motion.bLeap)
@@ -849,7 +859,37 @@ void URPGMeleeComponent::RaiseGuard(const FRPGSpellCast& Spell, int32 SlotIndex)
 	Guard.Pulse = 1.f;
 	Guard.bUp = true;
 	GetPlayer()->SetMoveScale(RPGMeleeTuning::GuardMove);
+	GetPlayer()->GetStats()->SetGuarding(true);
 	URPGEventSubsystem::PlayCue(this, TEXT("ShieldUp"));
+}
+
+void URPGMeleeComponent::DropGuard()
+{
+	if (Guard.bUp)
+	{
+		Guard.bUp = false;
+		RPGMeleeFX::EndGuard(GetWorld(), Guard.Arc);
+		GetPlayer()->GetStats()->SetGuarding(false);
+	}
+}
+
+bool URPGMeleeComponent::BearBlock(float Amount, bool bParry)
+{
+	using namespace RPGMeleeTuning;
+
+	URPGHealthComponent* Health = GetPlayer()->GetHealth();
+	URPGStatsComponent* Stats = GetPlayer()->GetStats();
+	const float Share = Amount / FMath::Max(1.f, Health->GetMaxHealth());
+	const float Cost = (BlockStamina + BlockStaminaPerLife * Share) * (bParry ? ParryCost : 1.f) * (Stats->HasPerk(ERPGPerk::StoneArm) ? StoneArmCost : 1.f);
+	const bool bEnough = Stats->DrainStamina(Cost);
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s costs %.0f stamina, %.0f left"), bParry ? TEXT("parry") : TEXT("block"), Cost, Stats->GetStamina());
+	if (bParry)
+	{
+		return true;
+	}
+	// Whoever has no breath left is driven to the knees at once.
+	Health->WearPosture(bEnough ? (BlockPosture + BlockPosturePerLife * Share) / FMath::Max(0.2f, 1.f + Stats->GetStat(ERPGStat::Poise)) : Health->GetMaxPosture());
+	return Guard.bUp;
 }
 
 void URPGMeleeComponent::HoldGuard(int32 SlotIndex)
@@ -904,14 +944,23 @@ void URPGMeleeComponent::HandleFilter(const FRPGDamageInfo& Info, float& Amount)
 	Guard.Stored = FMath::Min(Guard.Stored + Amount * (bParry ? RPGMeleeTuning::ParryShare : 1.f),
 		Guard.Spell.Row.Damage * Guard.Spell.SpellPower * RPGMeleeTuning::MaxStored);
 	Guard.Pulse = 1.f;
+	const float Borne = Amount;
 	Amount = 0.f;
+	const FRPGFXLook Look = Guard.Spell.Look;
+	if (!BearBlock(Borne, bParry))
+	{
+		// The shield has taken this one still, and the next will find nobody behind it.
+		RPGMeleeFX::Block(GetWorld(), Center + Facing * 60.f, Facing, Look, true);
+		URPGEventSubsystem::PlayCue(this, TEXT("ShieldHit"));
+		return;
+	}
 
 	const FVector Edge = Center + (From.IsNearlyZero() ? Facing : From) * 60.f + FVector(0.f, 0.f, 20.f);
 	RPGMeleeFX::Block(GetWorld(), Edge, From, Guard.Spell.Look, bParry);
-	URPGEventSubsystem::PlayCue(this, bParry ? TEXT("ArmorHit") : TEXT("ShieldHit"));
+	URPGEventSubsystem::PlayCue(this, bParry ? TEXT("Parry") : TEXT("ShieldHit"));
 	if (Guard.Spell.Row.LifeSteal > 0.f)
 	{
-		Player->GetHealth()->Heal(Info.Amount * Guard.Spell.Row.LifeSteal);
+		URPGClassComponent::StealLife(Player, Info.Amount, Guard.Spell.Row.LifeSteal);
 	}
 	Player->GetStats()->Gain(bParry ? ERPGResourceGain::Parry : ERPGResourceGain::Block);
 	if (!bParry)
@@ -942,8 +991,7 @@ void URPGMeleeComponent::LowerGuard()
 	{
 		return;
 	}
-	Guard.bUp = false;
-	RPGMeleeFX::EndGuard(GetWorld(), Guard.Arc);
+	DropGuard();
 	ARPGMageCharacter* Player = GetPlayer();
 	Player->SetMoveScale(1.f);
 

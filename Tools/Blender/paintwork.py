@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 
 import bossworks
 import characters
+import heroes_two_paint
 from sculpted import BAKED, cells, fbm, nearest_on_path, perlin, ridge, step
 
 RAW = Path(__file__).resolve().parent / "out" / "raw"
@@ -564,6 +565,7 @@ def locks(s):
 
 PAINTS.update(wool=wool, cured=cured, plate=plate, living=living, white=white, void=void, locks=locks)
 PAINTS.update(bossworks.paints(sys.modules[__name__]))
+PAINTS.update(heroes_two_paint.paints(sys.modules[__name__]))
 
 
 # What happened to all of it

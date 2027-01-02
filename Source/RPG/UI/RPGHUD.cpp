@@ -17,7 +17,9 @@
 #include "Misc/Paths.h"
 #include "Player/RPGWardrobeComponent.h"
 #include "UI/Art/RPGArtPainter.h"
+#include "UI/Map/SRPGMinimap.h"
 #include "UI/Shell/RPGShellComponent.h"
+#include "UI/SRPGArtGauge.h"
 #include "UI/SRPGHudOverlay.h"
 #include "UI/SRPGInventoryPanel.h"
 
@@ -120,6 +122,20 @@ void ARPGHUD::BeginPlay()
 			const ARPGHUD* Hud = WeakHud.Get();
 			return Hud && Hud->IsHudVisible() && !URPGWardrobeComponent::IsShown(Hud->GetOwningPawn()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
 		}));
+	Minimap = SNew(SRPGMinimap)
+		.Hud(WeakHud)
+		.Visibility(TAttribute<EVisibility>::CreateLambda([WeakHud]()
+		{
+			const ARPGHUD* Hud = WeakHud.Get();
+			const URPGInventoryComponent* Inventory = Hud ? Hud->GetPlayerInventory() : nullptr;
+			return Hud && Hud->IsHudVisible() && !URPGWardrobeComponent::IsShown(Hud->GetOwningPawn()) && !(Inventory && Inventory->IsInventoryOpen())
+				? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+		}));
+	ArtGauge = SNew(SRPGArtGauge).Hud(WeakHud).Visibility(TAttribute<EVisibility>::CreateLambda([WeakHud]()
+	{
+		const ARPGHUD* Hud = WeakHud.Get();
+		return Hud && Hud->IsHudVisible() && !Hud->GetState().bDead && !URPGWardrobeComponent::IsShown(Hud->GetOwningPawn()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+	}));
 	InventoryPanel = SNew(SRPGInventoryPanel)
 		.Hud(WeakHud)
 		.Visibility(TAttribute<EVisibility>::CreateLambda([WeakHud]()
@@ -148,6 +164,8 @@ void ARPGHUD::BeginPlay()
 		}));
 	Viewport->AddViewportWidgetContent(TryPanel.ToSharedRef(), RPGHudPrivate::OverlayZOrder);
 	Viewport->AddViewportWidgetContent(Overlay.ToSharedRef(), RPGHudPrivate::OverlayZOrder);
+	Viewport->AddViewportWidgetContent(Minimap.ToSharedRef(), RPGHudPrivate::OverlayZOrder);
+	Viewport->AddViewportWidgetContent(ArtGauge.ToSharedRef(), RPGHudPrivate::OverlayZOrder);
 	Viewport->AddViewportWidgetContent(InventoryPanel.ToSharedRef(), RPGHudPrivate::InventoryZOrder);
 	Viewport->AddViewportWidgetContent(CraftingPanel.ToSharedRef(), RPGHudPrivate::InventoryZOrder);
 }
@@ -167,7 +185,7 @@ void ARPGHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	}
 
 	UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr;
-	for (TSharedPtr<SWidget>* Widget : { &Overlay, &InventoryPanel, &CraftingPanel, &TryPanel })
+	for (TSharedPtr<SWidget>* Widget : { &Overlay, &Minimap, &ArtGauge, &InventoryPanel, &CraftingPanel, &TryPanel })
 	{
 		if (Viewport && Widget->IsValid())
 		{
@@ -211,6 +229,56 @@ const IRPGProgressSource* ARPGHUD::GetProgressSource() const
 	return RPGHudPrivate::FindOnPawn<IRPGProgressSource>(GetOwningPawn());
 }
 
+const IRPGBodySource* ARPGHUD::GetBodySource() const
+{
+	return RPGHudPrivate::FindOnPawn<IRPGBodySource>(GetOwningPawn());
+}
+
+const IRPGFlaskSource* ARPGHUD::GetFlaskSource() const
+{
+	return RPGHudPrivate::FindOnPawn<IRPGFlaskSource>(GetOwningPawn());
+}
+
+const IRPGFireSource* ARPGHUD::GetFireSource() const
+{
+	return RPGHudPrivate::FindOnPawn<IRPGFireSource>(GetOwningPawn());
+}
+
+float ARPGHUD::GetStrain(const AActor* Who)
+{
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(Who);
+	return !Health || Health->GetMaxPosture() <= 0.f ? 0.f : Health->IsBroken() ? 1.f : FMath::Clamp(1.f - Health->GetPostureShare(), 0.f, 1.f);
+}
+
+void ARPGHUD::TrackBody(float RealDelta)
+{
+	const double Now = GetRealTime();
+	if (const IRPGBodySource* Body = GetBodySource())
+	{
+		const float Goal = FMath::Clamp(Body->GetBodyView().Stamina, 0.f, 1.f);
+		if (Goal < State.Stamina - 0.03f)
+		{
+			State.StaminaTime = Now;
+		}
+		State.Stamina = FMath::FInterpTo(State.Stamina, Goal, RealDelta, Goal < State.Stamina ? 26.f : 14.f);
+		State.StaminaTrail = FMath::Max(State.Stamina, State.StaminaTrail - (Now - State.StaminaTime > 0.25 ? 1.2f * RealDelta : 0.f));
+	}
+
+	const IRPGFireSource* Fire = GetFireSource();
+	const int32 Blood = Fire ? Fire->GetFireView().Blood : 0;
+	if (State.BloodShown < 0.f || Blood < State.Blood)
+	{
+		State.BloodShown = static_cast<float>(Blood);
+	}
+	else if (Blood > State.Blood)
+	{
+		State.BloodTime = Now;
+	}
+	State.Blood = Blood;
+	// Within half a second, however much it is.
+	State.BloodShown = FMath::FInterpTo(State.BloodShown, static_cast<float>(Blood), RealDelta, 8.f);
+}
+
 void ARPGHUD::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -222,6 +290,7 @@ void ARPGHUD::Tick(float DeltaSeconds)
 	UpdateCursor();
 	TrackAttack();
 	TrackRefusal();
+	TrackBody(RealDelta);
 	TrackExperience(RealDelta);
 	TrackFoes(RealDelta);
 	TrackNight(RealDelta);
@@ -440,7 +509,7 @@ void ARPGHUD::UpdateCursor()
 	}
 	FVector2D ViewportSize = FVector2D::ZeroVector;
 	Viewport->GetViewportSize(ViewportSize);
-	const int32 PixelScale = FMath::Min(FRPGArtPainter::GetPixelScale(FVector2f(ViewportSize)), 4);
+	const int32 PixelScale = FMath::Clamp(FMath::RoundToInt32(FRPGArtPainter::GetPixelScale(FVector2f(ViewportSize))), 1, 4);
 	if (ViewportSize.X < 1.0 || ViewportSize.Y < 1.0 || PixelScale == CursorScale)
 	{
 		return;
@@ -469,6 +538,7 @@ void ARPGHUD::HandleBossState(AActor* Boss, FName EnemyId, bool bActive)
 	const FRPGEnemyRow* Row = Data ? Data->FindEnemy(EnemyId) : nullptr;
 	State.Boss = Boss;
 	State.BossName = Row && !Row->DisplayName.IsEmpty() ? Row->DisplayName : EnemyId.ToString();
+	State.BossFace = Row ? Row->GetVisualId() : EnemyId;
 	State.BossTime = GetRealTime();
 	State.BossTrail = 1.f;
 }

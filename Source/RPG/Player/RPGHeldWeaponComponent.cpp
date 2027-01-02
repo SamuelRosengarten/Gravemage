@@ -3,6 +3,7 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGVisualComponent.h"
+#include "Crafting/RPGBond.h"
 #include "Crafting/RPGWeaponModel.h"
 #include "Forge/RPGForgeModel.h"
 #include "GameFramework/Actor.h"
@@ -12,6 +13,9 @@ namespace RPGHeldWeaponTuning
 	/** Of a greatsword in the hand, in cm. */
 	constexpr float BladeLength = 112.f;
 	constexpr float Glow = 1.1f;
+	/** What it was quenched in: a still sheen of its own, and a tint of the glow when something burns in the weapon. Both at the best finish. */
+	constexpr float Sheen = 0.45f;
+	constexpr float SheenTint = 0.35f;
 	/** Pieces in the hand are larger than on the anvil, or nobody would see them from above. */
 	constexpr float PieceSize = 1.3f;
 }
@@ -53,8 +57,11 @@ void URPGHeldWeaponComponent::UpdateGlow()
 	// The blade glows with its heart, or with its last piece.
 	const FRPGItemRow* Weapon = Data ? Data->FindItem(Shown) : nullptr;
 	const FRPGTrophyRow* Part = Weapon ? Data->FindTrophy(!Weapon->Wand.Heart.IsNone() ? Weapon->Wand.Heart : Weapon->Wand.GetPiece(3)) : nullptr;
-	const float Strength = Part ? Glow * (0.85f + 0.15f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.6f)) : 0.f;
-	const FLinearColor Color = Part ? Part->Color : FLinearColor::White;
+	// How well it was struck can be seen, but even a clumsy finish shows a little.
+	const float Finish = Weapon && !Weapon->Wand.Finish.IsNone() ? 0.3f + 0.7f * FMath::Clamp(Weapon->Wand.Skill, 0.f, 1.f) : 0.f;
+	const FLinearColor Quenched = Finish > 0.f ? RPGBond::GetFinishColor(Weapon->Wand.Finish) : FLinearColor::White;
+	const float Strength = Part ? Glow * (0.85f + 0.15f * FMath::Sin(GetWorld()->GetTimeSeconds() * 2.6f)) : Sheen * Finish;
+	const FLinearColor Color = Part ? FMath::Lerp(Part->Color, Quenched, SheenTint * Finish) : Quenched;
 	for (USceneComponent* Hand : Hands)
 	{
 		if (Hand)

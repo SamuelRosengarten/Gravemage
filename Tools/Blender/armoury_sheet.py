@@ -54,7 +54,7 @@ import smithy
 from render_preview import TEXTURES, finish, light, painted
 
 PITCH = 35.0
-HEROES = {"Greatswords": "Warrior", "Shields": "Guardian", "Daggers": "Assassin", "Staffs": "Mage", "Wands": "Mage"}
+HEROES = {"Greatswords": "Warrior", "Shields": "Guardian", "Daggers": "Assassin", "Staffs": "Mage", "Wands": "Mage", "Scythes": "Reaper", "Bells": "Summoner"}
 
 
 def hero(name, action, frame):

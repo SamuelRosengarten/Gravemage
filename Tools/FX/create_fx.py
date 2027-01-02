@@ -15,7 +15,7 @@ import unreal
 
 FOLDER = "/Game/FX"
 TEXTURES = f"{FOLDER}/Textures"
-# Seen small and from any distance, so these are filtered and have mipmaps. All other sheets keep hard texels.
+# Seen small and from any distance, so these are filtered and have mipmaps. All other sheets are smoothed when they are seen large.
 SMOOTH = ("Runes", "Fog")
 
 assets = unreal.EditorAssetLibrary
@@ -46,7 +46,7 @@ def import_texture(path, srgb, smooth):
     # RGBA8. Block compression would smear the shades of the ramp into each other.
     texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
     texture.set_editor_property("srgb", srgb)
-    texture.set_editor_property("filter", unreal.TextureFilter.TF_TRILINEAR if smooth else unreal.TextureFilter.TF_NEAREST)
+    texture.set_editor_property("filter", unreal.TextureFilter.TF_TRILINEAR if smooth else unreal.TextureFilter.TF_BILINEAR)
     texture.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE if smooth else unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
     texture.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_EFFECTS)
     texture.set_editor_property("never_stream", True)

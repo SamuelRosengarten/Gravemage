@@ -1,0 +1,111 @@
+# The chain of the Alchemist, blow by blow. Written by combat.py. Each line of the log that proves something begins with "Combat:":
+#   blow 1 of 3: Vial, Light Bolt
+#   blow 2 of 3: SecondVial, Light Bolt
+#   blow 3 of 3: Demijohn, Finisher Bolt
+#   dash strike: Spill
+#   <enemy> is crushed   the finisher kills
+#   a puddle of ... | two puddles react: Firedamp   the art of the class
+#   perfect dodge of Console   and after it: the blow after a perfect dodge is 1.5 times as strong
+#   a blow is buffered for ...
+#   ... was moved N cm   far for the Slime (65 health), little for the OathCaptain (2700 health)
+# and "Frames:" gives the frame times of a fight. The class goes back to Mage at the end.
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Alchemist
+4.00 rpg.God
+4.20 rpg.CombatTrace 1
+4.80 Input.+key Gamepad_RightY 1
+5.30 rpg.Kill Enemies
+5.35 rpg.Teleport 30 1300
+5.45 rpg.Spawn Oathbroken 5 320
+6.10 rpg.TimeScale 0.2
+6.30 Input.+key LeftMouseButton 1
+7.05 shot showui filename="@OUT@/1-Vial-a.png"
+7.42 shot showui filename="@OUT@/1-Vial-b.png"
+7.80 shot showui filename="@OUT@/1-Vial-c.png"
+10.55 shot showui filename="@OUT@/2-SecondVial-a.png"
+10.92 shot showui filename="@OUT@/2-SecondVial-b.png"
+11.30 shot showui filename="@OUT@/2-SecondVial-c.png"
+15.05 shot showui filename="@OUT@/3-Demijohn-a.png"
+15.42 shot showui filename="@OUT@/3-Demijohn-b.png"
+15.80 shot showui filename="@OUT@/3-Demijohn-c.png"
+18.30 Input.-key LeftMouseButton
+18.70 rpg.Kill Enemies
+18.75 rpg.Teleport 30 1300
+18.85 rpg.Spawn Straggler 3 260
+19.30 rpg.TimeScale 0.35
+20.20 Input.+key LeftMouseButton 1
+32.89 shot showui filename="@OUT@/4-kill-a.png"
+33.00 Input.-key LeftMouseButton
+33.40 shot showui filename="@OUT@/4-kill-b.png"
+35.00 shot showui filename="@OUT@/4-kill-c.png"
+35.57 rpg.Kill Enemies
+35.62 rpg.Teleport 30 1300
+35.72 rpg.Spawn Oathbroken 6 480
+35.87 Input.+key W 1
+35.97 Input.-key W
+36.17 rpg.TimeScale 0.3
+36.57 Input.+key SpaceBar 1
+36.67 Input.-key SpaceBar
+36.82 Input.+key LeftMouseButton 1
+37.07 Input.-key LeftMouseButton
+37.17 shot showui filename="@OUT@/5-Spill-a.png"
+37.40 shot showui filename="@OUT@/5-Spill-b.png"
+37.67 shot showui filename="@OUT@/5-Spill-c.png"
+39.17 rpg.TimeScale 1
+39.27 rpg.Kill Enemies
+39.32 rpg.Teleport 30 1300
+39.42 rpg.Spawn Oathbroken 1 420
+40.77 Input.+key SpaceBar 1
+40.84 rpg.Wound 0.9
+40.87 Input.-key SpaceBar
+40.99 shot showui filename="@OUT@/6-perfect-dodge.png"
+41.67 Input.+key LeftMouseButton 1
+41.77 Input.-key LeftMouseButton
+42.97 rpg.Kill Enemies
+43.02 rpg.Teleport 30 1300
+43.12 rpg.Spawn Slime 1 300
+43.87 Input.+key LeftMouseButton 1
+45.77 shot showui filename="@OUT@/7-small.png"
+46.67 Input.-key LeftMouseButton
+47.07 rpg.Kill Enemies
+47.12 rpg.Teleport 30 1300
+47.22 rpg.Spawn OathCaptain 1 300
+47.97 Input.+key LeftMouseButton 1
+49.87 shot showui filename="@OUT@/8-big.png"
+50.77 Input.-key LeftMouseButton
+51.17 rpg.Kill Enemies
+51.22 rpg.Teleport 30 1300
+51.32 rpg.Spawn Oathbroken 4 300
+52.07 rpg.Frames 1
+52.07 Input.+key LeftMouseButton 1
+57.07 Input.-key LeftMouseButton
+57.17 Input.+key LeftMouseButton 1
+57.27 Input.-key LeftMouseButton
+57.37 Input.+key LeftMouseButton 1
+57.47 Input.-key LeftMouseButton
+57.57 Input.+key LeftMouseButton 1
+57.67 Input.-key LeftMouseButton
+57.77 Input.+key LeftMouseButton 1
+57.87 Input.-key LeftMouseButton
+58.37 rpg.Frames 0
+58.67 rpg.Kill Enemies
+58.72 rpg.Teleport 30 1300
+58.82 rpg.Spawn Oathbroken 5 420
+59.47 Input.+key LeftMouseButton 1
+59.97 Input.-key LeftMouseButton
+60.47 rpg.Art press
+60.52 rpg.Art release
+60.77 shot showui filename="@OUT@/9-art-1.png"
+61.87 rpg.Art press
+61.92 rpg.Art release
+62.17 shot showui filename="@OUT@/9-art-2.png"
+63.27 rpg.Art press
+63.32 rpg.Art release
+63.57 shot showui filename="@OUT@/9-art-3.png"
+64.67 rpg.Art press
+64.72 rpg.Art release
+64.97 shot showui filename="@OUT@/9-art-4.png"
+66.87 rpg.Kill Enemies
+67.07 rpg.Class Mage
+67.77 quit

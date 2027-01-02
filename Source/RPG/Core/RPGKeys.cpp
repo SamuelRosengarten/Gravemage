@@ -28,6 +28,7 @@ namespace RPGKeysPrivate
 			{ TEXT("Dash"), LOCTEXT("Dash", "Dash"), EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom, true },
 			{ TEXT("Weapon1"), LOCTEXT("Strike", "Strike"), EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger, true },
 			{ TEXT("Weapon2"), LOCTEXT("Skill", "Weapon attack"), EKeys::RightMouseButton, EKeys::Gamepad_RightShoulder, true },
+			{ TEXT("Art"), LOCTEXT("Art", "Art of your class"), EKeys::Q, EKeys::Gamepad_LeftTrigger, true },
 			{ TEXT("HealthPotion"), LOCTEXT("HealthPotion", "Health potion"), EKeys::H, EKeys::Invalid },
 			{ TEXT("ManaPotion"), LOCTEXT("ManaPotion", "Mana potion"), EKeys::G, EKeys::Invalid },
 			{ TEXT("Bag"), LOCTEXT("Bag", "Bag"), EKeys::I, EKeys::Gamepad_Special_Left, true },

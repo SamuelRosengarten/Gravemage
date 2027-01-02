@@ -34,6 +34,12 @@ namespace RPGSpellFusion
 	/** Builds the row of First + Second without registering it. Returns false and says why when they cannot be fused. */
 	bool Combine(const URPGDataSubsystem& Data, FName First, FName Second, FRPGSpellRow& OutRow, FString* OutProblem = nullptr);
 
+	/** The id of a weapon whose attacks are held together in another way than fused: "Chained-Fireball+FrostNova", the leading one first. */
+	FName MakeBondId(FName Bond, const TArray<FName>& Attacks);
+
+	/** The row of any attack by its id, without registering it. */
+	bool BuildFromId(const URPGDataSubsystem& Data, FName SpellId, FRPGSpellRow& OutRow);
+
 	/** Finds a simple or fused spell. A fused one is built from its id and registered when it is not known yet. Null when it cannot exist. */
 	const FRPGSpellRow* FindOrBuild(URPGDataSubsystem& Data, FName SpellId);
 

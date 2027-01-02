@@ -5,6 +5,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "RPGEventSubsystem.generated.h"
 
+class APawn;
 class UPrimitiveComponent;
 struct FHitResult;
 
@@ -152,6 +153,9 @@ public:
 	/** Broadcast by UI. Heard by Audio. */
 	FRPGOnTitleScreen OnTitleScreen;
 	/** Anyone may broadcast a short on-screen message. */
+	/** From the window of the watchfire: the player wants to rest now. */
+	FSimpleMulticastDelegate OnRestWanted;
+
 	FRPGOnNotification OnNotification;
 
 	/** Rectangles with solid ground at Z = 0, set by World for areas with a river or an abyss. Empty means ground everywhere. */
@@ -164,6 +168,9 @@ public:
 	{
 		return Floors.IsEmpty() || Floors.ContainsByPredicate([&Point](const FBox2D& Floor) { return Floor.IsInsideOrOn(FVector2D(Point)); });
 	}
+
+	/** Who stands and fights for the player, such as the raised dead of the Summoner. They join and leave by themselves. Read by Enemies. */
+	TArray<TWeakObjectPtr<APawn>> Servants;
 
 	/** Bound by Enemies during world subsystem initialization, executed by World. */
 	FRPGSpawnEnemy SpawnEnemy;

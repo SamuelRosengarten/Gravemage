@@ -31,9 +31,16 @@ https://sonniss.com/gameaudiogdc
 
 Each sound and the recordings it was cut from are listed in [Tools/Audio/CREDITS.md](Tools/Audio/CREDITS.md).
 
+## Fonts
+
+The interface is set in two fonts under the SIL Open Font Licence, Version 1.1 (https://openfontlicense.org). Both are unchanged and come from the repository of Google Fonts (https://github.com/google/fonts). Their licences lie beside them in [Content/UI/Fonts](Content/UI/Fonts).
+
+- Crimson Text, SemiBold and Bold: Copyright 2010 The Crimson Text Project Authors (https://github.com/googlefonts/Crimson)
+- Pirata One: Copyright (c) 2012, Rodrigo Fuenzalida, Nicolas Massi (www.taip.com.ar / abc.taip.com.ar), with Reserved Font Name 'Pirata'
+
 ## Unreal Engine
 
-Gravemage uses Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+Gravetoll uses Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
 
 Unreal(R) Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
 

@@ -2,7 +2,9 @@
 
 #include "CoreMinimal.h"
 #include "Core/RPGDataRows.h"
-#include "Crafting/RPGPanelSkin.h"
+#include "Forge/RPGForgeAnvil.h"
+#include "Forge/RPGMergeBoard.h"
+#include "UI/Art/RPGAltar.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Widgets/SLeafWidget.h"
 
@@ -12,9 +14,10 @@ class URPGForgeViewComponent;
 class URPGInventoryComponent;
 
 /**
- * The window of the forge, around the weapon that ARPGForgeScene shows. Six sockets with lines to their places on the weapon, below them
- * the parts that fit into the chosen one, and on the right what the weapon does in plain words. Hovering a part shows it on the weapon
- * and in the words before anything is decided; a click or a drag presses it in. Rules in docs/FORGE.md.
+ * The wings Forge and Book of the altarpiece, around the weapon that ARPGForgeScene shows. Six sockets with threads to their places on the weapon, below
+ * them the parts that fit into the chosen one, and on the right what the weapon does in plain words. Hovering a part shows it on the weapon
+ * and in the words before anything is decided; a click or a drag presses it in. A merge has a page of its own: FRPGMergeBoard holds what is
+ * decided and FRPGForgeAnvil the work of the hands after it. The book is the other wing. Rules in docs/FORGE.md. All places are in the field of RPGAltar.
  */
 class SRPGForgePanel : public SLeafWidget
 {
@@ -37,8 +40,16 @@ public:
 	virtual FReply OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual void OnMouseLeave(const FPointerEvent& MouseEvent) override;
 
-	/** For test scripts: "socket 3", "hover Fang", "press Fang", "merge", "pick 1", "strike", "book", "try". */
+	/**
+	 * For test scripts: "socket 3", "hover Fang", "press Fang", "merge", "pick 1", everything that FRPGMergeBoard::Script knows, "heat [0-1]",
+	 * "strike [hold]" (the third one quenches in water as well, unless it holds), "quench Oil", "rank", "melt 1", "apart", "book", "try".
+	 */
 	static void Script(const TArray<FString>& Words);
+
+	/** The wing Book is a page of this window. Turns to it or away from it, or remembers it for when the window opens. */
+	static void ShowBook(bool bBook);
+	/** True while the window shows the book, or will when it opens. */
+	static bool IsBookShown();
 
 private:
 	enum class EPage : uint8
@@ -58,8 +69,15 @@ private:
 		Weapon,
 		Try,
 		Merge,
-		Book,
-		Apart
+		Apart,
+		/** Pays for the next rank. */
+		Rank,
+		/** One of the choices of a merge, which the board finds by itself. */
+		Board,
+		/** To the fire, when everything is decided. */
+		Begin,
+		/** Water, blood, oil. */
+		Finish
 	};
 
 	struct FHit
@@ -81,42 +99,62 @@ private:
 
 	struct FLayout
 	{
-		FVector2f Screen;
 		FRPGArtRect Words;
 		FRPGArtRect Tray;
 		FRPGArtRect TryButton;
 		FRPGArtRect MergeButton;
-		FRPGArtRect BookButton;
+		/** What is decided about a merge. */
+		FRPGArtRect Board;
+		/** The new weapon between its parents. */
+		FRPGArtRect Compared;
+		FRPGArtRect BeginButton;
+		FRPGArtRect RankButton;
+		FRPGArtRect Finishes[3];
 		FVector2f Sockets[6];
 		/** Where the lines end. */
 		FVector2f Points[6];
 		bool bPoints = false;
+		/** The cells of the tray. */
+		FIntPoint Cells;
+		int32 CellSize = 48;
+		int32 CellStep = 56;
 		int32 Columns = 1;
 	};
 
 	bool BuildModel(FModel& Out) const;
-	FLayout MakeLayout(const FModel& Model, const FVector2f& Screen) const;
+	FLayout MakeLayout(const FModel& Model) const;
 	FHit HitTest(const FModel& Model, const FLayout& Layout, const FVector2f& Point) const;
 	FName GetTrayId(const FModel& Model, const FHit& Hit) const;
 	/** The weapon with the part under the mouse in it. */
 	FRPGItemRow GetPreview(const FModel& Model) const;
-	/** The weapon that two become. False with a reason when they do not fit. */
-	bool PreviewMerge(const FModel& Model, FName Second, FRPGItemRow& OutWeapon, FRPGSpellRow& OutAttack, FString& OutProblem) const;
-
 	void Press(const FModel& Model, int32 Socket, FName Id);
 	void ClickCell(const FModel& Model, FName Id);
+	/** One blow of the three. */
 	void StrikeMerge(const FModel& Model);
+	/** The last step: the two become one. */
+	void QuenchMerge(const FModel& Model, FName Finish);
+	void RaiseRank(const FModel& Model);
+	/** Asks first: the same weapon has to be chosen twice. */
+	void Melt(const FModel& Model, FName Id);
+	bool IsWorking() const { return Anvil.GetStep() != FRPGForgeAnvil::EStep::Idle; }
 	void TakeApart(const FModel& Model);
 	void OpenPage(EPage Wanted);
-	FVector2f Track(const FGeometry& Geometry, const FPointerEvent& Event);
+	void Track(const FGeometry& Geometry, const FPointerEvent& Event);
+	/** Where the middle of the weapon belongs, in the field. */
+	FVector2f GetMiddle() const;
 
-	void PaintSocket(RPGPanelSkin::FCanvas& Painter, const FModel& Model, const FLayout& Layout, const FRPGItemRow& Preview, int32 Socket) const;
-	void PaintTray(RPGPanelSkin::FCanvas& Painter, const FModel& Model, const FLayout& Layout) const;
-	void PaintWords(RPGPanelSkin::FCanvas& Painter, const FModel& Model, const FLayout& Layout, const FRPGItemRow& Preview) const;
-	void PaintMerge(RPGPanelSkin::FCanvas& Painter, const FModel& Model, const FLayout& Layout) const;
-	void PaintBook(RPGPanelSkin::FCanvas& Painter, const FModel& Model, const FLayout& Layout) const;
-	void PaintButtons(RPGPanelSkin::FCanvas& Painter, const FModel& Model, const FLayout& Layout) const;
-	void PaintWeapon(RPGPanelSkin::FCanvas& Painter, const URPGDataSubsystem& Data, const FRPGItemRow& Weapon, float X, float Y, float Size, float Opacity = 1.f) const;
+	void PaintParts(FRPGArtPainter& Painter, const FModel& Model, const FLayout& Layout) const;
+	void PaintSocket(FRPGArtPainter& Painter, const FModel& Model, const FLayout& Layout, const FRPGItemRow& Preview, int32 Socket) const;
+	void PaintTray(FRPGArtPainter& Painter, const FModel& Model, const FLayout& Layout) const;
+	void PaintWords(FRPGArtPainter& Painter, const FModel& Model, const FLayout& Layout, const FRPGItemRow& Preview) const;
+	void PaintMerge(FRPGArtPainter& Painter, const FModel& Model, const FLayout& Layout) const;
+	void PaintWork(FRPGArtPainter& Painter, const FLayout& Layout) const;
+	void PaintBook(FRPGArtPainter& Painter, const FModel& Model) const;
+	/** Weapons are only melted after a second click. */
+	void PaintQuestion(FRPGArtPainter& Painter, const FModel& Model, const FLayout& Layout) const;
+	void PaintWeapon(FRPGArtPainter& Painter, const URPGDataSubsystem& Data, const FRPGItemRow& Weapon, float X, float Y, float Size, float Opacity = 1.f) const;
+	ERPGButtonState GetState(EArea Area, bool bEnabled = true) const;
+	TArray<RPGAltar::FHint> GetHints() const;
 
 	TWeakObjectPtr<ARPGHUD> HudPtr;
 	EPage Page = EPage::Parts;
@@ -125,16 +163,22 @@ private:
 	int32 Scroll = 0;
 	FVector2f Mouse = FVector2f(-1000.f, -1000.f);
 	FVector2f PressedAt = FVector2f::ZeroVector;
-	FVector2f ScreenSize = FVector2f(960.f, 540.f);
+	/** The whole screen, in units. */
+	FIntPoint ScreenSize = FIntPoint(960, 540);
+	/** Where the weapon is now, on its way to GetMiddle. */
+	FVector2f Middle = FVector2f::ZeroVector;
 	FHit Hovered;
 	FHit PressedOn;
 	FName Dragged;
 	bool bTurning = false;
-	/** The weapon that goes into the one on the anvil, and how often the hammer has fallen. */
-	FName Second;
-	int32 Strikes = 0;
-	double StruckAt = -10.0;
+	FRPGMergeBoard Board;
+	FRPGForgeAnvil Anvil;
+	/** The button is down over the weapon while it is heated. */
+	bool bHeating = false;
+	/** Chosen once to be melted. */
+	FName MeltAsked;
 	double LastPaint = -10.0;
+	uint64 LastFrame = 0;
 	/** Set by a script, because nobody holds the mouse. */
 	FName ForcedHover;
 };

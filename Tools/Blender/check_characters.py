@@ -29,7 +29,7 @@ TRIANGLES, FIGURE, BOSS = 75000, 10500, 21000
 # Of the sculpted ones since the Red Ford, see sculpted.py.
 SCULPTED, SCULPTED_BOSS = 20000, 60000
 # The players fill the screen when the bag opens.
-HERO, HEROES = 26000, ("Mage", "Warrior", "Guardian", "Assassin")
+HERO, HEROES = 26000, ("Mage", "Warrior", "Guardian", "Assassin", "Reaper", "Summoner", "Ranger", "Alchemist")
 
 
 def difference(a, b, height):

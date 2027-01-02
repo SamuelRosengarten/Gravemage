@@ -6,24 +6,99 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGInterfaces.h"
+#include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
+#include "Enemies/RPGEnemyAttackTable.h"
+#include "Enemies/RPGEnemyHazard.h"
 #include "Enemies/RPGEnemyProjectile.h"
 #include "Enemies/RPGEnemyRopeComponent.h"
 #include "Enemies/RPGEnemySpawnSubsystem.h"
 #include "Enemies/RPGEnemyTelegraphComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "FX/RPGBladeTrailComponent.h"
+#include "FX/RPGFXBlow.h"
 #include "FX/RPGFXEffects.h"
 #include "FX/RPGFXField.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "RPG.h"
+
+/** How much posture there is to wear down, see GetPostureOf in RPGSpellCombat.cpp for what blows take. */
+namespace RPGEnemyPosture
+{
+	constexpr float PerScale = 60.f;
+	constexpr float Least = 35.f;
+	constexpr float Most = 90.f;
+	constexpr float Elite = 150.f;
+	constexpr float Titled = 190.f;
+	constexpr float Boss = 340.f;
+	/** A boss learns: each time it takes so much more to break it. */
+	constexpr float BossLearns = 1.3f;
+	/** Seconds from almost broken to whole, after the pause. */
+	constexpr float Recovery = 6.f;
+	constexpr float BossRecovery = 14.f;
+	constexpr float KneelSeconds = 2.f;
+	/** What is left of them after the blow that executes. They get up at once. */
+	constexpr float AfterExecution = 0.5f;
+
+	constexpr float ExecutionScale = 2.5f;
+	/** Those with a name already take more while they are dazed. */
+	constexpr float TitledExecutionScale = 1.8f;
+	/** Who has less than this share of life left after it dies of it. */
+	constexpr float Kills = 0.35f;
+	constexpr float KillsElite = 0.2f;
+}
 
 namespace RPGEnemyTuning
 {
 	constexpr float BaseHalfHeight = 55.f;
 	constexpr float BaseRadius = 34.f;
-	/** Share of the windup during which the aim still follows the player. */
-	constexpr float AimLock = 0.5f;
+	/** Of a clip: where the weapon is highest. A held blow waits there. */
+	constexpr float RaisedShare = 0.42f;
+	/** So slow that it stands still. */
+	constexpr float FrozenSeconds = 40.f;
+	/** The weapon takes this long to fall, or this share of a short wind-up. */
+	constexpr float FallSeconds = 0.22f;
+	constexpr float FallShare = 0.4f;
+	/** So long before the blow the weapon lights up, and from then on nobody aims any more. */
+	constexpr float GlintBefore = 0.34f;
+	constexpr float CalloutBefore = 0.1f;
+	constexpr float AimTurn = 620.f;
+	/** A lane longer than this runs through the ground, which cracks along it while the weapon is raised. */
+	constexpr float LongLane = 480.f;
+	constexpr float CrackInterval = 0.05f;
+	/** Of a weapon in the hand of someone of ordinary size, in cm. */
+	constexpr float WeaponLength = 92.f;
+
+	/** What the player has to do for so long until somebody answers, and how fast, compared to a walk. */
+	constexpr float CircleAfter = 1.3f;
+	constexpr float RetreatAfter = 0.7f;
+	constexpr float MovesShare = 0.45f;
+	/** A way around it counts as behind from here on: the cosine of 115 degrees. */
+	constexpr double BehindDot = -0.42;
+	constexpr float AnswerPause = 1.2f;
+	constexpr float HeavyHarm = 1.5f;
+
+	/** Where those wait who have no turn: gap to the player. */
+	constexpr float WaitNear = 190.f;
+	constexpr float WaitFar = 380.f;
+	constexpr float HurryLeast = 0.1f;
+	constexpr float HurryMost = 0.5f;
+
+	constexpr float HopHeight = 170.f;
+	/** A shield that stands open: how hard it is pushed back. */
+	constexpr float GuardSparks = 9.f;
+
+	/** In a camp: whoever notices no further than this lies among the dead. Mourners notice nothing at all. */
+	constexpr float LiesBelow = 330.f;
+	constexpr float LiesUntil = 430.f;
+	constexpr float RiseSeconds = 0.75f;
+	constexpr float UsualNotice = 850.f;
+	constexpr float ForcedPatience = 3.f;
 	constexpr float WalkAcceleration = 2600.f;
 	constexpr float WanderRadius = 350.f;
 	/** In a camp: how far it steps from its place, its speed on a round, and for how long it tries to reach a point of it. */
@@ -49,50 +124,64 @@ namespace RPGEnemyTuning
 	/** Whoever walks and gets less far than this in a second is stuck. */
 	constexpr float ProgressDistance = 45.f;
 	constexpr float DetourSeconds = 0.7f;
-	/** The drowned: how long their arms stay shut, when they bite meanwhile, and how much of the blow that is. */
+	/** Arms that hold: how long they stay shut, when they bite meanwhile, and how the harm is divided. */
 	constexpr float HoldSeconds = 0.95f;
 	constexpr float HoldBite = 0.6f;
-	constexpr float HoldBiteDamage = 0.6f;
-	/** And the river that comes out of them: a lane from the chest. */
-	constexpr float VomitNear = 130.f;
-	constexpr float VomitRange = 400.f;
-	constexpr float VomitHalfWidth = 48.f;
-	constexpr float VomitDamage = 0.85f;
-	constexpr float VomitInterval = 6.5f;
-	/** The hangmen: length and half the width of the lane of a noose, compared to AttackRange, and how fast they haul. */
-	constexpr float NooseReach = 1.12f;
-	constexpr float NooseHalfWidth = 46.f;
+	constexpr float GrabShare = 0.4f;
+	/** A rope: how fast it hauls compared to a walk, and how the harm is divided. */
 	constexpr float NoosePull = 0.95f;
 	constexpr float NooseShortest = 0.45f;
 	constexpr float NooseLongest = 1.5f;
-	/** Of the blow, when it is pulled tight. */
-	constexpr float StrangleDamage = 0.7f;
+	constexpr float NooseShare = 0.35f;
 	constexpr float RopeReturns = 0.4f;
 	const FName NooseBone(TEXT("loop1"));
 	const FName NooseHand(TEXT("palm_r"));
 	constexpr float FlockFall = 0.8f;
 	const FLinearColor WarningFlash(1.9f, 0.62f, 0.42f);
 
-	/** Ranged enemies feel different per element: a slow fan of spores, a fast arrow, twin sparks. */
-	struct FVolley
+	ARPGFXField* GetField(const UObject* WorldContext)
 	{
-		int32 Count = 1;
-		float Spread = 0.f;
-		float Speed = 900.f;
-		float Radius = 20.f;
-	};
-
-	FVolley GetVolley(ERPGElement Element)
-	{
-		switch (Element)
-		{
-		case ERPGElement::Nature: return { 3, 20.f, 650.f, 20.f };
-		case ERPGElement::Lightning: return { 2, 12.f, 1050.f, 16.f };
-		case ERPGElement::Physical: return { 1, 0.f, 1350.f, 14.f };
-		case ERPGElement::Fire: return { 1, 0.f, 850.f, 30.f };
-		default: return { 1, 0.f, 950.f, 20.f };
-		}
+		ARPGFXField* Field = ARPGFXField::Get(WorldContext);
+		return Field && Field->HasArt() ? Field : nullptr;
 	}
+
+	float GetFallOf(const FRPGEnemyAttackRow& Attack)
+	{
+		return FMath::Min(FallSeconds, Attack.Windup * FallShare);
+	}
+
+	/** In the air the weapon goes on with its clip. */
+	float GetBlowAt(const FRPGEnemyAttackRow& Attack)
+	{
+		return Attack.Windup + Attack.Hold;
+	}
+
+	bool NeedsSight(ERPGEnemyStrike Shape)
+	{
+		return Shape == ERPGEnemyStrike::Shot || Shape == ERPGEnemyStrike::Charge || Shape == ERPGEnemyStrike::Noose || Shape == ERPGEnemyStrike::Leap
+			|| Shape == ERPGEnemyStrike::Drop;
+	}
+
+#if !UE_BUILD_SHIPPING
+	FAutoConsoleCommandWithWorldAndArgs AttackCommand(TEXT("rpg.Attack"),
+		TEXT("rpg.Attack <EnemyId|All> [Name]. Every living enemy of that kind makes this attack next, or all of its attacks one after the other"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (Args.IsEmpty())
+			{
+				return;
+			}
+			int32 Forced = 0;
+			for (TActorIterator<ARPGEnemyCharacter> It(World); It; ++It)
+			{
+				if (It->IsEnemyAlive() && (Args[0] == TEXT("All") || It->GetRow().Id == FName(*Args[0])) && It->ForceAct(Args.Num() > 1 ? FName(*Args[1]) : FName()))
+				{
+					++Forced;
+				}
+			}
+			UE_LOG(LogRPG, Display, TEXT("Attack: %s %s for %d enemies"), *Args[0], Args.Num() > 1 ? *Args[1] : TEXT("everything"), Forced);
+		}));
+#endif
 }
 
 ARPGEnemyCharacter::ARPGEnemyCharacter()
@@ -143,12 +232,6 @@ float ARPGEnemyCharacter::GetRadiusFor(const FRPGEnemyRow& InRow)
 	// Her belly hangs far out behind her. Shots at it have to count.
 	static const FName Broodmother(TEXT("Broodmother"));
 	return InRow.Id == Broodmother ? 150.f : RPGEnemyTuning::BaseRadius * FMath::Max(0.3f, InRow.Scale);
-}
-
-bool ARPGEnemyCharacter::IsGrabber() const
-{
-	static const FName Drowned(TEXT("Drowned"));
-	return Row.GetVisualId() == Drowned;
 }
 
 bool ARPGEnemyCharacter::IsRoper() const
@@ -217,6 +300,31 @@ void ARPGEnemyCharacter::BeginPlay()
 	}
 	Health->OnDamaged.AddUObject(this, &ARPGEnemyCharacter::HandleDamaged);
 	Health->OnDeath.AddUObject(this, &ARPGEnemyCharacter::HandleDeath);
+	Health->OnPostureBroken.AddUObject(this, &ARPGEnemyCharacter::HandlePostureBroken);
+	const bool bNamed = !GetTitle().IsEmpty();
+	Health->InitPosture(GetPostureForRow(), IsBoss() ? RPGEnemyPosture::BossRecovery : RPGEnemyPosture::Recovery);
+	Health->ExecutionScale = bNamed ? RPGEnemyPosture::TitledExecutionScale : RPGEnemyPosture::ExecutionScale;
+	Health->ExecutionKills = IsBoss() || bNamed ? 0.f : Row.Scale * Row.Scale >= RPGEnemyTuning::EliteWeight ? RPGEnemyPosture::KillsElite : RPGEnemyPosture::Kills;
+	Health->bSurvivesExecution = IsBoss();
+
+	Acts = RPGEnemyAttackTable::Find(Row.Id);
+	if (Acts.IsEmpty() && !IsBoss())
+	{
+		OwnAct = RPGEnemyAttackTable::MakeFromRow(Row);
+		Acts.Add(&OwnAct);
+	}
+	const auto FindShape = [this](ERPGEnemyStrike Shape) -> const FRPGEnemyAttackRow*
+	{
+		const FRPGEnemyAttackRow* const* Found = Acts.FindByPredicate([Shape](const FRPGEnemyAttackRow* Entry) { return Entry->Shape == Shape; });
+		return Found ? *Found : nullptr;
+	};
+	GuardAct = FindShape(ERPGEnemyStrike::Guard);
+	ThreatAct = FindShape(ERPGEnemyStrike::Threat);
+	NextThreatTime = FMath::FRandRange(1.5f, 5.f);
+	if (GuardAct)
+	{
+		Health->OnFilterDamage.AddUObject(this, &ARPGEnemyCharacter::FilterGuard);
+	}
 
 	if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
 	{
@@ -246,7 +354,8 @@ bool ARPGEnemyCharacter::IsEnemyAlive() const
 
 float ARPGEnemyCharacter::GetAttackProgress() const
 {
-	return State == ERPGEnemyState::Windup ? FMath::Clamp(StateTime / FMath::Max(0.05f, Row.AttackWindup), 0.f, 1.f) : (State == ERPGEnemyState::Attack ? 1.f : 0.f);
+	const float Warning = Act ? RPGEnemyTuning::GetBlowAt(*Act) : Row.AttackWindup;
+	return State == ERPGEnemyState::Windup ? FMath::Clamp(StateTime / FMath::Max(0.05f, Warning), 0.f, 1.f) : (State == ERPGEnemyState::Attack ? 1.f : 0.f);
 }
 
 const TCHAR* ARPGEnemyCharacter::GetStateText() const
@@ -273,14 +382,21 @@ void ARPGEnemyCharacter::Tick(float DeltaSeconds)
 	Clock += DeltaSeconds;
 	StateTime += DeltaSeconds;
 	TickRope();
+	TickPose(DeltaSeconds);
 
 	if (State == ERPGEnemyState::Dead)
 	{
 		TickCorpse(DeltaSeconds);
 		return;
 	}
+	RPGTerrain::Rescue(*this);
 
 	Target = RPGEnemyCombat::FindTarget(this);
+	// Bosses and those with a name came for the player.
+	if (IsAwake() && !IsBoss() && GetTitle().IsEmpty())
+	{
+		RPGEnemyCombat::TurnToServant(*this, IsAttacking(), Servant, Target);
+	}
 
 	if (State == ERPGEnemyState::Idle)
 	{
@@ -296,6 +412,8 @@ void ARPGEnemyCharacter::Tick(float DeltaSeconds)
 	if (!ShouldKeepFighting())
 	{
 		SetState(ERPGEnemyState::Returning);
+		// Nobody begins again over somebody who has just died.
+		QuietUntil = Clock + 4.f;
 		OnFightEnded();
 		return;
 	}
@@ -307,6 +425,12 @@ void ARPGEnemyCharacter::Tick(float DeltaSeconds)
 		}
 		return;
 	}
+	if (Health->IsAboutToBreak() && MayFall())
+	{
+		FallToKnees();
+		return;
+	}
+	WatchTarget(DeltaSeconds);
 	TickFight(DeltaSeconds);
 }
 
@@ -318,8 +442,18 @@ void ARPGEnemyCharacter::SetState(ERPGEnemyState NewState)
 	}
 
 	// Whatever interrupted the previous state, nothing of it may linger.
+	EndHop();
 	bHolds = false;
-	bVomits = false;
+	if (NewState != ERPGEnemyState::Windup && NewState != ERPGEnemyState::Attack)
+	{
+		Act = nullptr;
+		PoseGoal = FVector2D::ZeroVector;
+	}
+	if (bFrozen && (NewState == ERPGEnemyState::Chase || NewState == ERPGEnemyState::Returning))
+	{
+		Visual->StopAction();
+	}
+	bFrozen = false;
 	if (bKneels)
 	{
 		bKneels = false;
@@ -340,6 +474,14 @@ void ARPGEnemyCharacter::SetState(ERPGEnemyState NewState)
 void ARPGEnemyCharacter::SetCampOrders(const FRPGCampOrders& InOrders)
 {
 	Orders = InOrders;
+	if (!IsBoss() && !IsRooted() && !IsFlock() && Orders.NoticeRange > 0.f && Orders.NoticeRange < RPGEnemyTuning::LiesBelow && State == ERPGEnemyState::Idle)
+	{
+		// One of the bodies here is not dead. Nobody stumbles over it.
+		bLies = true;
+		SetActorRotation(FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
+		Visual->PlayAction(TEXT("Death"), 0.05f);
+		GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	}
 	PatrolPoint = 0;
 	PatrolStep = 1;
 	PatrolSince = Clock;
@@ -358,6 +500,10 @@ void ARPGEnemyCharacter::Strengthen(float HealthScale, float DamageScale, float 
 
 void ARPGEnemyCharacter::StartFight()
 {
+	if (Clock < QuietUntil && !Target.IsValidTarget())
+	{
+		return;
+	}
 	if (Orders.Patrol.Num() > 0)
 	{
 		// Whoever is on a round comes back to where it left it.
@@ -365,7 +511,31 @@ void ARPGEnemyCharacter::StartFight()
 	}
 	SetState(ERPGEnemyState::Chase);
 	NextAttackTime = Clock + FMath::FRandRange(0.2f, 0.7f);
+	if (bLies)
+	{
+		GetUp();
+	}
 	OnFightStarted();
+}
+
+void ARPGEnemyCharacter::GetUp()
+{
+	bLies = false;
+	StirAt = -1.f;
+	// From now on it is like all others.
+	Orders.NoticeRange = RPGEnemyTuning::UsualNotice;
+	Visual->ResetActions();
+	Visual->PlayAction(TEXT("Hit"), RPGEnemyTuning::RiseSeconds);
+	RecoverDuration = RPGEnemyTuning::RiseSeconds;
+	NextAttackTime = Clock + RPGEnemyTuning::RiseSeconds + 0.1f;
+	SetState(ERPGEnemyState::Recover);
+	if (ARPGFXField* Field = RPGEnemyTuning::GetField(this))
+	{
+		RPGFX::Debris(*Field, GetGroundLocation(), 9, 520.f, 14.f, ERPGFXRamp::Blood);
+		RPGFX::Smoke(*Field, GetGroundLocation() + FVector(0.f, 0.f, 20.f), 70.f, 4, ERPGFXRamp::Smoke, 0.55f);
+	}
+	URPGEventSubsystem::PlayCueAt(this, FName(*(Row.GetVisualId().ToString() + TEXT("Voice"))), GetActorLocation());
+	UE_LOG(LogRPG, Log, TEXT("World: a %s gets up from among the dead"), *Row.Id.ToString());
 }
 
 void ARPGEnemyCharacter::Stir(float Seconds)
@@ -382,6 +552,12 @@ void ARPGEnemyCharacter::Alert()
 		return;
 	}
 	ForcedAggroUntil = Clock + 6.f;
+	if (bLies && Target.Pawn && GetTargetGap() > RPGEnemyTuning::LiesUntil)
+	{
+		// It has heard the call, and waits a little longer than the player expects.
+		StirAt = StirAt < 0.f ? Clock + FMath::FRandRange(0.6f, 2.f) : StirAt;
+		return;
+	}
 	if (IsEnemyAlive() && State == ERPGEnemyState::Idle)
 	{
 		StartFight();
@@ -442,6 +618,22 @@ bool ARPGEnemyCharacter::ShouldKeepFighting() const
 
 void ARPGEnemyCharacter::TickIdle(float DeltaSeconds)
 {
+	if (bLies)
+	{
+		if (StirAt >= 0.f && Clock >= StirAt)
+		{
+			StartFight();
+		}
+		else if (IsTargetNear(Row.AggroRange))
+		{
+			StartFight();
+			if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
+			{
+				Spawner->AlertNearby(this, RPGEnemyTuning::PackAlertRadius);
+			}
+		}
+		return;
+	}
 	if (IsTargetNear(Row.AggroRange) && (IsBoss() || !GetSpawner() || GetSpawner()->MayWake()))
 	{
 		StartFight();
@@ -559,40 +751,12 @@ void ARPGEnemyCharacter::TickFight(float DeltaSeconds)
 		break;
 
 	case ERPGEnemyState::Windup:
-		TickWindup(DeltaSeconds);
+		TickActWindup(DeltaSeconds);
 		break;
 
 	case ERPGEnemyState::Attack:
-	{
-		if (bHolds)
-		{
-			TickHold();
-			break;
-		}
-		if (bRoped)
-		{
-			TickNoose();
-			break;
-		}
-		const EChargeResult Result = TickCharge(DeltaSeconds);
-		if (Result != EChargeResult::Running && IsFlock())
-		{
-			// Birds do not run into walls. They turn.
-			FinishAttack(0.2f);
-		}
-		else if (Result == EChargeResult::HitWall)
-		{
-			// Baiting a charge into a rock is rewarded.
-			Visual->HitFlash(1.f);
-			NextAttackTime = Clock + Row.AttackInterval;
-			Stagger(1.1f);
-		}
-		else if (Result == EChargeResult::Finished)
-		{
-			FinishAttack(0.6f);
-		}
+		TickActStrike(DeltaSeconds);
 		break;
-	}
 
 	case ERPGEnemyState::Recover:
 		if (StateTime >= RecoverDuration)
@@ -606,35 +770,302 @@ void ARPGEnemyCharacter::TickFight(float DeltaSeconds)
 	}
 }
 
+// --- Attacks ---------------------------------------------------------------------------------------------------------
+
+bool FRPGEnemyThreat::Covers(const FVector& Point, float BodyRadius) const
+{
+	const FVector Away = (Point - From) * FVector(1.0, 1.0, 0.0);
+	const double Distance = Away.Size2D();
+	switch (Shape)
+	{
+	case ERPGEnemyStrike::Lane:
+	case ERPGEnemyStrike::Noose:
+	case ERPGEnemyStrike::Charge:
+		return RPGEnemyCombat::DistanceToSegment2D(Point, From, From + Direction * Reach) <= Width + BodyRadius * 0.35f;
+	case ERPGEnemyStrike::Leap:
+		return Distance <= Width + BodyRadius * 0.35f;
+	case ERPGEnemyStrike::Ring:
+		return Distance <= Reach + BodyRadius * 0.5f;
+	default:
+		// Somebody who stands inside of the weapon arm is hit whatever the angle.
+		return Distance <= Reach + BodyRadius * 0.5f
+			&& (Distance < 1.0 || FVector::DotProduct(Away / Distance, Direction) >= FMath::Cos(FMath::DegreesToRadians(FMath::Min(360.f, Angle) * 0.5f)));
+	}
+}
+
+bool ARPGEnemyCharacter::TakesTurn() const
+{
+	return IsAttacking() && (!Act || RPGEnemyAttackTable::IsBlow(*Act) || Act->Shape == ERPGEnemyStrike::Feint);
+}
+
+bool ARPGEnemyCharacter::GetThreat(FRPGEnemyThreat& OutThreat) const
+{
+	if (!Act || !IsAttacking() || Act->Shape == ERPGEnemyStrike::Step || Act->Shape == ERPGEnemyStrike::Call)
+	{
+		return false;
+	}
+	const bool bRuns = State == ERPGEnemyState::Attack;
+	// Once it has struck, only what runs and leaps is still a danger. Ropes and arms have already caught somebody.
+	if (bRuns && Act->Shape != ERPGEnemyStrike::Charge && !bHops)
+	{
+		return false;
+	}
+	if (Act->Shape == ERPGEnemyStrike::Shot || Act->Shape == ERPGEnemyStrike::Drop)
+	{
+		// What flies and falls is seen by itself.
+		return false;
+	}
+	OutThreat.Serial = ActSerial;
+	OutThreat.Shape = Act->Shape;
+	OutThreat.From = bHops ? HopTo : GetGroundLocation();
+	if (!bHops && Act->Shape == ERPGEnemyStrike::Leap)
+	{
+		// Where it would come down if it left now.
+		OutThreat.From += AttackDirection * (GetBodyRadius() + FMath::Min(Act->Reach, GetTargetGap()));
+	}
+	OutThreat.Direction = AttackDirection;
+	// The step that comes with the blow belongs to it.
+	OutThreat.Reach = GetBodyRadius() + Act->Reach + (bRuns ? 0.f : Act->Lunge);
+	OutThreat.Angle = Act->Angle;
+	OutThreat.Width = Act->Shape == ERPGEnemyStrike::Charge ? GetBodyRadius() * 1.1f : Act->Width;
+	OutThreat.bHeavy = Act->Harm >= RPGEnemyTuning::HeavyHarm;
+	const float InAir = Act->Shape == ERPGEnemyStrike::Leap ? Act->Interval : 0.f;
+	OutThreat.Falls = bHops ? FMath::Max(0.f, Act->Interval - StateTime) : bRuns ? 0.f : FMath::Max(0.f, RPGEnemyTuning::GetBlowAt(*Act) - StateTime) + InAir;
+	OutThreat.Expected = ActStage == EActStage::Fall || bRuns ? OutThreat.Falls : FMath::Max(0.f, Act->Windup - StateTime) + InAir;
+	return true;
+}
+
+bool ARPGEnemyCharacter::IsTraced() const
+{
+	return RPGCombatTrace::IsOn() || ForcedActs.Num() > 0;
+}
+
+const FRPGEnemyAttackRow* ARPGEnemyCharacter::FindAct(FName Name) const
+{
+	const FRPGEnemyAttackRow* const* Found = Acts.FindByPredicate([Name](const FRPGEnemyAttackRow* Entry) { return Entry->Name == Name; });
+	return Found ? *Found : nullptr;
+}
+
+bool ARPGEnemyCharacter::ForceAct(FName Name)
+{
+	const int32 Before = ForcedActs.Num();
+	for (const FRPGEnemyAttackRow* Entry : Acts)
+	{
+		const bool bAlone = Entry->Shape != ERPGEnemyStrike::Guard && Entry->Shape != ERPGEnemyStrike::Threat;
+		// Of a chain only the first one. The others follow it.
+		if (bAlone && (Name.IsNone() ? Entry->Weight > 0.f : Entry->Name == Name))
+		{
+			ForcedActs.Add(Entry);
+		}
+	}
+	ForcedSince = Clock;
+	const bool bAny = ForcedActs.Num() > Before;
+	if (bAny && State == ERPGEnemyState::Idle)
+	{
+		Alert();
+	}
+	return bAny;
+}
+
+void ARPGEnemyCharacter::Hurry()
+{
+	NextAttackTime = FMath::Min(NextAttackTime, Clock + FMath::FRandRange(RPGEnemyTuning::HurryLeast, RPGEnemyTuning::HurryMost));
+}
+
+void ARPGEnemyCharacter::WatchTarget(float DeltaSeconds)
+{
+	const ACharacter* Player = Cast<ACharacter>(Target.Pawn);
+	if (!Player)
+	{
+		CircleSeconds = RetreatSeconds = 0.f;
+		return;
+	}
+	const FVector Way = GetTargetDirection();
+	const double Enough = Player->GetCharacterMovement()->MaxWalkSpeed * RPGEnemyTuning::MovesShare;
+	const double Away = FVector::DotProduct(Player->GetVelocity(), Way);
+	const double Around = FMath::Abs(FVector::DotProduct(Player->GetVelocity(), FVector(-Way.Y, Way.X, 0.0)));
+	CircleSeconds = Around > Enough && Around > Away ? CircleSeconds + DeltaSeconds : FMath::Max(0.f, CircleSeconds - 2.f * DeltaSeconds);
+	RetreatSeconds = Away > Enough && Away > Around ? RetreatSeconds + DeltaSeconds : FMath::Max(0.f, RetreatSeconds - 2.f * DeltaSeconds);
+}
+
+bool ARPGEnemyCharacter::IsMoment(ERPGEnemyMoment Moment) const
+{
+	switch (Moment)
+	{
+	case ERPGEnemyMoment::Drinks:
+		if (Target.Pawn)
+		{
+			for (const UActorComponent* Component : Target.Pawn->GetComponents())
+			{
+				if (const IRPGFlaskSource* Flask = Cast<IRPGFlaskSource>(Component))
+				{
+					return Flask->GetFlask(true).Drinking > 0.f || Flask->GetFlask(false).Drinking > 0.f;
+				}
+			}
+		}
+		return false;
+	case ERPGEnemyMoment::Circles:
+		return CircleSeconds >= RPGEnemyTuning::CircleAfter;
+	case ERPGEnemyMoment::Retreats:
+		return RetreatSeconds >= RPGEnemyTuning::RetreatAfter;
+	case ERPGEnemyMoment::Exhausted:
+	{
+		const URPGStatsComponent* Stats = URPGStatsComponent::Find(Target.Pawn);
+		return Stats && Stats->IsExhausted();
+	}
+	case ERPGEnemyMoment::Behind:
+		return FVector::DotProduct(GetActorForwardVector(), GetTargetDirection()) < RPGEnemyTuning::BehindDot;
+	default:
+		return true;
+	}
+}
+
+void ARPGEnemyCharacter::ListActs(float Gap, bool bOnlyAnswers, TArray<const FRPGEnemyAttackRow*>& OutActs) const
+{
+	OutActs.Reset();
+	TArray<const FRPGEnemyAttackRow*> Answers;
+	const int32 Phase = GetActPhase();
+	for (const FRPGEnemyAttackRow* Entry : Acts)
+	{
+		const bool bAnswer = Entry->When != ERPGEnemyMoment::Any;
+		if (Entry->Weight <= 0.f || Entry->Shape == ERPGEnemyStrike::Guard || Entry->Shape == ERPGEnemyStrike::Threat || Gap < Entry->Near || Gap > Entry->Far
+			|| Clock < ActReadyAt.FindRef(Entry) || (bOnlyAnswers && !bAnswer) || (Entry->Phases.Num() > 0 && !Entry->Phases.Contains(Phase)))
+		{
+			continue;
+		}
+		if (bAnswer && (Clock < NextAnswerTime || !IsMoment(Entry->When)))
+		{
+			continue;
+		}
+		if (Entry->Shape == ERPGEnemyStrike::Step && !HasClearPath(GetTargetDirection().RotateAngleAxis(Entry->Spread * PreferredSide, FVector::UpVector), Entry->Reach * 0.8f))
+		{
+			continue;
+		}
+		(bAnswer ? Answers : OutActs).Add(Entry);
+	}
+	if (Answers.Num() > 0)
+	{
+		OutActs = MoveTemp(Answers);
+	}
+}
+
+const FRPGEnemyAttackRow* ARPGEnemyCharacter::PickAct(const TArray<const FRPGEnemyAttackRow*>& From)
+{
+	float Total = 0.f;
+	for (const FRPGEnemyAttackRow* Entry : From)
+	{
+		Total += Entry->Weight;
+	}
+	float Roll = FMath::FRand() * Total;
+	for (const FRPGEnemyAttackRow* Entry : From)
+	{
+		Roll -= Entry->Weight;
+		if (Roll <= 0.f)
+		{
+			return Entry;
+		}
+	}
+	return From.Num() > 0 ? From.Last() : nullptr;
+}
+
+bool ARPGEnemyCharacter::TickForced(float Gap)
+{
+	if (ForcedActs.IsEmpty())
+	{
+		return false;
+	}
+	const FRPGEnemyAttackRow* Next = ForcedActs[0];
+	if ((Gap <= Next->Far && Clock >= NextAttackTime) || Clock > ForcedSince + RPGEnemyTuning::ForcedPatience)
+	{
+		// First begun, then crossed out, so that the last one is still traced.
+		BeginAct(*Next);
+		ForcedActs.RemoveAt(0);
+		ForcedSince = Clock;
+		bForcedChain = true;
+		return true;
+	}
+	TurnTowards(GetTargetDirection(), GetWorld()->GetDeltaSeconds());
+	if (Gap > Next->Far * 0.8f)
+	{
+		Steer(GetTargetDirection(), Gap, 1.f);
+	}
+	return true;
+}
+
+bool ARPGEnemyCharacter::TryStartAct(float Gap)
+{
+	const bool bReady = Clock >= NextAttackTime;
+	TArray<const FRPGEnemyAttackRow*> Usable;
+	ListActs(Gap, !bReady, Usable);
+	const FRPGEnemyAttackRow* Next = PickAct(Usable);
+	if (!Next)
+	{
+		return false;
+	}
+	if (RPGEnemyTuning::NeedsSight(Next->Shape))
+	{
+		if (Clock < NextSightTime)
+		{
+			return false;
+		}
+		if (!HasLineOfSight())
+		{
+			NextSightTime = Clock + 0.25f;
+			BlockedSightUntil = Clock + 0.6f;
+			return false;
+		}
+	}
+	const URPGEnemySpawnSubsystem* Spawner = GetSpawner();
+	const bool bTurn = RPGEnemyAttackTable::IsBlow(*Next) || Next->Shape == ERPGEnemyStrike::Feint;
+	if (bTurn && Spawner && !Spawner->MayStrike(*this, RPGEnemyAttackTable::IsShot(*Next)))
+	{
+		return false;
+	}
+	BeginAct(*Next);
+	return true;
+}
+
 void ARPGEnemyCharacter::TickChase(float DeltaSeconds)
 {
-	const FVector ToTarget = GetTargetDirection();
 	const float Gap = GetTargetGap();
+	if (TickForced(Gap))
+	{
+		return;
+	}
+	if (TryStartAct(Gap))
+	{
+		return;
+	}
+	const URPGEnemySpawnSubsystem* Spawner = GetSpawner();
+	TickPosition(DeltaSeconds, Gap, Clock >= NextAttackTime && (!Spawner || Spawner->MayStrike(*this, Row.Behavior == ERPGEnemyBehavior::Ranged)));
+}
 
-	if (Clock >= NextAttackTime && TryStartAttack(Gap))
+void ARPGEnemyCharacter::TickPosition(float DeltaSeconds, float Gap, bool bMayStrike)
+{
+	const FVector ToTarget = GetTargetDirection();
+	TurnTowards(ToTarget, DeltaSeconds);
+	if (Clock < ThreatUntil)
 	{
 		return;
 	}
 
-	// Distance band to hold until the next attack is ready.
-	const bool bReady = Clock >= NextAttackTime;
 	float Near = 0.f;
 	float Far = Row.AttackRange * 0.6f;
-	switch (Row.Behavior)
+	if (Row.Behavior == ERPGEnemyBehavior::Ranged)
 	{
-	case ERPGEnemyBehavior::Ranged:
 		Near = Row.AttackRange * 0.45f;
 		Far = Row.AttackRange * 0.85f;
-		break;
-	case ERPGEnemyBehavior::Charger:
-		Near = bReady ? 0.f : Row.AttackRange * 0.35f;
+	}
+	else if (Row.Behavior == ERPGEnemyBehavior::Charger)
+	{
+		Near = bMayStrike ? 0.f : Row.AttackRange * 0.5f;
 		Far = Row.AttackRange * 0.8f;
-		break;
-	default:
-		// A pack that waits its turn circles just out of reach.
-		Near = bReady ? 0.f : Row.AttackRange * 0.4f;
-		Far = bReady ? Row.AttackRange * 0.6f : Row.AttackRange * 1.2f;
-		break;
+	}
+	else if (!bMayStrike)
+	{
+		// Just out of reach, where it still has to be watched.
+		Near = RPGEnemyTuning::WaitNear;
+		Far = RPGEnemyTuning::WaitFar;
 	}
 	if (Clock < BlockedSightUntil)
 	{
@@ -642,165 +1073,348 @@ void ARPGEnemyCharacter::TickChase(float DeltaSeconds)
 		Far = 0.f;
 	}
 
-	TurnTowards(ToTarget, DeltaSeconds);
+	if (!bMayStrike && ThreatAct && Clock >= NextThreatTime && Gap < Far + 120.f)
+	{
+		NextThreatTime = Clock + FMath::FRandRange(3.5f, 7.5f);
+		ThreatUntil = Clock + ThreatAct->Recovery;
+		Visual->PlayAction(ThreatAct->Clip, ThreatAct->Recovery);
+		URPGEventSubsystem::PlayCueAt(this, FName(*(Row.GetVisualId().ToString() + TEXT("Voice"))), GetActorLocation());
+		return;
+	}
+
 	if (Gap > Far)
 	{
 		Steer(Target.Pawn ? GetPathDirection(Target.Pawn->GetActorLocation()) : ToTarget, Gap, 1.f);
+		return;
 	}
-	else if (Gap < Near)
+	if (Gap < Near)
 	{
 		Steer(-ToTarget, 400.f, 0.8f);
+		return;
+	}
+	// Around the player: away from the next of its own, and then into the way out.
+	const URPGEnemySpawnSubsystem* Spawner = GetSpawner();
+	const float Way = Spawner && Target.Pawn ? Spawner->GetWayAround(*this, *Target.Pawn) : 0.f;
+	const bool bRestless = IsFlock() || Row.Behavior == ERPGEnemyBehavior::Charger;
+	const FVector Around(-ToTarget.Y, ToTarget.X, 0.0);
+	if (Way != 0.f)
+	{
+		Steer(Around * -Way, 300.f, bRestless ? 1.f : 0.75f);
 	}
 	else
 	{
-		Steer(FVector(-ToTarget.Y, ToTarget.X, 0.f) * PreferredSide, 300.f, IsFlock() ? 1.f : 0.4f);
+		Steer(Around * PreferredSide, 300.f, IsFlock() ? 1.f : bRestless ? 0.75f : 0.35f);
 	}
 }
 
-bool ARPGEnemyCharacter::TryStartAttack(float Gap)
+void ARPGEnemyCharacter::BeginAct(const FRPGEnemyAttackRow& Attack)
 {
-	const bool bVomit = IsGrabber() && Gap > RPGEnemyTuning::VomitNear && Gap < RPGEnemyTuning::VomitRange * 0.9f && Clock >= NextVomitTime;
-	const float StartRange = Row.Behavior == ERPGEnemyBehavior::Melee ? Row.AttackRange * 0.75f : Row.AttackRange * 0.9f;
-	if (Gap > StartRange && !bVomit)
+	using namespace RPGEnemyTuning;
+
+	if (Attack.Shape == ERPGEnemyStrike::Step)
 	{
-		return false;
+		const FVector Way = GetTargetDirection().RotateAngleAxis(Attack.Spread * PreferredSide, FVector::UpVector);
+		SetState(ERPGEnemyState::Attack);
+		Act = &Attack;
+		++ActSerial;
+		BeginCharge(Way, FMath::Max(100.f, Attack.Speed), Attack.Reach, FRPGEnemyAttack());
+		// It only wants to be somewhere else.
+		bChargeContactUsed = true;
+		UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s makes the step %s"), *Row.Id.ToString(), *Attack.Name.ToString());
+		return;
 	}
 
-	if (Row.Behavior != ERPGEnemyBehavior::Melee)
-	{
-		if (Clock < NextSightTime)
-		{
-			return false;
-		}
-		NextSightTime = Clock + 0.25f;
-		if (!HasLineOfSight())
-		{
-			BlockedSightUntil = Clock + 0.6f;
-			return false;
-		}
-	}
-
-	const URPGEnemySpawnSubsystem* Spawner = GetSpawner();
-	if (Spawner && !Spawner->HasFreeAttackSlot())
-	{
-		NextAttackTime = Clock + FMath::FRandRange(0.2f, 0.5f);
-		return false;
-	}
-	BeginWindup();
-	if (bVomit)
-	{
-		bVomits = true;
-		NextVomitTime = Clock + RPGEnemyTuning::VomitInterval;
-		Visual->PlayAction(TEXT("Cast"), Row.AttackWindup / URPGVisualComponent::BlowFraction);
-		Telegraph->ShowLane(GetGroundLocation(), AttackDirection, RPGEnemyTuning::VomitRange + GetBodyRadius(), RPGEnemyTuning::VomitHalfWidth, Row.AttackWindup, Row.Color);
-	}
-	return true;
-}
-
-void ARPGEnemyCharacter::BeginWindup()
-{
 	SetState(ERPGEnemyState::Windup);
+	Act = &Attack;
+	++ActSerial;
+	ActStage = EActStage::Raise;
+	bGlinted = bCalledOut = bTrailed = false;
+	GetCharacterMovement()->StopMovementImmediately();
 	AttackDirection = GetTargetDirection();
-	// Who has a second blow does not always strike the same way.
-	static const FName OtherBlow(TEXT("Attack2"));
-	const FName Blow = Visual->HasAction(OtherBlow) && FMath::RandBool() ? OtherBlow : FName(TEXT("Attack"));
-	Visual->PlayAction(Row.Behavior == ERPGEnemyBehavior::Ranged ? FName(TEXT("Cast")) : Blow, Row.AttackWindup / URPGVisualComponent::BlowFraction);
-	PlaceTelegraph();
+	if (Attack.When != ERPGEnemyMoment::Any)
+	{
+		NextAnswerTime = Clock + AnswerPause;
+		CircleSeconds = RetreatSeconds = 0.f;
+	}
+	static const FName Usual(TEXT("Attack"));
+	Visual->PlayAction(Visual->HasAction(Attack.Clip) ? Attack.Clip : Usual, (Attack.Windup - GetFallOf(Attack)) / RaisedShare);
+	PoseGoal = FVector2D(Attack.Lean, Attack.Twist * PreferredSide);
+	if (IsBoss())
+	{
+		// Nothing on the ground, but the sound listens to it.
+		Telegraph->ShowNothing(GetBlowAt(Attack));
+	}
+	CallOutAct(TEXT("Windup"));
+	UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s begins %s, %.2f s and %.2f s held, gap %.0f"), *Row.Id.ToString(), *Attack.Name.ToString(), Attack.Windup, Attack.Hold,
+		GetTargetGap());
 }
 
-void ARPGEnemyCharacter::PlaceTelegraph()
+void ARPGEnemyCharacter::CallOutAct(const TCHAR* Moment) const
 {
-	const FVector Ground = GetGroundLocation();
-	const float BodyRadius = GetBodyRadius();
-	switch (Row.Behavior)
+	const FString Look = Row.GetVisualId().ToString();
+	const bool bWindup = FCString::Strcmp(Moment, TEXT("Windup")) == 0;
+	FName Cue(*(Look + Moment));
+	if (IsBoss())
 	{
-	case ERPGEnemyBehavior::Ranged:
-		if (IsRoper())
-		{
-			Telegraph->ShowLane(Ground + AttackDirection * BodyRadius, AttackDirection, GetNooseLength(), RPGEnemyTuning::NooseHalfWidth, Row.AttackWindup, Row.Color);
-			break;
-		}
-		Telegraph->ShowLane(Ground + AttackDirection * BodyRadius, AttackDirection, FMath::Min(Row.AttackRange, 450.f), 16.f, Row.AttackWindup, Row.Color);
-		break;
-	case ERPGEnemyBehavior::Charger:
-		Telegraph->ShowLane(Ground, AttackDirection, Row.AttackRange * 1.35f + BodyRadius, BodyRadius + 12.f, Row.AttackWindup, Row.Color);
-		break;
-	default:
-		Telegraph->ShowCircle(Ground + AttackDirection * (BodyRadius + Row.AttackRange * 0.5f), Row.AttackRange * 0.5f + 20.f, Row.AttackWindup, Row.Color);
-		break;
+		// The sound hears the quiet warning of a boss by itself.
+		return;
+	}
+	if (Look.Contains(TEXT("Archer")) && Act && RPGEnemyAttackTable::IsShot(*Act))
+	{
+		// An arrow sounds by itself.
+		Cue = bWindup ? FName(TEXT("BowDraw")) : FName();
+	}
+	else if (Look.Contains(TEXT("Archer")) || Look == TEXT("CursedKnight") || Look == TEXT("OathKnightVeteran"))
+	{
+		Cue = bWindup ? FName(TEXT("KnightWindup")) : FName(TEXT("KnightSwing"));
+	}
+	if (!Cue.IsNone())
+	{
+		URPGEventSubsystem::PlayCueAt(this, Cue, GetActorLocation());
 	}
 }
 
-void ARPGEnemyCharacter::TickWindup(float DeltaSeconds)
+void ARPGEnemyCharacter::Glint() const
 {
-	const float Alpha = StateTime / FMath::Max(0.05f, Row.AttackWindup);
-	if (Alpha < RPGEnemyTuning::AimLock)
+	Visual->Flash(RPGEnemyTuning::WarningFlash, 0.07f);
+	ARPGFXField* Field = RPGEnemyTuning::GetField(this);
+	if (!Field)
+	{
+		return;
+	}
+	const float Size = FMath::Clamp(Row.Scale, 0.6f, 2.4f);
+	FVector Hilt = GetActorLocation() + AttackDirection * GetBodyRadius() + FVector(0.f, 0.f, GetHalfHeightFor(Row) * 0.6f);
+	FVector Tip = Hilt;
+	// Claws and teeth shine where they are.
+	Visual->GetWeaponLine(false, RPGEnemyTuning::WeaponLength, Hilt, Tip);
+	FRPGFXSprite Light;
+	Light.Sheet = ERPGFXSheet::Glow;
+	Light.SetRamps(ERPGFXRamp::Bone, ERPGFXRamp::Bone);
+	Light.Location = Hilt;
+	Light.Travel = Tip - Hilt;
+	Light.SetSize(95.f * Size, 30.f * Size);
+	Light.Lifetime = 0.2f;
+	Light.FadeIn = 0.02f;
+	Light.FadeOut = 0.1f;
+	Light.Glow = 2.4f;
+	Light.Cover = 0.f;
+	Light.Pull = 60.f;
+	Light.Importance = ERPGFXImportance::Key;
+	Field->Spawn(Light);
+	RPGFX::Glitter(*Field, Tip, FVector(10.f, 10.f, 10.f) * Size, 2, FRPGFXLook(ERPGElement::Lightning), 0.18f);
+}
+
+void ARPGEnemyCharacter::TickActWindup(float DeltaSeconds)
+{
+	using namespace RPGEnemyTuning;
+
+	if (!Act)
+	{
+		// Nobody knows what it was about to do.
+		SetState(ERPGEnemyState::Chase);
+		return;
+	}
+	const float BlowAt = GetBlowAt(*Act);
+	const float Fall = GetFallOf(*Act);
+	const float Left = BlowAt - StateTime;
+	if (Left > GlintBefore)
 	{
 		AttackDirection = GetTargetDirection();
 	}
-	TurnTowards(AttackDirection, DeltaSeconds, 900.f);
-	BlinkTelegraph(Alpha);
+	TurnTowards(AttackDirection, DeltaSeconds, AimTurn);
 
-	const float BodyRadius = GetBodyRadius();
-	float Offset = 0.f;
-	if (Row.Behavior == ERPGEnemyBehavior::Ranged)
+	if (Act->Shape == ERPGEnemyStrike::Lane && Act->Reach > LongLane && Clock >= NextCrack)
 	{
-		Offset = BodyRadius;
+		NextCrack = Clock + CrackInterval;
+		if (ARPGFXField* Field = GetField(this))
+		{
+			const float Along = GetBodyRadius() + Act->Reach * FMath::FRand();
+			const FVector Across = FVector(-AttackDirection.Y, AttackDirection.X, 0.0) * FMath::FRandRange(-Act->Width, Act->Width);
+			RPGFX::Debris(*Field, GetGroundLocation() + AttackDirection * Along + Across, 3, 300.f, 13.f, ERPGFXRamp::Rock);
+		}
 	}
-	else if (Row.Behavior == ERPGEnemyBehavior::Melee && !bVomits)
-	{
-		Offset = BodyRadius + Row.AttackRange * 0.5f;
-	}
-	Telegraph->Place(GetGroundLocation() + AttackDirection * Offset, AttackDirection);
 
-	if (Alpha >= 1.f)
+	static const FName Usual(TEXT("Attack"));
+	if (ActStage == EActStage::Raise && Act->Hold > 0.f && StateTime >= Act->Windup - Fall)
 	{
-		ExecuteAttack();
+		ActStage = EActStage::Hold;
+		bFrozen = true;
+		Visual->PlayBlow(Act->Clip, Usual, FrozenSeconds, (URPGVisualComponent::BlowFraction - RaisedShare) * FrozenSeconds);
+	}
+	if (Act->Shape == ERPGEnemyStrike::Feint && Left <= GlintBefore)
+	{
+		// No light, and that is the difference.
+		StrikeAct();
+		return;
+	}
+	if (!bGlinted && Left <= GlintBefore && RPGEnemyAttackTable::IsBlow(*Act))
+	{
+		bGlinted = true;
+		Glint();
+	}
+	if (!bCalledOut && Left <= CalloutBefore)
+	{
+		bCalledOut = true;
+		CallOutAct(TEXT("Attack"));
+	}
+	if (ActStage != EActStage::Fall && Left <= Fall)
+	{
+		ActStage = EActStage::Fall;
+		bFrozen = false;
+		const float Falls = FMath::Max(0.03f, Left);
+		Visual->PlayBlow(Act->Clip, Usual, Falls / (URPGVisualComponent::BlowFraction - RaisedShare), Falls);
+		// Into the blow with the whole body
+		PoseGoal = FVector2D(-0.6f * Act->Lean, -0.5f * PoseGoal.Y);
+		if (Act->Shape == ERPGEnemyStrike::Arc || Act->Shape == ERPGEnemyStrike::Lane || Act->Shape == ERPGEnemyStrike::Ring || Act->Shape == ERPGEnemyStrike::Grab)
+		{
+			if (GetField(this) && !IsFlock())
+			{
+				FRPGTrailPlan Plan;
+				Plan.Style = RPGFX::MakeHostileStyle(Row.Element);
+				Plan.Length = WeaponLength * FMath::Max(0.5f, Row.Scale);
+				Plan.Seconds = Falls + 0.12f;
+				bTrailed = URPGBladeTrailComponent::FindOrAdd(*this)->Begin(Plan);
+			}
+		}
+	}
+	if (ActStage == EActStage::Fall && Act->Lunge > 0.f && GetTargetGap() > 12.f && HasClearPath(AttackDirection, 60.f))
+	{
+		// Like a charge, or the legs would not be fast enough. SetState gives both back.
+		const float Speed = Act->Lunge / Fall;
+		GetCharacterMovement()->MaxWalkSpeed = Speed;
+		GetCharacterMovement()->MaxAcceleration = 20000.f;
+		GetCharacterMovement()->Velocity = AttackDirection * Speed;
+		AddMovementInput(AttackDirection, 1.f);
+	}
+	if (Left <= 0.f)
+	{
+		StrikeAct();
 	}
 }
 
-void ARPGEnemyCharacter::ExecuteAttack()
+void ARPGEnemyCharacter::TraceStrike(const FRPGEnemyAttackRow& Attack, bool bInside, float Applied) const
 {
-	if (bVomits)
+	UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s strikes with %s for %.0f and %s, %.0f applied"), *Row.Id.ToString(), *Attack.Name.ToString(), Row.Damage * Attack.Harm,
+		!bInside ? TEXT("misses") : Applied > 0.f ? TEXT("hits") : TEXT("is dodged or blocked"), Applied);
+}
+
+float ARPGEnemyCharacter::StrikeTarget(const FRPGEnemyAttackRow& Attack, float HarmShare, float Push)
+{
+	FRPGEnemyAttack Blow = MakeActAttack(Attack, HarmShare);
+	Blow.Knockback = Push;
+	return RPGEnemyCombat::HitTarget(Target, Blow, Attack.Shape == ERPGEnemyStrike::Ring || Attack.Shape == ERPGEnemyStrike::Leap ? GetTargetDirection() : AttackDirection);
+}
+
+void ARPGEnemyCharacter::StrikeOthers(const FRPGEnemyAttackRow& Attack, const FRPGEnemyThreat& Area)
+{
+	for (const FRPGEnemyTarget& Other : RPGEnemyCombat::FindOthers(this, Target.Pawn))
 	{
-		ExecuteVomit();
+		const FVector There = Other.Pawn->GetActorLocation();
+		if (Area.Covers(There, RPGEnemyCombat::GetRadius(Other.Pawn)))
+		{
+			RPGEnemyCombat::HitTarget(Other, MakeActAttack(Attack, 1.f), There - GetActorLocation());
+		}
+	}
+}
+
+void ARPGEnemyCharacter::ShowStrike(const FRPGEnemyAttackRow& Attack) const
+{
+	ARPGFXField* Field = RPGEnemyTuning::GetField(this);
+	if (!Field)
+	{
 		return;
 	}
-	if (IsRoper())
+	const FVector Ground = GetGroundLocation();
+	const float Reach = GetBodyRadius() + Attack.Reach;
+	const bool bLarge = Row.Scale * Row.Scale >= RPGEnemyTuning::EliteWeight;
+	switch (Attack.Shape)
 	{
-		ExecuteNoose();
-		return;
-	}
-	switch (Row.Behavior)
-	{
-	case ERPGEnemyBehavior::Ranged:
-		ExecuteRanged();
+	case ERPGEnemyStrike::Ring:
+		if (bLarge)
+		{
+			RPGFX::Slam(*Field, Ground, Reach * 0.85f, Row.Element);
+		}
+		else
+		{
+			RPGFX::Shockwave(*Field, Ground, Reach, FRPGFXLook(Row.Element), 0.3f);
+			RPGFX::Debris(*Field, Ground, 7, 650.f, 13.f, ERPGFXRamp::Blood);
+		}
 		break;
-	case ERPGEnemyBehavior::Charger:
-		SetState(ERPGEnemyState::Attack);
-		BeginCharge(AttackDirection, 1400.f, Row.AttackRange * 1.35f, MakeAttack(TEXT("Charge"), 1.f, 650.f));
+	case ERPGEnemyStrike::Leap:
+		RPGFX::Slam(*Field, Ground, FMath::Max(90.f, Attack.Width), Row.Element);
+		break;
+	case ERPGEnemyStrike::Lane:
+		if (Attack.Reach > RPGEnemyTuning::LongLane)
+		{
+			// Further than any arm: it runs through the ground.
+			const int32 Places = FMath::Max(2, FMath::RoundToInt32(Attack.Reach / 150.f));
+			for (int32 Index = 0; Index < Places; ++Index)
+			{
+				RPGFX::Eruption(*Field, Ground + AttackDirection * (GetBodyRadius() + Attack.Reach * (Index + 0.5f) / Places), Attack.Width, Row.Element, 0.35f);
+			}
+			Field->Shake(0.35f);
+			break;
+		}
+		if (Attack.Clip == FName(TEXT("Cast")) && !IsBoss())
+		{
+			// A river out of its mouth
+			const FVector Mouth = Ground + AttackDirection * (GetBodyRadius() + 10.f) + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 1.5f);
+			RPGFX::Sparks(*Field, Mouth, (AttackDirection + FVector(0.f, 0.f, 0.12f)).GetSafeNormal(), 11.f, 26, 1000.f, FRPGFXLook(ERPGElement::Physical));
+			for (int32 Index = 1; Index <= 4; ++Index)
+			{
+				const FVector Spot = Ground + AttackDirection * (GetBodyRadius() + Attack.Reach * Index / 4.3f);
+				RPGFX::Smoke(*Field, Spot + FVector(0.f, 0.f, 28.f), Attack.Width, 3, ERPGFXRamp::Blood, 0.8f);
+				RPGFX::Debris(*Field, Spot, 5, 420.f, 13.f, ERPGFXRamp::Blood);
+			}
+			break;
+		}
+		RPGFX::Cut(*Field, Ground, Ground + AttackDirection * (GetBodyRadius() + Attack.Reach * 0.6f), FMath::Max(60.f, Attack.Reach * 0.45f), Row.Element, bTrailed);
+		if (Attack.Harm >= RPGEnemyTuning::HeavyHarm)
+		{
+			// Something that heavy leaves a mark at its end.
+			RPGFX::Debris(*Field, Ground + AttackDirection * (GetBodyRadius() + Attack.Reach * 0.8f), 9, 820.f, 16.f, ERPGFXRamp::Rock);
+			Field->Shake(0.3f);
+		}
 		break;
 	default:
-		ExecuteMelee();
+		RPGFX::Cut(*Field, Ground, Ground + AttackDirection * (GetBodyRadius() + Attack.Reach * 0.5f), Attack.Reach * 0.5f + 20.f, Row.Element, bTrailed);
 		break;
 	}
 }
 
-void ARPGEnemyCharacter::ExecuteMelee()
+void ARPGEnemyCharacter::StrikeAct()
 {
-	const float HitRadius = Row.AttackRange * 0.5f + 20.f;
-	const FVector HitCenter = GetGroundLocation() + AttackDirection * (GetBodyRadius() + Row.AttackRange * 0.5f);
-	if (Row.Scale * Row.Scale >= RPGEnemyTuning::EliteWeight)
+	const FRPGEnemyAttackRow& Attack = *Act;
+	switch (Attack.Shape)
 	{
-		// Captains and everyone larger
-		RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), GetBodyRadius() + Row.AttackRange, Row.Element, 2.f, AttackDirection, 120.f);
-	}
-	if (Target.IsValidTarget()
-		&& FVector::Dist2D(Target.Pawn->GetActorLocation(), HitCenter) <= HitRadius + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.5f)
+	case ERPGEnemyStrike::Arc:
+	case ERPGEnemyStrike::Lane:
+	case ERPGEnemyStrike::Ring:
+	case ERPGEnemyStrike::Grab:
 	{
+		if (Row.Scale * Row.Scale >= RPGEnemyTuning::EliteWeight)
+		{
+			// Captains and everyone larger
+			RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), GetBodyRadius() + Attack.Reach, Row.Element, IsBoss() ? 4.f : 2.f,
+				Attack.Shape == ERPGEnemyStrike::Ring ? FVector::ZeroVector : AttackDirection, Attack.Shape == ERPGEnemyStrike::Ring ? 360.f : 120.f);
+		}
+		ShowStrike(Attack);
+		FRPGEnemyThreat Blow;
+		Blow.Shape = Attack.Shape;
+		Blow.From = GetGroundLocation();
+		Blow.Direction = AttackDirection;
+		Blow.Reach = GetBodyRadius() + Attack.Reach;
+		Blow.Angle = Attack.Angle;
+		Blow.Width = Attack.Width;
+		const bool bInside = Target.IsValidTarget() && Blow.Covers(Target.Pawn->GetActorLocation(), RPGEnemyCombat::GetRadius(Target.Pawn));
 		URPGEnemySpawnSubsystem* Spawner = GetSpawner();
-		const bool bGrab = IsGrabber() && Spawner && Spawner->CanTakeHold();
-		const float Applied = RPGEnemyCombat::HitTarget(Target, MakeAttack(bGrab ? TEXT("Grab") : TEXT("Lunge"), 1.f, bGrab ? 0.f : 380.f + 120.f * Row.Scale), AttackDirection);
+		const bool bGrab = bInside && Attack.Shape == ERPGEnemyStrike::Grab && !IsOnServant() && Spawner && Spawner->CanTakeHold();
+		const float Applied = bInside ? StrikeTarget(Attack, Attack.Shape == ERPGEnemyStrike::Grab ? RPGEnemyTuning::GrabShare : 1.f, bGrab ? 0.f : Attack.Push) : 0.f;
+		TraceStrike(Attack, bInside, Applied);
+		if (Attack.Shape != ERPGEnemyStrike::Grab)
+		{
+			StrikeOthers(Attack, Blow);
+		}
 		// Nothing applied means dodged, or caught on a shield.
 		if (bGrab && Applied > 0.f && Target.IsValidTarget())
 		{
@@ -811,71 +1425,319 @@ void ARPGEnemyCharacter::ExecuteMelee()
 			GetCharacterMovement()->StopMovementImmediately();
 			return;
 		}
+		EndAct();
+		break;
 	}
+	case ERPGEnemyStrike::Charge:
+	{
+		const FRPGEnemyAttack Blow = MakeActAttack(Attack, 1.f);
+		SetState(ERPGEnemyState::Attack);
+		BeginCharge(AttackDirection, FMath::Max(300.f, Attack.Speed), Attack.Reach, Blow);
+		if (ARPGFXField* Field = RPGEnemyTuning::GetField(this); Field && !IsFlock())
+		{
+			Field->Attach(GetRootComponent(), ERPGFXBody::Rush, FRPGFXLook(Row.Element), GetBodyRadius() * 1.7f);
+		}
+		break;
+	}
+	case ERPGEnemyStrike::Leap:
+		SetState(ERPGEnemyState::Attack);
+		BeginHop();
+		break;
+	case ERPGEnemyStrike::Noose:
+		ExecuteNoose();
+		break;
+	case ERPGEnemyStrike::Shot:
+		ShootAct();
+		EndAct();
+		break;
+	case ERPGEnemyStrike::Drop:
+		SetState(ERPGEnemyState::Attack);
+		DropsLeft = FMath::Max(1, Attack.Count);
+		NextDropTime = 0.f;
+		TraceStrike(Attack, false, 0.f);
+		break;
+	case ERPGEnemyStrike::Call:
+		if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
+		{
+			Spawner->Rally(*this, Attack.Reach);
+		}
+		if (ARPGFXField* Field = RPGEnemyTuning::GetField(this))
+		{
+			RPGFX::Shockwave(*Field, GetGroundLocation(), 260.f, FRPGFXLook(Row.Element), 0.45f);
+		}
+		UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s calls the others with %s"), *Row.Id.ToString(), *Attack.Name.ToString());
+		EndAct();
+		break;
+	case ERPGEnemyStrike::Feint:
+		UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s only meant to frighten with %s"), *Row.Id.ToString(), *Attack.Name.ToString());
+		Visual->StopAction();
+		EndAct();
+		break;
+	default:
+		EndAct();
+		break;
+	}
+}
 
-	// The body follows the blow, hit or miss.
-	LaunchCharacter(AttackDirection * FMath::Clamp(Row.AttackRange * 4.5f, 450.f, 900.f) + FVector(0.f, 0.f, 130.f), true, true);
-	FinishAttack(0.4f);
+void ARPGEnemyCharacter::EndAct()
+{
+	if (!Act)
+	{
+		OnActOver(0.5f);
+		return;
+	}
+	const FRPGEnemyAttackRow& Done = *Act;
+	ActReadyAt.Add(&Done, Clock + Done.Cooldown);
+	// A chain goes on whether it hit or not, but nobody beats the air where the player was long ago.
+	const bool bFollows = !Done.Follow.IsNone() && Target.IsValidTarget() && (bForcedChain || FMath::FRand() <= Done.FollowChance);
+	const FRPGEnemyAttackRow* Next = bFollows ? FindAct(Done.Follow) : nullptr;
+	const bool bFits = Next && GetTargetGap() <= Next->Far + 140.f && (Next->Phases.IsEmpty() || Next->Phases.Contains(GetActPhase()));
+	if (Next && (bFits || bForcedChain))
+	{
+		BeginAct(*Next);
+		return;
+	}
+	bForcedChain = false;
+	// A test script does not want to wait.
+	OnActOver(ForcedActs.Num() > 0 ? FMath::Min(0.35f, Done.Recovery) : Done.Recovery);
+	if (!RPGEnemyAttackTable::IsBlow(Done))
+	{
+		// That was no attack, so it does not have to wait for the next one.
+		NextAttackTime = Clock + Done.Recovery + 0.15f;
+	}
+}
+
+void ARPGEnemyCharacter::TickActStrike(float DeltaSeconds)
+{
+	if (bHolds)
+	{
+		TickHold();
+		return;
+	}
+	if (bRoped)
+	{
+		TickNoose();
+		return;
+	}
+	if (bHops)
+	{
+		TickHop();
+		return;
+	}
+	if (!Act)
+	{
+		OnActOver(0.5f);
+		return;
+	}
+	if (Act->Shape == ERPGEnemyStrike::Drop)
+	{
+		TickDrop();
+		return;
+	}
+	const EChargeResult Result = TickCharge(DeltaSeconds);
+	if (Result == EChargeResult::Running)
+	{
+		return;
+	}
+	const bool bStep = Act->Shape == ERPGEnemyStrike::Step;
+	if (!bStep)
+	{
+		TraceStrike(*Act, bChargeContactUsed, 0.f);
+	}
+	if (Result == EChargeResult::HitWall && !bStep && !IsFlock())
+	{
+		// Baiting a charge into a rock is rewarded.
+		Visual->HitFlash(1.f);
+		NextAttackTime = Clock + Row.AttackInterval;
+		Stagger(IsBoss() ? 1.6f : 1.1f);
+		return;
+	}
+	// Birds do not run into walls. They turn.
+	EndAct();
 }
 
 void ARPGEnemyCharacter::TickHold()
 {
-	const bool bClose = Target.IsValidTarget() && GetTargetGap() < Row.AttackRange + 40.f;
+	const bool bClose = Target.IsValidTarget() && GetTargetGap() < 190.f;
 	const bool bCaught = bClose && RPGEnemyCombat::HoldBack(Target, 0.f);
-	if (!bCaught || StateTime >= RPGEnemyTuning::HoldSeconds)
+	if (!bCaught || StateTime >= RPGEnemyTuning::HoldSeconds || !Act)
 	{
-		if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
-		{
-			// Torn free: the others may move again at once.
-			Spawner->ReportHold(0.f);
-		}
-		FinishAttack(0.8f);
+		UE_CLOG(IsTraced() && !bCaught, LogRPG, Display, TEXT("Combat: the player tears free of %s"), *Row.Id.ToString());
+		LetGo();
+		bHolds = false;
+		EndAct();
 		return;
 	}
 	if (!bHoldBitten && StateTime >= RPGEnemyTuning::HoldBite)
 	{
 		bHoldBitten = true;
-		RPGEnemyCombat::HitTarget(Target, MakeAttack(TEXT("Bite"), RPGEnemyTuning::HoldBiteDamage, 0.f), AttackDirection);
+		const float Applied = StrikeTarget(*Act, 1.f - RPGEnemyTuning::GrabShare, 0.f);
+		UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s bites, %.0f applied"), *Row.Id.ToString(), Applied);
 	}
 }
 
-void ARPGEnemyCharacter::ExecuteVomit()
+void ARPGEnemyCharacter::LetGo()
 {
-	const FVector Ground = GetGroundLocation();
-	const FVector End = Ground + AttackDirection * (GetBodyRadius() + RPGEnemyTuning::VomitRange);
-	if (Target.IsValidTarget()
-		&& RPGEnemyCombat::DistanceToSegment2D(Target.Pawn->GetActorLocation(), Ground, End) <= RPGEnemyTuning::VomitHalfWidth + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f)
+	if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
 	{
-		RPGEnemyCombat::HitTarget(Target, MakeAttack(TEXT("Vomit"), RPGEnemyTuning::VomitDamage, 320.f), AttackDirection);
+		// The others may move again at once.
+		Spawner->ReportHold(0.f);
 	}
-	ARPGFXField* Field = ARPGFXField::Get(this);
-	if (Field && Field->HasArt())
-	{
-		const FRPGFXLook Look(ERPGElement::Physical);
-		const FVector Mouth = Ground + AttackDirection * (GetBodyRadius() + 10.f) + FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() * 1.5f);
-		RPGFX::Sparks(*Field, Mouth, (AttackDirection + FVector(0.f, 0.f, 0.12f)).GetSafeNormal(), 11.f, 26, 1000.f, Look);
-		for (int32 Index = 1; Index <= 4; ++Index)
-		{
-			const FVector Spot = Ground + AttackDirection * (GetBodyRadius() + RPGEnemyTuning::VomitRange * Index / 4.3f);
-			RPGFX::Smoke(*Field, Spot + FVector(0.f, 0.f, 28.f), RPGEnemyTuning::VomitHalfWidth, 3, ERPGFXRamp::Blood, 0.8f);
-			RPGFX::Debris(*Field, Spot, 5, 420.f, 13.f, ERPGFXRamp::Blood);
-		}
-	}
-	FinishAttack(0.7f);
 }
 
-void ARPGEnemyCharacter::ExecuteRanged()
+void ARPGEnemyCharacter::ShootAct()
 {
-	const RPGEnemyTuning::FVolley Volley = RPGEnemyTuning::GetVolley(Row.Element);
-	const FRPGEnemyAttack Shot = MakeAttack(TEXT("Shot"), 1.f, 220.f);
+	const FRPGEnemyAttack Shot = MakeActAttack(*Act, 1.f);
 	const FVector Muzzle = GetGroundLocation() + AttackDirection * GetBodyRadius() + FVector(0.f, 0.f, RPGEnemyTuning::ProjectileHeight);
-	for (int32 Index = 0; Index < Volley.Count; ++Index)
+	const int32 Count = FMath::Max(1, Act->Count);
+	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		const float Angle = Volley.Spread * (Index - (Volley.Count - 1) * 0.5f);
-		ARPGEnemyProjectile::Fire(GetWorld(), Shot, Muzzle, AttackDirection.RotateAngleAxis(Angle, FVector::UpVector),
-			Volley.Speed, Volley.Radius, Row.AttackRange * 1.6f);
+		const float Angle = Count > 1 ? Act->Spread * (static_cast<float>(Index) / (Count - 1) - 0.5f) : 0.f;
+		ARPGEnemyProjectile::Fire(GetWorld(), Shot, Muzzle, AttackDirection.RotateAngleAxis(Angle, FVector::UpVector), FMath::Max(200.f, Act->Speed), Act->Width,
+			FMath::Max(900.f, Act->Reach * 1.3f));
 	}
-	FinishAttack(0.35f);
+	UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s shoots with %s, %d shots for %.0f"), *Row.Id.ToString(), *Act->Name.ToString(), Count, Shot.Damage);
+}
+
+void ARPGEnemyCharacter::TickDrop()
+{
+	if (StateTime < NextDropTime)
+	{
+		return;
+	}
+	if (DropsLeft <= 0 || !Target.Pawn)
+	{
+		EndAct();
+		return;
+	}
+	// The first one is aimed, the others fall where the player would like to go.
+	FVector Place = Target.Pawn->GetActorLocation();
+	Place.Z = RPGTerrain::GetZ(this, FVector2D(Place), Home.Z);
+	if (DropsLeft < Act->Count)
+	{
+		Place += FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f).Vector() * FMath::FRandRange(Act->Width * 1.3f, Act->Width * 2.6f);
+	}
+	ARPGEnemyHazard::SpawnCircle(GetWorld(), ERPGEnemyHazardStyle::Falling, MakeActAttack(*Act, 1.f), Place, Act->Width, FMath::Max(0.6f, Act->Delay));
+	--DropsLeft;
+	NextDropTime = StateTime + Act->Interval;
+}
+
+// --- Leaps -----------------------------------------------------------------------------------------------------------
+
+void ARPGEnemyCharacter::BeginHop()
+{
+	HopFrom = GetGroundLocation();
+	const float Most = GetBodyRadius() + Act->Reach;
+	// Onto the player, but not into them.
+	float Length = FMath::Min(Most, GetTargetGap() + GetBodyRadius());
+	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	while (Length > 20.f && (!HasClearPath(AttackDirection, Length) || (Events && !Events->HasFloor(HopFrom + AttackDirection * Length))))
+	{
+		Length *= 0.75f;
+	}
+	HopTo = HopFrom + AttackDirection * FMath::Max(0.f, Length);
+	bHops = true;
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+}
+
+void ARPGEnemyCharacter::TickHop()
+{
+	const float Alpha = FMath::Clamp(StateTime / FMath::Max(0.1f, Act ? Act->Interval : 0.4f), 0.f, 1.f);
+	FVector Location = FMath::Lerp(HopFrom, HopTo, Alpha);
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f * RPGEnemyTuning::HopHeight * FMath::Max(0.7f, Row.Scale) * Alpha * (1.f - Alpha);
+	SetActorLocation(Location);
+	if (Alpha < 1.f)
+	{
+		return;
+	}
+	EndHop();
+	if (!Act)
+	{
+		OnActOver(0.5f);
+		return;
+	}
+	ShowStrike(*Act);
+	RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), Act->Width + 30.f, Row.Element, IsBoss() ? 5.f : 1.6f);
+	FRPGEnemyThreat Landing;
+	Landing.Shape = ERPGEnemyStrike::Leap;
+	Landing.From = GetGroundLocation();
+	Landing.Width = FMath::Max(Act->Width, GetBodyRadius());
+	const bool bInside = Target.IsValidTarget() && Landing.Covers(Target.Pawn->GetActorLocation(), RPGEnemyCombat::GetRadius(Target.Pawn));
+	const float Applied = bInside ? StrikeTarget(*Act, 1.f, Act->Push) : 0.f;
+	TraceStrike(*Act, bInside, Applied);
+	StrikeOthers(*Act, Landing);
+	EndAct();
+}
+
+void ARPGEnemyCharacter::EndHop()
+{
+	if (!bHops)
+	{
+		return;
+	}
+	bHops = false;
+	FVector Location = GetActorLocation();
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f;
+	SetActorLocation(Location);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+// --- Body ------------------------------------------------------------------------------------------------------------
+
+void ARPGEnemyCharacter::TickPose(float DeltaSeconds)
+{
+	if (bKneels || State == ERPGEnemyState::Dead)
+	{
+		// Kneeling and dying have poses of their own.
+		Pose = FVector2D::ZeroVector;
+		return;
+	}
+	if (Pose.IsNearlyZero(0.05) && PoseGoal.IsNearlyZero())
+	{
+		return;
+	}
+	// Slowly up, and down with the weapon.
+	const float Speed = ActStage == EActStage::Fall && State == ERPGEnemyState::Windup ? 16.f : 6.f;
+	Pose = FMath::Vector2DInterpTo(Pose, PoseGoal, DeltaSeconds, Speed);
+	if (PoseGoal.IsNearlyZero() && Pose.IsNearlyZero(0.1))
+	{
+		Pose = FVector2D::ZeroVector;
+	}
+	Visual->SetRelativeRotation(FRotator(Pose.X, Pose.Y, 0.0));
+}
+
+// --- Shield ----------------------------------------------------------------------------------------------------------
+
+bool ARPGEnemyCharacter::IsGuardedAgainst(const FRPGDamageInfo& Info) const
+{
+	if (!GuardAct || State != ERPGEnemyState::Chase || Health->IsAboutToBreak() || Info.SourceTeam != ERPGTeam::Player || Info.Posture <= 0.f)
+	{
+		return false;
+	}
+	const AActor* Attacker = Info.Instigator.Get();
+	const FVector From = Attacker ? Attacker->GetActorLocation() : Info.HitLocation;
+	const FVector Way = (From - GetActorLocation()).GetSafeNormal2D();
+	return FVector::DotProduct(Way, GetActorForwardVector()) >= FMath::Cos(FMath::DegreesToRadians(GuardAct->Angle * 0.5f));
+}
+
+void ARPGEnemyCharacter::FilterGuard(const FRPGDamageInfo& Info, float& Amount)
+{
+	bBlocked = IsGuardedAgainst(Info);
+	if (!bBlocked)
+	{
+		return;
+	}
+	// Never nothing, or its posture would not hear of it.
+	Amount *= FMath::Max(0.02f, GuardAct->Harm);
+	URPGEventSubsystem::PlayCueAt(this, TEXT("ArmorHit"), GetActorLocation());
+	if (ARPGFXField* Field = RPGEnemyTuning::GetField(this))
+	{
+		const FVector Front = GetActorLocation() + GetActorForwardVector() * (GetBodyRadius() + 12.f);
+		RPGFX::Sparks(*Field, Front, GetActorForwardVector(), 60.f, FMath::RoundToInt32(RPGEnemyTuning::GuardSparks), 780.f, FRPGFXLook(ERPGElement::Lightning));
+	}
+	UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s takes it on the shield, %.0f%% of its posture left"), *Row.Id.ToString(), 100.f * Health->GetPostureShare());
 }
 
 // --- Rope ------------------------------------------------------------------------------------------------------------
@@ -899,30 +1761,28 @@ FVector ARPGEnemyCharacter::GetCaughtPlace() const
 	return Now.Pawn ? Now.Pawn->GetActorLocation() + FVector(0.f, 0.f, 22.f) : GetActorLocation();
 }
 
-float ARPGEnemyCharacter::GetNooseLength() const
-{
-	return Row.AttackRange * RPGEnemyTuning::NooseReach;
-}
-
 void ARPGEnemyCharacter::ExecuteNoose()
 {
 	namespace Tuning = RPGEnemyTuning;
 
+	const FRPGEnemyAttackRow& Attack = *Act;
 	const FVector Start = GetGroundLocation() + AttackDirection * GetBodyRadius();
-	const FVector End = Start + AttackDirection * GetNooseLength();
+	const FVector End = Start + AttackDirection * Attack.Reach;
 	RopeEnd = End + FVector(0.f, 0.f, 12.f);
 	RopeUntil = Clock + Tuning::RopeReturns;
 	RPGEnemyCombat::ShowBone(Visual, Tuning::NooseBone, false);
 
 	const bool bInLane = Target.IsValidTarget() && HasLineOfSight()
-		&& RPGEnemyCombat::DistanceToSegment2D(Target.Pawn->GetActorLocation(), Start, End) <= Tuning::NooseHalfWidth + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f;
+		&& RPGEnemyCombat::DistanceToSegment2D(Target.Pawn->GetActorLocation(), Start, End) <= Attack.Width + RPGEnemyCombat::GetRadius(Target.Pawn) * 0.35f;
+	float Applied = 0.f;
 	if (bInLane)
 	{
 		URPGEnemySpawnSubsystem* Spawner = GetSpawner();
-		const bool bCatch = Spawner && Spawner->CanTakeHold();
-		const float Applied = RPGEnemyCombat::HitTarget(Target, MakeAttack(bCatch ? TEXT("Noose") : TEXT("Lash"), 1.f, bCatch ? 0.f : 260.f), AttackDirection);
+		const bool bCatch = Spawner && !IsOnServant() && Spawner->CanTakeHold();
+		Applied = StrikeTarget(Attack, Tuning::NooseShare, bCatch ? 0.f : 260.f);
 		if (bCatch && Applied > 0.f && Target.IsValidTarget())
 		{
+			TraceStrike(Attack, true, Applied);
 			const ACharacter* Caught = Cast<ACharacter>(Target.Pawn);
 			const float Speed = Caught ? Caught->GetCharacterMovement()->MaxWalkSpeed * Tuning::NoosePull : 500.f;
 			HaulSeconds = FMath::Clamp(GetTargetGap() / FMath::Max(1.f, Speed) + 0.15f, Tuning::NooseShortest, Tuning::NooseLongest);
@@ -936,7 +1796,8 @@ void ARPGEnemyCharacter::ExecuteNoose()
 			return;
 		}
 	}
-	FinishAttack(0.6f);
+	TraceStrike(Attack, bInLane, Applied);
+	EndAct();
 }
 
 void ARPGEnemyCharacter::TickNoose()
@@ -948,7 +1809,7 @@ void ARPGEnemyCharacter::TickNoose()
 	if (!Target.IsValidTarget() || !RPGEnemyCombat::DragTarget(Target, Towards, bArrived ? 0.f : Tuning::NoosePull))
 	{
 		// The rope goes slack all at once, and he was leaning into it.
-		Stagger(0.7f);
+		Stagger(0.9f);
 		return;
 	}
 	TurnTowards(-Towards, GetWorld()->GetDeltaSeconds(), 360.f);
@@ -957,11 +1818,12 @@ void ARPGEnemyCharacter::TickNoose()
 		return;
 	}
 	// Whoever got stuck behind something on the way is not strangled.
-	if (GetTargetGap() < 120.f)
+	if (Act && GetTargetGap() < 120.f)
 	{
-		RPGEnemyCombat::HitTarget(Target, MakeAttack(TEXT("Strangle"), Tuning::StrangleDamage, 420.f), -Towards);
+		const float Applied = StrikeTarget(*Act, 1.f - Tuning::NooseShare, 420.f);
+		UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s pulls the noose tight, %.0f applied"), *Row.Id.ToString(), Applied);
 	}
-	FinishAttack(0.9f);
+	EndAct();
 }
 
 void ARPGEnemyCharacter::DropRope()
@@ -1071,7 +1933,7 @@ void ARPGEnemyCharacter::BurstFlock()
 
 void ARPGEnemyCharacter::FinishAttack(float RecoverSeconds)
 {
-	NextAttackTime = Clock + Row.AttackInterval * FMath::FRandRange(0.85f, 1.2f);
+	NextAttackTime = Clock + (ForcedActs.Num() > 0 ? RecoverSeconds : Row.AttackInterval * FMath::FRandRange(0.85f, 1.2f));
 	RecoverDuration = RecoverSeconds;
 	if (FMath::RandBool())
 	{
@@ -1089,6 +1951,7 @@ void ARPGEnemyCharacter::BeginCharge(const FVector& Direction, float Speed, floa
 	ChargeRemaining = Length;
 	ChargeAttack = InAttack;
 	bChargeContactUsed = false;
+	ChargeTouched.Reset();
 
 	// Runs through bodies instead of stopping on them. SetState restores both.
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
@@ -1112,6 +1975,17 @@ ARPGEnemyCharacter::EChargeResult ARPGEnemyCharacter::TickCharge(float DeltaSeco
 			// Thrown forward and out of the way.
 			const FVector Aside = (TargetLocation - Start).GetSafeNormal2D();
 			RPGEnemyCombat::HitTarget(Target, ChargeAttack, AttackDirection + Aside);
+		}
+	}
+
+	for (const FRPGEnemyTarget& Other : RPGEnemyCombat::FindOthers(this, Target.Pawn))
+	{
+		const FVector There = Other.Pawn->GetActorLocation();
+		const float Reach = GetBodyRadius() + RPGEnemyCombat::GetRadius(Other.Pawn) * 0.7f;
+		if (!ChargeTouched.Contains(Other.Pawn) && RPGEnemyCombat::DistanceToSegment2D(There, Start, Start + AttackDirection * Step) <= Reach)
+		{
+			ChargeTouched.Add(Other.Pawn);
+			RPGEnemyCombat::HitTarget(Other, ChargeAttack, AttackDirection + (There - Start).GetSafeNormal2D());
 		}
 	}
 
@@ -1179,9 +2053,8 @@ float ARPGEnemyCharacter::GetBodyRadius() const
 
 FVector ARPGEnemyCharacter::GetGroundLocation() const
 {
-	// The playable ground is flat, so the height at which it was spawned is right even while it is airborne.
 	const FVector Location = GetActorLocation();
-	return FVector(Location.X, Location.Y, Home.Z);
+	return FVector(Location.X, Location.Y, RPGTerrain::GetZ(this, FVector2D(Location), Home.Z));
 }
 
 bool ARPGEnemyCharacter::HasClearPath(const FVector& Direction, float Distance) const
@@ -1189,7 +2062,7 @@ bool ARPGEnemyCharacter::HasClearPath(const FVector& Direction, float Distance) 
 	const float Radius = GetBodyRadius() * 0.85f;
 	const FVector Start = GetGroundLocation() + FVector(0.f, 0.f, Radius + 12.f);
 	FHitResult Hit;
-	return !RPGEnemyCombat::SweepObstacles(this, Start, Start + Direction * Distance, Radius, Hit);
+	return !RPGEnemyCombat::SweepObstacles(this, Start, RPGTerrain::Follow(this, Start, Start + Direction * Distance), Radius, Hit);
 }
 
 bool ARPGEnemyCharacter::HasLineOfSight() const
@@ -1201,12 +2074,14 @@ bool ARPGEnemyCharacter::HasLineOfSight() const
 	const FVector Lift(0.f, 0.f, RPGEnemyTuning::ProjectileHeight);
 	const FVector TargetLocation = Target.Pawn->GetActorLocation();
 	FHitResult Hit;
-	return !RPGEnemyCombat::SweepObstacles(this, GetGroundLocation() + Lift, FVector(TargetLocation.X, TargetLocation.Y, Home.Z) + Lift, 14.f, Hit);
+	return !RPGEnemyCombat::SweepObstacles(this, GetGroundLocation() + Lift, FVector(TargetLocation.X, TargetLocation.Y, RPGTerrain::GetZ(this, FVector2D(TargetLocation), Home.Z)) + Lift, 14.f, Hit);
 }
 
 void ARPGEnemyCharacter::TurnTowards(const FVector& Direction, float DeltaSeconds, float DegreesPerSecond)
 {
-	if (Direction.IsNearlyZero())
+	// Nobody follows with their eyes whoever stepped out of sight.
+	static const FName Unseen(TEXT("Unseen"));
+	if (Direction.IsNearlyZero() || (Target.Pawn && Target.Pawn->ActorHasTag(Unseen)))
 	{
 		return;
 	}
@@ -1291,8 +2166,17 @@ FRPGEnemyAttack ARPGEnemyCharacter::MakeAttack(const TCHAR* AttackName, float Da
 	Result.Element = Row.Element;
 	Result.SourceId = FName(*FString::Printf(TEXT("%s_%s"), *Row.Id.ToString(), AttackName));
 	Result.Knockback = Knockback;
+	// Whoever has a name hits harder on the shield as well.
+	Result.Posture = GetTitle().IsEmpty() ? 0.f : 10.f * DamageScale;
 	Result.Color = Row.Color;
 	Result.Source = const_cast<ARPGEnemyCharacter*>(this);
+	return Result;
+}
+
+FRPGEnemyAttack ARPGEnemyCharacter::MakeActAttack(const FRPGEnemyAttackRow& Attack, float HarmShare) const
+{
+	FRPGEnemyAttack Result = MakeAttack(*Attack.Name.ToString(), Attack.Harm * HarmShare, Attack.Push);
+	Result.Posture = Attack.Posture * HarmShare;
 	return Result;
 }
 
@@ -1311,6 +2195,11 @@ void ARPGEnemyCharacter::HandleDamaged(const FRPGDamageInfo& Info, float Applied
 	if (!IsEnemyAlive())
 	{
 		return;
+	}
+	if (Info.bExecution)
+	{
+		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s is executed for %.0f and lives, %.0f health left"), *Row.Id.ToString(), Applied, Health->GetHealth());
+		StaggerDuration = FMath::Min(StaggerDuration, StateTime + RPGEnemyPosture::AfterExecution);
 	}
 
 	const ARPGFXField* Field = ARPGFXField::Get(this);
@@ -1332,6 +2221,12 @@ void ARPGEnemyCharacter::ReactToHit(const FRPGDamageInfo& Info, float Applied)
 	if (IsRooted())
 	{
 		Visual->PlayAction(TEXT("Hit"), 0.3f);
+		return;
+	}
+	if (bBlocked)
+	{
+		// The shield took it. Only its posture feels that.
+		bBlocked = false;
 		return;
 	}
 	if (bHolds && Applied > 0.f && Info.Knockback.Size2D() > 50.0)
@@ -1374,6 +2269,57 @@ void ARPGEnemyCharacter::ReactToHit(const FRPGDamageInfo& Info, float Applied)
 	}
 }
 
+float ARPGEnemyCharacter::GetPostureForRow() const
+{
+	using namespace RPGEnemyPosture;
+
+	if (IsRooted() || IsFlock())
+	{
+		return 0.f;
+	}
+	if (Row.Posture > 0.f)
+	{
+		return Row.Posture;
+	}
+	return IsBoss() ? Boss : !GetTitle().IsEmpty() ? Titled : Row.Scale * Row.Scale >= RPGEnemyTuning::EliteWeight ? Elite : FMath::Clamp(PerScale * Row.Scale, Least, Most);
+}
+
+bool ARPGEnemyCharacter::MayFall() const
+{
+	return (!IsBoss() && GetTitle().IsEmpty()) || State == ERPGEnemyState::Chase || State == ERPGEnemyState::Recover;
+}
+
+void ARPGEnemyCharacter::HandlePostureBroken()
+{
+	// Otherwise Tick waits for the moment.
+	if (IsEnemyAlive() && MayFall())
+	{
+		FallToKnees();
+	}
+}
+
+void ARPGEnemyCharacter::FallToKnees()
+{
+	if (IsBoss())
+	{
+		Health->InitPosture(Health->GetMaxPosture() * RPGEnemyPosture::BossLearns, RPGEnemyPosture::BossRecovery);
+	}
+	Health->Break(RPGEnemyPosture::KneelSeconds);
+	if (IsBoss() || !GetTitle().IsEmpty())
+	{
+		GetCharacterMovement()->StopMovementImmediately();
+		Stagger(RPGEnemyPosture::KneelSeconds);
+	}
+	else
+	{
+		Kneel(RPGEnemyPosture::KneelSeconds);
+	}
+	Visual->Flash(RPGEnemyTuning::WarningFlash, 0.2f);
+	URPGEventSubsystem::PlayCueAt(this, TEXT("ArmorHit"), GetActorLocation());
+	UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s is broken and kneels for %.1f s, %.0f health left"), *Row.Id.ToString(), RPGEnemyPosture::KneelSeconds,
+		Health->GetHealth());
+}
+
 void ARPGEnemyCharacter::Kneel(float Seconds)
 {
 	if (!IsEnemyAlive() || IsBoss() || IsRooted() || IsFlock() || !GetTitle().IsEmpty())
@@ -1393,6 +2339,7 @@ void ARPGEnemyCharacter::Stagger(float Duration)
 	{
 		return;
 	}
+	UE_CLOG(IsTraced() && State == ERPGEnemyState::Windup && Act, LogRPG, Display, TEXT("Combat: the blow of %s is broken off"), *Row.Id.ToString());
 	StaggerDuration = Duration;
 	NextStaggerTime = Clock + Duration + 0.8f;
 	NextAttackTime = FMath::Max(NextAttackTime, Clock + Duration + 0.2f);
@@ -1429,6 +2376,7 @@ void ARPGEnemyCharacter::HandleDeath(const FRPGDamageInfo& Info)
 	}
 
 	const bool bHeld = bHolds;
+	ForcedActs.Reset();
 	SetState(ERPGEnemyState::Dead);
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
@@ -1483,7 +2431,7 @@ void ARPGEnemyCharacter::TickCorpse(float DeltaSeconds)
 	}
 
 	FVector Location = GetActorLocation() + CorpseVelocity * DeltaSeconds;
-	const double RestHeight = Home.Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const double RestHeight = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	if (Location.Z <= RestHeight && CorpseVelocity.Z < 0.0)
 	{
 		Location.Z = RestHeight;

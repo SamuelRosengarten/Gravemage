@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Misc/Optional.h"
 #include "UI/Shell/RPGHints.h"
 #include "RPGShellComponent.generated.h"
 
@@ -10,6 +11,7 @@ class FRPGShellInput;
 class SRPGMenuScreen;
 class SRPGSettingsScreen;
 class SWidget;
+enum class ERPGWing : uint8;
 class URPGGraphicsComponent;
 class URPGInventoryComponent;
 struct FKey;
@@ -54,6 +56,12 @@ public:
 	// Also for the console commands.
 	/** Reloads the map, or lays the title over the running game when bInPlace is set. */
 	void GoToTitle(bool bInPlace);
+	/** Turns the altarpiece to another wing while one of them is open. False otherwise. A wing that is shut, as the forge in a fight, stays so. */
+	bool TurnTo(ERPGWing Wing);
+	/** The same for a widget that only knows something of the world. May remove that widget. */
+	static void Turn(const UObject* Context, ERPGWing Wing);
+	/** IsUsingGamepad for a widget that only knows something of the world. */
+	static bool UsesPad(const UObject* Context);
 	void OpenPause();
 	void OpenSettings(int32 Page = 0);
 	void OpenCredits();
@@ -61,6 +69,10 @@ public:
 	bool OpenMap();
 	/** U, the pause menu and rpg.Tree. False when it has no use for the key. */
 	bool OpenTree();
+	/** Enter at a burning watchfire. False anywhere else. */
+	bool OpenFire();
+	/** The art of the class and its paths, over the window of the watchfire. False when the class has none. */
+	bool OpenArt();
 	/** The choice of a class, over the title. */
 	void OpenClasses();
 	void ShowEnding();
@@ -86,6 +98,9 @@ private:
 	void RestartArea();
 	void Quit();
 
+	/** The wing that is open, if any. */
+	TOptional<ERPGWing> GetWing() const;
+	static URPGShellComponent* Find(const UObject* Context);
 	void PushScreen(const TSharedRef<SRPGMenuScreen>& Screen);
 	/** Removes the topmost menu. */
 	void PopScreen();

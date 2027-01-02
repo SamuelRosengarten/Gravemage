@@ -24,6 +24,8 @@ struct RPG_API FRPGBlowRow
 	/** Until the next blow may begin, WindUp included. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float Time = 0.5f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float WindUp = 0.1f;
+	/** What it costs. Everybody has 100, see RPGStaminaTuning. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float Stamina = 15.f;
 	/** Of one hit, in parts of the strike's own damage in Spells.json. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float Damage = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") int32 Hits = 1;
@@ -44,6 +46,8 @@ struct RPG_API FRPGBlowRow
 	/** Slams only: the ground splits this far ahead, and hurts whoever stands there by this part of the blow. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float Split = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float SplitDamage = 0.f;
+	/** Throws whoever strikes it back by so many cm, as Recoil does in Spells.json: a roll from 180 on. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Blow") float Recoil = 0.f;
 };
 
 /** Content/Data/Combos.json: what the left button does with one family of weapons. Checked by Tools/Data/check_combos.py. */

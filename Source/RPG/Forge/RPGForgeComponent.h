@@ -65,6 +65,14 @@ public:
 	/** For scripts, which do not wait until it is quiet. */
 	void EndFight();
 
+	// The bond of the weapon in the hand, through RPGForge
+
+	FName GetOwnAttack(const FRPGItemRow& Weapon) const;
+	bool IsGraftAwake(const FRPGItemRow& Weapon) const;
+	void NoteOwnAttack(const FRPGItemRow& Weapon);
+	/** How is ThirdBlow, Dodge or Kill. Nothing happens when the weapon has another graft or none, or when it still rests. */
+	void WakeGraft(FName How);
+
 private:
 	/** Two enemies on one rope or thread. */
 	struct FTie
@@ -112,10 +120,11 @@ private:
 		AActor& Victim;
 		const FRPGDamageInfo& Info;
 		float Applied;
-		/** How good the piece is: its rank, and three times that at the end of an obsession. */
+		/** How good the piece is: its rank, and almost twice that at the end of an obsession. */
 		float Power;
 		FVector Me;
 		FVector There;
+		/** Under the victim. */
 		FVector Ground;
 		FVector Way;
 		/** The first one that this blow has hit. */
@@ -129,6 +138,16 @@ private:
 
 	void AnswerGrip(const FRPGTrophyRow& Grip, const FHit& Hit);
 	void AnswerHeart(const FRPGTrophyRow& Heart, const FHit& Hit);
+	/** Two hearts in one: Burst, Wound, Hold, Jump, Pull, Echo, Pool, Ward, Cower or Drink, at every so many blows. */
+	void AnswerMixed(const FRPGTrophyRow& Heart, const FHit& Hit);
+	/** The same for those that wait until somebody dies. */
+	void AnswerMixedKill(const FRPGTrophyRow& Heart, const FRPGEnemyKilledEvent& Event);
+	void PullTogether(const FVector& Middle, float Reach, const AActor* Ignored);
+	/** Heals by a share of all life, as far as the rules allow: no more than 2% of it in a second. */
+	void Drink(float Share);
+	/** What a curse takes. It never kills. */
+	void Bleed(float Share);
+	void HandleCue(FName Cue);
 	void AnswerPiece(const FRPGTrophyRow& Piece, const FHit& Hit);
 	void AnswerKill(const FRPGTrophyRow& Piece, const FRPGEnemyKilledEvent& Event, float Power);
 	void React(FName Reaction, const FHit& Hit);
@@ -151,6 +170,9 @@ private:
 	FRPGSpellCast MakeBlow(const FRPGTrophyRow& Part, float Damage, float Knockback = 0.f) const;
 	void After(float Seconds, TFunction<void()>&& Action);
 
+	/** The ground under somebody. */
+	FVector GetGround(const AActor& Body) const;
+
 	ARPGMageCharacter* GetPlayer() const;
 	URPGInventoryComponent* GetInventory() const;
 	const FRPGItemRow* GetWeapon() const;
@@ -159,6 +181,23 @@ private:
 
 	UPROPERTY(Transient) TArray<TObjectPtr<ARPGDashTrap>> Traps;
 	UPROPERTY(Transient) TArray<TObjectPtr<URPGEnemyRopeComponent>> Ropes;
+
+	/** Where the bond is. Begins anew with another weapon. */
+	struct FBondState
+	{
+		FName Weapon;
+		/** Which attack of a chain is next. */
+		int32 Turn = 0;
+		double TurnUntil = -1000.0;
+		double AwakeUntil = -1000.0;
+		double RestUntil = -1000.0;
+	};
+	FBondState Bond;
+	/** Blows that landed, for what a mixed heart does now and then. */
+	int32 HeartBlows = 0;
+	/** What may still be healed now, as a share of all life, and when that was counted. */
+	float Thirst = 0.f;
+	double DrankAt = 0.0;
 
 	TArray<FTie> Ties;
 	TArray<FLater> Later;
@@ -179,4 +218,5 @@ private:
 	FDelegateHandle DamageHandle;
 	FDelegateHandle KillHandle;
 	FDelegateHandle ChestHandle;
+	FDelegateHandle CueHandle;
 };

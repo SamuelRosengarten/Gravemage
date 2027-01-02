@@ -131,7 +131,25 @@ void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 	const float MaxHealth = Health ? Health->GetMaxHealth() : 1.f;
 	const FVector Direction = RPGGore::HitDirection(Enemy, Event.KillingBlow);
 
-	const bool bTearApart = Level >= 2 || Event.bBoss || Event.KillingBlow.bCritical
+	const bool bExecution = Event.KillingBlow.bExecution;
+	if (bExecution && Level >= 2)
+	{
+		// The goriest death there is, whatever else happens to the body: a fountain that lasts, everything that was inside, and a moment to look at it.
+		const FVector Chest = Event.Location + FVector(0.f, 0.f, 95.f);
+		Field->AddFountain(Chest, FVector::UpVector, 3.2f);
+		Field->AddFountain(Chest, Direction, 2.4f);
+		Field->Spray(Chest, Direction, 46, 1150.f);
+		Field->Spray(Chest, -Direction, 22, 700.f);
+		Field->ThrowChunks(Chest, Direction, 6, ERPGGoreChunk::Meat, 820.f);
+		Field->ThrowChunks(Chest, Direction, 4, ERPGGoreChunk::Guts, 620.f, 1.2f);
+		Field->ThrowChunks(Chest, FVector::UpVector, 3, ERPGGoreChunk::Ribs, 760.f);
+		Field->AddPool(Event.Location, 260.f);
+		Field->AddPool(Event.Location + Direction * 150.f, 170.f);
+		Field->HitStop(0.14f);
+		Field->SlowDown(0.5f, 0.3f);
+		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s is executed"), *Event.EnemyId.ToString());
+	}
+	const bool bTearApart = Level >= 2 || Event.bBoss || bExecution || Event.KillingBlow.bCritical
 		|| Event.KillingBlow.Amount >= MaxHealth * RPGGore::OverkillFraction;
 	if (bTearApart && Enemy && Finish(Event, *Enemy, Direction))
 	{
@@ -159,7 +177,11 @@ void URPGGoreSubsystem::HandleKill(const FRPGEnemyKilledEvent& Event)
 
 bool URPGGoreSubsystem::Finish(const FRPGEnemyKilledEvent& Event, AActor& Enemy, const FVector& Direction)
 {
-	const ERPGBlowDeath Death = RPGGore::GetBlow(this).Death;
+	ERPGBlowDeath Death = RPGGore::GetBlow(this).Death;
+	if (Death == ERPGBlowDeath::None && Event.KillingBlow.bExecution)
+	{
+		Death = FMath::RandBool() ? ERPGBlowDeath::Head : ERPGBlowDeath::Halves;
+	}
 	// Bosses and those with a name over their health die in ways of their own.
 	const IRPGCampMember* Member = Cast<IRPGCampMember>(&Enemy);
 	if (Death == ERPGBlowDeath::None || Event.bBoss || !RPGGore::IsHuman(Event.EnemyId) || (Member && !Member->GetTitle().IsEmpty()))

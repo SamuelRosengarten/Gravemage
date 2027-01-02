@@ -10,6 +10,7 @@ Show is how a hero stands there in between: upright, with the weapon lowered, so
 """
 
 import hero_acting
+import hero_acting_two
 
 CLIPS = {"DonHat": (32, False), "DonRobe": (34, False), "DonRing": (36, False), "Heft": (32, False), "Show": (75, True)}
 SECONDS = {"DonHat": 0.95, "DonRobe": 1.05, "DonRing": 1.1, "Heft": 1.0, "Show": 2.5}
@@ -86,6 +87,8 @@ PLAYS = {
                            "show": show(hips=(0, 2.6, -4), hips_r=(3.5, 4, -10), body=(-5, 8, -2), head=(4, -11, 10), hand_r=(13, -27, 76), aim=(0.52, -0.16, -0.84), edge=(0, -0.3, 1), hand_l=(27, 19, 92), foot_l=(0, 3, 0, 0), foot_r=(9, -7, 0, 0), shield=(0, -38, -28))},
 }
 # The guardian wears his ring on the hand of the sword, because a shield hides the other one.
+
+PLAYS.update(hero_acting_two.plays(act, heft, show))
 
 
 def register(animations):

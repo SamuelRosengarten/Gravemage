@@ -51,7 +51,7 @@ namespace RPGWardrobe
 
 	// The view. In cm, for a body of 140 with a hat.
 	constexpr float Middle = 84.f;
-	constexpr float HalfHeight = 97.f;
+	constexpr float HalfHeight = 107.f;
 	constexpr float Pitch = -5.f;
 	/** Whatever is further in front of the body than this is cut away by the near plane. Blades reach 85. */
 	constexpr float Margin = 105.f;
@@ -82,6 +82,10 @@ namespace RPGWardrobe
 			{ TEXT("Warrior"), FVector(0.5, 0.0, 136.5), 1.06f, -5.f, TEXT("fist_l"), FVector(15.7, -42.8, 62.0), 0.f },
 			{ TEXT("Guardian"), FVector(0.4, 0.0, 137.0), 1.12f, -4.f, TEXT("fist_r"), FVector(16.7, 39.8, 64.0), 0.f },
 			{ TEXT("Assassin"), FVector(0.6, 0.0, 133.0), 1.f, -5.f, TEXT("fist_l"), FVector(14.4, -32.0, 65.2), 0.f },
+			{ TEXT("Reaper"), FVector(1.0, 0.0, 135.5), 1.04f, -5.f, TEXT("fist_l"), FVector(15.5, -35.2, 61.1), 0.f },
+			{ TEXT("Summoner"), FVector(0.6, 0.0, 125.0), 0.96f, -5.f, TEXT("fist_l"), FVector(20.0, -30.7, 50.5), 42.f },
+			{ TEXT("Ranger"), FVector(0.4, 0.0, 133.0), 1.f, -5.f, TEXT("fist_l"), FVector(14.4, -33.5, 64.6), 0.f },
+			{ TEXT("Alchemist"), FVector(0.6, 0.0, 122.0), 1.08f, -5.f, TEXT("fist_l"), FVector(20.4, -36.2, 48.4), 42.f },
 		};
 		for (const FFit& Fit : Fits)
 		{

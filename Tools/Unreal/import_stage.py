@@ -65,6 +65,7 @@ WIND = {
     "plants": PLANT, "plants_glow": PLANT, "reeds": {**TREE, "Flutter": 7.0, "Lay": 12.0, "Yield": 40.0}, "fish_net": {"Flutter": 3.0, "Lay": 2.0, "Hang": 1.0}, "web": {"Flutter": 1.5, "Lay": 1.0, "Hang": 1.0},
     "banner_cloth": {"Flutter": 5.0, "Lay": 6.0, "Hang": 1.0},
     "woven_blood": TREE, "blood_thread": TREE,
+    "old_bark": TREE, "cap_skin": {"Bend": 4.0}, "leaf_mass": {**TREE, "Flutter": 3.5, "Lay": 3.0, "Yield": 0.0}, "undergrowth": PLANT,
 }
 # How wet a surface is. Damp: darkness and sheen in changing patches. Puddles: the share of level ground that is under water.
 # Follow: how closely the water keeps to the joints of the painting. Pool: the colour of the water. Patch: how much the ground shifts between cold and warm. Shade: how much its hollows darken.
@@ -81,7 +82,8 @@ WET = {
 # The painting of all the dead lies in Tools/Blender/baked
 DEAD = "TheDead"
 # Differs from the defaults of the masters
-EXTRA = {"decal_blood": {"Roughness": 0.13}, "glow_cap": {"Painted": 1.0}, "leaf_spray": {"Upward": 0.62, "Through": 1.1}, "pine_bough": {"Upward": 0.6, "Through": 1.0}}
+EXTRA = {"decal_blood": {"Roughness": 0.13}, "glow_cap": {"Painted": 1.0}, "leaf_spray": {"Upward": 0.62, "Through": 1.1}, "pine_bough": {"Upward": 0.6, "Through": 1.0},
+         "leaf_mass": {"Upward": 0.5, "Through": 1.0, "Calm": 0.0, "Roughness": 0.7}, "undergrowth": {"Upward": 0.7, "Through": 0.8, "Calm": 0.0, "Roughness": 0.75}}
 
 
 def import_textures(names=None):
@@ -416,7 +418,7 @@ float3 Tint = Tone < 1.0 ? lerp(ToneLow, float3(1.0, 1.0, 1.0), saturate(Tone)) 
 float Bright = max(dot(Paint, float3(0.3, 0.59, 0.11)), 0.004);
 // Pale grass and single bright blades are taken down the most. Nothing that grows is ever as light as a figure.
 float3 Quiet = Paint * ((0.040 + 0.068 * Bright / (Bright + 0.12)) / Bright);
-return Quiet * Grime * Color * Tint * (0.93 + 0.14 * Chance);
+return lerp(Paint, Quiet, Calm) * Grime * Color * Tint * (0.93 + 0.14 * Chance);
 """
 
 PLANT_TIP = """
@@ -427,16 +429,19 @@ return Loose * Loose;
 """
 
 
-def plant(t):
-    """Leaves, grass and flowers on cards. Light shines through them, the wind and the player move them."""
-    g = Graph("M_Plant", MATERIALS)
+def plant(t, name="M_Plant"):
+    """Leaves, grass and flowers on cards. Light shines through them, the wind and the player move them.
+
+    Calm is 1 where all that grows is one quiet surface. At 0 the painting keeps its own light and dark: for plants in clumps, and for crowns.
+    """
+    g = Graph(name, MATERIALS)
     for key, value in (("blend_mode", Blend.BLEND_MASKED), ("two_sided", True), ("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE), ("tangent_space_normal", False)):
         g.material.set_editor_property(key, value)
     picture = sampler(g, "D", t["T_leaf_spray_D"])
     vector = lambda name, value: g.node("VectorParameter", parameter_name=name, default_value=unreal.LinearColor(*value, 1.0))
     base = code_node(g, "PlantColor", PLANT_COLOR, {
         "Paint": (picture, "RGB"), "Grime": grime(g), "Color": g.color((0.72, 0.74, 0.78)), "Tone": g.node("PerInstanceCustomData", const_default_value=1.0, data_index=0),
-        "ToneLow": vector("ToneLow", (0.62, 0.7, 0.86)), "ToneHigh": vector("ToneHigh", (1.35, 1.12, 0.9)), "Chance": g.node("PerInstanceRandom"),
+        "ToneLow": vector("ToneLow", (0.62, 0.7, 0.86)), "ToneHigh": vector("ToneHigh", (1.35, 1.12, 0.9)), "Chance": g.node("PerInstanceRandom"), "Calm": g.scalar("Calm", 1.0),
     })
     tip = code_node(g, "Tip", PLANT_TIP, {"UV": g.node("TextureCoordinate"), "L": local(g), "Hang": g.scalar("Hang", 0.0), "ByHeight": g.scalar("ByHeight", 0.0)}, ONE)
     normal = code_node(g, "PlantNormal", PLANT_NORMAL, {"Face": g.node("VertexNormalWS"), "Sign": g.node("TwoSidedSign"), "Upward": g.scalar("Upward", 0.35)})
@@ -453,19 +458,94 @@ def plant(t):
     return g.material
 
 
+# What the corners carry is explained in Tools/Blender/clearing.py. Tools/Blender/clearing_view.py shows the same formulas in Blender.
+CLEARING_BLEND = """
+// Litter fills the hollows of the earth first, and moss lies on both: their heights decide, so that no edge is a soft circle.
+float3 Weight = pow(saturate(Corner.rgb), 2.2);
+float High = EarthM.b;
+float OverL = smoothstep(0.0, 0.12, Weight.r * 1.7 - 0.5 + (LitterM.b - 0.5) * 0.5 - (High - 0.5) * 0.6);
+High = lerp(High, LitterM.b, OverL);
+float OverS = smoothstep(0.0, 0.12, Weight.g * 1.7 - 0.5 + (MossM.b - 0.5) * 0.5 - (High - 0.5) * 0.6);
+High = lerp(High, MossM.b, OverS);
+// Alpha is 0.5 where it is dry, and runs up to 1 under water and down to 0 under blood.
+float Level = abs(Corner.a * 2.0 - 1.0);
+float Depth = Level * 1.5 - High * 1.35 - 0.1;
+return float4(OverL, OverS, Depth, Level);
+"""
+
+CLEARING_COLOR = """
+float3 Weight = pow(saturate(Corner.rgb), 2.2);
+float Blood = step(Corner.a, 0.499);
+float Pool = smoothstep(0.0, 0.05, Blend.z);
+float Damp = smoothstep(-0.34, 0.0, Blend.z) * step(0.03, Blend.w);
+float3 Paint = lerp(lerp(Earth, Litter, Blend.x), Moss, Blend.y);
+// From cold to warm in large patches, so that the eye finds no repeat.
+Paint *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.84, 0.88, 1.1), float3(1.16, 1.0, 0.84), smoothstep(0.25, 0.75, Large.b)), Patch);
+Paint *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.5, 0.5, 0.54), float3(0.62, 0.075, 0.07), Blood), Damp);
+float3 Liquid = lerp(Water, lerp(Thin, Thick, smoothstep(0.0, 0.4, Blend.z)), Blood);
+return lerp(Paint, Liquid, Pool) * Weight.b * Color;
+"""
+
+CLEARING_NORMAL = """
+float Pool = smoothstep(0.0, 0.05, Blend.z);
+float3 Slope = lerp(lerp(Earth, Litter, Blend.x), Moss, Blend.y);
+return normalize(float3(Slope.xy * Strength * (1.0 - Pool), lerp(Slope.z, 1.0, Pool)));
+"""
+
+# Damp ground stays above 0.4, so that only real water and blood pay for reflections
+CLEARING_SURFACE = """
+float Pool = smoothstep(0.0, 0.05, Blend.z);
+float Damp = smoothstep(-0.34, 0.0, Blend.z) * step(0.03, Blend.w);
+float3 Masks = lerp(lerp(Earth, Litter, Blend.x), Moss, Blend.y);
+return float2(lerp(lerp(Masks.g, min(Masks.g, 0.42), Damp * 0.7), 0.07, Pool), lerp(Masks.r, 1.0, Pool));
+"""
+
+
+def clearing_ground(t, layers, name="M_Clearing"):
+    """Earth, litter and moss blended by height, with water and blood in the hollows. Ten pictures, no noise of its own."""
+    g, two, four = Graph(name, MATERIALS), unreal.CustomMaterialOutputType.CMOT_FLOAT2, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+    kinds = {"D": unreal.MaterialSamplerType.SAMPLERTYPE_COLOR, "N": unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL, "M": unreal.MaterialSamplerType.SAMPLERTYPE_MASKS}
+    first, pictures = layers["Sizes"][0], {}
+    for layer, size in zip("ELS", layers["Sizes"]):
+        uv = g.node("TextureCoordinate", u_tiling=first / size, v_tiling=first / size)
+        for key, kind in kinds.items():
+            pictures[layer + key] = (g.node("TextureSampleParameter2D", {"UVs": uv}, parameter_name=layer + key, texture=t[f"T_{layers[layer]}_{key}"], sampler_type=kind), "RGB")
+    wide = g.node("TextureCoordinate", u_tiling=first / 1500.0, v_tiling=first / 1500.0)
+    large = (g.node("TextureSample", {"UVs": wide}, texture=t["T_weather_M"], sampler_type=kinds["M"]), "RGB")
+    corner = code_node(g, "Corner", "return float4(RGB, A);", {"RGB": g.node("VertexColor"), "A": (g.node("VertexColor"), "A")}, four)
+    blend = code_node(g, "ClearingBlend", CLEARING_BLEND, {"Corner": corner, "EarthM": pictures["EM"], "LitterM": pictures["LM"], "MossM": pictures["SM"]}, four)
+    vector = lambda key, value: g.node("VectorParameter", parameter_name=key, default_value=unreal.LinearColor(*value, 1.0))
+    color = code_node(g, "ClearingColor", CLEARING_COLOR, {
+        "Corner": corner, "Blend": blend, "Earth": pictures["ED"], "Litter": pictures["LD"], "Moss": pictures["SD"], "Large": large, "Patch": g.scalar("Patch", 0.55), "Color": g.color((1, 1, 1)),
+        "Water": vector("Water", (0.016, 0.024, 0.034)), "Thin": vector("BloodThin", (0.22, 0.008, 0.008)), "Thick": vector("BloodThick", (0.075, 0.002, 0.004))})
+    surface = code_node(g, "ClearingSurface", CLEARING_SURFACE, {"Blend": blend, "Earth": pictures["EM"], "Litter": pictures["LM"], "Moss": pictures["SM"]}, two)
+    g.finish({
+        Output.MP_BASE_COLOR: color,
+        Output.MP_ROUGHNESS: g.node("ComponentMask", {"": surface}, r=True, g=False, b=False, a=False),
+        Output.MP_AMBIENT_OCCLUSION: g.node("ComponentMask", {"": surface}, r=False, g=True, b=False, a=False),
+        Output.MP_SPECULAR: g.scalar("Specular", 0.35),
+        Output.MP_NORMAL: code_node(g, "ClearingNormal", CLEARING_NORMAL, {"Blend": blend, "Earth": pictures["EN"], "Litter": pictures["LN"], "Moss": pictures["SN"], "Strength": g.scalar("NormalStrength", 1.0)}),
+    })
+    return g.material
+
+
 RIVER_LOOK = """
 // Near is the way to the closest shore, stone or body. Small bowls and grooves of blood, which lie higher, have neither depth nor foam.
-float Open = saturate((-15.0 - P.z) * 0.2);
+// Level is how high it may lie: brooks run through land that has heights.
+float Open = saturate((Level - P.z) * 0.2);
 float Way = lerp(1000.0, max(Near, 0.0), Open);
 float Shallow = exp(-Way / 105.0);
 // Deep water is almost black, and towards the shore the bed shines through.
-float3 Body = One * (Two * 2.2 + 0.45) * lerp(Deep, Shore, Shallow);
+float3 Stuff = lerp(dot(One, float3(0.5, 0.3, 0.2)).xxx, One, Red);
+float3 Body = Stuff * (Two * 2.2 + 0.45) * lerp(Deep, Shore, Shallow);
+// Clear water has no clots in it: its own colour, and a little of what moves
+Body = lerp(lerp(Deep, Shore, Shallow) * (0.75 + 0.7 * Two.r * One.r), Body, Red);
 
 // Foam gathers in two lines that come and go, broken up into clots.
 float Wash = 0.5 + 0.5 * sin(Way * 0.12 + Time * 1.3 + Small.g * 6.0);
 float First = saturate(1.0 - Way / (20.0 + 30.0 * Small.g));
 float Second = saturate(1.0 - abs(Way - 62.0 - 16.0 * sin(Time * 0.45 + Large.g * 9.0)) / 9.0) * 0.8;
-float Froth = smoothstep(0.34, 0.5, max(First, Second * Wash) * (0.3 + 0.95 * Small.b)) * Open;
+float Froth = smoothstep(0.34, 0.5, max(First, Second * Wash) * (0.3 + 0.95 * Small.b)) * Open * Foaming;
 
 // Leaves, twigs and clots drift in rafts, and run aground.
 float Raft = ScumA * smoothstep(0.5, 0.62, Large.b + 0.4 * Shallow) * Open;
@@ -500,7 +580,7 @@ def river(t):
         return g.node("TextureSample", {"UVs": uv}, texture=t["T_weather_M"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
 
     color = lambda name, value: g.node("VectorParameter", parameter_name=name, default_value=unreal.LinearColor(*value, 1.0))
-    inputs = {"P": place, "Near": g.node("DistanceToNearestSurface"), "Time": clock, "One": (one, "RGB"), "Two": (two, "RGB"), "Scum": (scum, "RGB"), "ScumA": (scum, "A"),
+    inputs = {"Level": g.scalar("Level", -15.0), "Red": g.scalar("Red", 1.0), "Foaming": g.scalar("Foaming", 1.0), "P": place, "Near": g.node("DistanceToNearestSurface"), "Time": clock, "One": (one, "RGB"), "Two": (two, "RGB"), "Scum": (scum, "RGB"), "ScumA": (scum, "A"),
               "Large": (noise(1700.0, 14.0), "RGB"), "Small": (noise(260.0, 9.0), "RGB"),
               "Deep": color("Deep", (0.42, 0.38, 0.5)), "Shore": color("Shore", (1.9, 1.5, 1.3))}
     base = code_node(g, "RiverColor", RIVER_COLOR, {**inputs, "Foam": color("Foam", (0.34, 0.1, 0.1))})
@@ -592,13 +672,35 @@ def make_instances(masters, t):
     make_dead(made, masters["painted_wind"], t)
     instance(made, "decal_rune_circle", masters["decal"], {"D": t["T_decal_rune_circle_D"]}, {"Glow": 2.0})
     instance(made, "blood_water", masters["river"])
+    # Dark, clear and cold, so that it does not look like the river of blood
+    instance(made, "brook_water", masters["river"], None, {"Level": 1000000.0, "Red": 0.0, "Foaming": 0.1, "Glow": 0.03, "Mirror": 0.15, "Roughness": 0.05}, {"Deep": (0.008, 0.024, 0.032), "Shore": (0.03, 0.055, 0.05), "Foam": (0.16, 0.24, 0.27)})
     instance(made, "fx_flame", masters["flipbook"], {"D": t["T_fx_flame_D"]}, {"Glow": 3.2, "Rate": 15.0, "Core": 0.55})
     instance(made, "fx_smoke", masters["flipbook"], {"D": t["T_fx_smoke_D"]}, {"Glow": 0.5, "Rate": 5.0, "Opacity": 0.3, "Core": 0.0})
     unreal.log(f"Created {len(made)} material instances")
     return made
 
 
-def import_meshes(instances, kind, destination):
+def add_steps(mesh):
+    """Two simpler models for the distance: half the triangles on a third of the screen's height, a fifth of them on an eighth."""
+    # The subsystem does not exist when this runs as a commandlet, the older library always does, with types of its own.
+    editor, names = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem), ("StaticMeshReductionSettings", "StaticMeshReductionOptions")
+    if not editor:
+        editor = unreal.EditorStaticMeshLibrary
+        names = [next((n for n in (f"EditorScriptingMeshReduction{kind}", f"EditorScriptingMeshReduction{kind}_Deprecated", f"StaticMeshReduction{kind}") if hasattr(unreal, n)), "") for kind in ("Settings", "Options")]
+    steps = []
+    for share, size in ((1.0, 1.0), (0.5, 0.32), (0.2, 0.12)):
+        step = getattr(unreal, names[0])()
+        step.set_editor_property("percent_triangles", share)
+        step.set_editor_property("screen_size", size)
+        steps.append(step)
+    options = getattr(unreal, names[1])()
+    options.set_editor_property("auto_compute_lod_screen_size", False)
+    options.set_editor_property("reduction_settings", steps)
+    if editor.set_lods(mesh, options) != len(steps):
+        unreal.log_warning(f"{mesh.get_name()} got no steps for the distance")
+
+
+def import_meshes(instances, kind, destination, stepped=()):
     source = PROJECT / "Tools" / "Blender" / "out" / kind
     # The same importer as the other models
     previous = unreal.SystemLibrary.get_console_variable_int_value("Interchange.FeatureFlags.Import.FBX")
@@ -624,7 +726,11 @@ def import_meshes(instances, kind, destination):
             for index, slot in enumerate(mesh.get_editor_property("static_materials")):
                 surface = str(slot.get_editor_property("material_slot_name"))
                 # A model that was imported before keeps the slots of its old surfaces, although nothing uses them
+                if len(entry["materials"]) == 1:
+                    surface = entry["materials"][0]
                 mesh.set_material(index, instances.get(surface) or assets.load_asset(f"{MATERIALS}/MI_{surface}"))
+            if stepped and entry["name"].startswith(tuple(stepped)):
+                add_steps(mesh)
             assets.save_loaded_asset(mesh, False)
             count += 1
     finally:
@@ -633,6 +739,27 @@ def import_meshes(instances, kind, destination):
 
 
 MASTERS = {"painted": "M_Painted", "painted_wind": "M_PaintedWind", "wet": "M_PaintedWet", "cutout": "M_PaintedCutout", "plant": "M_Plant", "plain": "M_Plain", "plain_wind": "M_PlainWind"}
+
+
+def make_clearing(made, own):
+    """Grounds that blend by height and foliage that keeps its painting. Their masters are made here, because the courtyard has neither."""
+    grounds, foliage = own.get("ground", {}), own.get("foliage", {})
+    if grounds:
+        t = import_textures({layers[key] for layers in grounds.values() for key in "ELS"})
+        t["T_weather_M"] = assets.load_asset(f"{TEXTURES}/T_weather_M")
+        master = clearing_ground(t, next(iter(grounds.values())))
+        for name, layers in grounds.items():
+            instance(made, name, master, {layer + key: t[f"T_{layers[layer]}_{key}"] for layer in "ELS" for key in "DNM"})
+    if foliage:
+        t = import_textures(set(foliage))
+        for name in foliage:
+            # Thin leaves would vanish from the smaller pictures
+            t[f"T_{name}_D"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
+            t[f"T_{name}_D"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0.0, 0.0, 0.0, 0.3333))
+            assets.save_loaded_asset(t[f"T_{name}_D"], False)
+        master = plant({"T_leaf_spray_D": next(iter(t.values()))}, "M_Foliage")
+        for name, glow in foliage.items():
+            instance(made, name, master, {"D": t[f"T_{name}_D"]}, {"Glow": glow, **WIND.get(name, {}), **EXTRA.get(name, {})}, {"Color": (0.9, 0.9, 0.92)})
 
 
 def import_other_stage(stage):
@@ -649,6 +776,7 @@ def import_other_stage(stage):
         if not all(masters.values()):
             raise RuntimeError("Run import_stage.py for the courtyard first: its materials are missing")
         make_surfaces(instances, masters, import_textures({*groups[0], *groups[1]}), *groups)
+        make_clearing(instances, own)
         unreal.log(f"Created {len(instances)} material instances for {stage}")
     if "--materials-only" in sys.argv:
         return
@@ -669,7 +797,7 @@ def import_other_stage(stage):
         if not assets.does_asset_exist(path):
             raise RuntimeError(f"MI_{name} is missing. A surface that only {stage} has belongs into its MATERIALS")
         instances[name] = assets.load_asset(path)
-    import_meshes(instances, stage, f"/Game/Environment/{stage}")
+    import_meshes(instances, stage, f"/Game/Environment/{stage}", own.get("steps", ()))
 
 
 def main():

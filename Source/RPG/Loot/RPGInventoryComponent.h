@@ -4,25 +4,26 @@
 #include "Components/ActorComponent.h"
 #include "Core/RPGDataRows.h"
 #include "Core/RPGInterfaces.h"
+#include "Engine/TimerHandle.h"
 #include "Loot/RPGSaveGame.h"
 #include "RPGInventoryComponent.generated.h"
 
 class UInputAction;
-namespace RPGWandCraft
+namespace RPGMerge
 {
-	struct FHeirPlan;
+	struct FPlan;
 }
 
 DECLARE_MULTICAST_DELEGATE(FRPGOnInventoryChanged);
 DECLARE_MULTICAST_DELEGATE(FRPGOnEquipmentChanged);
 
 /**
- * The player's toolbar of wands, or whatever weapon the class uses (they are all called wands in here), bag, worn items, gold and potions. The only owner of gold.
+ * The player's toolbar of wands, or whatever weapon the class uses (they are all called wands in here), bag, worn items, gold and the two flasks. The only owner of gold.
  * Every wand in here is one of a kind: a crafted row in URPGDataSubsystem whose Id is the item id of its stack. A merged wand
  * names its two originals, which stay registered and are saved with it, so that they can be taken out again.
  */
 UCLASS(ClassGroup = (RPG))
-class RPG_API URPGInventoryComponent : public UActorComponent, public IRPGPlayerExtension, public IRPGWandSource
+class RPG_API URPGInventoryComponent : public UActorComponent, public IRPGPlayerExtension, public IRPGWandSource, public IRPGFlaskSource
 {
 	GENERATED_BODY()
 
@@ -32,7 +33,7 @@ public:
 	static constexpr int32 EquipmentSlotCount = 3;
 	/** What GetEquipmentIndex says about wands. Not a slot of GetEquipped. */
 	static constexpr int32 WandEquipmentIndex = EquipmentSlotCount;
-	static constexpr float PotionCooldown = 1.5f;
+
 
 	URPGInventoryComponent();
 
@@ -50,7 +51,7 @@ public:
 	 */
 	int32 AddItem(FName ItemId, int32 Count);
 
-	/** Default action of a bag slot: wears equipment, drinks potions, puts wands on a free key. Returns false when nothing happened. */
+	/** Default action of a bag slot: wears equipment, puts wands on a free key. Returns false when nothing happened. */
 	bool UseSlot(int32 SlotIndex);
 
 	/** Moves worn equipment to the bag. Fails when the bag is full. */
@@ -73,12 +74,28 @@ public:
 	/** Moves a wand from the toolbar to the bag. Fails when the bag is full. */
 	bool TakeOffBelt(int32 SlotIndex);
 	/**
-	 * Uses both wands up and makes the one that RPGWandCraft::Merge shows. It takes the place of the first. Returns its id.
-	 * Families with oaths forge an heir instead, by the plan if there is one. None in a fight, see docs/OATHS.md.
+	 * Uses both wands up and makes the one that RPGMerge::Make shows for this plan, or for the fused one that it suggests. It takes the place of
+	 * the first. Uses up the catalyst. Returns its id, or None in a fight and when it cannot be done.
 	 */
-	FName MergeWands(FName First, FName Second, const RPGWandCraft::FHeirPlan* Plan = nullptr);
-	/** Gives both originals of a merged wand back and removes it. Needs one free place. Heirs that have earned something stay. */
+	FName MergeWands(FName First, FName Second, const RPGMerge::FPlan* Plan = nullptr);
+	/**
+	 * Undoes a merge: both originals come back as they were, and the catalyst. The marrow that went into its ranks comes back, and what the merge
+	 * melted is taken back, so that nothing is ever there twice. Needs one free place, two with a catalyst.
+	 */
 	bool TakeApart(FName WandId);
+
+	// Ranks and marrow, docs/POWER.md
+
+	/** What melted weapons leave. */
+	int32 GetMarrow() const { return Marrow; }
+	void AddMarrow(int32 Amount);
+	/** 1 and one more for each boss whose seal the player has ever broken. */
+	int32 GetHighestRank() const;
+	/** Pays for the next rank. False without enough marrow, at the highest rank and in a fight. */
+	bool RaiseRank(FName WandId);
+	/** Turns a weapon that is not in the hand into marrow. */
+	bool MeltWand(FName WandId);
+	int32 CountItem(FName ItemId) const;
 
 	// The weapon in the hand
 
@@ -120,11 +137,20 @@ public:
 	/** NAME_None when nothing is worn. */
 	FName GetEquipped(int32 EquipmentIndex) const { return Equipped.IsValidIndex(EquipmentIndex) ? Equipped[EquipmentIndex] : NAME_None; }
 
-	void DrinkHealthPotion();
-	void DrinkManaPotion();
-	int32 CountPotions(bool bHealth) const;
-	/** 1 just after drinking, 0 when ready. */
+	// The flasks. Potions are gone: one that is still found fills a sip, and one in an old save is gold.
+
+	virtual FRPGFlaskView GetFlask(bool bHealth) const override;
+	/** On the keys that potions had. */
+	void DrinkHealthPotion() { Drink(true); }
+	void DrinkManaPotion() { Drink(false); }
+	/** Sips that are left. */
+	int32 CountPotions(bool bHealth) const { return GetFlaskOf(bHealth).Sips; }
+	/** 1 when a sip begins, 0 when it is down. */
 	float GetPotionCooldownFraction() const;
+	/** At a watchfire, and for whoever wakes up again. */
+	void FillFlasks();
+	/** What the player has found in chests makes the flasks larger. */
+	void SetFlaskFinds(int32 Chests);
 
 	/** The bag and the crafting window share the middle of the screen, so only one of them is open. */
 	void ToggleInventory();
@@ -159,6 +185,10 @@ private:
 	int32 AddWands(const FRPGItemRow& Row, int32 Count);
 	/** Registers a finished wand under its own id, or under a new one when it has none yet or is owned already. */
 	const FRPGItemRow* RegisterWand(const FRPGItemRow& Row) const;
+	/** The rank that a weapon has when it is found. */
+	int32 GetFoundRank(ERPGRarity Rarity) const;
+	/** Says once what loading has changed about the weapons of an older game, when there is somebody to read it. */
+	void TellOfRules();
 	/** Gives an old or damaged wand of a save a valid attack and valid parents. False when nothing can be done. */
 	bool RepairWand(FRPGItemRow& Wand) const;
 	/** Finds the item of a save, turning old staves into wands. Null when it has to be dropped. */
@@ -170,9 +200,21 @@ private:
 	/** Tells everyone. Progression saves after it, so that two used-up wands never come back. */
 	void BroadcastWandsChanged();
 	bool EquipSlot(int32 SlotIndex, const FRPGItemRow& Row);
-	bool DrinkSlot(int32 SlotIndex, const FRPGItemRow& Row);
-	void DrinkBest(bool bHealth);
-	/** What potions give, as a multiple of what is written on them. */
+	struct FFlask
+	{
+		int32 Sips = 0;
+		int32 Most = 0;
+		double RefusedAt = -1000.0;
+	};
+	const FFlask& GetFlaskOf(bool bHealth) const { return bHealth ? LifeFlask : PoolFlask; }
+	void Drink(bool bHealth);
+	/** Waits a moment when the hands are still busy. */
+	void TryDrink();
+	void Swallow();
+	void StopDrinking();
+	/** Returns how many of them went into the flask. */
+	int32 PourIn(const FRPGItemRow& Potion, int32 Count);
+	/** What a sip gives, as a multiple. */
 	float GetPotionPower() const;
 	void RemoveFromSlot(int32 SlotIndex, int32 Count);
 	void ApplyEquipmentStats(int32 EquipmentIndex);
@@ -194,7 +236,19 @@ private:
 
 	mutable TWeakObjectPtr<UActorComponent> ProgressSource;
 	int32 Gold = 0;
-	double PotionReadyTime = 0.0;
+	int32 Marrow = 0;
+	/** Paid for what the rules took from the weapons of an old save, until the player has been told. */
+	int32 Payback = 0;
+	FTimerHandle RulesTimer;
+	FFlask LifeFlask;
+	FFlask PoolFlask;
+	FTimerHandle DrinkTimer;
+	bool bDrinksLife = true;
+	double DrinkBegan = -1000.0;
+	double DrinkEnds = -1000.0;
+	double DrinkWantedUntil = -1000.0;
+	/** Towards the next sip, with the upgrade RedRefill. */
+	int32 KillsSinceSip = 0;
 	double NextFullMessageTime = 0.0;
 	bool bInventoryOpen = false;
 	bool bCraftingOpen = false;

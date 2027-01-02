@@ -5,6 +5,7 @@
 #include "Components/PointLightComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
@@ -241,7 +242,7 @@ int32 URPGEncounterComponent::CountAlive() const
 void URPGEncounterComponent::ReturnToGate(AActor& Attacker)
 {
 	const FVector From = Attacker.GetActorLocation();
-	const FVector To(ChooseGate(), Attacker.GetSimpleCollisionHalfHeight() + 2.0);
+	const FVector To = RPGTerrain::Stand(Attacker, ChooseGate());
 	UE_LOG(LogRPG, Warning, TEXT("Encounter: %s was lost at %s and comes in again at %s"), *Attacker.GetName(), *From.ToCompactString(), *To.ToCompactString());
 	if (!Attacker.TeleportTo(To, Attacker.GetActorRotation()))
 	{

@@ -11,8 +11,10 @@ struct FRPGBossMove;
 struct FRPGBossProfile;
 
 /**
- * Three-phase boss. Its moves come from a small table per boss id in the .cpp file; the row supplies element, colour and damage.
- * Loop: walk into position, telegraph a move, perform it step by step, leave an opening.
+ * Three-phase boss. Its special moves come from a small table per boss id in the .cpp file, the blows of its body from EnemyAttacks.json like those
+ * of everybody else; the row supplies element, colour and damage.
+ * Loop: walk into position, telegraph a move, perform it step by step, leave an opening. Every phase begins with a short scene in which nobody can be
+ * hurt, and with a move that changes the place.
  */
 UCLASS()
 class RPG_API ARPGBossCharacter : public ARPGEnemyCharacter
@@ -25,6 +27,8 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	/** Knows its special moves by the names of their patterns. */
+	virtual bool ForceAct(FName Name) override;
 
 protected:
 	virtual void OnFightStarted() override;
@@ -39,10 +43,26 @@ protected:
 	virtual void ReactToHit(const FRPGDamageInfo& Info, float Applied) override;
 	virtual bool TickRest(float DeltaSeconds) override;
 	virtual float GetDeathSeconds() const override;
+	virtual void OnActOver(float RecoverSeconds) override;
+	virtual int32 GetActPhase() const override { return Phase; }
 
 private:
 	/** Starts the next phase when health calls for it. Returns true if it did. */
 	bool UpdatePhase();
+	/** It rises, speaks, and throws the player off. */
+	void BeginScene();
+	void EndScene();
+	/** One of its blows or special moves. False when there is nothing to do now. With bOnlyAnswers only what the player has asked for. */
+	bool StartSomething(bool bOnlyAnswers);
+	bool TickForcedMoves();
+	void StartMove(int32 Index);
+	/** Its attacks are told by its body. The older bosses still mark the ground. */
+	bool IsTold() const { return Acts.Num() > 0; }
+	/** Takes the mark of a blow off the ground. */
+	void Hush(ARPGEnemyHazard* Hazard) const;
+	/** Patches of thorns or silk around the middle of the arena, which stay until the fight is over. */
+	void StepBeds();
+	void ClearBeds();
 	void SetFightActive(bool bActive);
 	/** Share of the health at which the current phase began. */
 	float GetPhaseStart() const;
@@ -147,6 +167,12 @@ private:
 	const FRPGBossMove* CurrentMove = nullptr;
 	/** Per entry of the profile's move list, on the enemy clock. */
 	TArray<float> MoveReadyAt;
+	/** Per entry: has opened this phase. */
+	TArray<bool> MoveOpened;
+	TArray<int32> ForcedMoves;
+	TArray<TWeakObjectPtr<AActor>> Beds;
+	bool bScene = false;
+	bool bGlowed = false;
 	int32 CurrentMoveIndex = INDEX_NONE;
 	int32 LastMoveIndex = INDEX_NONE;
 

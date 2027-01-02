@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "Core/RPGInterfaces.h"
 #include "Core/RPGTypes.h"
 #include "RPGStatsComponent.generated.h"
 
@@ -21,9 +22,12 @@ enum class ERPGResourceGain : uint8
 	Parry
 };
 
-/** Player stats (base value plus named additive modifiers), and the pool that attacks are paid from, which is mana, fury, resolve or energy by class. */
+/**
+ * Player stats (base value plus named additive modifiers), the pool that attacks are paid from, which is mana, fury, resolve or energy by class,
+ * and stamina, which every class has for its strikes, its rolls and its shield.
+ */
 UCLASS(ClassGroup = (RPG))
-class RPG_API URPGStatsComponent : public UActorComponent
+class RPG_API URPGStatsComponent : public UActorComponent, public IRPGBodySource
 {
 	GENERATED_BODY()
 
@@ -62,15 +66,56 @@ public:
 	float GetMana() const { return Mana; }
 	float GetMaxMana() const { return FMath::Max(1.f, GetStat(ERPGStat::MaxMana)); }
 
+	// Stamina
+
+	/** Also the posture, which is in the health component. */
+	virtual FRPGBodyView GetBodyView() const override;
+	float GetStamina() const { return Stamina; }
+	float GetMaxStamina() const;
+	float GetStaminaShare() const { return Stamina / GetMaxStamina(); }
+	bool IsExhausted() const { return bExhausted; }
+	/** Whoever has any may begin something, and then it may cost more than there is. Exhausted is who used up everything. */
+	bool CanSpendStamina(float Amount) const;
+	/** bPressed: the player asked for it just now, and is told when it is refused. Held buttons ask again every frame. */
+	bool TrySpendStamina(float Amount, bool bPressed);
+	/** What cannot be refused, such as a blow against the shield. False when there was not enough. */
+	bool DrainStamina(float Amount);
+	void RestoreStamina(float Amount);
+	void RefuseStamina();
+	/** It comes back slowly behind a raised shield. */
+	void SetGuarding(bool bInGuarding) { bGuarding = bInGuarding; }
+
+	// What the tree changes
+
+	void SetPerks(const TSet<ERPGPerk>& InPerks) { Perks = InPerks; }
+	bool HasPerk(ERPGPerk Perk) const { return Perks.Contains(Perk); }
+	/** Nearly dead, and it makes the player stronger. */
+	bool IsCornered() const;
+
+	/** At a fire, or awake again after death: stamina is back, and everything that is given once between two fires. */
+	void Rest();
+	FSimpleMulticastDelegate OnRested;
+
 	FRPGOnStatsChanged OnStatsChanged;
 	FRPGOnManaChanged OnManaChanged;
+	/** Something was refused for want of stamina. */
+	FSimpleMulticastDelegate OnStaminaRefused;
 
 private:
 	/** SpellPower is a damage multiplier, CritDamage a multiplier on critical hits, MoveSpeed cm/s, ManaRegen and HealthRegen per second. */
 	UPROPERTY(EditAnywhere, Category = "Stats")
 	TMap<ERPGStat, float> BaseStats;
 
+	void TickStamina(float DeltaTime);
+
 	TMap<FName, TMap<ERPGStat, float>> Modifiers;
+	TSet<ERPGPerk> Perks;
+	float Stamina = 100.f;
+	/** Seconds since stamina was last used. */
+	float Breath = 0.f;
+	bool bExhausted = false;
+	bool bGuarding = false;
+	double StaminaRefusedAt = -1000.0;
 	float Mana = 0.f;
 	ERPGResource Resource = ERPGResource::Mana;
 	/** Seconds since the pool was last paid from or filled by the fight. */

@@ -1,0 +1,127 @@
+# The deep merge as the player does it: every bond on the anvil and in a fight, a curse, a mixed heart, a catalyst, ranks, melting, taking apart.
+# The log must have "rpg.Forge: ..." after each, with harm of the best head never above 1.15 and 1.35, "link 2 of 2", "the graft wakes" and
+# "the graft strikes". What is made and taken apart again must leave as much marrow as before.
+0 fresh
+0.5 rpg.Class Mage
+1 rpg.Zone Courtyard
+3.5 rpg.God
+4.0 rpg.Forge open
+4.2 rpg.Forge say
+# Chosen: fused, with both parents beside it
+5.0 rpg.GiveWand WandCandle
+5.1 rpg.GiveWand StaffIcicle
+5.2 rpg.Part all
+5.3 rpg.Part HeartEmber
+5.4 rpg.Forge merge
+5.8 rpg.Forge pick 2
+6.8 shot showui filename="@OUT@/01-fused.png"
+6.9 rpg.Forge bond Chained
+7.7 shot showui filename="@OUT@/02-chained.png"
+7.8 rpg.Forge bond Grafted
+7.9 rpg.Forge graft Kill
+8.7 shot showui filename="@OUT@/03-grafted.png"
+8.8 rpg.Forge bond Twinned
+9.6 shot showui filename="@OUT@/04-twinned.png"
+# The fire, the rings, the quench
+9.7 rpg.Forge bond Chained
+9.8 rpg.Forge heat 1.9
+10.1 shot showui filename="@OUT@/05-heat.png"
+10.2 rpg.Forge strike hold
+10.5 shot showui filename="@OUT@/06-strike.png"
+10.8 rpg.Forge strike hold
+11.4 rpg.Forge strike hold
+12.0 shot showui filename="@OUT@/07-quench.png"
+12.1 rpg.Forge quench Oil
+12.3 rpg.Forge say
+13.2 shot showui filename="@OUT@/08-made.png"
+# Taken apart, and the marrow is what it was
+13.3 rpg.Forge merge
+13.4 rpg.Forge apart
+13.6 rpg.Forge say
+13.7 rpg.Forge close
+# A chain on a crowd: fire, frost, fire
+14.0 rpg.MergeWands WandCandle StaffIcicle 1
+14.1 rpg.TakeApart 1
+14.2 rpg.ResetWands
+14.3 rpg.Teleport 30 1300
+14.4 rpg.GiveWand WandCandle 1
+14.5 rpg.GiveWand StaffIcicle
+14.6 rpg.Forge open
+15.6 rpg.Forge merge
+15.9 rpg.Forge pick 2
+16.0 rpg.Forge bond Chained
+16.1 rpg.Forge strike
+16.6 rpg.Forge strike
+17.1 rpg.Forge strike
+17.3 rpg.Forge say
+17.4 rpg.Forge close
+17.8 rpg.Spawn Oathbroken 6 420
+18.6 Input.+key RightMouseButton 1
+19.0 shot showui filename="@OUT@/09-link-one.png"
+20.4 shot showui filename="@OUT@/10-link-two.png"
+24.0 Input.-key RightMouseButton
+24.2 rpg.Kill Enemies
+# A graft that wakes with the third blow
+24.4 rpg.ResetWands
+24.5 rpg.GiveWand WandCandle 1
+24.6 rpg.GiveWand StaffSpine
+24.7 rpg.Forge open
+25.7 rpg.Forge merge
+26.0 rpg.Forge pick 2
+26.1 rpg.Forge bond Grafted
+26.2 rpg.Forge strike
+26.7 rpg.Forge strike
+27.2 rpg.Forge strike
+27.4 rpg.Forge say
+27.5 rpg.Forge close
+27.7 rpg.Teleport 30 1300
+27.9 rpg.Spawn OathVeteran 3 300
+28.6 Input.+key LeftMouseButton 1
+30.6 Input.-key LeftMouseButton
+30.7 shot showui filename="@OUT@/11-graft-awake.png"
+30.8 Input.+key RightMouseButton 1
+31.0 Input.-key RightMouseButton
+31.2 shot showui filename="@OUT@/12-graft-strikes.png"
+32.0 rpg.Kill Enemies
+# Twins, with a catalyst and more than it bears: cursed
+32.2 rpg.ResetWands
+32.3 rpg.GiveItem SoulBroodmother 1
+32.4 rpg.GiveWand WandRedVow 1
+32.5 rpg.GiveWand WandCandle
+32.6 rpg.Forge open
+33.6 rpg.Forge merge
+33.9 rpg.Forge pick 2
+34.0 rpg.Forge bond Twinned
+34.1 rpg.Forge catalyst SoulBroodmother Double
+35.0 shot showui filename="@OUT@/13-cursed.png"
+35.1 rpg.Forge strike
+35.6 rpg.Forge strike
+36.1 rpg.Forge strike
+36.3 rpg.Forge say
+36.4 rpg.Forge close
+36.6 rpg.Teleport 30 1300
+36.8 rpg.Spawn Oathbroken 6 420
+37.5 Input.+key RightMouseButton 1
+37.9 shot showui filename="@OUT@/14-twins.png"
+38.4 Input.-key RightMouseButton
+39.0 rpg.Kill Enemies
+# Two hearts in one, in a merged weapon
+39.2 rpg.Part HeartEmberRime
+39.4 rpg.Forge say
+39.6 rpg.Teleport 30 1300
+39.8 rpg.Spawn Oathbroken 6 200
+40.4 Input.+key LeftMouseButton 1
+42.2 shot showui filename="@OUT@/15-scalding-heart.png"
+42.6 Input.-key LeftMouseButton
+43.0 rpg.Kill Enemies
+# A rank needs a broken seal, and then marrow
+43.2 rpg.Marrow 40
+43.4 rpg.Forge open
+44.4 rpg.Forge socket 0
+44.6 rpg.Forge rank
+45.2 shot showui filename="@OUT@/16-rank.png"
+45.3 rpg.GiveWand WandNail
+45.5 rpg.Forge melt 1
+45.7 rpg.Forge say
+46.0 rpg.Forge close
+46.5 quit

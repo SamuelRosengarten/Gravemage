@@ -19,10 +19,13 @@ import numpy as np
 
 import armoury
 import halves
+import weapons_two
 
 PIECE = 20.0
 # Set: class in the game, width of a piece on the head and on the grip
-SETS = {"GreatswordHalves": ("Warrior", 14.0, 7.0), "ShieldHalves": ("Guardian", 15.0, 6.5), "DaggerHalves": ("Assassin", 5.5, 3.2), "StaffHalves": ("Mage", 10.0, 6.0), "WandHalves": ("Mage", 10.0, 6.0)}
+SETS = {"GreatswordHalves": ("Warrior", 14.0, 7.0), "ShieldHalves": ("Guardian", 15.0, 6.5), "DaggerHalves": ("Assassin", 5.5, 3.2), "StaffHalves": ("Mage", 10.0, 6.0), "WandHalves": ("Mage", 10.0, 6.0), "ScytheHalves": ("Reaper", 11.0, 6.0), "BellHalves": ("Summoner", 10.0, 5.5),
+        "BowHalves": ("Ranger", 8.0, 4.5), "BossBowHalves": ("Ranger", 8.0, 4.5), "FlaskHalves": ("Alchemist", 9.0, 4.5), "BossFlaskHalves": ("Alchemist", 9.0, 4.5)}
+halves.AT.update(weapons_two.KINDS)
 # Shares of the length for the three blows
 HEAD, GRIP, BOARD = (0.20, 0.47, 0.74), (0.86, 0.45, 0.10), ((0.0, -0.52), (-0.46, 0.34), (0.46, 0.34))
 # Faces that no piece may cover, as circles (x, y, radius) on the half, and sockets set by hand as (x, y)

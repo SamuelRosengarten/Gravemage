@@ -179,7 +179,7 @@ def rest_pose(armature):
     bpy.context.view_layer.update()
 
 
-def export(path, items, animated=False):
+def export(path, items, animated=False, triangles=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
     for item in items:
@@ -199,6 +199,7 @@ def export(path, items, animated=False):
         use_space_transform=True,
         bake_space_transform=False,
         use_mesh_modifiers=False,
+        use_triangles=triangles,
         mesh_smooth_type="FACE",
         colors_type="SRGB",
         use_tspace=False,

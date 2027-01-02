@@ -2,6 +2,7 @@
 
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
@@ -340,7 +341,7 @@ void URPGPathEncounterComponent::MovePlayer(APawn& Player, const FVector2D& Poin
 	{
 		Movement->StopMovementImmediately();
 	}
-	const FVector Location(Point, Player.GetSimpleCollisionHalfHeight() + 2.0);
+	const FVector Location = RPGTerrain::Stand(Player, Point);
 	if (!Player.TeleportTo(Location, Player.GetActorRotation()))
 	{
 		Player.SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);

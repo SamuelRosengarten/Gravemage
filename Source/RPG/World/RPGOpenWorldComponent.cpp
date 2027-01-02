@@ -4,6 +4,7 @@
 #include "Async/ParallelFor.h"
 #include "Components/BoxComponent.h"
 #include "Core/RPGEventSubsystem.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
@@ -193,6 +194,8 @@ URPGOpenWorldComponent::URPGOpenWorldComponent()
 bool URPGOpenWorldComponent::Build(const TArray<FRPGPlaceRow>& Rows, TArray<TObjectPtr<USceneComponent>>& OutWalls)
 {
 	const double Begun = FPlatformTime::Seconds();
+	const URPGTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<URPGTerrainSubsystem>();
+	const bool bHeights = Terrain && Terrain->IsThere();
 	TArray<TSharedPtr<FRPGStageData>> Stages;
 	Stages.SetNum(Rows.Num());
 	ParallelFor(Rows.Num(), [&Rows, &Stages](int32 Index)
@@ -244,8 +247,10 @@ bool URPGOpenWorldComponent::Build(const TArray<FRPGPlaceRow>& Rows, TArray<TObj
 			}
 			const FBox2D Area = FBox2D(FRPGEncounterData::ToPoint(Blocker.Min), FRPGEncounterData::ToPoint(Blocker.Max)).ShiftBy(Place.Origin);
 			UBoxComponent* Box = NewObject<UBoxComponent>(GetOwner());
-			Box->SetBoxExtent(FVector(Area.GetExtent(), RPGOpenWorld::WallHeight * 0.5), false);
-			Box->SetRelativeLocation(FVector(Area.GetCenter(), RPGOpenWorld::WallHeight * 0.5 - 50.0));
+			// A long wall on a slope reaches down to its lower end.
+			const double Sunk = bHeights ? FMath::Min(400.0, 0.6 * FMath::Max(Area.GetSize().X, Area.GetSize().Y)) : 0.0;
+			Box->SetBoxExtent(FVector(Area.GetExtent(), (RPGOpenWorld::WallHeight + Sunk) * 0.5), false);
+			Box->SetRelativeLocation(FVector(Area.GetCenter(), RPGTerrain::GetZ(this, Area.GetCenter(), 0.0) + RPGOpenWorld::WallHeight * 0.5 - 50.0 - Sunk * 0.5));
 			Box->SetMobility(EComponentMobility::Movable);
 			Box->SetCollisionObjectType(ECC_WorldStatic);
 			Box->SetCollisionResponseToAllChannels(ECR_Block);
@@ -632,7 +637,179 @@ void URPGOpenWorldComponent::Publish() const
 
 // --- Roads -----------------------------------------------------------------------------------------------------------
 
+bool FRPGReach::IsWide(const FVector2D& Point) const
+{
+	return Has(Point) && Has(Point + FVector2D(Cell, 0.0)) && Has(Point - FVector2D(Cell, 0.0)) && Has(Point + FVector2D(0.0, Cell)) && Has(Point - FVector2D(0.0, Cell));
+}
+
+bool FRPGReach::IsClear(const FVector2D& From, const FVector2D& To) const
+{
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt32(FVector2D::Distance(From, To) / (Cell * 0.5)));
+	for (int32 Index = 1; Index < Steps; ++Index)
+	{
+		if (!IsWide(FMath::Lerp(From, To, static_cast<double>(Index) / Steps)))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+FVector2D FRPGReach::Snap(const FVector2D& Point, double Within) const
+{
+	if (Has(Point))
+	{
+		return Point;
+	}
+	FVector2D Best = Point;
+	double BestDistance = TNumericLimits<double>::Max();
+	const int32 Most = FMath::CeilToInt32(Within / Cell);
+	for (int32 X = -Most; X <= Most; ++X)
+	{
+		for (int32 Y = -Most; Y <= Most; ++Y)
+		{
+			const FVector2D Near = Point + FVector2D(X, Y) * Cell;
+			const double Distance = FVector2D::DistSquared(Near, Point);
+			if (Distance < BestDistance && Has(Near))
+			{
+				Best = Near;
+				BestDistance = Distance;
+			}
+		}
+	}
+	return Best;
+}
+
+bool FRPGReach::AddWay(const FVector2D& From, const FVector2D& To, double Room, TArray<FVector2D>& Out) const
+{
+	const FIntPoint A = ToCell(From);
+	const FIntPoint B = ToCell(To);
+	const int32 More = FMath::CeilToInt32(Room / Cell);
+	const FIntPoint First(FMath::Max(0, FMath::Min(A.X, B.X) - More), FMath::Max(0, FMath::Min(A.Y, B.Y) - More));
+	const FIntPoint Last(FMath::Min(Size.X - 1, FMath::Max(A.X, B.X) + More), FMath::Min(Size.Y - 1, FMath::Max(A.Y, B.Y) + More));
+	const FIntPoint Wide(Last.X - First.X + 1, Last.Y - First.Y + 1);
+	if (ToIndex(A) == INDEX_NONE || ToIndex(B) == INDEX_NONE)
+	{
+		return false;
+	}
+
+	struct FOpen
+	{
+		float Rank;
+		int32 Index;
+		bool operator<(const FOpen& Other) const { return Rank < Other.Rank; }
+	};
+	const auto ToLocal = [&First, &Wide](const FIntPoint& At) { return (At.Y - First.Y) * Wide.X + At.X - First.X; };
+	const auto IsFree = [this, &First, &Last](const FIntPoint& At)
+	{
+		return At.X >= First.X && At.Y >= First.Y && At.X <= Last.X && At.Y <= Last.Y && Seen[At.Y * Size.X + At.X];
+	};
+	TArray<float> Cost;
+	Cost.Init(TNumericLimits<float>::Max(), Wide.X * Wide.Y);
+	TArray<int32> Before;
+	Before.Init(INDEX_NONE, Wide.X * Wide.Y);
+	TArray<FOpen> Heap;
+	const int32 Goal = ToLocal(B);
+	Cost[ToLocal(A)] = 0.f;
+	Heap.HeapPush({ 0.f, ToLocal(A) });
+	while (Heap.Num() > 0)
+	{
+		FOpen Next;
+		Heap.HeapPop(Next, EAllowShrinking::No);
+		if (Next.Index == Goal)
+		{
+			break;
+		}
+		const FIntPoint Here(First.X + Next.Index % Wide.X, First.Y + Next.Index / Wide.X);
+		const float Paid = Cost[Next.Index];
+		if (Next.Rank > Paid + FVector2f(Here - B).Size() + 0.01f)
+		{
+			continue;
+		}
+		for (int32 X = -1; X <= 1; ++X)
+		{
+			for (int32 Y = -1; Y <= 1; ++Y)
+			{
+				const FIntPoint There = Here + FIntPoint(X, Y);
+				// Never across a corner
+				if ((X == 0 && Y == 0) || !IsFree(There) || !IsFree(Here + FIntPoint(X, 0)) || !IsFree(Here + FIntPoint(0, Y)))
+				{
+					continue;
+				}
+				const int32 Index = ToLocal(There);
+				// Through a gap between two rocks only when the way around is long
+				const bool bTight = !IsFree(There + FIntPoint(1, 0)) || !IsFree(There - FIntPoint(1, 0)) || !IsFree(There + FIntPoint(0, 1)) || !IsFree(There - FIntPoint(0, 1));
+				const float Price = Paid + (X != 0 && Y != 0 ? UE_SQRT_2 : 1.f) * (bTight ? 5.f : 1.f);
+				if (Price < Cost[Index])
+				{
+					Cost[Index] = Price;
+					Before[Index] = Next.Index;
+					Heap.HeapPush({ Price + FVector2f(There - B).Size(), Index });
+				}
+			}
+		}
+	}
+	if (Before[Goal] == INDEX_NONE)
+	{
+		return Goal == ToLocal(A);
+	}
+
+	// From the cells only the corners are kept
+	TArray<FVector2D> Cells;
+	for (int32 Index = Goal; Index != INDEX_NONE; Index = Before[Index])
+	{
+		Cells.Add(Low + (FVector2D(First.X + Index % Wide.X, First.Y + Index / Wide.X) + 0.5) * Cell);
+	}
+	Algo::Reverse(Cells);
+	Cells.Last() = To;
+	for (int32 Index = 0; Index < Cells.Num() - 1;)
+	{
+		int32 Far = Index + 1;
+		while (Far + 1 < Cells.Num() && IsClear(Cells[Index], Cells[Far + 1]))
+		{
+			++Far;
+		}
+		Out.Add(Cells[Far]);
+		Index = Far;
+	}
+	return true;
+}
+
 TArray<FVector2D> URPGOpenWorldComponent::FindRoad(const FVector2D& From, const FVector2D& To) const
+{
+	// Not from floor to floor: behind a wall there is floor as well, and the way around it would lead back to where it began
+	const FRPGReach* Reach = Places.Num() > 0 ? Places[0].Reach.Get() : nullptr;
+	if (!Reach)
+	{
+		return FindPassages(From, To);
+	}
+	const FVector2D First = Reach->Snap(From, 300.0);
+	const FVector2D Last = Reach->Snap(To, 400.0);
+	TArray<FVector2D> Road;
+	if (!Reach->IsClear(First, Last))
+	{
+		// Most ways are short. The whole land is only searched when nothing closer leads there.
+		for (const double Room : { 1500.0, 6000.0, 1.0e6 })
+		{
+			if (Reach->AddWay(First, Last, Room, Road))
+			{
+				break;
+			}
+			Road.Reset();
+		}
+	}
+	if (Road.IsEmpty())
+	{
+		Road.Add(Last);
+	}
+	if (Reach->IsClear(Last, To))
+	{
+		Road.Last() = To;
+	}
+	return Road;
+}
+
+TArray<FVector2D> URPGOpenWorldComponent::FindPassages(const FVector2D& From, const FVector2D& To) const
 {
 	TArray<FVector2D> Road;
 	if (Floors.IsEmpty())
@@ -705,7 +882,7 @@ double URPGOpenWorldComponent::GetRoadLength(const FVector2D& From, const FVecto
 {
 	double Length = 0.0;
 	FVector2D Last = From;
-	for (const FVector2D& Point : FindRoad(From, To))
+	for (const FVector2D& Point : FindPassages(From, To))
 	{
 		Length += FVector2D::Distance(Last, Point);
 		Last = Point;

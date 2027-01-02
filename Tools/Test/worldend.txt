@@ -11,11 +11,11 @@
 23 rpg.Teleport 12420 52420
 24.5 rpg.SkipToBoss
 29 rpg.Kill Enemies
-31 rpg.Teleport 16360 59400
+31 rpg.Teleport 36860 13900
 32.5 rpg.SkipToBoss
 37 rpg.Kill Enemies
-40 rpg.Teleport 22880 62120
-43 rpg.Teleport 24500 62120
+40 rpg.Teleport 32880 39120
+43 rpg.Teleport 34200 39120
 44 rpg.SkipToBoss
 49 shot showui filename="@OUT@/1-seraphine.png"
 50 rpg.Kill Enemies

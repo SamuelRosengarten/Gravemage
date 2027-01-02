@@ -116,14 +116,14 @@ def glyph(c):
 
 
 def logo():
-    """GRAVEMAGE for the title screen: a tall G that holds the word, violet fire in the cracks and fresh blood on the feet."""
+    """GRAVETOLL for the title screen: a tall G that holds the word, violet fire in the cracks and fresh blood on the feet."""
     w, h, base = 400, 122, 88  # base is the line the letters stand on
     a = Art(w, h)
     d = np.full(a.X.shape, 99.0)
     cracks = np.full(a.X.shape, 99.0)
     x, feet = 4.0, []
-    kerning = {"RA": -3, "AV": -7, "VE": -2, "MA": -3, "AG": -2}
-    word = "GRAVEMAGE"
+    kerning = {"RA": -3, "AV": -7, "VE": -2, "ET": 4, "TO": -4, "OL": -1}
+    word = "GRAVETOLL"
     for i, c in enumerate(word):
         k = 1.62 if i == 0 else 1.18
         top = base - (FOOT - TOP) * k + (15 if i == 0 else 0)

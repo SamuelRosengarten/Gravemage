@@ -9,7 +9,7 @@
     "Biome": "OpenWorld",
     "LevelMin": 1,
     "LevelMax": 12,
-    "MapArea": [-6500, -2700, 31750, 65300],
+    "MapArea": [-6300, -18000, 43200, 70000],
     "MapText": "Everything here runs downhill to the river, and the river runs uphill to the castle."
   },
   {

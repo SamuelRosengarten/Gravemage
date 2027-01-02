@@ -5,7 +5,9 @@
 #include "Core/RPGFocus.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
+#include "Crafting/RPGBond.h"
 #include "Crafting/RPGBurnComponent.h"
 #include "Enemies/RPGEnemyCharacter.h"
 #include "Enemies/RPGEnemyRopeComponent.h"
@@ -35,8 +37,14 @@ namespace RPGForgeTuning
 	constexpr double ReactWithin = 1.7;
 	constexpr int32 MostAnswers = 5;
 	/** For each part of the same kind after the first. */
-	constexpr float PowerPerRank = 0.35f;
-	constexpr float ObsessionPower = 3.f;
+	constexpr float PowerPerRank = 0.2f;
+	constexpr float ObsessionPower = 1.7f;
+	/** Pieces and reactions change what a blow does, not how hard it is: what is left of the harm that they do by themselves, beside the blow. */
+	constexpr float PieceHarm = 0.35f;
+	/** The same for the wounds that they leave, as a share of the blow over the whole time. */
+	constexpr float EmberBurn = 0.14f;
+	constexpr float SapPoison = 0.16f;
+	constexpr float MawBleed = 0.24f;
 	constexpr float AgainChance = 0.045f;
 	constexpr float GreatAgainChance = 0.25f;
 	/** That there is a heart in a chest. In the first one there always is. */
@@ -51,6 +59,10 @@ namespace RPGForgeTuning
 	constexpr float TrapArms = 0.25f;
 	constexpr float TrapLives = 12.f;
 	constexpr float TrapHold = 1.3f;
+
+	/** docs/POWER.md: all that heals with a blow gives no more than this in a second, and a little can be saved up. */
+	constexpr float HealPerSecond = 0.02f;
+	constexpr float MostThirst = 0.045f;
 
 	constexpr double LookInterval = 0.3;
 	constexpr double QuietSeconds = 4.0;
@@ -87,7 +99,7 @@ void ARPGDashTrap::Open(const FVector& Ground, const FRPGSpellCast& InBlow)
 	Blow = InBlow;
 	Age = 0.f;
 	Step = EStep::Open;
-	SetActorLocationAndRotation(Ground, FRotator(0.f, FMath::FRandRange(0.f, 360.f), 0.f));
+	SetActorLocationAndRotation(Ground, RPGTerrain::LayFlat(this, Ground, FMath::FRandRange(0.0, 360.0)));
 	SetActorHiddenInGame(false);
 	SetActorTickEnabled(true);
 	Body->PlayAction(TEXT("Cast"), 0.25f);
@@ -147,11 +159,14 @@ URPGForgeComponent::URPGForgeComponent()
 void URPGForgeComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	// Now, and not at the first merge.
+	RPGBond::Load();
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
 		DamageHandle = Events->OnDamageDealt.AddUObject(this, &URPGForgeComponent::HandleDamageDealt);
 		KillHandle = Events->OnEnemyKilled.AddUObject(this, &URPGForgeComponent::HandleEnemyKilled);
 		ChestHandle = Events->OnChestOpened.AddUObject(this, &URPGForgeComponent::HandleChestOpened);
+		CueHandle = Events->OnSoundCue.AddUObject(this, &URPGForgeComponent::HandleCue);
 	}
 }
 
@@ -162,6 +177,7 @@ void URPGForgeComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Events->OnDamageDealt.Remove(DamageHandle);
 		Events->OnEnemyKilled.Remove(KillHandle);
 		Events->OnChestOpened.Remove(ChestHandle);
+		Events->OnSoundCue.Remove(CueHandle);
 	}
 	for (ARPGDashTrap* Trap : Traps)
 	{
@@ -215,7 +231,7 @@ FRPGSpellCast URPGForgeComponent::MakeBlow(ERPGElement Element, const FLinearCol
 	FRPGSpellCast Spell;
 	Spell.Row.Shape = ERPGSpellShape::Slam;
 	Spell.Row.Element = Element;
-	Spell.Row.Damage = Damage;
+	Spell.Row.Damage = Damage * RPGForgeTuning::PieceHarm;
 	Spell.Row.Knockback = Knockback;
 	Spell.Row.Radius = 150.f;
 	Spell.Row.Color = Color * 4.f;
@@ -301,6 +317,137 @@ void URPGForgeComponent::LookForFight()
 	bFight = bAwake || Now() - LastBlood < QuietSeconds;
 }
 
+// --- Bonds -----------------------------------------------------------------------------------------------------------
+
+FName URPGForgeComponent::GetOwnAttack(const FRPGItemRow& Weapon) const
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const TArray<FName> Attacks = Data ? RPGBond::GetAttacks(*Data, Weapon.Wand) : TArray<FName>();
+	if (Attacks.Num() < 2)
+	{
+		return Weapon.Wand.SpellId;
+	}
+	if (Weapon.Wand.Bond == RPGBond::Grafted)
+	{
+		return Attacks[IsGraftAwake(Weapon) ? 1 : 0];
+	}
+	return Attacks[Bond.Weapon == Weapon.Id && Now() < Bond.TurnUntil ? Bond.Turn % Attacks.Num() : 0];
+}
+
+bool URPGForgeComponent::IsGraftAwake(const FRPGItemRow& Weapon) const
+{
+	return Bond.Weapon == Weapon.Id && Weapon.Wand.Bond == RPGBond::Grafted && Now() < Bond.AwakeUntil;
+}
+
+void URPGForgeComponent::NoteOwnAttack(const FRPGItemRow& Weapon)
+{
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	if (!Data)
+	{
+		return;
+	}
+	const TArray<FName> Attacks = RPGBond::GetAttacks(*Data, Weapon.Wand);
+	if (Weapon.Wand.Bond == RPGBond::Chained && Attacks.Num() > 1)
+	{
+		const int32 Turn = Bond.Weapon == Weapon.Id && Now() < Bond.TurnUntil ? Bond.Turn : 0;
+		const FRPGSpellRow* Attack = Data->FindSpell(Attacks[Turn % Attacks.Num()]);
+		Bond = FBondState();
+		Bond.Weapon = Weapon.Id;
+		Bond.Turn = (Turn + 1) % Attacks.Num();
+		// The pause counts from when it is ready again.
+		Bond.TurnUntil = Now() + RPGBond::Rule(TEXT("ChainPause")) + (Attack ? Attack->Cooldown * Weapon.Wand.Recharge : 0.f);
+		UE_LOG(LogRPG, Log, TEXT("Forge: link %d of %d"), Turn + 1, Attacks.Num());
+	}
+	else if (IsGraftAwake(Weapon) && Attacks.Num() > 1)
+	{
+		const FRPGSpellRow* Attack = Data->FindSpell(Attacks[1]);
+		Bond.AwakeUntil = -1000.0;
+		Bond.RestUntil = Now() + FMath::Max(RPGBond::Rule(TEXT("GraftRest")), Attack ? Attack->Cooldown * 0.7f : 0.f);
+		UE_LOG(LogRPG, Log, TEXT("Forge: the graft strikes"));
+	}
+	if (const FRPGCurseRow* Curse = RPGBond::FindCurse(Weapon.Wand.Curse))
+	{
+		Bleed(Curse->Blood * Weapon.Wand.CurseDepth);
+	}
+}
+
+void URPGForgeComponent::WakeGraft(FName How)
+{
+	const FRPGItemRow* Weapon = GetWeapon();
+	if (!Weapon || Weapon->Wand.Bond != RPGBond::Grafted || Weapon->Wand.Graft != How)
+	{
+		return;
+	}
+	if (Bond.Weapon != Weapon->Id)
+	{
+		Bond = FBondState();
+		Bond.Weapon = Weapon->Id;
+	}
+	if (Now() < Bond.RestUntil || IsGraftAwake(*Weapon))
+	{
+		return;
+	}
+	Bond.AwakeUntil = Now() + RPGBond::Rule(TEXT("GraftWake"));
+	URPGEventSubsystem::PlayCue(this, TEXT("GraftWakes"));
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+	const FRPGSpellRow* Attack = Data ? Data->FindSpell(GetOwnAttack(*Weapon)) : nullptr;
+	if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt() && Attack)
+	{
+		const FRPGFXLook Look(Attack->Element, Attack->Color);
+		RPGFX::Shockwave(*Field, GetGround(*GetOwner()), 130.f, Look, 0.35f);
+		RPGFX::Glitter(*Field, GetOwner()->GetActorLocation(), FVector(40.0, 40.0, 60.0), 10, Look, 0.6f);
+	}
+	UE_LOG(LogRPG, Log, TEXT("Forge: the graft wakes, %s"), *How.ToString());
+}
+
+void URPGForgeComponent::HandleCue(FName Cue)
+{
+	// The player says it with a sound, and nobody else has to know why this listens.
+	static const FName PerfectDodge(TEXT("PerfectDodge"));
+	if (Cue == PerfectDodge)
+	{
+		WakeGraft(RPGBond::Dodge);
+	}
+}
+
+void URPGForgeComponent::Bleed(float Share)
+{
+	URPGHealthComponent* Health = GetPlayer() ? GetPlayer()->GetHealth() : nullptr;
+	const float Most = Health ? Health->GetHealth() - 1.f : 0.f;
+	if (Share <= 0.f || Most <= 0.f)
+	{
+		return;
+	}
+	FRPGDamageInfo Wound;
+	// Armor does not help against one's own weapon.
+	Wound.Amount = FMath::Min(Most, Health->GetMaxHealth() * Share) * (100.f + FMath::Max(0.f, Health->Armor)) / 100.f;
+	Wound.Element = ERPGElement::Physical;
+	Wound.SourceTeam = ERPGTeam::Neutral;
+	Wound.SourceId = TEXT("Curse");
+	Wound.HitLocation = GetOwner()->GetActorLocation();
+	Wound.Instigator = GetOwner();
+	Health->ApplyDamage(Wound);
+}
+
+void URPGForgeComponent::Drink(float Share)
+{
+	using namespace RPGForgeTuning;
+	Thirst = FMath::Min(MostThirst, Thirst + HealPerSecond * static_cast<float>(FMath::Max(0.0, Now() - DrankAt)));
+	DrankAt = Now();
+	const float Given = FMath::Min(Share, Thirst);
+	if (Given > 0.f)
+	{
+		Thirst -= Given;
+		GetPlayer()->GetHealth()->Heal(GetPlayer()->GetHealth()->GetMaxHealth() * Given);
+	}
+}
+
+FVector URPGForgeComponent::GetGround(const AActor& Body) const
+{
+	const FVector At = Body.GetActorLocation();
+	return FVector(At.X, At.Y, RPGTerrain::GetZ(this, FVector2D(At), At.Z - Body.GetSimpleCollisionHalfHeight()));
+}
+
 // --- Parts of the player ---------------------------------------------------------------------------------------------
 
 void URPGForgeComponent::CollectParts(FName EnemyId, bool bAgain)
@@ -343,7 +490,7 @@ void URPGForgeComponent::HandleChestOpened(FName LootTableId, const FVector& Loc
 	bool bHasOne = false;
 	for (const FName& Id : Data->GetTrophyIds())
 	{
-		if (Data->FindTrophy(Id)->Slot == ERPGPartSlot::Heart)
+		if (const FRPGTrophyRow* Part = Data->FindTrophy(Id); Part->Slot == ERPGPartSlot::Heart && !Part->IsMixed())
 		{
 			const bool bHas = Inventory->GetPartRank(Id) > 0;
 			bHasOne |= bHas;
@@ -392,7 +539,7 @@ void URPGForgeComponent::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo&
 	const FRPGWandProps& Props = Weapon->Wand;
 	const FVector Me = GetOwner()->GetActorLocation();
 	const FVector There = Victim->GetActorLocation();
-	FHit Hit{ *Victim, Info, Applied, 1.f, Me, There, FVector(There.X, There.Y, 0.0), (There - Me).GetSafeNormal2D(), Blow.Hits == 1 };
+	FHit Hit{ *Victim, Info, Applied, 1.f, Me, There, GetGround(*Victim), (There - Me).GetSafeNormal2D(), Blow.Hits == 1 };
 
 	TGuardValue<bool> Guard(bAnswering, true);
 	if (const FRPGTrophyRow* Heart = RPGForge::FindHeart(*Data, Props); Heart && Blow.Hits <= MostAnswers)
@@ -402,6 +549,10 @@ void URPGForgeComponent::HandleDamageDealt(AActor* Victim, const FRPGDamageInfo&
 	if (Blow.Index == 0)
 	{
 		return;
+	}
+	if (Blow.Index == RPGForge::Blows && Hit.bFirst)
+	{
+		WakeGraft(RPGBond::ThirdBlow);
 	}
 	if (const FRPGTrophyRow* Grip = RPGForge::FindGrip(*Data, Props))
 	{
@@ -443,20 +594,184 @@ void URPGForgeComponent::AnswerGrip(const FRPGTrophyRow& Grip, const FHit& Hit)
 	}
 	if (Grip.Kill > 1.f && Blow.bFirstAfterKill)
 	{
-		RPGSpellCombat::Hit(MakeBlow(Grip, Hit.Applied * (Grip.Kill - 1.f)), &Hit.Victim, RPGSpellCombat::HitPoint(Hit.Me, Hit.Victim), FVector::ZeroVector);
+		RPGSpellCombat::Hit(MakeBlow(Grip, Hit.Applied * (Grip.Kill - 1.f) / RPGForgeTuning::PieceHarm), &Hit.Victim, RPGSpellCombat::HitPoint(Hit.Me, Hit.Victim), FVector::ZeroVector);
+	}
+}
+
+void URPGForgeComponent::PullTogether(const FVector& Middle, float Reach, const AActor* Ignored)
+{
+	for (const TWeakObjectPtr<AActor>& Near : RPGSpellCombat::FindTargets(GetWorld(), Middle, Reach))
+	{
+		ACharacter* Body = Cast<ACharacter>(Near.Get());
+		if (Body && Body != Ignored && !RPGSpellCombat::IsHeavy(Body))
+		{
+			const FVector Way = Middle - Body->GetActorLocation();
+			Body->LaunchCharacter(Way.GetSafeNormal2D() * FMath::Min(1300.0, Way.Size2D() * 3.6) + FVector(0.0, 0.0, 130.0), true, true);
+		}
+	}
+}
+
+void URPGForgeComponent::AnswerMixed(const FRPGTrophyRow& Heart, const FHit& Hit)
+{
+	using namespace RPGForgeTuning;
+
+	AActor* const Victim = &Hit.Victim;
+	HeartBlows += Hit.bFirst ? 1 : 0;
+	if (Heart.Every <= 0 || HeartBlows % Heart.Every != 0)
+	{
+		return;
+	}
+	ARPGFXField* Field = ARPGFXField::Get(this);
+	Field = Field && Field->HasArt() ? Field : nullptr;
+	// The shares in the file are what arrives.
+	const FRPGSpellCast Harm = MakeBlow(Heart, Hit.Applied * Heart.Share / PieceHarm);
+	const FString Effect = Heart.Effect.ToString();
+	if (Effect == TEXT("Burst"))
+	{
+		if (Hit.bFirst)
+		{
+			RPGSpellCombat::HitArea(Harm, GetWorld(), Hit.There, Heart.Around, Hit.Way);
+			RPGSpellCombat::ShowBlast(Harm, GetWorld(), Hit.There, Heart.Around, 1.1f);
+		}
+	}
+	else if (Effect == TEXT("Wound"))
+	{
+		URPGBurnComponent::Apply(Victim, Hit.Info, Heart.Element, Hit.Applied * Heart.Share);
+		if (Heart.MadeOf.Contains(FName(TEXT("HeartRime"))))
+		{
+			URPGFrostSlowComponent::Apply(Victim, 1.2f, Heart.Color);
+		}
+	}
+	else if (Effect == TEXT("Hold"))
+	{
+		if (!RPGSpellCombat::IsHeavy(Victim))
+		{
+			URPGFrostSlowComponent::Freeze(Victim, Heart.Seconds, Heart.Color);
+		}
+		else
+		{
+			URPGFrostSlowComponent::Apply(Victim, 1.5f, Heart.Color);
+		}
+	}
+	else if (Effect == TEXT("Jump"))
+	{
+		TArray<const AActor*> Known = { Victim, GetOwner() };
+		FVector From = Hit.There;
+		for (int32 Jump = 0; Hit.bFirst && Jump < 2; ++Jump)
+		{
+			AActor* Other = RPGSpellCombat::FindNearest(GetWorld(), From, Heart.Around, Known);
+			if (!Other)
+			{
+				break;
+			}
+			Known.Add(Other);
+			const FVector At = Other->GetActorLocation();
+			if (Field)
+			{
+				RPGFX::Beam(*Field, From, At, Harm.Look, 24.f, 0.22f);
+			}
+			RPGSpellCombat::Hit(Harm, Other, RPGSpellCombat::HitPoint(From, *Other), FVector::ZeroVector);
+			From = At;
+		}
+	}
+	else if (Effect == TEXT("Pull"))
+	{
+		if (Hit.bFirst)
+		{
+			PullTogether(Hit.There, Heart.Around, Victim);
+			RPGSpellCombat::HitArea(Harm, GetWorld(), Hit.There, Heart.Around * 0.5f, Hit.Way, nullptr, 1.f, 0.f);
+			if (Field)
+			{
+				RPGFX::Shockwave(*Field, Hit.Ground, Heart.Around * 0.7f, Harm.Look, 0.35f);
+			}
+		}
+		if (Heart.MadeOf.Contains(FName(TEXT("HeartRime"))))
+		{
+			URPGFrostSlowComponent::Apply(Victim, 1.6f, Heart.Color);
+		}
+	}
+	else if (Effect == TEXT("Echo"))
+	{
+		const bool bCold = Heart.Element == ERPGElement::Frost;
+		After(Heart.Seconds, [this, Target = TWeakObjectPtr<AActor>(Victim), Harm, bCold]()
+		{
+			if (RPGSpellCombat::IsTarget(Target.Get()))
+			{
+				if (bCold)
+				{
+					URPGFrostSlowComponent::Apply(Target.Get(), 1.2f, Harm.Row.Color / 4.f);
+				}
+				RPGSpellCombat::Hit(Harm, Target.Get(), Target->GetActorLocation(), FVector::ZeroVector);
+			}
+		});
+	}
+	else if (Effect == TEXT("Pool"))
+	{
+		if (Hit.bFirst)
+		{
+			AddZone(Heart, Hit.Ground, Heart.Around, Heart.Seconds, Hit.Applied * Heart.Share / PieceHarm);
+		}
+	}
+	else if (Effect == TEXT("Ward"))
+	{
+		if (Hit.bFirst)
+		{
+			AddWard(Heart.Share);
+		}
+	}
+	else if (Effect == TEXT("Cower"))
+	{
+		if (ARPGEnemyCharacter* Enemy = Cast<ARPGEnemyCharacter>(Victim))
+		{
+			Enemy->Kneel(Heart.Seconds);
+		}
+	}
+	UE_CLOG(Hit.bFirst, LogRPG, Log, TEXT("Forge: heart, %s"), *Heart.Id.ToString());
+}
+
+void URPGForgeComponent::AnswerMixedKill(const FRPGTrophyRow& Heart, const FRPGEnemyKilledEvent& Event)
+{
+	using namespace RPGForgeTuning;
+	if (Heart.Every > 0)
+	{
+		return;
+	}
+	const FString Effect = Heart.Effect.ToString();
+	if (Effect == TEXT("Drink"))
+	{
+		Drink(Heart.Share);
+	}
+	else if (Effect == TEXT("Ward"))
+	{
+		AddWard(Heart.Share);
+	}
+	else if (Effect == TEXT("Burst") && Event.KillingBlow.SourceId != Source && RPGSpellCombat::SpendBudget(GetWorld(), 1.f))
+	{
+		// One pyre does not light the next.
+		const float Harm = FMath::Min(Event.KillingBlow.Amount, 400.f) * Heart.Share / PieceHarm;
+		After(0.25f, [this, There = Event.Location, Around = Heart.Around, Burst = MakeBlow(Heart, Harm, 320.f)]()
+		{
+			RPGSpellCombat::HitArea(Burst, GetWorld(), There, Around, FVector::ForwardVector);
+			RPGSpellCombat::ShowBlast(Burst, GetWorld(), There, Around, 1.f);
+		});
 	}
 }
 
 void URPGForgeComponent::AnswerHeart(const FRPGTrophyRow& Heart, const FHit& Hit)
 {
+	if (Heart.IsMixed())
+	{
+		AnswerMixed(Heart, Hit);
+		return;
+	}
 	AActor* Victim = &Hit.Victim;
 	switch (Heart.Element)
 	{
 	case ERPGElement::Fire:
-		URPGBurnComponent::Apply(Victim, Hit.Info, ERPGElement::Fire, Hit.Applied * 0.35f);
+		URPGBurnComponent::Apply(Victim, Hit.Info, ERPGElement::Fire, Hit.Applied * RPGForgeTuning::EmberBurn);
 		break;
 	case ERPGElement::Nature:
-		URPGBurnComponent::Apply(Victim, Hit.Info, ERPGElement::Nature, Hit.Applied * 0.4f);
+		URPGBurnComponent::Apply(Victim, Hit.Info, ERPGElement::Nature, Hit.Applied * RPGForgeTuning::SapPoison);
 		break;
 	case ERPGElement::Frost:
 		URPGFrostSlowComponent::Apply(Victim, 1.8f, Heart.Color);
@@ -568,21 +883,13 @@ void URPGForgeComponent::AnswerPiece(const FRPGTrophyRow& Piece, const FHit& Hit
 	}
 	else if (Id == TEXT("Maw"))
 	{
-		URPGBurnComponent::Apply(Victim, Hit.Info, ERPGElement::Physical, Hit.Applied * 0.65f * Hit.Power);
+		URPGBurnComponent::Apply(Victim, Hit.Info, ERPGElement::Physical, Hit.Applied * MawBleed * Hit.Power);
 	}
 	else if (Id == TEXT("Eel"))
 	{
 		if (Hit.bFirst)
 		{
-			for (const TWeakObjectPtr<AActor>& Near : RPGSpellCombat::FindTargets(World, Hit.There, 430.f * FMath::Sqrt(Hit.Power)))
-			{
-				ACharacter* Body = Cast<ACharacter>(Near.Get());
-				if (Body && Body != Victim && !RPGSpellCombat::IsHeavy(Body))
-				{
-					const FVector Way = Hit.There - Body->GetActorLocation();
-					Body->LaunchCharacter(Way.GetSafeNormal2D() * FMath::Min(1300.0, Way.Size2D() * 3.6) + FVector(0.0, 0.0, 130.0), true, true);
-				}
-			}
+			PullTogether(Hit.There, 430.f * FMath::Sqrt(Hit.Power), Victim);
 			if (Field)
 			{
 				RPGFX::Shockwave(*Field, Hit.Ground, 300.f, MakeBlow(Piece, 0.f).Look, 0.35f);
@@ -669,8 +976,9 @@ void URPGForgeComponent::AnswerPiece(const FRPGTrophyRow& Piece, const FHit& Hit
 			URPGEventSubsystem::PlayCue(this, TEXT("BellringerToll"));
 			if (Field)
 			{
-				RPGFX::Shockwave(*Field, FVector(Hit.Me.X, Hit.Me.Y, 0.0), Radius, Toll.Look, 0.45f);
-				RPGFX::Shockwave(*Field, FVector(Hit.Me.X, Hit.Me.Y, 0.0), Radius * 0.7f, Toll.Look, 0.45f, 0.1f);
+				const FVector Foot = GetGround(*GetOwner());
+				RPGFX::Shockwave(*Field, Foot, Radius, Toll.Look, 0.45f);
+				RPGFX::Shockwave(*Field, Foot, Radius * 0.7f, Toll.Look, 0.45f, 0.1f);
 				Field->Shake(0.5f);
 			}
 		}
@@ -851,8 +1159,7 @@ void URPGForgeComponent::React(FName Reaction, const FHit& Hit)
 		if (bBefore)
 		{
 			bHappens = true;
-			URPGHealthComponent* Health = GetPlayer()->GetHealth();
-			Health->Heal(Health->GetMaxHealth() * 0.022f);
+			Drink(0.022f);
 			if (Field)
 			{
 				RPGFX::Beam(*Field, Hit.There, Hit.Me, MakeBlow(ERPGElement::Physical, FLinearColor(1.f, 0.05f, 0.1f), 0.f).Look, 16.f, 0.35f);
@@ -1013,8 +1320,7 @@ void URPGForgeComponent::LayTrap(const FRPGTrophyRow& Piece, float Damage)
 		}
 		Oldest = !Oldest || Trap->GetAge() > Oldest->GetAge() ? Trap : Oldest;
 	}
-	const FVector Me = GetOwner()->GetActorLocation();
-	Oldest->Open(FVector(Me.X, Me.Y, 0.0), MakeBlow(Piece, Damage));
+	Oldest->Open(GetGround(*GetOwner()), MakeBlow(Piece, Damage));
 }
 
 // --- Kills -----------------------------------------------------------------------------------------------------------
@@ -1030,11 +1336,22 @@ void URPGForgeComponent::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 		return;
 	}
 	bKilled = true;
-	if (const FRPGTrophyRow* Heart = RPGForge::FindHeart(*Data, Weapon->Wand); Heart && Heart->Element == ERPGElement::Physical)
+	if (const FRPGTrophyRow* Heart = RPGForge::FindHeart(*Data, Weapon->Wand))
 	{
-		URPGHealthComponent* Health = GetPlayer()->GetHealth();
-		Health->Heal(Health->GetMaxHealth() * 0.018f);
+		if (Heart->IsMixed())
+		{
+			AnswerMixedKill(*Heart, Event);
+		}
+		else if (Heart->Element == ERPGElement::Physical)
+		{
+			Drink(0.018f);
+		}
 	}
+	if (const FRPGCurseRow* Curse = RPGBond::FindCurse(Weapon->Wand.Curse))
+	{
+		Bleed(Curse->KillBlood * Weapon->Wand.CurseDepth);
+	}
+	WakeGraft(RPGBond::Kill);
 	// What a piece has killed counts for the blow that it sits in.
 	const int32 Index = Event.KillingBlow.Blow > 0 ? Event.KillingBlow.Blow : Event.KillingBlow.SourceId == Source ? Blow.Index : 0;
 	if (const FRPGTrophyRow* Piece = RPGForge::FindPiece(*Data, Weapon->Wand, Index))
@@ -1088,7 +1405,7 @@ void URPGForgeComponent::AnswerKill(const FRPGTrophyRow& Piece, const FRPGEnemyK
 		}
 		if (Health->GetHealthFraction() < 0.995f)
 		{
-			Health->Heal(Health->GetMaxHealth() * 0.045f * Power);
+			Drink(0.045f * Power);
 		}
 		else
 		{

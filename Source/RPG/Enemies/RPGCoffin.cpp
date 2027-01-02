@@ -3,6 +3,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGFocus.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "FX/RPGFXEffects.h"
 #include "FX/RPGFXField.h"
@@ -246,20 +247,20 @@ void ARPGCoffin::Tick(float DeltaSeconds)
 		Turn.Yaw = FMath::FixedTurn(static_cast<float>(Turn.Yaw), static_cast<float>(Way.Rotation().Yaw), 45.f * DeltaSeconds * CVarHurry.GetValueOnGameThread());
 		Turn.Roll = 3.2 * FMath::Sin(Age * 2.9) + 2.5 * (Bearers.Num() - CountLiving());
 		Turn.Pitch = 2.0 * FMath::Sin(Age * 2.1 + 1.0);
-		Point.Z = Height + 3.0 * FMath::Sin(Age * 5.8);
+		Point.Z = RPGTerrain::GetZ(this, FVector2D(Point), Point.Z) + Height + 3.0 * FMath::Sin(Age * 5.8);
 		break;
 	}
 
 	case EStep::Falls:
 		FallSpeed += Gravity * DeltaSeconds;
 		Height = FMath::Max(0.f, Height - FallSpeed * DeltaSeconds);
-		Point.Z = Height;
+		Point.Z = RPGTerrain::GetZ(this, FVector2D(Point), 0.0) + Height;
 		Turn.Roll = 9.0 * Height / Shoulder;
 		if (Height <= 0.f)
 		{
 			if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt())
 			{
-				RPGFX::Slam(*Field, FVector(Point.X, Point.Y, 0.0), 130.f, ERPGElement::Physical);
+				RPGFX::Slam(*Field, RPGTerrain::Drop(this, Point), 130.f, ERPGElement::Physical);
 				Field->Shake(0.4f);
 			}
 			SetStep(EStep::Lies);
@@ -283,7 +284,7 @@ void ARPGCoffin::Tick(float DeltaSeconds)
 		break;
 
 	case EStep::Buried:
-		Point.Z = FMath::Lerp(static_cast<double>(Height), -60.0, FMath::Min(1.0, StepTime / 1.8));
+		Point.Z = RPGTerrain::GetZ(this, FVector2D(Point), 0.0) + FMath::Lerp(static_cast<double>(Height), -60.0, FMath::Min(1.0, StepTime / 1.8));
 		break;
 
 	default:

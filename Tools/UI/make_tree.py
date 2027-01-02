@@ -1,10 +1,9 @@
-"""Draws the pictures of the upgrade tree and of the choice of a class, and then both screens as they will look.
+"""Draws the pictures of the upgrade tree and of the choice of a class.
 
-    python Tools/UI/make_tree.py            pictures and mock-ups
-    python Tools/UI/make_tree.py --sizes    also both screens at 1600x900 and 1280x720, into the folder given next
+    python Tools/UI/make_tree.py
 
-Writes Content/UI/tree_atlas.png and class_emblems.png, which UI/Tree/RPGTreeArt.cpp loads at run time, then
-Tools/UI/preview/tree.png, tree_zoom.png and classes.png (tree_mockup.py). Both pictures are grids of square cells.
+Writes Content/UI/tree_atlas_x4.png and class_emblems_x4.png, which UI/Tree/RPGTreeArt.cpp loads at run time. Both are grids of square
+cells with FINE pixels for each unit.
 """
 
 import sys
@@ -14,7 +13,9 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fine  # noqa: E402  before pixel.Art is used
 import pixel as px  # noqa: E402
+from forge import Piece, blur, grid_of, smooth, still  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "Content" / "UI"
@@ -30,6 +31,8 @@ ROWS = ("plate", "rim", "fill", "glow", "cursor")
 # Icons follow from the sixth row, in the order of ERPGStat, then the star.
 ICON = 12
 FIRST_ICON_ROW = len(ROWS)
+# Pixels for each unit: FRPGUIPicture takes a file that ends in _x4 with four of them.
+FINE = 4
 
 # One picture for each value of ERPGStat, in its order, and a star for the start. "#" is light, "+" is shade.
 ICONS = [
@@ -67,98 +70,89 @@ ICONS = [
     "....####.... .....##..... .....##..... ....#..#.... ....#..#.... ...#....#... ..#.++++.#.. .#.######.#. .#########+. .#########+. ..#######+.. ............",
     # HealthRegen: a heart with a plus
     "............ .##..##..... ####.###.... ########.... #######..#.. .#####...#.. ..###..#####. ...#.....#.. .........#.. ............ ............ ............",
+    # MaxStamina: a lung full of air
+    "............ .....##..... .....##..... ..##.##.##.. .####++####. .####++####. ####+..+#### ####+..+#### ####+..+#### .###....###. ..##....##.. ............",
+    # StaminaRegen: the same with an arrow up
+    "....##...... ....##...... .##.##.##... ###.++.###.. ###+..+###.. ###+..+##.#. ###+..+#.### .##....#.... .........#.. .........#.. .........#.. ............",
+    # PostureDamage: a cracked shield
+    ".####..####. .###..#####. .####..####. .#####..###. .####..####. .###..#####. ..###..###.. ..####..##.. ...##..##... ....#..#.... .....##..... ............",
+    # Poise: a pillar
+    "..########.. ...######... ....#+#+.... ....#+#+.... ....#+#+.... ....#+#+.... ....#+#+.... ....#+#+.... ...######... ..########.. .##########. ............",
     # The start: a star
     ".....##..... .....##..... ....####.... ....####.... ############ .##########. ..########.. ...######... ...######... ..###..###.. ..##....##.. .##......##.",
 ]
 
 
+def white(alpha, value=1.0):
+    """For tinting."""
+    return still(np.ones((*alpha.shape, 3)) * np.asarray(value)[..., None] if np.ndim(value) else np.full((*alpha.shape, 3), value), alpha, FINE)
+
+
 def icon(text):
+    """The marks of the small drawing, grown together and with round corners. Light and shade stay apart."""
     rows = [(r + "." * ICON)[:ICON] for r in text.split()]
     assert len(rows) == ICON, text
-    out = px.blank(ICON, ICON)
-    for y, row in enumerate(rows):
-        for x, mark in enumerate(row):
-            if mark != ".":
-                out[y, x] = (255, 255, 255, 255) if mark == "#" else (168, 164, 172, 255)
-    return px.add_outline(out, (6, 4, 8))
+    marks = np.pad(np.array([[".+#".index(c) for c in row] for row in rows]), (CELL - ICON) // 2)
+    n = FINE * 3
+    large = lambda mask: np.repeat(np.repeat(mask.astype(float), n, 0), n, 1)
+    shape = smooth(0.40, 0.60, blur(large(marks > 0), n * 0.52))
+    light = smooth(0.35, 0.65, blur(large(marks == 2), n * 0.45))
+    return fine.add_outline(white(shape, 0.40 + 0.60 * light), (6, 4, 8), width=0.55)
 
 
-def distance(kind, size, grow=0.0):
-    """The shape of a node as a distance to its edge, in pixels, negative inside. Octagons and diamonds give clean 45 degree steps."""
-    y, x = np.mgrid[0:CELL, 0:CELL] - (CELL - 1) / 2
-    ax, ay, half = np.abs(x), np.abs(y), size / 2 + grow
-    if kind == "Small":
-        return np.hypot(ax, ay) - half
+def distance(X, Y, kind, size, grow=0.0):
+    """The shape of a node as a distance to its edge, in units, negative inside."""
+    ax, ay, half = np.abs(X - CELL / 2), np.abs(Y - CELL / 2), size / 2 + grow
     if kind == "Notable":
         return np.maximum(np.maximum(ax, ay) - half, (ax + ay - half * 1.42) / 1.42)
     if kind == "Keystone":
         return np.maximum((ax + ay - half - 0.5) / 1.42, np.maximum(ax, ay) - half + 1)
-    return np.hypot(ax, ay) - half  # the start
-
-
-def shape(mask, colour, alpha=255):
-    out = px.blank(CELL, CELL)
-    out[mask] = (*colour, alpha)
-    return out
+    return np.hypot(ax, ay) - half
 
 
 def node_layers(kind):
     size = SIZES[kind]
-    d = distance(kind, size)
-    y, x = np.mgrid[0:CELL, 0:CELL] - (CELL - 1) / 2
-    lit = -(x + y) / size  # from the upper left
-
-    plate = shape(distance(kind, size, 1) <= 0, (7, 6, 11))
-    plate[d <= 0] = (22, 21, 31, 255)
-
-    # White, to be tinted by the branch. Notables and keystones have a second ring.
-    rim = px.blank(CELL, CELL)
-    outer = (d <= 0) & (d > -2)
-    rim[outer] = (196, 196, 196, 255)
-    rim[outer & (lit > 0.18)] = (255, 255, 255, 255)
-    rim[outer & (lit < -0.18)] = (132, 132, 132, 255)
+    X, Y = grid_of(CELL, CELL, FINE)
+    d = distance(X, Y, kind, size)
+    lit = np.clip(-(X + Y - CELL) / size, -0.6, 0.6)  # from the upper left
+    edge = lambda at, soft=0.2: smooth(soft, -soft, at)
+    dark = 0.008 + 0.010 * np.clip(-d / (size / 2), 0, 1)
+    plate = still(np.stack([dark, dark * 0.9, dark * 1.5], -1), edge(distance(X, Y, kind, size, 1.1)), FINE)
+    # White, to be tinted by the branch. Keystones and the start have a second ring.
+    p = Piece(CELL, CELL, FINE, 7)
+    p.add(np.maximum(distance(p.X, p.Y, kind, size), -distance(p.X, p.Y, kind, size) - 1.9), "steel", 0, 0.95, tint=(255, 255, 255))
+    metal = p.render(False)
+    grey = np.clip(metal[..., :3].mean(-1, keepdims=True) * 1.5 + 46, 0, 255)
+    rim = np.dstack([np.repeat(np.uint8(grey), 3, 2), metal[..., 3]])
     if kind in ("Keystone", "Start"):
-        rim[(d <= -3) & (d > -4)] = (150, 150, 150, 255)
-
-    fill = px.blank(CELL, CELL)
-    inner = d <= -2
-    fill[inner] = (150, 150, 150, 255)
-    fill[inner & (lit > 0.12)] = (182, 182, 182, 255)
-    fill[inner & (lit < -0.12)] = (118, 118, 118, 255)
-
-    halo = px.blank(CELL, CELL)
-    out = distance(kind, size)
-    for low, high, alpha in ((0, 2, 150), (2, 4, 80), (4, 6, 34)):
-        halo[(out > low) & (out <= high)] = (255, 255, 255, alpha)
-
+        rim = px.paste(rim, white(np.exp(-((d + 3.5) / 0.3) ** 2), 0.35), 0, 0)
+    fill = white(edge(d + 1.8), 0.22 + 0.26 * smooth(-0.5, 0.5, lit) + 0.16 * np.exp(-((d + 3.0) / 1.4) ** 2))
+    halo = white(np.exp(-np.maximum(d, 0) / 2.2) * 0.75 * (d > -0.4) * smooth(CELL / 2, CELL / 2 - 4, np.maximum(np.abs(X - CELL / 2), np.abs(Y - CELL / 2))))
     # Four corners of a frame around the node: what the keys and the mouse point at.
-    cursor = px.blank(CELL, CELL)
-    half = size // 2 + 3
-    low, high = CELL // 2 - half, CELL // 2 + half - 1
-    arm = max(4, size // 4)
-    for cy, sy in ((low, 1), (high, -1)):
-        for cx, sx in ((low, 1), (high, -1)):
-            for k in range(arm):
-                for t in range(2):
-                    cursor[cy + sy * t, cx + sx * k] = cursor[cy + sy * k, cx + sx * t] = (255, 255, 255, 255)
-    return {"plate": plate, "rim": rim, "fill": fill, "glow": halo, "cursor": px.add_outline(cursor, (6, 4, 8))}
+    half, arm = size / 2 + 3.0, max(4, size // 4)
+    x, y = np.abs(X - CELL / 2), np.abs(Y - CELL / 2)
+    corner = np.minimum(px.segment(x, y, (half, half), (half - arm, half), 0.75, 0.3), px.segment(x, y, (half, half), (half, half - arm), 0.75, 0.3))
+    return {"plate": plate, "rim": rim, "fill": fill, "glow": halo, "cursor": fine.add_outline(white(edge(corner)), (6, 4, 8), width=0.5)}
 
 
 def tree_atlas():
     icons = [icon(t) for t in ICONS]
     rows = FIRST_ICON_ROW + -(-len(icons) // COLUMNS)
-    atlas = px.blank(CELL * COLUMNS, CELL * rows)
+    cell = CELL * FINE
+    atlas = px.blank(cell * COLUMNS, cell * rows)
     for column, kind in enumerate(KINDS):
-        for row, name in enumerate(ROWS):
-            px.paste(atlas, node_layers(kind)[name], column * CELL, row * CELL)
+        for row, picture in enumerate(node_layers(kind)[name] for name in ROWS):
+            px.paste(atlas, picture, column * cell, row * cell)
     for i, sprite in enumerate(icons):
-        px.paste(atlas, sprite, i % COLUMNS * CELL + (CELL - ICON) // 2, (FIRST_ICON_ROW + i // COLUMNS) * CELL + (CELL - ICON) // 2)
+        px.paste(atlas, sprite, i % COLUMNS * cell, (FIRST_ICON_ROW + i // COLUMNS) * cell)
     return atlas
 
 
 # --- class_emblems.png: one cell of 64 for each class of Classes.json, in its order ----------------------------------
 
 EMBLEM = 64
+# In the order of Classes.json
+PORTRAITS = ("Mage", "Warrior", "Guardian", "Assassin", "Summoner", "Reaper", "Ranger", "Alchemist")
 
 
 def blade(a, foot, tip, width, ramp="steel", bevel=1.6):
@@ -282,24 +276,40 @@ def alchemist(a):
 EMBLEMS = (mage, warrior, guardian, assassin, summoner, reaper, ranger, alchemist)
 
 
+def portrait(name):
+    """The head of a hero, as the altarpiece shows it, on a dark ground and round."""
+    import hud
+    side = EMBLEM * FINE
+    face = np.asarray(Image.open(hud.FORGED / "altar" / f"face_{name}.webp").convert("RGBA")).astype(float)
+    solid = face[..., 3:] / 255
+    whole = np.dstack([face[..., :3] * solid + np.array((24, 17, 25)) * (1 - solid), np.full(face.shape[:2], 255.0)])
+    picture = fine.resized(whole.astype(np.uint8), side, side)
+    X, Y = np.meshgrid(*(np.arange(side) + 0.5,) * 2)
+    picture[..., 3] = np.uint8(picture[..., 3] * smooth(side * 0.478, side * 0.465, np.hypot(X - side / 2, Y - side / 2)))
+    return fine.add_outline(picture, (6, 4, 8), width=0.7)
+
+
 def class_emblems():
-    out = px.blank(EMBLEM * len(EMBLEMS), EMBLEM)
+    """Who can be played shows the face, the others the sign that they will have."""
+    side = EMBLEM * FINE
+    out = px.blank(side * len(EMBLEMS), side)
     for i, draw in enumerate(EMBLEMS):
-        art = px.Art(EMBLEM)
-        draw(art)
-        px.paste(out, art.resolve(dither=0.45, outline=True), i * EMBLEM, 0)
+        if i < len(PORTRAITS):
+            picture = portrait(PORTRAITS[i])
+        else:
+            art = px.Art(EMBLEM)
+            draw(art)
+            picture = fine.resized(art.resolve(outline=True), side, side)
+        px.paste(out, picture, i * side, 0)
     return out
 
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    for name, picture in (("tree_atlas", tree_atlas()), ("class_emblems", class_emblems())):
-        path = OUT / f"{name}.png"
-        # Always four channels: Unreal would load a grey picture into another pixel format.
-        Image.fromarray(picture).convert("RGBA").save(path, optimize=True)
+    for name, paint in (("tree_atlas", tree_atlas), ("class_emblems", class_emblems)):
+        picture = paint()
+        path = OUT / f"{name}_x{FINE}.png"
+        fine.save(picture, path)
         print(f"{path.name}: {picture.shape[1]} x {picture.shape[0]}, {path.stat().st_size // 1024} KB")
-    import tree_mockup
-    tree_mockup.main(sys.argv[sys.argv.index("--sizes") + 1] if "--sizes" in sys.argv else None)
 
 
 if __name__ == "__main__":

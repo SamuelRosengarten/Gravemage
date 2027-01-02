@@ -5,6 +5,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SceneComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -298,16 +299,17 @@ FRPGFXHandle ARPGFXField::Spawn(const FRPGFXSprite& Sprite)
 	}
 
 	Slot.LandTime = -1.f;
+	const double Ground = Sprite.Gravity > 0.f || Sprite.bLands ? RPGTerrain::GetZ(this, FVector2D(Sprite.Location + Slot.Anchor), 0.0) : 0.0;
 	if (Sprite.Gravity > 0.f)
 	{
 		// Rubble stops where it lands: solve z + v t - g t^2 / 2 = floor.
 		const float Rise = static_cast<float>(Sprite.Velocity.Z);
-		const float Height = FMath::Max(0.f, static_cast<float>(Sprite.Location.Z + Slot.Anchor.Z) - RPGFXField::FlatHeight);
+		const float Height = FMath::Max(0.f, static_cast<float>(Sprite.Location.Z + Slot.Anchor.Z - Ground) - RPGFXField::FlatHeight);
 		Slot.LandTime = (Rise + FMath::Sqrt(Rise * Rise + 2.f * Sprite.Gravity * Height)) / Sprite.Gravity;
 	}
 	else if (Sprite.bLands && Sprite.Velocity.Z < 0.0)
 	{
-		const double Height = FMath::Max(0.0, Sprite.Location.Z + Slot.Anchor.Z - RPGFXField::FlatHeight);
+		const double Height = FMath::Max(0.0, Sprite.Location.Z + Slot.Anchor.Z - Ground - RPGFXField::FlatHeight);
 		Slot.LandTime = static_cast<float>(Height / -Sprite.Velocity.Z);
 	}
 
@@ -509,8 +511,10 @@ void ARPGFXField::DrawSprite(const FSlot& Slot)
 		{
 			Yaw = FMath::Atan2(Sprite.Heading.Y, Sprite.Heading.X);
 		}
+		// On a slope it leans with the ground below all of it.
+		const FQuat Lie = RPGTerrain::LayFlat(this, Location, FMath::RadiansToDegrees(Yaw + Roll), 0.35 * FMath::Max(Size.X, Size.Y));
 		Location.Z += RPGFXField::FlatHeight;
-		Drawn.Transform = FTransform(FQuat(FVector::UpVector, Yaw + Roll), Location,
+		Drawn.Transform = FTransform(Lie, Location,
 			FVector(Size.X / RPGFXField::PlaneSize, Size.Y / RPGFXField::PlaneSize, 1.0));
 		// New marks lie on top of old ones.
 		Drawn.Depth = Slot.Age;
@@ -567,7 +571,7 @@ void ARPGFXField::DrawSprite(const FSlot& Slot)
 		{
 			// With a flat view the way to clear the floor gets long, so the climb per centimetre is kept sane.
 			const double Climb = FMath::Max(0.2, ToView.Z / FMath::Max(1.0, Distance));
-			Pull = FMath::Max(Pull, (RPGFXField::FloorGap - (Location.Z - HalfHeight)) / Climb);
+			Pull = FMath::Max(Pull, (RPGFXField::FloorGap + RPGTerrain::GetZ(this, FVector2D(Location), 0.0) - (Location.Z - HalfHeight)) / Climb);
 		}
 		Pull = FMath::Min3(Pull, static_cast<double>(RPGFXField::MaxPull), Distance * 0.5);
 		if (Pull > 0.0 && Distance > 1.0)
@@ -1286,7 +1290,7 @@ void ARPGFXField::PuffBody(FBody& Body, float Size)
 		const ERPGFXRamp Fire = Body.Look.Element == ERPGElement::Physical ? ERPGFXRamp::Blood : Body.Look.First();
 		const FVector Side = FVector(-Body.Heading.Y, Body.Heading.X, 0.0) * FMath::FRandRange(-0.55f, 0.55f) * Size;
 		Puff.Importance = ERPGFXImportance::Normal;
-		Puff.Location = FVector(Body.LastLocation.X, Body.LastLocation.Y, 0.0) - Body.Heading * Size * 0.3f + Side;
+		Puff.Location = RPGTerrain::Drop(this, FVector(Body.LastLocation.X, Body.LastLocation.Y, 0.0)) - Body.Heading * Size * 0.3f + Side;
 		Puff.Travel = FVector(0.f, 0.f, FMath::FRandRange(20.f, 70.f)) - Body.Heading * FMath::FRandRange(20.f, 90.f);
 		if (Body.Puffs % 2 == 0)
 		{
@@ -1444,7 +1448,11 @@ void ARPGFXField::TickAmbient(float DeltaSeconds)
 		return;
 	}
 	// Where the middle of the view meets the ground.
-	const FVector Focus = ViewLocation - TowardsCamera * (ViewLocation.Z / FMath::Max(0.1, TowardsCamera.Z));
+	FVector Focus = ViewLocation - TowardsCamera * (ViewLocation.Z / FMath::Max(0.1, TowardsCamera.Z));
+	if (!RPGTerrain::Hit(this, ViewLocation, -TowardsCamera, 0.0, Focus))
+	{
+		Focus.Z = 0.0;
+	}
 	for (FAmbient& Ambient : Ambients)
 	{
 		if (Ambient.Area.Kind == ERPGFXAmbient::Crows)
@@ -1455,7 +1463,7 @@ void ARPGFXField::TickAmbient(float DeltaSeconds)
 		FRPGFXAmbientArea Area = Ambient.Area;
 		if (Area.bAroundView)
 		{
-			Area.Center += FVector(Focus.X, Focus.Y, 0.0);
+			Area.Center += Focus;
 			if (!Ambient.bFilled)
 			{
 				Ambient.bFilled = true;

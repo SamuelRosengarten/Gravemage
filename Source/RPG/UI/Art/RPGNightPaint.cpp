@@ -1,5 +1,6 @@
 #include "UI/Art/RPGNightPaint.h"
 
+#include "UI/Art/RPGAltar.h"
 #include "UI/Art/RPGHudPaint.h"
 
 namespace RPGNightPaintPrivate
@@ -71,7 +72,14 @@ void RPGNightPaint::DrawName(FRPGArtPainter& Painter, const FString& Name, int32
 {
 	using namespace RPGNightPaintPrivate;
 
-	Painter.Forged(TEXT("flourish"), static_cast<float>(Middle - FlourishWidth / 2), static_cast<float>(Y + 20));
+	if (Painter.HasCarved())
+	{
+		RPGAltar::Divide(Painter, static_cast<float>(Middle), Y + 30.f, 240.f);
+	}
+	else
+	{
+		Painter.Forged(TEXT("flourish"), static_cast<float>(Middle - FlourishWidth / 2), static_cast<float>(Y + 20));
+	}
 	Painter.Text(Name, Middle, Y, ERPGPixelFont::Title, Color, ERPGTextAlign::Center);
 }
 

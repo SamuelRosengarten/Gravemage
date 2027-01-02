@@ -6,6 +6,7 @@
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Components/PrimitiveComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Enemies/RPGCoffin.h"
@@ -112,7 +113,7 @@ namespace RPGNight
 					It->GetOpenWorld()->LoadAround(At);
 					const FRPGPlace* Place = It->GetOpenWorld()->FindPlaceAt(At);
 					const FVector2D Near = Place ? Place->FindOpen(At - FVector2D(430.0, 0.0), 400.0) : At;
-					Player->SetActorLocation(FVector(Near, Player->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+					Player->SetActorLocation(RPGTerrain::Stand(*Player, Near), false, nullptr, ETeleportType::TeleportPhysics);
 				}
 				UE_LOG(LogRPG, Display, TEXT("Night: %s is at %s"), *Args[0], *At.ToString());
 				return;
@@ -292,7 +293,7 @@ void URPGNightDirector::AddProp(const TCHAR* Mesh, const FVector2D& At, double S
 {
 	FRPGStageBuilder& Builder = Builders.AddDefaulted_GetRef();
 	FRPGStageSite Site;
-	Site.Origin = FVector(At, 0.0);
+	Site.Origin = RPGTerrain::Drop(this, FVector(At, 0.0));
 	const int32 First = Props.Num();
 	Builder.Begin(*GetOwner(), RPGNight::MakeProp(Mesh, Scale, Light), RPGNight::Art, Site);
 	Builder.Advance(Props, UE_DOUBLE_BIG_NUMBER);
@@ -416,7 +417,7 @@ void URPGNightDirector::HandleWanderer(FName WandererId, const FVector& Location
 	if (!Progress->IsFound(WandererId))
 	{
 		Progress->MarkFound(WandererId);
-		Events->OnChestOpened.Broadcast(Row->Loot, FVector(Location.X, Location.Y, 0.0));
+		Events->OnChestOpened.Broadcast(Row->Loot, RPGTerrain::Drop(this, FVector(Location.X, Location.Y, 0.0)));
 	}
 }
 
@@ -712,7 +713,7 @@ void URPGNightDirector::TickGrave(APawn& Player)
 			Inventory->AddGold(Grave.Gold);
 		}
 		Progress->CloseGrave();
-		End(ERPGNightEventStep::Won, FText::Format(LOCTEXT("GraveWon", "You were not good enough. You take {0} gold back from yourself."), Grave.Gold));
+		End(ERPGNightEventStep::Won, FText::Format(LOCTEXT("GraveWon", "You were not good enough. You take {0} blood back from yourself."), Grave.Blood));
 		return;
 	}
 
@@ -768,7 +769,7 @@ bool URPGNightDirector::BeginGallows()
 	}
 	FActorSpawnParameters Parameters;
 	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ARPGCompanion* Body = Classes.Num() > 0 ? GetWorld()->SpawnActor<ARPGCompanion>(FVector(View.At - FVector2D(45.0, 0.0), 75.0), FRotator::ZeroRotator, Parameters) : nullptr;
+	ARPGCompanion* Body = Classes.Num() > 0 ? GetWorld()->SpawnActor<ARPGCompanion>(RPGTerrain::Drop(this, FVector(View.At - FVector2D(45.0, 0.0), 0.0)) + FVector(0.0, 0.0, 75.0), FRotator::ZeroRotator, Parameters) : nullptr;
 	if (!Body)
 	{
 		return false;
@@ -908,7 +909,7 @@ void URPGNightDirector::ShowRewards()
 	View.Count = 0;
 	View.Seconds = RPGNight::ChoiceSeconds;
 	View.SecondsLeft = RPGNight::ChoiceSeconds;
-	View.Task = LOCTEXT("WagerChoose", "Take one: a weapon, three potions, or what the skull knows.");
+	View.Task = LOCTEXT("WagerChoose", "Take one: a weapon, full flasks, or blood.");
 	const FRPGPlace* Place = World->FindPlaceAt(View.At);
 	const TCHAR* const Models[] = { TEXT("Crate"), TEXT("Barrel"), TEXT("Crystals") };
 	const double Scales[] = { 0.8, 0.8, 0.7 };
@@ -925,22 +926,23 @@ void URPGNightDirector::ShowRewards()
 
 void URPGNightDirector::TakeReward(int32 Index, APawn& Player)
 {
-	const FVector Ground(Rewards[Index], 0.0);
+	const FVector Ground = RPGTerrain::Drop(this, FVector(Rewards[Index], 0.0));
 	URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
-	URPGLootSubsystem* Loot = GetWorld()->GetSubsystem<URPGLootSubsystem>();
 	URPGProgressionComponent* Progression = Player.FindComponentByClass<URPGProgressionComponent>();
 	if (Index == 0 && Events)
 	{
 		Events->OnChestOpened.Broadcast(TEXT("Loot_Elite"), Ground);
 	}
-	else if (Index == 1 && Loot)
+	else if (Index == 1)
 	{
-		Loot->SpawnItem(TEXT("HealthPotionLarge"), 2, Ground, FVector(-200.0, 0.0, 0.0));
-		Loot->SpawnItem(TEXT("ManaPotionLarge"), 1, Ground, FVector(-200.0, 0.0, 0.0));
+		if (URPGInventoryComponent* Inventory = Player.FindComponentByClass<URPGInventoryComponent>())
+		{
+			Inventory->FillFlasks();
+		}
 	}
 	else if (Index == 2 && Progression)
 	{
-		Progression->AddXP(Progression->GetProgress().XPToNext / 2);
+		Progression->AddBlood(Progression->GetProgress().XPToNext / 2);
 	}
 	End(ERPGNightEventStep::Won, LOCTEXT("WagerPaid", "The skull pays its debts."));
 }
@@ -980,7 +982,7 @@ void URPGNightDirector::TickMoon(float DeltaTime)
 		Risers.RemoveAt(Index);
 		if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt())
 		{
-			RPGFX::Slam(*Field, FVector(Riser.At, 0.0), 90.f, ERPGElement::Void);
+			RPGFX::Slam(*Field, RPGTerrain::Drop(this, FVector(Riser.At, 0.0)), 90.f, ERPGElement::Void);
 		}
 		if (const AActor* Body = Camps->SpawnGuest(Riser.Enemy, Riser.At, Riser.At, true))
 		{
@@ -1105,7 +1107,7 @@ void URPGNightDirector::TickQuarrel()
 	{
 		if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 		{
-			Events->OnChestOpened.Broadcast(Loser.Row.Loot, FVector(Loser.At, 0.0));
+			Events->OnChestOpened.Broadcast(Loser.Row.Loot, RPGTerrain::Drop(this, FVector(Loser.At, 0.0)));
 		}
 		Winner.Body->EndQuarrel(true);
 		End(ERPGNightEventStep::Won, FText::Format(LOCTEXT("QuarrelWon", "{0} bows to you. What the other one carried is yours."), Name));
@@ -1139,15 +1141,15 @@ bool URPGNightDirector::BeginProcession()
 	}
 	FActorSpawnParameters Parameters;
 	Parameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ARPGCoffin* Body = Length > 0.0 ? GetWorld()->SpawnActor<ARPGCoffin>(FVector(Start, 0.0), FRotator::ZeroRotator, Parameters) : nullptr;
+	ARPGCoffin* Body = Length > 0.0 ? GetWorld()->SpawnActor<ARPGCoffin>(RPGTerrain::Drop(this, FVector(Start, 0.0)), FRotator::ZeroRotator, Parameters) : nullptr;
 	if (!Body)
 	{
 		return false;
 	}
-	TArray<FVector> Road = { FVector(Start, 0.0) };
+	TArray<FVector> Road = { RPGTerrain::Drop(this, FVector(Start, 0.0)) };
 	for (const FVector2D& Corner : World->FindRoad(Start, Grave))
 	{
-		Road.Emplace(Corner, 0.0);
+		Road.Add(RPGTerrain::Drop(this, FVector(Corner, 0.0)));
 	}
 	Body->Begin(Road, View.Seconds - RPGNight::ArrivesEarly);
 	for (int32 Index = 0; Index < RPGNight::Mourners; ++Index)
@@ -1211,7 +1213,7 @@ void URPGNightDirector::TickProcession(APawn& Player)
 			Coffin->Open();
 			if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 			{
-				Events->OnChestOpened.Broadcast(RPGNight::CoffinLoot, FVector(View.At, 0.0));
+				Events->OnChestOpened.Broadcast(RPGNight::CoffinLoot, RPGTerrain::Drop(this, FVector(View.At, 0.0)));
 			}
 			End(ERPGNightEventStep::Won, LOCTEXT("ProcessionWon", "There is nobody in it. Only what he wanted to keep from his heirs."));
 		}
@@ -1245,8 +1247,8 @@ void URPGNightDirector::RaiseBuried()
 	Strays.Add(Body, Rows[0].Id);
 	if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt())
 	{
-		RPGFX::Slam(*Field, FVector(Grave, 0.0), 180.f, ERPGElement::Void);
-		RPGFX::Debris(*Field, FVector(Grave, 0.0), 18, 700.f, 18.f, ERPGFXRamp::Rock);
+		RPGFX::Slam(*Field, RPGTerrain::Drop(this, FVector(Grave, 0.0)), 180.f, ERPGElement::Void);
+		RPGFX::Debris(*Field, RPGTerrain::Drop(this, FVector(Grave, 0.0)), 18, 700.f, 18.f, ERPGFXRamp::Rock);
 		Field->Shake(0.9f);
 	}
 	UE_LOG(LogRPG, Log, TEXT("Night: %s comes out of the grave"), *Rows[0].Id.ToString());

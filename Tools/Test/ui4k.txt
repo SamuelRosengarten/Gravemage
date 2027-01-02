@@ -1,0 +1,39 @@
+# Every window of the interface at 4K. Run with -Width 3840 -Height 2160.
+0 fresh
+0.5 rpg.Class Warrior
+1 rpg.Peace 1
+1.5 rpg.God
+5 rpg.Teleport 1000 3000
+6 shot showui filename="@OUT@/1-hud.png"
+6.5 rpg.Spawn OathVeteran 2 300
+7.9 Input.+key LeftMouseButton 1
+8.9 shot showui filename="@OUT@/2-fight.png"
+9.3 Input.-key LeftMouseButton
+9.4 rpg.Kill Enemies
+9.5 rpg.Blood 500
+10 rpg.Teleport 1000 3000
+10.1 rpg.Teleport 120 330
+13 rpg.Watchfire
+14.3 shot showui filename="@OUT@/3-fire.png"
+14.6 rpg.Key Escape
+15 rpg.Part all
+15.5 rpg.Forge open
+15.6 rpg.Forge socket 4
+18 shot showui filename="@OUT@/4-forge.png"
+18.5 rpg.Forge book
+19.5 shot showui filename="@OUT@/5-book.png"
+20 rpg.Forge close
+21 rpg.GiveItem HatSkull
+21.1 rpg.GiveItem RobeQuilt
+21.5 rpg.Key I
+24 shot showui filename="@OUT@/6-bag.png"
+24.5 rpg.Key I
+26 rpg.Key U
+27.5 shot showui filename="@OUT@/7-tree.png"
+28 rpg.Key U
+29 rpg.Key M
+30.5 shot showui filename="@OUT@/8-map.png"
+31 rpg.Key M
+32 rpg.Key Escape
+33.5 shot showui filename="@OUT@/9-pause.png"
+34.5 quit

@@ -1,6 +1,7 @@
 #include "Crafting/RPGSpellFusion.h"
 
 #include "Core/RPGDataSubsystem.h"
+#include "Crafting/RPGBond.h"
 
 namespace RPGSpellFusionRules
 {
@@ -23,6 +24,8 @@ namespace RPGSpellFusionRules
 	constexpr float PayloadDamage = 1.1f;
 	constexpr float MaxCarrierWeight = 3.f;
 	constexpr float MaxPayloadWeight = 2.2f;
+	/** No blow gives back more of its harm than this, docs/POWER.md. */
+	constexpr float MostLifeSteal = 0.03f;
 	/** Fused attacks gather for a moment before they leave the wand. */
 	constexpr float MinCastTime = 0.14f;
 
@@ -116,6 +119,19 @@ namespace RPGSpellFusionRules
 			Id += Ingredients[Index].ToString();
 		}
 		return FName(*Id);
+	}
+
+	/** Takes the word in front off and returns it. None for a simple spell. */
+	FName TakePrefix(FString& Id)
+	{
+		for (const FName& Word : { RPGBond::Fused, RPGBond::Chained, RPGBond::Grafted, RPGBond::Twinned })
+		{
+			if (Id.RemoveFromStart(Word.ToString() + TEXT("-")))
+			{
+				return Word;
+			}
+		}
+		return NAME_None;
 	}
 
 	/** Whether every ingredient of the recipe is in the spell, counting repeats. */
@@ -525,6 +541,7 @@ namespace RPGSpellFusionRules
 		OutRow.Id = MakeId(Ingredients);
 		OutRow.Ingredients = Ingredients;
 		OutRow.Infusions = Infusions;
+		OutRow.LifeSteal = FMath::Min(OutRow.LifeSteal, MostLifeSteal);
 		OutRow.Twist = Twist ? Twist->Twist : ERPGSpellTwist::None;
 		OutRow.TwistText = Twist ? Twist->Description : FString();
 		OutRow.DisplayName = bExactRecipe ? Twist->DisplayName : MakeName(Parts);
@@ -573,6 +590,57 @@ namespace RPGSpellFusionRules
 		}
 		return true;
 	}
+
+	/** Attacks that stay what they are. The row is the first of them with the price and the wait of the whole, and the words for all. */
+	bool BuildBond(const URPGDataSubsystem& Data, FName Bond, const TArray<FName>& Attacks, FRPGSpellRow& OutRow)
+	{
+		const FRPGSpellRow* Lead = Attacks.Num() > 1 ? Data.FindSpell(Attacks[0]) : nullptr;
+		if (!Lead)
+		{
+			return false;
+		}
+		float ManaSum = 0.f;
+		float CooldownSum = 0.f;
+		float Slowest = 0.f;
+		TArray<FString> Names;
+		for (const FName& Id : Attacks)
+		{
+			const FRPGSpellRow* Row = Data.FindSpell(Id);
+			if (!Row || Row->IsFused() || Row->Family != Lead->Family)
+			{
+				return false;
+			}
+			ManaSum += Row->ManaCost;
+			CooldownSum += Row->Cooldown;
+			Slowest = FMath::Max(Slowest, Row->Cooldown);
+			Names.Add(Row->DisplayName);
+		}
+		OutRow = *Lead;
+		OutRow.Id = RPGSpellFusion::MakeBondId(Bond, Attacks);
+		OutRow.Ingredients = Attacks;
+		OutRow.LifeSteal = FMath::Min(OutRow.LifeSteal, MostLifeSteal);
+		const FString& Second = Names[1];
+		if (Bond == RPGBond::Twinned)
+		{
+			OutRow.DisplayName = FString::Printf(TEXT("%s and %s"), *Names[0], *Second);
+			OutRow.Description = FString::Printf(TEXT("%s and %s go off at the same moment."), *Names[0], *Second);
+			OutRow.ManaCost = FMath::RoundToFloat(FMath::Min(ManaSum * ManaDiscount, MaxManaCost));
+			OutRow.Cooldown = Slowest;
+		}
+		else if (Bond == RPGBond::Chained)
+		{
+			OutRow.DisplayName = FString::Join(Names, TEXT(", "));
+			OutRow.Description = FString::Printf(TEXT("They take turns: %s."), *FString::Join(Names, TEXT(", then ")));
+			OutRow.ManaCost = FMath::RoundToFloat(ManaSum / Attacks.Num());
+			OutRow.Cooldown = CooldownSum / Attacks.Num();
+		}
+		else
+		{
+			OutRow.DisplayName = FString::Printf(TEXT("%s, and %s asleep"), *Names[0], *Second);
+			OutRow.Description = FString::Printf(TEXT("%s. When %s wakes, it goes off instead, at once and free."), *Names[0], *Second);
+		}
+		return true;
+	}
 }
 
 const FRPGFusionRow* RPGSpellFusion::FindRecipe(const URPGDataSubsystem& Data, const TArray<FName>& Ingredients)
@@ -593,7 +661,8 @@ TArray<FName> RPGSpellFusion::GetIngredients(const URPGDataSubsystem& Data, FNam
 	// The id is enough, so a save can name an attack before it was built.
 	TArray<FName> Ingredients;
 	FString Text = SpellId.ToString();
-	if (Text.RemoveFromStart(RPGSpellFusionRules::IdPrefix))
+	const FName Bond = RPGSpellFusionRules::TakePrefix(Text);
+	if (!Bond.IsNone())
 	{
 		TArray<FString> Parts;
 		Text.ParseIntoArray(Parts, TEXT("+"));
@@ -615,8 +684,23 @@ TArray<FName> RPGSpellFusion::GetIngredients(const URPGDataSubsystem& Data, FNam
 			return TArray<FName>();
 		}
 	}
-	RPGSpellFusionRules::SortIds(Ingredients);
+	// Of a fusion the order never matters, of everything else the first one leads.
+	if (Bond.IsNone() || Bond == RPGBond::Fused)
+	{
+		RPGSpellFusionRules::SortIds(Ingredients);
+	}
 	return Ingredients;
+}
+
+FName RPGSpellFusion::MakeBondId(FName Bond, const TArray<FName>& Attacks)
+{
+	if (Bond == RPGBond::Fused)
+	{
+		TArray<FName> Sorted = Attacks;
+		RPGSpellFusionRules::SortIds(Sorted);
+		return RPGSpellFusionRules::MakeId(Sorted);
+	}
+	return FName(*(Bond.ToString() + TEXT("-") + FString::JoinBy(Attacks, TEXT("+"), [](const FName& Id) { return Id.ToString(); })));
 }
 
 TArray<FName> RPGSpellFusion::RankIngredients(const URPGDataSubsystem& Data, FName SpellId)
@@ -773,15 +857,28 @@ bool RPGSpellFusion::Combine(const URPGDataSubsystem& Data, FName First, FName S
 	return RPGSpellFusionRules::Build(Data, Ingredients, OutRow) || Fail(TEXT("They refuse."));
 }
 
+bool RPGSpellFusion::BuildFromId(const URPGDataSubsystem& Data, FName SpellId, FRPGSpellRow& OutRow)
+{
+	if (const FRPGSpellRow* Known = Data.FindSpell(SpellId))
+	{
+		OutRow = *Known;
+		return true;
+	}
+	const TArray<FName> Ingredients = GetIngredients(Data, SpellId);
+	FString Text = SpellId.ToString();
+	const FName Bond = RPGSpellFusionRules::TakePrefix(Text);
+	return Ingredients.Num() <= MaxIngredients && (Bond.IsNone() || Bond == RPGBond::Fused ? RPGSpellFusionRules::Build(Data, Ingredients, OutRow)
+		: RPGSpellFusionRules::BuildBond(Data, Bond, Ingredients, OutRow));
+}
+
 const FRPGSpellRow* RPGSpellFusion::FindOrBuild(URPGDataSubsystem& Data, FName SpellId)
 {
 	if (const FRPGSpellRow* Known = Data.FindSpell(SpellId))
 	{
 		return Known;
 	}
-	const TArray<FName> Ingredients = GetIngredients(Data, SpellId);
 	FRPGSpellRow Row;
-	if (Ingredients.Num() > MaxIngredients || !RPGSpellFusionRules::Build(Data, Ingredients, Row))
+	if (!BuildFromId(Data, SpellId, Row))
 	{
 		return nullptr;
 	}
@@ -810,10 +907,13 @@ TArray<const FRPGSpellRow*> RPGSpellFusion::GetInnerAttacks(const URPGDataSubsys
 			Inner.Add(Attack);
 		}
 	}
-	const FRPGSpellRow* Repeated = Row.IsFused() && Inner.IsEmpty() ? Data.FindSpell(Row.Ingredients[0]) : nullptr;
-	for (int32 Index = 1; Repeated && Index < Row.Ingredients.Num(); ++Index)
+	// A giant one holds itself, and what is only bound names the others after the first.
+	for (int32 Index = 1; Row.Payloads.IsEmpty() && Index < Row.Ingredients.Num(); ++Index)
 	{
-		Inner.Add(Repeated);
+		if (const FRPGSpellRow* Attack = Data.FindSpell(Row.Ingredients[Index]))
+		{
+			Inner.Add(Attack);
+		}
 	}
 	return Inner;
 }

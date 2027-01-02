@@ -9,40 +9,73 @@ To open another place: add it to AT, give its stage a CLEARINGS function or an e
 and call walls(), plant() and floors() in its build as blackwood.py and wildsford.py do.
 """
 
+import atexit
 import functools
+import hashlib
 import importlib
 import json
 import math
+import os
+import pickle
 import random
+import tempfile
+import time
 from pathlib import Path
 
 import kit
 import kit_forest as forest
+import kit_ground
+import terrain
 
-AT = {"blackwood": (0, 0), "wildsford": (0, 11700), "wildsroad": (12000, 17760), "wildshill": (8000, 34260), "redford": (3740, 18560),
-      "gallowsgate": (9190, 41120)}
-# Neighbours that are still lanes. Their hills reach this far, and the open forest keeps out of them.
-SHUT = {"wildswall": (15000, 40400)}
-LEAN = {"wildshill": 500}  # It takes more than its half from its neighbours, or four places would be in sight in its middle
-HILLS = 2300
+_ROWS = json.loads((Path(__file__).resolve().parents[2] / "Content" / "Data" / "World_BloodForest.json").read_text(encoding="utf-8"))
+
+
+def place(name):
+    """Where the origin of a stage is in the world: At in the file of the world, and nowhere else."""
+    return tuple(next(r["At"] for r in _ROWS if r["Stage"].lower() == name))
+
+
+AT = {name: place(name) for name in ("blackwood", "wildsford", "wildsroad", "wildshill", "redford", "gallowsgate", "wildsmoor", "wildsridge", "wildsheath", "wildsfoot", "wildsmeadow")}
+# Places between walls. The open forest keeps this far away from them, unless a clearing leads to their mouths
+SHUT = {name: place(name) for name in ("wildswall", "wildscastle", "bloodaltar", "courtyard")}
+LEAN = {"wildshill": 500, "wildsmoor": 1700, "blackwood": 500, "wildsmeadow": -600, "wildsfoot": -800, "redford": -500}  # It takes more than its half from its neighbours, or four places would be in sight in its middle
+HILLS = 500
 REACH = 1750
 
-# Forest that no clearing is near enough to: (half width, points). It joins what would stay apart.
+# Open land that no clearing is near enough to: (half width, points). It joins what would stay apart, and most of the wild places are made of it.
 TRAILS = [(620, [(2900, 8100), (2500, 9700), (2900, 11300), (3900, 12700)]),
+          # From where the player wakes up the land is wide to every side: below the camp to the meadow, and over the first step to the moor
+          (1500, [(-800, -600), (-1700, 3200), (-400, 6800)]), (1300, [(1800, -1700), (3700, -1900), (4700, 1200), (5800, 3600)]),
           # The Red Ford: the wood beyond the small arm, the island behind the village, the land up to the old road, and the way around the lair
           (1050, [(1700, 17300), (1500, 19400), (1700, 21300)]), (800, [(3350, 24650), (1900, 24600)]),
           (1300, [(9100, 18200), (8900, 21000), (8800, 25300)]), (1000, [(6500, 30200), (6500, 32500), (7100, 34000)]),
           # The field of the siege, below the outer wall
-          (1800, [(8300, 43600), (8250, 46500), (8500, 49000)])]
+          (1800, [(8300, 43600), (8250, 46500), (8500, 49000)]),
+          # The high moor, and up to it from the Blackwood
+          (3600, [(15000, 4200), (15000, 11200)]), (3800, [(23500, 3600), (23500, 11200)]), (2000, [(19000, 5000), (19000, 11000)]), (1300, [(9600, 7600), (13000, 7600)]), (1000, [(7500, 7900), (9600, 7600)]), (1000, [(5800, 3600), (11800, 3600)]),
+          # The ridge, the mouth of the courtyard, and the way behind the castle
+          (1300, [(28200, 7600), (31000, 7600)]), (1800, [(32200, 7200), (32400, 19000)]), (1100, [(32600, 8000), (36600, 9200)]), (2000, [(33400, 19000), (39200, 23800)]), (1300, [(40200, 24000), (40200, 39500)]),
+          (1500, [(39800, 39500), (37200, 44500)]),
+          # The windy heath: from the gallows hill, out of the Gallows Gate, around the lake, up and under the altar
+          (1400, [(17200, 39500), (17800, 45000)]), (1600, [(17800, 45500), (17600, 52000)]), (800, [(14200, 52400), (17200, 52000)]), (2400, [(22300, 45600), (22500, 52500)]), (1300, [(25200, 44800), (31000, 45500)]),
+          (1200, [(25000, 52400), (31000, 51400)]), (2300, [(31000, 46500), (31500, 51000)]), (2100, [(33500, 48400), (37800, 45500)]),
+          # The foot of the mountain
+          (1500, [(21500, 17600), (20900, 23000)]), (2200, [(20900, 23600), (20900, 31000), (20400, 39000)]), (1700, [(18600, 23600), (18600, 26600)]), (1100, [(22200, 15800), (25400, 15700)]), (1500, [(20500, 38500), (21000, 44000)]),
+          # The low meadow: from the Blackwood down to the red falls, and along below the Red Ford to the gallows
+          (1400, [(-400, 6800), (-1200, 11000), (-3800, 15000)]), (1600, [(-3800, 15000), (-3800, 30000)]), (2000, [(-3600, 30000), (500, 33500)]), (2200, [(500, 33500), (2200, 40200)]),
+          (900, [(0, 15000), (2200, 15000)]), (900, [(-3000, 20500), (900, 20500)]), (1100, [(3000, 35200), (6400, 35600)])]
+
+# Heaps of stones on open land where four places would be in sight: (x, y, radius)
+HEAPS = [(17020, 14000, 380), (7700, 33890, 300)]
 
 SUN = (1.0, 0.52, 0.15)
 MOON, SPORE, LAMP, FIRE = (0.42, 0.58, 1.0), (0.12, 1.0, 0.66), (1.0, 0.62, 0.28), (1.0, 0.42, 0.1)
 
 
-# The air over the open forest: soft moonlight, glowing mist, and a wide glow around every flame. For LOOK of its stages.
-CALM = {"Exposure": 0.8, "Fill": 1.75, "Sky": 4.6, "Moon": 6.8, "MoonColor": [0.5, 0.68, 1.0], "MoonShafts": 4.0, "Haze": 0.009, "HazeColor": [0.018, 0.034, 0.075],
-        "LightShafts": 6.0, "Bloom": 2.4, "LensFlare": 0.0, "Vignette": 0.42, "Halos": 2.0, "Motes": 3.0, "MoteColor": [1.0, 0.86, 0.5], "Saturation": 1.22, "Contrast": 1.16,
-        "ShadowTint": [0.9, 0.97, 1.18], "LightTint": [1.12, 1.0, 0.85]}
+# The air over the open land, set beside docs/art/target.jpg in the Blackwood: deep blue shadow beside warm light. For LOOK of its stages.
+CALM = {"Exposure": 0.3, "Fill": 1.6, "Sky": 5.2, "Moon": 12.0, "MoonPitch": -48, "MoonColor": [0.42, 0.56, 1.0], "MoonShafts": 4.0, "Haze": 0.013, "HazeColor": [0.018, 0.026, 0.065],
+        "LightShafts": 9.0, "Bloom": 1.9, "LensFlare": 0.0, "Vignette": 0.55, "Halos": 2.0, "Motes": 3.0, "MoteColor": [1.0, 0.86, 0.5], "Saturation": 1.14, "Contrast": 1.2,
+        "ShadowTint": [0.92, 0.94, 1.26], "LightTint": [1.1, 1.0, 0.85]}
 
 
 def _wave(x, y, size, turn=0.0):
@@ -102,8 +135,54 @@ _TRAILS = [(half, points, [min(p[k] for p in points) - half for k in (0, 1)], [m
 GRID = 80.0
 
 
-@functools.lru_cache(maxsize=None)
+class _Nodes(dict):
+    """Keeps what was worked out about the land in the folder for temporary files, for the next run. Any change of the land begins a new one."""
+
+    def __init__(self):
+        super().__init__()
+        shapes = [[repr(getattr(_module(name), key, None)) for key in ("CLEARINGS", "ROOMS", "WAYS", "WATER", "PITS", "DITCH", "RIVER", "CENTRE")]
+                  + [repr(getattr(getattr(_module(name), "FIELD", None), key, None)) for key in ("rooms", "ways", "arms", "pools", "pits", "water_from")] for name in (*AT, *SHUT)]
+        grid = terrain.grid().tobytes()
+        text = Path(__file__).read_bytes() + (Path(__file__).with_name("terrain.py")).read_bytes() + repr((AT, SHUT, shapes)).encode()
+        self.path = Path(tempfile.gettempdir()) / f"gravemage_land_{hashlib.md5(text + grid).hexdigest()}.pickle"
+        self.old = 0
+        try:
+            self.update(pickle.loads(self.path.read_bytes()))
+            self.old = len(self)
+        except (OSError, pickle.PickleError, EOFError):
+            for other in self.path.parent.glob("gravemage_land_*.pickle"):
+                if time.time() - other.stat().st_mtime > 86400:
+                    other.unlink(missing_ok=True)
+        atexit.register(self.keep)
+
+    def keep(self):
+        if len(self) < self.old + 2000:
+            return
+        try:
+            self.update(pickle.loads(self.path.read_bytes()))
+        except (OSError, pickle.PickleError, EOFError):
+            pass
+        own = self.path.with_suffix(f".{os.getpid()}")
+        try:
+            own.write_bytes(pickle.dumps(dict(self), 5))
+            own.replace(self.path)
+        except OSError:
+            own.unlink(missing_ok=True)  # Somebody reads it just now. The next run keeps it
+
+
+@functools.lru_cache(maxsize=1)
+def _nodes():
+    return _Nodes()
+
+
 def _node(i, j):
+    nodes = _nodes()
+    if (i, j) not in nodes:
+        nodes[i, j] = _work_out(i, j)
+    return nodes[i, j]
+
+
+def _work_out(i, j):
     """All that is slow to find out about a corner of the grid that lies over the world: the distance to each place, and to the open forest."""
     x, y = i * GRID, j * GRID
     nears = [_near(name, x, y) for name in AT]
@@ -131,13 +210,13 @@ def near(name, x, y):
 
 
 def owner(x, y):
-    return min(AT, key=lambda name: near(name, x, y))
+    return min(AT, key=lambda name: near(name, x, y) - LEAN.get(name, 0))
 
 
 def closed(x, y):
     """How deep inside something where nobody walks, negative outside of it: water, the gorge, the grove, the hills of the shut places."""
     wood = _module("blackwood")
-    deep = [1700 - math.hypot(x - 5250, y - 9250), min(x - 4500, y - 9500 - 420 * _wave(x, y, 1500), 12350 + 420 * _wave(x, y, 1700) - y)]
+    deep = [1700 - math.hypot(x - 5250, y - 9250), min(x - 4500, 10300 - x, y - 9500 - 420 * _wave(x, y, 1500), 12350 + 420 * _wave(x, y, 1700) - y)]
     for name, at in AT.items():
         field = getattr(_module(name), "FIELD", None)
         if not field or _near(name, x, y) > 3500:
@@ -154,19 +233,26 @@ def closed(x, y):
     if -5000 < fx < 8600 and -1600 < fy < 15000:
         deep.append(min(270 - ford.water(fx, fy), fy + 1600))  # It begins softly: a step would leave a gap in the walls
         deep.append(1560 - math.hypot(fx - ford.CENTRE[0], fy - ford.CENTRE[1]))
-        deep.append(min(1150 - fx, fy - 9000))  # Beyond the last arm there is nothing any more
+        deep.append(min(1150 - fx, fy - 9000, fx + 2600, 14600 - fy))  # Beyond the last arm the land falls to the low meadow
     # The Gallows Gate: the ditch and the wall, the barbican, the slope of the hanged, and what was dug into the field
     gate = _module("gallowsgate")
     gx, gy = x - AT["gallowsgate"][0], y - AT["gallowsgate"][1]
     if gx > -6000 and gy > -1400:
-        deep += [min(gx - 1300, gy + 1100), min(gx - 2520, gy - 3300), gy - 9480, 95 - gate.pit(gx, gy)]
-        deep[-4] = min(deep[-4], 3500 - gy)
+        deep += [min(gx - 1300, 3900 - gx, gy + 1100, 3500 - gy), min(gx - 2520, 4350 - gx, gy - 3300), min(gy - 9480, 4350 - gx), 95 - gate.pit(gx, gy)]
         deep.append(150 - gate.ditch(gx, gy))
-    if x > 5200 and 8500 < y < 13200:
-        deep.append(900 - abs(wood.river_side(x, y)))
+    if 5200 < x < 10300 and 8500 < y < 13200:
+        deep.append(min(900 - abs(wood.river_side(x, y)), y - 8500, 10300 - x))  # Softly, a step would leave a gap in the walls
     deep += [HILLS - near(name, x, y) for name in SHUT]
+    deep.append(950 - math.hypot((x - 15700) * 0.85, y - 30700))  # A thick wood between the old road and the gallows hill: in it four places would be in sight
+    deep.append(650 - math.hypot(x - 18700, (y - 33300) * 0.6))  # And thorns below the rock, for the same reason
+    deep += [r - math.hypot(x - a, y - b) for a, b, r in HEAPS]
+    deep.append(-terrain.rock(x, y))
+    deep.append(terrain.under_castle(x, y))
+    deep.append(min(x - 26900, 30000 - x, y - 12500, 17200 - y))  # Beside the way up to the wall, or the ridge would be the fourth place in sight
+    # The Red Courtyard with its walls, its cliffs and what stands behind it
+    deep.append(min(x - 35700, y - 10500, 15900 - y))
     # The edge of the world
-    deep.append(x - 24500)
+    deep += [x - 41900, -5700 - x, y - 54800]
     return max(deep)
 
 
@@ -215,14 +301,178 @@ def under(name, x, y):
 
 # Cliffs
 
-def crag(part, quad, lie, tone):
+def high(name, x, y):
+    """How high the land is here, in the numbers of a place. Stages are made as if it were flat, and lift() raises them at the end."""
+    at = AT.get(name) or SHUT[name]
+    return terrain.height(x + at[0], y + at[1])
+
+
+def _part_from_neighbours(s, name):
+    """Between walls and open land every point belongs to one of them, to the one whose ways are nearer, or two grounds would lie over each other.
+    What a place has on the other's land is taken away. Where a way leads from one into the other, both have ground, and the open one lies lower."""
+    ax, ay = AT.get(name) or SHUT[name]
+    shut, others = name in SHUT, [name] if name in SHUT else list(SHUT)
+    walls = [_around(n) for n in others]
+
+    @functools.lru_cache(maxsize=None)
+    def theirs(x, y):
+        """Above 0 on the land of the other kind."""
+        X, Y = x + ax, y + ay
+        if all(low[0] - 4000 > X or X > high[0] + 4000 or low[1] - 4000 > Y or Y > high[1] + 4000 for low, high in walls):
+            return -1e6
+        between = min(_near(n, X, Y) for n in others)
+        open_land = walk(X, Y)
+        if (between if shut else open_land) < 30:
+            return -1e6  # A way of its own
+        return (between - open_land if shut else open_land - between) - 100
+
+    away = lambda x, y: theirs(round(x / 40) * 40, round(y / 40) * 40) > 0
+    beside = [n for n in (SHUT if shut else AT) if n != name]
+
+    @functools.lru_cache(maxsize=None)
+    def next_door(x, y, rock):
+        """On the floor of another place, which always draws its own, and not on a way of this one."""
+        X, Y = x + ax, y + ay
+        if shut and walk(X, Y) < -40 and _near(name, X, Y) > 30:
+            return True
+        return any(_near(n, X, Y) < (20 if shut else -4 if rock else -60) for n in beside) and _near(name, X, Y) > 0
+
+    for p in s.parts:
+        earth = p.name.startswith("Ground")
+        middles = [(sum(p.verts[k][0] for k in f) / len(f), sum(p.verts[k][1] for k in f) / len(f)) for f in p.faces]
+        keep = [i for i, (x, y) in enumerate(middles) if not away(x, y) and not (earth and next_door(round(x / 20) * 20, round(y / 20) * 20, p.materials[i] == "cliff_rock"))]
+        if len(keep) < len(p.faces):
+            if hasattr(p, "sway"):
+                p.sway = {n: p.sway[i] for n, i in enumerate(keep) if i in p.sway}
+            for key in ("faces", "uvs", "colors", "materials", "smooth"):
+                values = getattr(p, key)
+                setattr(p, key, [values[i] for i in keep])
+        if not shut and p.name.startswith(("Ground", "Road", "Peat")):
+            for i, (x, y, z) in enumerate(p.verts):
+                if any(low[0] - 100 < x + ax < high[0] + 100 and low[1] - 100 < y + ay < high[1] + 100 and _near(n, round(x + ax), round(y + ay)) < 60 for n, (low, high) in zip(others, walls)):
+                    p.verts[i] = (x, y, z - 5)
+    s.parts[:] = [p for p in s.parts if p.faces]
+    kept = []
+    for thing in s.instances:
+        if thing.get("many"):
+            rows = [thing["many"][i:i + 6] for i in range(0, len(thing["many"]), 6)]
+            rows = [r for r in rows if not away(r[0], r[1])]
+            if rows:
+                kept.append({**thing, "at": rows[0][:3], "yaw": rows[0][3], "scale": rows[0][4], "many": [c for r in rows for c in r]})
+        elif not away(*thing["at"][:2]):
+            kept.append(thing)
+    s.instances[:] = kept
+
+
+def lift(s, name):
+    """Raises everything in a finished stage onto the land. The last step of every build()."""
+    _part_from_neighbours(s, name)
+    for part in s.parts:
+        known = {}
+        for i, (x, y, z) in enumerate(part.verts):
+            if (x, y) not in known:
+                known[x, y] = high(name, x, y)
+            part.verts[i] = (x, y, z + known[x, y])
+    for thing in s.instances:
+        x, y, z = thing["at"]
+        # What is broad stands on the lowest ground below it, or its foot would hang in the air
+        reach = 0 if thing.get("many") else 45 * thing["scale"]
+        foot = min(high(name, x + a * reach, y + b * reach) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))) if reach else high(name, x, y)
+        thing["at"] = [x, y, round(z + foot, 1)]
+        if thing.get("many"):
+            many = thing["many"]
+            for i in range(0, len(many), 6):
+                many[i + 2] = round(many[i + 2] + high(name, many[i], many[i + 1]), 1)
+    for thing in s.lights + s.fx:
+        x, y, z = thing["at"]
+        thing["at"] = [x, y, round(z + high(name, x, y), 1)]
+        if thing.get("toward"):
+            x, y, z = thing["toward"]
+            thing["toward"] = [x, y, round(z + high(name, x, y), 1)]
+
+
+class Rock:
+    """The steep pieces of a grid of ground, as rock. ground(x, y) is the land of the place without the height that lift() adds."""
+
+    def __init__(self, name, ground, step):
+        self.name, self.ground, self.step = name, ground, step
+        self.top, self.rise = functools.lru_cache(maxsize=None)(self._top), functools.lru_cache(maxsize=None)(self._rise)
+
+    def _top(self, i, j):
+        x, y = i * self.step, j * self.step
+        return self.ground(x, y) + high(self.name, x, y)
+
+    def _rise(self, i, j):
+        """Rise over run of a piece of ground, as terrain.steep() measures it: what is drawn as rock is what nobody can walk on."""
+        a, b, c, d = self.top(i, j), self.top(i + 1, j), self.top(i, j + 1), self.top(i + 1, j + 1)
+        return math.hypot(b + d - a - c, c + d - a - b) / 2 / self.step
+
+    def steep(self, i, j):
+        """Rock is one wall: it has no holes, and a single steep piece is no rock."""
+        near = sum(self.rise(a, b) > 0.6 for a, b in ((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)))
+        return self.rise(i, j) > 0.6 and near > 0 or self.rise(i, j) > 1.1 or near > 1 or near == 1 and self.rise(i, j) > 0.52
+
+    def _lean(self, i, j):
+        dx, dy = (self.top(i + 1, j) - self.top(i - 1, j)) / (2 * self.step), (self.top(i, j + 1) - self.top(i, j - 1)) / (2 * self.step)
+        size = math.sqrt(dx * dx + dy * dy + 1)
+        return -dx / size, -dy / size, 1 / size
+
+    def lay(self, part, i, j, tone):
+        """True when this piece is rock, which is then in the part."""
+        if not self.steep(i, j):
+            return False
+        corners, size = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)], kit.TILE["cliff_rock"]
+        crag(part, [(a * self.step, b * self.step, self.top(a, b)) for a, b in corners], lambda q: ((q[0] + q[1]) / size, q[2] / size), tone, self.name, [self._lean(*c) for c in corners])
+        return True
+
+
+def brooks(s, name, planter=None):
+    """The water of the brooks, which runs down with their beds, and room for it."""
+    ax, ay = AT[name]
+    water = None
+    for index, (points, half, _) in enumerate(terrain.BROOKS):
+        half = half * 100 + 260
+        way = []
+        for (a, b), (c, d) in zip(points, points[1:]):
+            steps = max(1, round(math.hypot(c - a, d - b) / 0.9))
+            way += [((a + (c - a) * i / steps) * 100, (b + (d - b) * i / steps) * 100) for i in range(steps)]
+        rows, run = [], 0.0
+        for i in range(1, len(way) - 1):
+            (x0, y0), (x, y), (x1, y1) = way[max(0, i - 4)], way[i], way[min(len(way) - 1, i + 4)]
+            size = math.hypot(x1 - x0, y1 - y0) or 1.0
+            nx, ny = -(y1 - y0) / size, (x1 - x0) / size
+            run += math.hypot(x - way[i - 1][0], y - way[i - 1][1])
+            level = min(terrain.height(x, y), terrain.bed(index, x, y)) + terrain.WATER
+            rows.append([(x + nx * half * k, y + ny * half * k, level, k, run) for k in (-1, 0, 1)])
+        for above, below in zip(rows, rows[1:]):
+            x, y = above[1][0], above[1][1]
+            if owner(x, y) != name or walk(x, y) > 1500 or any(math.hypot((x / 100 - a) / c, (y / 100 - b) / d) < 0.9 for a, b, c, d in terrain.LAKES):
+                continue
+            water = water or s.part("Brook")
+            if planter:
+                planter.taken.append((x - ax, y - ay, 300))
+            for k in (0, 1):
+                quad = [above[k], above[k + 1], below[k + 1], below[k]]
+                # lift() adds the height of the ground again
+                flat = [(p[0] - ax, p[1] - ay, p[2] - terrain.height(p[0], p[1])) for p in quad]
+                a, b = [flat[1][m] - flat[0][m] for m in (0, 1)], [flat[2][m] - flat[0][m] for m in (0, 1)]
+                lie = [(p[3] * half / 560, p[4] / 560) for p in quad]
+                if a[0] * b[1] - a[1] * b[0] < 0:
+                    flat, lie = flat[::-1], lie[::-1]
+                water.face(flat, lie, "brook_water")
+
+
+def crag(part, quad, lie, tone, name=None, normals=None):
     """A steep piece of ground as broken rock: sixteen faces with ledges and clefts instead of one flat one. They only stand out of it,
     and the flat one stays behind them, so that no gap opens towards a neighbour that is not rock."""
-    part.face(quad, [lie(q) for q in quad], "cliff_rock", [tone(q[0], q[1]) for q in quad], False)
+    # With a name it is the rock of a terrace: shaped as it will stand, and given to the stage without the height that lift() adds
+    drop = (lambda q: (q[0], q[1], q[2] - high(name, q[0], q[1]))) if name else (lambda q: q)
+    part.face([drop(q) for q in quad], [lie(q) for q in quad], "cliff_rock", [tone(q[0], q[1]) for q in quad], False)
     a, b = [quad[2][k] - quad[0][k] for k in range(3)], [quad[3][k] - quad[1][k] for k in range(3)]
     normal = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
     size = math.copysign(math.sqrt(sum(c * c for c in normal)) or 1.0, normal[2] or 1.0)
-    normal = [c / size for c in normal]
+    # normals are those of the land at the four corners. Neighbours share them, so that no cleft opens between two pieces
+    normals = normals or [[c / size for c in normal]] * 4
     n = 4
     corners = quad
     points = {}
@@ -235,25 +485,62 @@ def crag(part, quad, lie, tone):
             # The same on both sides of a border, because it depends on the place alone
             rough = math.sin(x * 0.071 + z * 0.043) * math.sin(y * 0.083 - z * 0.051) + 0.6 * math.sin(x * 0.19 + 1.1 * y * 0.17 + z * 0.13)
             ledge = math.sin(z * 0.062 + 0.8 * math.sin(x * 0.011 + y * 0.013)) ** 3
-            out = 9 * (rough + 1.6) + 13 * (ledge + 1)
-            points[i, j] = tuple(c + n_ * out for c, n_ in zip((x, y, z), normal))
+            out = 15 * (rough + 1.6) + 24 * (ledge + 1)
+            lean = [(normals[0][k] * (1 - u) + normals[1][k] * u) * (1 - v) + (normals[3][k] * (1 - u) + normals[2][k] * u) * v for k in range(3)]
+            points[i, j] = tuple(c + n_ * out for c, n_ in zip((x, y, z), lean))
     for i in range(n):
         for j in range(n):
             face = [points[i, j], points[i + 1, j], points[i + 1, j + 1], points[i, j + 1]]
-            part.face(face, [lie(q) for q in face], "cliff_rock", [tone(q[0], q[1]) for q in face], False)
+            part.face([drop(q) for q in face], [lie(q) for q in face], "cliff_rock", [tone(q[0], q[1]) for q in face], False)
+
+
+# Earth
+
+GROUND = "clearing_ground"  # Earth, litter and moss blended by their heights. clearing.py says what its corners carry, blackwood.py declares it
+_rough, _fine, _drift = (kit_ground.Noise(seed) for seed in (4101, 4102, 4103))  # Those of clearing.py, so that the two meet without a seam
+
+
+@functools.lru_cache(maxsize=None)
+def soil(X, Y):
+    """((litter, moss, how light), wet) at a point of the world. The reasons are those of the clearing: leaves lie in drifts and under trees,
+    moss grows at water and at the foot of rock, and where something rises the ground is dark."""
+    drift, patch, green = _drift(X, Y, 330), _fine(X + 300, Y - 200, 120), patches(X, Y)
+    rock, brook = terrain.rock(X, Y), terrain.brook(X, Y)
+    litter = max(0.95 * smooth(0.44, 0.66, drift), 0.7 * (1 - glade(X, Y))) * (0.66 + 0.6 * patch) + 0.2 * smooth(0.5, 0.75, patch)
+    shore, foot = 1 - smooth(60, 420, brook), 1 - smooth(40, 330, rock)
+    moss = max(0.66 * smooth(0.58, 0.78, _drift(X + 3000, Y, 250)), 0.85 * shore, 0.7 * foot, 0.5 * smooth(0.7, 1.0, green)) * (0.6 + 0.6 * _fine(X - 700, Y + 100, 80))
+    light = (0.86 + 0.24 * _rough(X + 50, Y, 380)) * (1 - 0.3 * foot)
+    water = max(0.9 * (1 - smooth(-40, 130, brook)), 0.8 * smooth(0.76, 0.84, _rough(X, Y + 5000, 430)) * smooth(0.3, 0.6, glade(X, Y)))
+    return (min(1.0, litter * (1 - 0.6 * shore)), min(1.0, moss), light), 0.5 + 0.5 * water
+
+
+def earth(part, name, quad, tone):
+    """A piece of open ground. tone(x, y) is how bright it is, as for every other surface. quad is in the numbers of the place."""
+    ax, ay, size = *place(name), 720
+    found = [soil(q[0] + ax, q[1] + ay) for q in quad]
+    part.__dict__.setdefault("sway", {})[len(part.faces)] = [1 - wet for _, wet in found]  # build_stage.py writes 1 - sway into the alpha
+    part.face(quad, [(q[1] / size, -q[0] / size) for q in quad], GROUND, [(litter, moss, min(1.0, light * 1.12 * tone(q[0], q[1])[0])) for ((litter, moss, light), _), q in zip(found, quad)], True)
 
 
 # Walls and floors
 
-def _cells(name, size, box):
+def _cells(name, size):
     """The cells of the forest of a place as {(i, j): distance to what can be walked on}, in the numbers of the place."""
     ax, ay = AT[name]
+    cells = {(i, j) for x0, y0, x1, y1 in _reaches(name) for i in range(int(x0 // size), int(x1 // size) + 1) for j in range(int(y0 // size), int(y1 // size) + 1)}
     result = {}
-    for i in range(int(box[0] // size), int(box[2] // size) + 1):
-        for j in range(int(box[1] // size), int(box[3] // size) + 1):
-            x, y = (i + 0.5) * size, (j + 0.5) * size
-            if mine(name, x, y, size * 1.5):
-                result[i, j] = walk(x + ax, y + ay)
+    @functools.lru_cache(maxsize=None)
+    def nothing(a, b):
+        """Whether a whole square of 4.8 m is too far away from all that can be walked on."""
+        return walk((a + 0.5) * 480 + ax, (b + 0.5) * 480 + ay) > 900
+
+    for i, j in sorted(cells):
+        x, y = (i + 0.5) * size, (j + 0.5) * size
+        if nothing(x // 480, y // 480):
+            continue
+        far = walk(x + ax, y + ay)
+        if far < 300 and mine(name, x, y, size * 1.5):  # Further away there is neither a wall nor a floor
+            result[i, j] = far
     return result
 
 
@@ -274,12 +561,22 @@ def _boxes(cells):
     return result
 
 
-def _box(name):
-    """Everything around the clearings of a place that the forest may reach."""
+@functools.lru_cache(maxsize=None)
+def _reaches(name):
+    """Rectangles that together hold everything around the clearings of a place that the open land may reach."""
     floors, (ax, ay) = _module(name).CLEARINGS, AT[name]
-    grow = REACH + 1300
+    grow = REACH + 1300 + max(0, LEAN.get(name, 0)) + 600
     boxes = [(f[0] - grow, f[1] - grow, f[2] + grow, f[3] + grow) for f in floors]
-    boxes += [(low[0] - ax - 500, low[1] - ay - 500, high[0] - ax + 500, high[1] - ay + 500) for _, points, low, high in _TRAILS if any(owner(*p) == name for p in points)]
+    for half, points, low, high in _TRAILS:
+        along = [(a + (c - a) * k / 8 + dx, b + (d - b) * k / 8 + dy) for (a, b), (c, d) in zip(points, points[1:]) for k in range(9) for dx, dy in ((0, 0), (half, 0), (-half, 0), (0, half), (0, -half))]
+        if any(owner(*p) == name for p in along):
+            boxes.append((low[0] - ax - 500, low[1] - ay - 500, high[0] - ax + 500, high[1] - ay + 500))
+    return boxes
+
+
+def _box(name):
+    """One rectangle around all of them."""
+    boxes = _reaches(name)
     return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
 
 
@@ -308,18 +605,25 @@ class Room:
 
 def walls(s, name):
     """Invisible walls around everything that can be walked on."""
-    size, box, (ax, ay) = 80, _box(name), AT[name]
+    size, (ax, ay) = 80, AT[name]
     # Not across the ways into the places that are still lanes
     way = lambda i, j: any(near(other, (i + 0.5) * size + ax, (j + 0.5) * size + ay) < 60 for other in SHUT)
-    for i0, i1, j0, j1 in _boxes({(i, j) for (i, j), d in _cells(name, size, box).items() if 22 < d < 190 and not way(i, j)}):
+    for i0, i1, j0, j1 in _boxes({(i, j) for (i, j), d in _cells(name, size).items() if 22 < d < 190 and not way(i, j)}):
         s.block(i0 * size, i1 * size, j0 * size, j1 * size)
     s.forest_walls = len(s.blockers)  # They come first. openwood_walls.py replaces them
+    import kit_clearing as props
+    for X, Y, r in HEAPS:
+        if mine(name, X - ax, Y - ay):
+            s.put(props.boulders(1), (X - ax, Y - ay, -20), 40, 2.6)
+            for k in range(7):
+                a = math.tau * k / 7
+                s.put(props.boulders(1 + k % 3), (X - ax + math.cos(a) * r * 0.68, Y - ay + math.sin(a) * r * 0.68, -14), 51 * k, 1.5 + 0.2 * (k % 3))
 
 
 def floors(name):
     """The forest as rectangles, for the game: where somebody may stand, and what is near."""
     size = 400
-    boxes = _boxes({c for c, d in _cells(name, size, _box(name)).items() if d < 240})
+    boxes = _boxes({c for c, d in _cells(name, size).items() if d < 240})
     return [[i0 * size - 20, j0 * size - 20, i1 * size + 20, j1 * size + 20] for i0, i1, j0, j1 in boxes if (i1 - i0) * (j1 - j0) > 1]
 
 
@@ -343,6 +647,12 @@ def solid(s, name):
         s.block(x + box[0] * k, x + box[1] * k, y + box[2] * k, y + box[3] * k)
         count += 1
     print(f"Made solid in {name}: {count}")
+
+
+def level(X, Y, radius, most=0.24):
+    """Whether what is composed for a flat floor may stand here, in the numbers of the world."""
+    heights = [terrain.height(X + radius * a, Y + radius * b) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+    return max(heights) - min(heights) < 2 * radius * most
 
 
 # What is found in the glades
@@ -521,6 +831,12 @@ def camps(name):
     return [(spots[i], spots[i + 1]) for i in range(0, len(spots), 2)] + [tuple(f["At"]) for f in row["Watchfires"]]
 
 
+def finds(name):
+    """The fires, chests and shrines of a place, which the game puts down: nothing stands on them."""
+    row = next(r for r in _ROWS if r["Stage"].lower() == name)
+    return [tuple(e["At"]) for key in ("Watchfires", "Chests", "Shrines") for e in row.get(key, [])]
+
+
 def soft(red=False):
     """What grows knee-high: red only where the land is red, or the eye finds no monster between red and green."""
     import kit_wonders as wonders
@@ -592,6 +908,29 @@ def courts(s, planter, seed, floors, edge, free, scenes, most, apart=1150):
     print(f"Scenes between the walls: {[(round(x), round(y)) for x, y in done]}")
 
 
+def scree(s, name, planter, seed):
+    """Boulders along the foot and the edge of every rock, which would otherwise begin and end along the grid of the ground."""
+    import kit_clearing as props
+    rng, count, done, (ax, ay) = random.Random(seed), 0, set(), AT[name]
+    stones = [props.boulders(k) for k in (1, 2, 3)]
+    for x0, y0, x1, y1 in _reaches(name):
+        for i in range(int(x0 // 130), int(x1 // 130) + 1):
+            for j in range(int(y0 // 130), int(y1 // 130) + 1):
+                if (i, j) in done:
+                    continue
+                done.add((i, j))
+                x, y = (i + rng.random()) * 130, (j + rng.random()) * 130
+                far = terrain.rock(x + ax, y + ay)
+                if not -100 < far < 95 or walk(x + ax, y + ay) > 420 or not mine(name, x, y) or near(name, x + ax, y + ay) < 40 or terrain.brook(x + ax, y + ay) < 60:
+                    continue
+                size = rng.uniform(0.65, 1.35)
+                if rng.random() < 0.8 and planter.put(rng.choice(stones), x, y, 26 * size, rng.uniform(0, 360), size, 16 * size if far > 0 else -24):  # crag() stands out of the ground
+                    count += 1
+                    if far > 0:
+                        s.block(x - 48 * size, x + 48 * size, y - 48 * size, y + 48 * size)
+    print(f"Boulders along the rock of {name}: {count}")
+
+
 def sunny(s, name, x, y):
     """Whether the evening sun may fall here: no more than two in reach, and none that a neighbour does not know of."""
     X, Y = x + AT[name][0], y + AT[name][1]
@@ -609,6 +948,7 @@ def plant(s, name, planter, seed, kinds, keep=(), scenes=None, landmarks=(), red
     planter.taken += list(keep)
     here = lambda x, y: mine(name, x, y)
     counts = {"scenes": 0, "trees": 0, "undergrowth": 0}
+    scree(s, name, planter, seed + 500)
 
     # The scenes first: each needs room, and lies far from the next one. The clearings have their own.
     spots, order = [], list(scenes or SCENES)
@@ -621,7 +961,7 @@ def plant(s, name, planter, seed, kinds, keep=(), scenes=None, landmarks=(), red
         planter.taken += [(x, y, radius)] * (radius > 0) + [(x - far, y, 300) for far in range(radius, radius + 1500, 250)]
     for _ in range(5000):
         x, y = rng.uniform(x0, x1), rng.uniform(y0, y1)
-        if not here(x, y) or walk(x + ax, y + ay) > -470 or near(name, x + ax, y + ay) < 620 or not planter.free(x, y, 430):
+        if not here(x, y) or walk(x + ax, y + ay) > -470 or near(name, x + ax, y + ay) < 620 or not planter.free(x, y, 430) or not level(x + ax, y + ay, 300):
             continue
         if any((x - a) ** 2 + (y - b) ** 2 < apart ** 2 for a, b in spots):
             continue

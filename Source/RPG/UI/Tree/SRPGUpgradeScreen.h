@@ -4,18 +4,16 @@
 #include "Core/RPGDataRows.h"
 #include "UI/Art/SRPGMenuScreens.h"
 
-class FRPGPanelCanvas;
+class IRPGArtSource;
 class IRPGClassSource;
 class UActorComponent;
 class UWorld;
 
 /**
- * The upgrade tree of the player's class: the tree on the left, a panel about the chosen node on the right. The nodes are the
- * rows of Upgrades.json with the ClassId of the class. What is owned comes from IRPGClassSource on the player, and the start
- * counts as owned. Without that component the screen only says that there is no class yet.
- * Mouse: point to choose, click to buy, drag to move, wheel to zoom. Keys, WASD and gamepad: directions choose, Enter buys,
- * R or the top face button resets, plus, minus or the shoulder buttons zoom, U closes.
- * Tools/UI/tree_mockup.py draws it without the engine, with the same layout.
+ * The wing of the altarpiece with the upgrades of the class: a tree of bone, carved by Tools/UI/altar_tree.py, whose channels fill with
+ * blood as it grows. The places of its nodes and the lines of its boughs are in Content/UI/altar_tree.json. The art of the class grows at
+ * the top, with its three paths as the last boughs, life is in the roots. Units are those of RPGAltar.h.
+ * Mouse: a click grows what lies under it. Keys and gamepad: directions choose, Enter grows, R cuts the tree back.
  */
 class SRPGUpgradeScreen : public SRPGMenuScreen
 {
@@ -39,13 +37,12 @@ public:
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
-	virtual FReply OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual void OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent) override;
 	virtual void OnMouseLeave(const FPointerEvent& MouseEvent) override;
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 
 protected:
-	/** The screen finds its own buttons, because it draws with the units of FRPGPanelCanvas. */
+	/** The screen finds its own buttons. */
 	virtual TArray<FRPGArtRect> GetButtonAreas(const FIntPoint& Screen) const override { return TArray<FRPGArtRect>(); }
 
 private:
@@ -56,11 +53,13 @@ private:
 		ERPGUpgradeKind Kind = ERPGUpgradeKind::Small;
 		/** 0 to 3 for Life, Damage, Class and Speed. */
 		int32 Branch = 0;
-		/** Whole steps from the start, down is positive. */
-		FIntPoint Place = FIntPoint(0, 0);
+		/** In the field. */
+		FVector2f Place = FVector2f(0.f, 0.f);
 		/** Both directions. */
 		TArray<int32> Links;
 		TArray<TPair<ERPGStat, float>> Stats;
+		/** What it changes about the way one plays, in one sentence. Most nodes have none. */
+		FString Text;
 	};
 
 	/** How far every node is from what the player owns. Worked out when needed. */
@@ -74,31 +73,28 @@ private:
 		int32 Points = 0;
 	};
 
-	struct FLayout
+	/** The line of a bough between two nodes, in the field. */
+	struct FBough
 	{
-		FRPGArtRect Tree;
-		FRPGArtRect Panel;
-		/** Distance of neighbouring nodes. */
-		int32 Unit = 24;
-		/** Of the node pictures. */
-		int32 Scale = 1;
-		/** Where the start is. */
-		FIntPoint Origin = FIntPoint(0, 0);
+		int32 From = INDEX_NONE;
+		int32 To = INDEX_NONE;
+		TArray<FVector2f> Line;
 	};
 
 	void ReadTree();
+	/** Where everything was carved. Ids are names of nodes without their class. */
+	void ReadPlaces(const TMap<FString, int32>& Ids);
 	IRPGClassSource* GetSource() const;
 	FReach GetReach() const;
-	FLayout GetLayout(const FIntPoint& Screen) const;
-	static FIntPoint GetPoint(const FLayout& Layout, const FNode& Node);
-	int32 FindNodeAt(const FLayout& Layout, const FIntPoint& Mouse) const;
+	static float GetHalf(ERPGUpgradeKind Kind);
+	int32 FindNodeAt(const FVector2f& Point) const;
+	/** Of the three paths of the art, or none. */
+	int32 FindPathAt(const FVector2f& Point) const;
 	int32 FindNeighbour(int32 From, const FVector2f& Direction) const;
 
 	/** The nearest big upgrades that are not owned, at most three. */
 	TArray<int32> GetGoals(const FReach& Reach) const;
-	static FRPGArtRect GetGoalRow(const FLayout& Layout, int32 Index);
-	static FRPGArtRect GetResetButton(const FLayout& Layout);
-	static FRPGArtRect GetCloseButton(const FLayout& Layout);
+	static FRPGArtRect GetGoalRow(int32 Index);
 	bool CanReset(const FReach& Reach) const;
 
 	void SetChosen(int32 Index);
@@ -106,18 +102,18 @@ private:
 	void AskReset();
 	void ResetTree();
 	void Close();
-	/** Zooms by whole steps and keeps the point under Anchor where it is. */
-	void ZoomBy(int32 Step, const FIntPoint& Screen, const FIntPoint& Anchor);
-	/** Moves the view until the chosen node is inside it. */
-	void Follow(const FIntPoint& Screen);
-	void ClampPan();
+	const IRPGArtSource* GetArt() const;
 
-	void DrawLinks(FRPGPanelCanvas& Canvas, const FLayout& Layout, const FReach& Reach) const;
-	void DrawNodes(FSlateWindowElementList& Elements, const FGeometry& Allotted, int32 Layer, const FLayout& Layout, const FReach& Reach) const;
-	void DrawNames(FRPGPanelCanvas& Canvas, const FLayout& Layout, const FReach& Reach) const;
-	void DrawHeader(FRPGPanelCanvas& Canvas, int32 Width) const;
-	/** Also says where the stat icons of the panel go. */
-	void DrawPanel(FRPGPanelCanvas& Canvas, const FLayout& Layout, const FReach& Reach, TArray<TPair<int32, FIntPoint>>& OutIcons) const;
+	/** Blood in every channel between two nodes that are owned, and a light along the way to the chosen one. */
+	void DrawSap(FRPGArtPainter& Painter, const FReach& Reach) const;
+	void DrawNodes(FRPGArtPainter& Painter, const FReach& Reach) const;
+	void DrawPaths(FRPGArtPainter& Painter) const;
+	void DrawNames(FRPGArtPainter& Painter, const FReach& Reach) const;
+	/** The chosen node on parchment. */
+	void DrawSlip(FRPGArtPainter& Painter, const FReach& Reach) const;
+	/** Points, and the nearest great nodes. */
+	void DrawPage(FRPGArtPainter& Painter, const FReach& Reach) const;
+	ERPGButtonState GetState(const FRPGArtRect& Area, bool bEnabled) const;
 
 	TWeakObjectPtr<UWorld> World;
 	/** Looked up once, when the screen is opened. */
@@ -129,20 +125,22 @@ private:
 	FString ClassName;
 	FLinearColor ClassColor = FLinearColor::White;
 	FString BranchNames[4];
-	/** Largest step from the start, across or down. */
-	int32 Extent = 1;
+	TArray<FBough> Boughs;
+	/** Of the three paths, in the field. */
+	TArray<FVector2f> PathPlaces;
+	TArray<FName> PathIds;
+	/** Place of the class in Classes.json, for its emblem. */
+	int32 ClassIndex = INDEX_NONE;
 
-	/** The node of the panel. */
+	/** The node on the parchment. */
 	int32 Chosen = INDEX_NONE;
-	int32 Zoom = 0;
-	/** The point of the tree, in steps, that sits in the middle of the view. */
-	FVector2f Pan = FVector2f(0.f, 0.f);
-	/** The size at the last paint or input, for the keys. */
-	mutable FIntPoint LastScreen = FIntPoint(960, 540);
-	/** The mouse, in units of the canvas. */
-	FIntPoint Mouse = FIntPoint(-1, -1);
-	FIntPoint DownAt = FIntPoint(0, 0);
-	FVector2f PanAtDown = FVector2f(0.f, 0.f);
+	/** A path of the art instead of it. */
+	int32 ChosenPath = INDEX_NONE;
+	/** What was grown last, and when: blood runs into it. */
+	int32 Fresh = INDEX_NONE;
+	float FreshAge = -100.f;
+	/** In the field. */
+	FVector2f Mouse = FVector2f(-1000.f, -1000.f);
+	FVector2f DownAt = FVector2f(-1000.f, -1000.f);
 	bool bHeld = false;
-	bool bDragged = false;
 };

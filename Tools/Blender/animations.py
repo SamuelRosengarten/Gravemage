@@ -9,10 +9,13 @@ then Z: a positive Y leans forward or swings a hanging limb back. Offsets are fr
 import math
 
 import acting
+import acting_reaper
+import acting_summoner
 import boss_acting
 import brood_acting
 import gallows_acting
 import hero_acting
+import hero_acting_two
 import monster_acting
 import rank_acting
 import wanderer_acting

@@ -1,0 +1,6 @@
+[
+	{"Id": "Fused", "Name": "Fused", "Text": "One attack that is both: the one goes off inside of the other.", "Price": "Dearer, and it waits as long as the slower one.", "Heads": 3, "Strain": 2, "Single": 1.03, "Group": 1.2, "Cost": 1.15, "Recharge": 1, "Stamina": 0, "Second": 1},
+	{"Id": "Chained", "Name": "Chained", "Text": "The attacks take turns, and each comes sooner than it would alone.", "Price": "Every one of them takes breath, and after a pause the chain begins again with the first.", "Heads": 3, "Strain": 2, "Single": 1.0, "Group": 1.12, "Cost": 0.85, "Recharge": 0.9, "Stamina": 14, "Second": 1},
+	{"Id": "Grafted", "Name": "Grafted", "Text": "The second sleeps. When it wakes, your next own attack is the second one, at once and free.", "Price": "Only what you do in the fight wakes it, and the first waits a little longer.", "Heads": 2, "Strain": 1, "Single": 1.02, "Group": 1.15, "Cost": 1, "Recharge": 1.1, "Stamina": 0, "Second": 1},
+	{"Id": "Twinned", "Name": "Twinned", "Text": "Both go off at the same moment.", "Price": "Half as dear again, the longer wait of both, and it strains the weapon most.", "Heads": 2, "Strain": 3, "Single": 1.06, "Group": 1.26, "Cost": 1.5, "Recharge": 1.2, "Stamina": 0, "Second": 0.8}
+]

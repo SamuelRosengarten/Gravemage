@@ -460,6 +460,151 @@ QuietStones 1
 QuietRuins 1
 QuietMushrooms 1
 QuietGlade 1
+SigilGathered 2 0.15
+SigilLoosed 2 0.15
+RageStage 1 0.4
+RageFull 1 1
+Parry 3 0.15
+ShadowIn 1 0.15
+ShadowOut 2 0.15
+BellToll 1 0.2
+BellSecondToll 1 0.2
+BellKnell 1 0.2
+ServantRaise 2 0.15
+ServantSend 1 0.15
+CorpseBurst 2 0.1
+ScytheReap 1 0.1
+ScytheReapBack 1 0.1
+ScytheGather 1 0.1
+LifePaid 1 0.3
+ReapMark 2 0.15
+ReapHarvest 1 0.3
+RangerDraw 2 0.15
+BowLoose 3 0.06
+BowHeavyShot 2 0.15
+HawkDive 3 0.5
+FlaskThrow 2 0.08
+FlaskBreaks 3 0.06
+PuddleHiss 2 0.2
+ArtReaction_Firedamp 1 0.3
+ArtReaction_LiveWater 1 0.3
+ArtReaction_BlackIce 1 0.3
+ArtReaction_Steam 1 0.3
+ArtReaction_Harvest 1 0.3
+ArtReaction_Fizz 1 0.3
+ForgeHeat 1 1.5
+ForgeStrikeOnePerfect 1 0.1
+ForgeStrikeTwoPerfect 1 0.1
+ForgeStrikeThreePerfect 1 0.1
+ForgeQuench_Water 1 0.5
+ForgeQuench_Blood 1 0.5
+ForgeQuench_Oil 1 0.5
+GraftWakes 1 1
+ForgeCurse 1 1
+ForgeRank 1 0.5
+WingsOpen 1 0.3
+WingTurn 2 0.15
+ParchmentShow 2 0.12
+WaxSealBreaks 1 0.3
+SlotSet 3 0.08
+BonePoint 2 0.1
+BrookNear 1
+BrookFar 1
+WindMoor 1
+WindHeath 1
+AmbMeadowNight 1
+StepGravel 5
+StepWet 5 0.1
+LamplighterFadeWindup 1 0.2
+NewlywedsThrowWindup 1 0.2
+WandCast_SupperTime 1
+WandHit_SupperTime 2
+WandCast_HerdingCall 1
+WandHit_HerdingCall 2
+WandCast_ManOverboard 1
+WandHit_ManOverboard 2
+WandCast_NobodyAnswers 1
+WandHit_NobodyAnswers 2
+WandCast_SilentTreatment 1
+WandHit_SilentTreatment 2
+WandCast_GossipingHeads 1
+WandHit_GossipingHeads 2
+WandCast_SixFeetDown 1
+WandHit_SixFeetDown 2
+WandCast_RedVigil 1
+WandHit_RedVigil 2
+WandCast_OldCongregation 1
+WandHit_OldCongregation 2
+WandCast_HatchingHour 1
+WandHit_HatchingHour 2
+WandCast_DropHour 1
+WandHit_DropHour 2
+WandCast_FirstFruits 1
+WandHit_FirstFruits 2
+WandCast_LawnCare 1
+WandHit_LawnCare 2
+WandCast_EarlyFrost 1
+WandHit_EarlyFrost 2
+WandCast_ShortLeash 1
+WandHit_ShortLeash 2
+WandCast_ThreshingDay 1
+WandHit_ThreshingDay 2
+WandCast_WaningMoon 1
+WandHit_WaningMoon 2
+WandCast_LightsOut 1
+WandHit_LightsOut 2
+WandCast_OathHarvest 1
+WandHit_OathHarvest 2
+WandCast_Pruning 1
+WandHit_Pruning 2
+WandCast_WrapAndReap 1
+WandHit_WrapAndReap 2
+WandCast_LongDrop 1
+WandHit_LongDrop 2
+WandCast_LuckyShot 1
+WandHit_LuckyShot 2
+WandCast_OpeningChord 1
+WandHit_OpeningChord 2
+WandCast_CatchOfTheDay 1
+WandHit_CatchOfTheDay 2
+WandCast_StraightThrough 1
+WandHit_StraightThrough 2
+WandCast_AllWeather 1
+WandHit_AllWeather 2
+WandCast_SlowMatch 1
+WandHit_SlowMatch 2
+WandCast_Scavengers 1
+WandHit_Scavengers 2
+WandCast_OneForTheRoad 1
+WandHit_OneForTheRoad 2
+WandCast_OldGrowth 1
+WandHit_OldGrowth 2
+WandCast_TieThemDown 1
+WandHit_TieThemDown 2
+WandCast_ExitStageLeft 1
+WandHit_ExitStageLeft 2
+WandCast_SourGrapes 1
+WandHit_SourGrapes 2
+WandCast_LampOil 1
+WandHit_LampOil 2
+WandCast_ColdBath 1
+WandHit_ColdBath 2
+WandCast_JarredWeather 1
+WandHit_JarredWeather 2
+WandCast_WidowsPerfume 1
+WandHit_WidowsPerfume 2
+WandCast_Quicksilver 1
+WandHit_Quicksilver 2
+WandCast_BottledNothing 1
+WandHit_BottledNothing 2
+WandCast_OathVintage 1
+WandHit_OathVintage 2
+WandCast_SporeRain 1
+WandHit_SporeRain 2
+WandCast_EggNog 1
+WandHit_EggNog 2
+WandCast_HotTar 1
+WandHit_HotTar 2
 area Courtyard bed=AmbCourtyard:1 spot=SpotCrow spot=SpotWolf spot=SpotBell spot=SpotChain spot=SpotCreak spot=SpotWhisper
 area Blackwood bed=AmbBlackwood:1 spot=SpotForestOwl spot=SpotTreeCreak spot=SpotLeafGust step=StepEarth fire=CampfireLoop music=MusicBlackwood
 area RedFord bed=AmbRedFord:1 spot=SpotBell spot=SpotReeds spot=SpotFordWater spot=SpotFarScream step=StepEarth

@@ -96,8 +96,6 @@ void URPGGraphicsComponent::ApplyPixelLook()
 	{
 		return;
 	}
-	// The one look of the game: as fine as a screen of 1080 rows
-	PixelMaterial->SetScalarParameterValue(TEXT("Rows"), 1080.f);
 	if (UCameraComponent* Camera = GetOwner()->FindComponentByClass<UCameraComponent>())
 	{
 		Camera->PostProcessSettings.AddBlendable(PixelMaterial, 1.f);

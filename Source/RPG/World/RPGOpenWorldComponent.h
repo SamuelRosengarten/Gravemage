@@ -38,6 +38,14 @@ struct FRPGReach
 	/** Everything that can be walked to from a point. Returns how many cells were new. */
 	int32 Walk(const FVector2D& From);
 	bool Has(const FVector2D& Point) const;
+	/** No wall within a step: where a way should rather lead. */
+	bool IsWide(const FVector2D& Point) const;
+	/** Everything between two points can be walked on, with room to both sides. */
+	bool IsClear(const FVector2D& From, const FVector2D& To) const;
+	/** The closest point that can be walked to, or the point itself. */
+	FVector2D Snap(const FVector2D& Point, double Within) const;
+	/** Adds the corners of the way around whatever lies between two points, without From and with To. Looks no further than Room around them. */
+	bool AddWay(const FVector2D& From, const FVector2D& To, double Room, TArray<FVector2D>& Out) const;
 
 private:
 	FIntPoint ToCell(const FVector2D& Point) const { return FIntPoint(FMath::FloorToInt32((Point.X - Low.X) / Cell), FMath::FloorToInt32((Point.Y - Low.Y) / Cell)); }
@@ -125,10 +133,12 @@ public:
 	};
 	FMix GetMix(const FVector2D& Point) const;
 
-	/** Points to walk to one after the other, through the passages between floors. Ends with To. */
+	/** Points to walk to one after the other, through the passages between floors and around walls and banks of rock. Ends with To. */
 	TArray<FVector2D> FindRoad(const FVector2D& From, const FVector2D& To) const;
-	/** Length of that road. */
+	/** About how long that road is. Cheap: walls are not looked at. */
 	double GetRoadLength(const FVector2D& From, const FVector2D& To) const;
+	/** Only from floor to floor, without a look at what stands on them. */
+	TArray<FVector2D> FindPassages(const FVector2D& From, const FVector2D& To) const;
 
 	/** The longest time in seconds that Stream has taken in one frame since the last call. */
 	double TakeWorstSlice();

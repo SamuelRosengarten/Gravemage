@@ -12,6 +12,7 @@ DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnDamaged, const FRPGDamageInfo&, float
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnDeath, const FRPGDamageInfo&);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FRPGOnFilterDamage, const FRPGDamageInfo&, float& /*Amount*/);
 DECLARE_MULTICAST_DELEGATE_OneParam(FRPGOnFilterHealing, float& /*Amount*/);
+DECLARE_DELEGATE_RetVal_OneParam(bool, FRPGOnDeathsDoor, const FRPGDamageInfo&);
 
 UCLASS(ClassGroup = (RPG), meta = (BlueprintSpawnableComponent))
 class RPG_API URPGHealthComponent : public UActorComponent
@@ -37,6 +38,20 @@ public:
 	/** Absorbs damage before health does. Replaces the current shield when larger. */
 	void SetShield(float Amount) { Shield = FMath::Max(Shield, Amount); }
 	void ClearShield() { Shield = 0.f; }
+
+	// Posture. Blows wear it down and it recovers by itself. Whoever is broken is on the knees for a while, and the next heavy blow executes them.
+
+	/** 0 for those who have none. Whole again. */
+	void InitPosture(float InMaxPosture, float InRecoverySeconds);
+	void WearPosture(float Amount);
+	/** Called by whoever hears OnPostureBroken, as soon as the body can fall. Until then nothing recovers. */
+	void Break(float Seconds);
+	void EndBreak();
+	bool IsAboutToBreak() const { return bWornOut; }
+	bool IsBroken() const;
+	float GetMaxPosture() const { return MaxPosture; }
+	/** 1 stands firm, 0 is broken. 1 also for those without posture. */
+	float GetPostureShare() const;
 
 	void SetInvulnerable(bool bInInvulnerable) { bInvulnerable = bInInvulnerable; }
 	bool IsInvulnerable() const { return bInvulnerable; }
@@ -64,8 +79,32 @@ public:
 	FRPGOnHealthChanged OnHealthChanged;
 	FRPGOnDamaged OnDamaged;
 	FRPGOnDeath OnDeath;
+	/** The posture is used up. Call Break. */
+	FSimpleMulticastDelegate OnPostureBroken;
+	/** Asked by a deadly blow. True leaves one point of life. */
+	FRPGOnDeathsDoor OnDeathsDoor;
+
+	/** What the blow that executes does, in parts of itself. */
+	float ExecutionScale = 2.5f;
+	/** On the knees any blow of an enemy counts as the one that executes, not only a heavy one. For the player. */
+	bool bAnyBlowExecutes = false;
+	/** Whoever has less than this share of life left after an execution dies of it. */
+	float ExecutionKills = 0.f;
+	/** An execution leaves at least one point of life. For bosses. */
+	bool bSurvivesExecution = false;
 
 private:
+	double Now() const;
+	float GetWorn() const;
+
+	float MaxPosture = 0.f;
+	float PostureRecovery = 6.f;
+	/** As it was at WornAt. */
+	float Worn = 0.f;
+	double WornAt = -1000.0;
+	double BrokenAt = -1000.0;
+	double BrokenUntil = -1000.0;
+	bool bWornOut = false;
 	UPROPERTY(EditAnywhere, Category = "Health")
 	float MaxHealth = 100.f;
 

@@ -1,0 +1,35 @@
+# The drowned, the broodlings and the stragglers, without the protection of rpg.God, because arms only close around somebody who can be hurt.
+# The log must say, each with "Combat:":
+#   Drowned begins Flail, Embrace (0.30 s held), River, Undertow
+#   Drowned strikes with Embrace for N and hits, then "Drowned bites", or "the player tears free of Drowned" when the roll at 12.9 is in time
+#   Broodling begins Pounce and Nip, makes the step Skitter       Straggler begins Slash, Overhead (0.45 s held), First, Second, ShieldBash
+# No blow may take more than 66 % of the life of the Warrior.
+# Pictures: 1 the embrace, 2 broodlings in the air, 3 the raised sword that waits.
+0 fresh
+0.5 rpg.Class Warrior
+1.6 rpg.Peace 1
+2 rpg.Zone RedFord
+7 rpg.CombatTrace 1
+7.2 rpg.Teleport 1000 2000
+7.5 rpg.Spawn Drowned 1 190
+7.8 rpg.Attack Drowned Embrace
+9.1 shot showui filename="@OUT@/1-embrace.png"
+10 rpg.Health 100
+11.2 rpg.Attack Drowned Embrace
+12.9 Input.+key SpaceBar 1
+12.95 Input.-key SpaceBar
+13.5 rpg.Health 100
+14 rpg.Attack Drowned
+17 rpg.Health 100
+20.5 rpg.Kill Enemies
+20.7 rpg.Health 100
+21 rpg.Spawn Broodling 2 260
+21.2 rpg.Attack Broodling
+22.0 shot showui filename="@OUT@/2-broodlings.png"
+25.5 rpg.Kill Enemies
+25.7 rpg.Health 100
+26 rpg.Spawn Straggler 1 200
+26.2 rpg.Attack Straggler
+28.3 shot showui filename="@OUT@/3-overhead.png"
+30 rpg.Health 100
+35 quit

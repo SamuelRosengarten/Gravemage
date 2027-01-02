@@ -49,8 +49,11 @@ public:
 	/** The character goes on from here. Saves. */
 	void RestAt(FName FireId);
 	FName GetLastFire() const;
-	/** The player has died there. Part of the gold stays behind, and the grave before this one is forgotten. */
+	/** Tells progression at which burning fire the player stands, or None. */
+	void SetFire(FName FireId);
+	/** The player has died there. All blood stays behind, and the grave before this one is forgotten with what lay in it. */
 	void DigGrave(const FVector2D& At);
+	/** Gives back the blood that lies in it. */
 	void CloseGrave();
 	const FRPGGrave& GetGrave() const;
 	/** Chests, shrines and the first death of each Wanderer. */
@@ -59,6 +62,8 @@ public:
 
 private:
 	void HandleZoneEntered(FName ZoneId);
+	/** Shows where the blood lies, and gives it back to whoever gets there alive. */
+	void TickGrave();
 	/** Cleared, or skipped because it has no stage yet. */
 	bool IsBehind(FName ZoneId, int32 Depth) const;
 	/** Only areas of a biome are remembered. The older lands are for tests. */

@@ -1,0 +1,14 @@
+# The average bot in the Blackwood: its camps on the way, and the Hollow Grandfather, for nine minutes at most. Then
+#   python Tools/Balance/deaths.py
+# The goal: the average one dies 3 to 8 times at the boss. The log says "Autoplay: killed by", "lived N s" and "try N at HollowGrandfather".
+#   .\Tools\Test\run.ps1 souls_bot_average -TimeoutSeconds 700
+0 fresh
+1 rpg.Class Reaper
+2 rpg.Seed 7
+# Blood for the first levels, as if it had cleared some camps. It buys them at the first fire.
+3 rpg.XP 120
+4 rpg.JourneyOrder Blackwood
+5 rpg.Autoplay 1 average quit
+120 shot showui filename="@OUT@/120.png"
+300 shot showui filename="@OUT@/300.png"
+420 quit

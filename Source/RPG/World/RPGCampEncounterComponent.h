@@ -96,10 +96,23 @@ public:
 	FRPGOnPlaceFreed OnPlaceFreed;
 
 private:
+	/** Some camps are traps. Who is in one sees less far, which is also how enemies know that they have to lie down. */
+	enum class EAmbush : uint8
+	{
+		None,
+		/** All of them lie among the dead, until somebody steps between them. */
+		Dead,
+		/** They stand behind whatever there is. */
+		Hidden,
+		/** One stands there alone. The others lie around it or stand behind something, and come when it calls. */
+		Bait
+	};
 	struct FMember
 	{
 		FName Enemy;
 		FVector2D Spot = FVector2D::ZeroVector;
+		/** How far it sees. */
+		float Notice = 850.f;
 		TWeakObjectPtr<AActor> Body;
 		bool bDead = false;
 	};
@@ -152,6 +165,10 @@ private:
 	/** What the kills in a place are worth, so that they teach as much as the waves of its stage would have. */
 	float WeighPlace(int32 PlaceIndex) const;
 	FCamp& AddCamp(int32 PlaceIndex, const FVector2D& At, double Radius, const TArray<FName>& Enemies, const TArray<FVector2D>& Round, const FString& Text, FRandomStream& Random);
+	/** Makes a trap of a camp, if its kind can lie still and the land around it can hide somebody. */
+	void MakeAmbush(FCamp& Camp, FRandomStream& Random) const;
+	/** Open ground near a camp from which its middle cannot be seen. */
+	static bool FindCover(const FRPGPlace& Place, const FVector2D& Middle, FRandomStream& Random, FVector2D& OutSpot);
 	void MakeLair(int32 PlaceIndex, FName BigBoss, TArray<TObjectPtr<USceneComponent>>& OutComponents);
 	/** Closes every stretch of the edge of a court that somebody could walk through. ring() in Tools/Data/world.py does the same. */
 	TArray<FBox2D> MakeRing(const FRPGPlace& Place, const FBox2D& Court) const;

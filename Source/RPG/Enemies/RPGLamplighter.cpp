@@ -6,6 +6,7 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGFocus.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Enemies/RPGEnemyHazard.h"
 #include "Engine/HitResult.h"
@@ -120,7 +121,7 @@ namespace RPGLamplighterTuning
 			if (Best)
 			{
 				const FVector Lamp = Best->GetActorLocation();
-				Player.Pawn->SetActorLocation(FVector(Lamp.X - 80.0, Lamp.Y, Player.Pawn->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+				Player.Pawn->SetActorLocation(RPGTerrain::Stand(*Player.Pawn, FVector2D(Lamp.X - 80.0, Lamp.Y)), false, nullptr, ETeleportType::TeleportPhysics);
 			}
 			UE_LOG(LogRPG, Display, TEXT("Lamp: %s"), Best ? TEXT("there") : TEXT("none is cold"));
 		}));
@@ -658,7 +659,7 @@ void ARPGLamplighter::Appear()
 	if (bSeen)
 	{
 		const double Height = GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0;
-		SetActorLocation(FVector(Beside.X, Beside.Y, Home.Z + Height), false, nullptr, ETeleportType::TeleportPhysics);
+		SetActorLocation(FVector(Beside.X, Beside.Y, RPGTerrain::GetZ(this, FVector2D(Beside.X, Beside.Y), Home.Z) + Height), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	if (ARPGFXField* Field = RPGLamplighterTuning::GetField(this))
 	{
@@ -706,6 +707,7 @@ void ARPGLamplighter::TickStalk(float DeltaSeconds)
 	if (bReady && bDark)
 	{
 		BeginMove(Fade, nullptr, FadeSeconds);
+		URPGEventSubsystem::PlayCue(this, TEXT("LamplighterFadeWindup"));
 		return;
 	}
 	if (bReady && Lamps.Num() > 0 && CountBurning() == 0)

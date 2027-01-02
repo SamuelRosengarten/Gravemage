@@ -28,7 +28,9 @@ public:
 private:
 	/** Parts of the player's block. The only places that know where the data comes from. */
 	static void FillAttack(FRPGPlayerView& View, const ARPGHUD& Hud);
-	static void FillFlasks(FRPGPlayerView& View, const ARPGHUD& Hud);
+	/** The seal: the class, and the charge of its art. */
+	static void FillArt(FRPGPlayerView& View, const ARPGHUD& Hud);
+	static void FillBody(FRPGPlayerView& View, const ARPGHUD& Hud);
 
 	void DrawVignette(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	/** The bars over enemies that were hurt a moment ago. */
@@ -39,6 +41,8 @@ private:
 	void DrawBoss(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	void DrawFeed(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	void DrawHint(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
+	/** What opens the window of the watchfire, while the player stands at one. */
+	void DrawFire(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	/** The clock of a night event, and the sign at the edge of the screen that points to its place. */
 	void DrawNight(FRPGArtPainter& Painter, const ARPGHUD& Hud) const;
 	/** Cards below each other in the upper part of the screen, and the lines of messages. */

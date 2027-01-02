@@ -12,6 +12,8 @@ class UStaticMeshComponent;
  * A weapon with everything that is in it: its own head, the grip, the heart and the three pieces. On the anvil and in the hand.
  * Everything hangs on Parent, the weapon points along +X as in RPGWeaponModel. Every weapon exists in two halves that fit all others of its
  * class (Tools/Blender/halves.py), and Content/Data/ForgeJoints.json says where they meet and where pieces sit. Without them it stays whole.
+ * A merged weapon shows every head that is in it, and how they are bound: fused through each other, the next one on a chain at the other end,
+ * grafted onto the side of the first, or twinned beside it.
  */
 namespace RPGForgeModel
 {

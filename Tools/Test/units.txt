@@ -1,0 +1,16 @@
+# Who is the slowest at 4K: game, draw or graphics card. Run with -Width 3840 -Height 2160 and read the numbers in the picture.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+2.2 rpg.Key F8
+2.4 rpg.Key F8
+4 rpg.Teleport 2700 6900
+10 stat unit
+13 shot showui filename="@OUT@/1-balanced.png"
+13.5 r.ScreenPercentage 25
+16 shot showui filename="@OUT@/2-tiny.png"
+16.5 stat unit
+17 stat scenerendering
+20 shot showui filename="@OUT@/3-draws.png"
+21 quit

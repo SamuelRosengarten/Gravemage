@@ -14,6 +14,7 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGZoomComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -37,6 +38,7 @@
 #include "World/RPGSceneryComponent.h"
 #include "World/RPGOpenWorldComponent.h"
 #include "World/RPGPathEncounterComponent.h"
+#include "World/RPGTerrainBody.h"
 #include "World/RPGWorldProgressComponent.h"
 
 namespace RPGZoneBuild
@@ -281,6 +283,16 @@ void ARPGZoneGenerator::LoadZone(FName ZoneId)
 
 	ApplyAtmosphere();
 	const TArray<FRPGPlaceRow>* Places = Data ? Data->FindWorld(ZoneId) : nullptr;
+	// An area of its own is flat, whatever land was here before. A place of the open land that is shown alone keeps its heights.
+	if (URPGTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<URPGTerrainSubsystem>())
+	{
+		Terrain->Clear();
+		const FRPGPlaceRow* Alone = Data && !Places ? Data->FindPlace(ZoneId) : nullptr;
+		if (Alone && Alone->At.Num() == 2)
+		{
+			Terrain->Load(Data->FindWorldOf(ZoneId), FVector2D(Alone->At[0], Alone->At[1]));
+		}
+	}
 	bStage = Places ? BuildWorld(*Places) : BuildStage();
 	if (!bStage)
 	{
@@ -505,7 +517,7 @@ void ARPGZoneGenerator::MovePlayer(APawn& Pawn, const FVector2D& Point) const
 		// The slab under the player has another size and place in each area. Whoever still stands on it is carried along.
 		Character->SetBase(static_cast<UPrimitiveComponent*>(nullptr));
 	}
-	Pawn.SetActorLocationAndRotation(FVector(Point, Pawn.GetSimpleCollisionHalfHeight() + 2.0), FRotator::ZeroRotator,
+	Pawn.SetActorLocationAndRotation(FVector(Point, RPGTerrain::GetZ(this, Point, 0.0) + Pawn.GetSimpleCollisionHalfHeight() + 2.0), FRotator::ZeroRotator,
 		false, nullptr, ETeleportType::TeleportPhysics);
 }
 
@@ -641,8 +653,25 @@ void ARPGZoneGenerator::JumpTo(const FVector2D& Point)
 
 // Open world
 
+bool ARPGZoneGenerator::BuildTerrain()
+{
+	const URPGTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<URPGTerrainSubsystem>();
+	if (!Terrain || !Terrain->IsThere())
+	{
+		return false;
+	}
+	URPGTerrainBody* Land = NewObject<URPGTerrainBody>(this);
+	Land->SetupAttachment(RootComponent);
+	Land->RegisterComponent();
+	Land->Build();
+	ZoneComponents.Add(Land);
+	return true;
+}
+
 bool ARPGZoneGenerator::BuildWorld(const TArray<FRPGPlaceRow>& Rows)
 {
+	URPGTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<URPGTerrainSubsystem>();
+	const bool bHeights = Terrain && Terrain->Load(Zone.Id);
 	OpenWorld = NewObject<URPGOpenWorldComponent>(this);
 	OpenWorld->RegisterComponent();
 	if (!OpenWorld->Build(Rows, ZoneComponents))
@@ -655,12 +684,14 @@ bool ARPGZoneGenerator::BuildWorld(const TArray<FRPGPlaceRow>& Rows)
 	// One slab under all of it. Nobody can run ahead of the ground.
 	const FBox2D Extent = OpenWorld->GetBounds().ExpandBy(RPGZoneBuild::WorldGroundMargin);
 	Ground->SetStaticMesh(GetShape(RPGZone::EShape::Cube));
-	Ground->SetWorldLocation(FVector(Extent.GetCenter(), -50.0));
+	// With heights it only lies far below, for whoever would fall out of the land.
+	Ground->SetWorldLocation(FVector(Extent.GetCenter(), bHeights ? -1500.0 : -50.0));
 	Ground->SetWorldScale3D(FVector(Extent.GetSize().X / 100.0, Extent.GetSize().Y / 100.0, 1.0));
 	Ground->SetCollisionObjectType(ECC_WorldStatic);
 	Ground->SetCollisionResponseToAllChannels(ECR_Block);
 	Ground->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	Ground->SetVisibility(false);
+	BuildTerrain();
 	for (UBoxComponent* Wall : Walls)
 	{
 		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -902,6 +933,8 @@ bool ARPGZoneGenerator::BuildStage()
 		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	}
 
+	const bool bHeights = BuildTerrain();
+
 	StageBuilder.Build(*this, Loaded, Zone.Id, ZoneComponents);
 	ApplyStageLook(Stage);
 	SetCamera(&Stage.Camera);
@@ -931,6 +964,11 @@ bool ARPGZoneGenerator::BuildStage()
 	if (Stage.Grey)
 	{
 		BuildGreyStage(Stage);
+	}
+	if (bHeights)
+	{
+		// As in the open world: far below, for whoever would fall out of the land
+		Ground->AddWorldOffset(FVector(0.0, 0.0, -1450.0));
 	}
 	return true;
 }

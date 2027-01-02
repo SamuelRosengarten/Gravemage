@@ -74,95 +74,88 @@ def stain():
 
 
 PIXELATE = """
-// Rows is the vertical resolution of the pixel grid. Works after upscaling, so it does not depend on the render resolution.
-float2 View01 = GetViewportUV(Parameters);
-float Aspect = View.ViewSizeAndInvSize.x * View.ViewSizeAndInvSize.w;
-float2 Grid = float2(round(Rows * Aspect), Rows);
-float2 Cell = floor(View01 * Grid);
-float2 Step = 1.0 / Grid;
-float2 Center = (Cell + 0.5) * Step;
+// The finish of the picture, in the real pixels of the screen: nothing is snapped to a grid. Lengths are in rows of a screen of 1080,
+// so that an edge is as wide on every screen.
+float2 Here = GetViewportUV(Parameters);
+float2 Row = float2(View.ViewSizeAndInvSize.y * View.ViewSizeAndInvSize.z, 1.0) / 1080.0;
 
-#define AT(Offset, Id) SceneTextureLookup(ViewportUVToSceneTextureUV(saturate(Center + (Offset) * Step), Id), Id, false)
-float3 Color = 0;
-Color += AT(float2(-0.25, -0.25), 14).rgb;
-Color += AT(float2( 0.25, -0.25), 14).rgb;
-Color += AT(float2(-0.25,  0.25), 14).rgb;
-Color += AT(float2( 0.25,  0.25), 14).rgb;
-Color *= 0.25;
+#define AT(Offset, Id) SceneTextureLookup(ViewportUVToSceneTextureUV(saturate(Here + (Offset) * Row), Id), Id, false)
+float3 Color = AT(float2(0, 0), 14).rgb;
 
-// Outline: this cell is nearer than what a flat surface through its neighbours would be.
-float Here = AT(float2(0, 0), 1).r;
-float Across = AT(float2(-1, 0), 1).r + AT(float2(1, 0), 1).r - 2.0 * Here;
-float Along = AT(float2(0, -1), 1).r + AT(float2(0, 1), 1).r - 2.0 * Here;
-float Edge = saturate((max(Across, Along) - EdgeDepth) / EdgeDepth);
-Color *= lerp(1.0, float3(0.16, 0.12, 0.2), Edge * Outline);
-
-// What matters stands out. URPGFocus marks it in the custom stencil: 1 the player, 2 enemies, 3 loot, 4 whoever is
-// struck right now. Everything else steps back: less
-// colour and a little darker, apart from light and fire, which are bright enough to keep theirs.
+// What matters stands out. URPGFocus marks it in the custom stencil: 1 the player, 2 enemies, 3 loot, 4 whoever is struck right now.
+// Marks are drawn at the inner size of the picture. Many samples around each pixel make smooth edges of them.
 #define MARK(Offset) (AT(Offset, 13).r < AT(Offset, 1).r + 12.0 ? round(AT(Offset, 25).r) : 0.0)
-float Mark = MARK(float2(0, 0));
-float Up = MARK(float2(0, -1)), Down = MARK(float2(0, 1)), Left = MARK(float2(-1, 0)), Right = MARK(float2(1, 0));
-float Light = max(Color.r, max(Color.g, Color.b));
-if (Mark < 0.5)
-{
-	float Back = Focus * (1.0 - smoothstep(0.5, 0.85, Light));
-	float Gray = dot(Color, float3(0.3, 0.55, 0.15));
-	Color = lerp(Color, lerp(Gray.xxx, Color, 0.76) * 0.88, Back);
-	// A soft dark halo lies around everybody, so that they stand off from the ground whatever its colour is, and a hard line on top of it
-	float Halo = 0.0;
-	[unroll] for (int I = 0; I < 12; ++I)
-	{
-		float Turn = 0.5236 * I;
-		float Near = (I & 1) ? 6.0 : 3.0;
-		float Who = MARK(float2(cos(Turn), sin(Turn)) * Near);
-		Halo = max(Halo, Who > 0.5 && (Who < 2.5 || Who > 3.5) ? ((I & 1) ? 0.3 : 0.58) : 0.0);
-	}
-	Color *= 1.0 - Halo * Focus * (1.0 - 0.6 * smoothstep(0.75, 1.0, Light));
-	float Beside = max(max(Up, Down), max(Left, Right));
-	Color *= lerp(1.0, 0.1, Focus * step(0.5, Beside));
-}
-else
-{
-	// Only what is dark is lifted. What stands in the light would lose its paint.
-	Color *= 1.0 + (Mark < 1.5 ? 0.42 : 0.62) * Focus * saturate(1.25 - 1.5 * Light);
-	float Own = dot(Color, float3(0.3, 0.55, 0.15));
-	Color = max(0.0, lerp(Own.xxx, Color, 1.0 + 0.22 * Focus));
-	bool Struck = Mark > 3.5;
-	float3 Rim = Struck ? float3(1.0, 0.94, 0.82) : Mark < 1.5 ? float3(0.80, 0.86, 1.0) : Mark < 2.5 ? float3(1.0, 0.42, 0.24) : float3(1.0, 0.80, 0.34);
-	// Lit from above: the upper edge most, the sides less, the feet not at all
-	float Edged = max(step(Up, 0.5), 0.6 * max(step(Left, 0.5), step(Right, 0.5)));
-	// A blow lights the whole outline and leaves the body inside as it is painted.
-	Edged = Struck ? max(Edged, step(Down, 0.5)) : Edged;
-	// The light edge is two pixels wide
-	Edged = max(Edged, 0.55 * max(step(MARK(float2(0, -2)), 0.5), max(step(MARK(float2(-2, 0)), 0.5), step(MARK(float2(2, 0)), 0.5))));
-	Color = lerp(Color, max(Color, Rim * (Struck ? 1.0 : 0.85)), Focus * Edged * (Struck ? 1.0 : Mark < 1.5 ? 0.75 : 0.9));
-}
+static const float2 Around[8] = { float2(1, 0), float2(0.707, 0.707), float2(0, 1), float2(-0.707, 0.707), float2(-1, 0), float2(-0.707, -0.707), float2(0, -1), float2(0.707, -0.707) };
 
-// Who stands behind a tree or a wall shows through it as a faint shape with a clear outline. Grass in front of the feet does not count,
-// and nothing does in the close view of the bag and the anvil.
+float Mark = MARK(float2(0, 0));
+float Kind = Mark;
+// Shares of marked samples close by, a little further, and in the reach of the halo
+float Close = Mark > 0.5 ? 2.0 : 0.0;
+float Rim = 0.0;
+float Wide = 0.0;
+float2 Inward = 0.0;
+[unroll] for (int I = 0; I < 8; ++I)
+{
+	float Far = MARK(Around[I] * 7.0);
+	Wide += Far > 0.5 && (Far < 2.5 || Far > 3.5) ? 1.0 : 0.0;
+	Kind = max(Kind, Far);
+}
+[branch] if (Kind > 0.5)
+{
+	float Seen = Mark;
+	[unroll] for (int J = 0; J < 8; ++J)
+	{
+		float Near = MARK(Around[J] * 0.8);
+		float Next = MARK(Around[J] * 2.1);
+		Close += Near > 0.5 ? 1.0 : 0.0;
+		Rim += Next > 0.5 ? 1.0 : 0.0;
+		Inward += Next > 0.5 ? Around[J] : 0.0;
+		Seen = max(Seen, max(Near, Next));
+	}
+	Kind = Seen > 0.5 ? Seen : Kind;
+}
+// 0 outside, 1 inside, and smooth in between
+float Body = smoothstep(0.15, 0.85, Close / 10.0);
+float Light = max(Color.r, max(Color.g, Color.b));
+
+// Everything else steps back: a little less colour and light, apart from fire. Around whoever fights lies a soft dark halo.
+float3 Behind = Color;
+float Back = Focus * (1.0 - smoothstep(0.5, 0.85, Light));
+Behind = lerp(Behind, lerp(dot(Behind, float3(0.3, 0.55, 0.15)).xxx, Behind, 0.82) * 0.9, Back);
+float Halo = saturate(0.34 * Wide / 8.0 + 0.42 * Rim / 8.0);
+Behind *= 1.0 - Halo * 1.25 * Focus * (1.0 - 0.6 * smoothstep(0.75, 1.0, Light));
+
+// Figures: what is dark is lifted, and light falls on their upper edge in the colour of their kind.
+float3 Figure = Color * (1.0 + (Kind < 1.5 ? 0.34 : 0.5) * Focus * saturate(1.25 - 1.5 * Light));
+Figure = max(0.0, lerp(dot(Figure, float3(0.3, 0.55, 0.15)).xxx, Figure, 1.0 + 0.18 * Focus));
+bool Struck = Kind > 3.5;
+float3 Tone = Struck ? float3(1.0, 0.94, 0.82) : Kind < 1.5 ? float3(0.80, 0.86, 1.0) : Kind < 2.5 ? float3(1.0, 0.45, 0.28) : float3(1.0, 0.80, 0.34);
+float Edge = saturate((1.0 - Rim / 8.0) * 2.2);
+float Above = length(Inward) > 0.01 ? saturate(0.35 + 0.75 * normalize(Inward).y) : 0.0;
+Figure = lerp(Figure, max(Figure, Tone * (Struck ? 1.0 : 0.8)), Focus * Edge * (Struck ? 1.0 : Above * (Kind < 1.5 ? 0.55 : 0.75)));
+Color = lerp(Behind, Figure, Body);
+
+// Who stands behind a tree or a wall shows through it as a faint shape. Grass in front of the feet does not count, and nothing does in
+// the close view of the bag and the forge.
 #define BEHIND(Offset) (AT(Offset, 13).r > AT(Offset, 1).r + 45.0 && AT(Offset, 13).r < AT(Offset, 1).r + 1100.0 && AT(Offset, 1).r > 700.0 ? round(AT(Offset, 25).r) : 0.0)
 float Ghost = BEHIND(float2(0, 0));
-if (Ghost > 0.5 && Ghost < 2.5)
+[branch] if (Ghost > 0.5 && Ghost < 2.5)
 {
-	float Open = min(min(BEHIND(float2(-1, 0)), BEHIND(float2(1, 0))), min(BEHIND(float2(0, -1)), BEHIND(float2(0, 1))));
+	float Open = 0.0;
+	[unroll] for (int K = 0; K < 8; ++K)
+	{
+		Open += BEHIND(Around[K] * 1.6) < 0.5 ? 0.125 : 0.0;
+	}
 	bool Own = Ghost < 1.5;
 	float3 Shape = Own ? float3(0.42, 0.52, 0.86) : float3(0.72, 0.16, 0.12);
-	Color = lerp(Color, Shape, Focus * (Open < 0.5 ? (Own ? 0.85 : 0.6) : (Own ? 0.42 : 0.2)));
+	Color = lerp(Color, Shape, Focus * lerp(Own ? 0.36 : 0.17, Own ? 0.8 : 0.55, saturate(Open * 2.5)));
 }
-
-// Ordered dither between a limited number of brightness steps, keeping the hue.
-static const float Bayer[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
-uint2 P = uint2(Cell) & 3;
-float Threshold = (Bayer[P.y * 4 + P.x] + 0.5) / 16.0 - 0.5;
-float Peak = max(max(Color.r, Color.g), max(Color.b, 0.001));
-float Stepped = max(floor(Peak * Levels + 0.5 + Threshold * Dither), 0.35) / Levels;
-return Color * (Stepped / Peak);
+return Color;
 """
 
 
 def pixelate():
-    """Post process that turns the frame into 16-bit style pixel art: grid, outlines and dithered shading."""
+    """The finish of the picture: figures and loot stand out from the scenery. The name is from the time when it also drew pixels."""
     g = Graph("M_RPG_Pixelate")
     g.material.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
     g.material.set_editor_property("blendable_location", unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING)
@@ -174,11 +167,6 @@ def pixelate():
         "Marked": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_DEPTH),
         "Marks": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_STENCIL),
         "Focus": g.scalar("Focus", 1.0),
-        "Rows": g.scalar("Rows", 1080.0),
-        "Levels": g.scalar("Levels", 30.0),
-        "Dither": g.scalar("Dither", 0.45),
-        "Outline": g.scalar("Outline", 0.7),
-        "EdgeDepth": g.scalar("EdgeDepth", 26.0),
     }
     pins = []
     for name in inputs:
@@ -217,6 +205,7 @@ def touch():
         Output.MP_EMISSIVE_COLOR: g.times(g.times(hot, cracks), g.times(reached, g.scalar("Ember", 0.0))),
         Output.MP_OPACITY: cover,
     })
+
 
 
 surface("M_RPG_Surface", ragged=False)

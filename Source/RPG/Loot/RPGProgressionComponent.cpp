@@ -7,6 +7,9 @@
 #include "Core/RPGStatsComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGSaveGame.h"
 #include "Player/RPGClassComponent.h"
@@ -16,6 +19,46 @@
 namespace RPGProgressionPrivate
 {
 	constexpr float SaveDelay = 1.5f;
+	constexpr int32 MostBlood = 99999999;
+
+#if !UE_BUILD_SHIPPING
+	static URPGProgressionComponent* FindOnPlayer(const UWorld* World)
+	{
+		const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+		const APawn* Player = PC ? PC->GetPawn() : nullptr;
+		return Player ? Player->FindComponentByClass<URPGProgressionComponent>() : nullptr;
+	}
+
+	static void Report(const URPGProgressionComponent& Progression)
+	{
+		const FRPGFireView View = Progression.GetFireView();
+		UE_LOG(LogRPG, Display, TEXT("Blood: %d, level %d, the next costs %d, %s, at the fire %s, %d at the grave"), View.Blood, View.Level, View.Price,
+			View.bHighest ? TEXT("the highest") : View.bCanAfford ? TEXT("affordable") : TEXT("too dear"), *View.Fire.ToString(), View.BloodAtGrave);
+	}
+
+	static FAutoConsoleCommandWithWorldAndArgs BloodCommand(TEXT("rpg.Blood"), TEXT("rpg.Blood [Amount]. Gives the player blood, and says how much there is"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (URPGProgressionComponent* Progression = FindOnPlayer(World))
+			{
+				Progression->AddBlood(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0);
+				Report(*Progression);
+			}
+		}));
+
+	static FAutoConsoleCommandWithWorldAndArgs FireCommand(TEXT("rpg.Fire"), TEXT("rpg.Fire [Levels]. Buys so many levels at the watchfire where the player stands, and says what the next one costs"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			if (URPGProgressionComponent* Progression = FindOnPlayer(World))
+			{
+				for (int32 Left = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0; Left > 0; --Left)
+				{
+					UE_LOG(LogRPG, Display, TEXT("Blood: %s"), Progression->BuyLevel() ? TEXT("a level was bought") : TEXT("no level, not here or not enough"));
+				}
+				Report(*Progression);
+			}
+		}));
+#endif
 }
 
 URPGProgressionComponent::URPGProgressionComponent()
@@ -43,14 +86,14 @@ void URPGProgressionComponent::ReadSave(FName ClassId)
 		PendingLoad = NewObject<URPGSaveGame>(this);
 	}
 	Level = FMath::Clamp(PendingLoad->Level, 1, MaxLevel);
-	XP = Level < MaxLevel ? FMath::Clamp(PendingLoad->XP, 0, GetXPToNext(Level) - 1) : 0;
+	Blood = FMath::Clamp(PendingLoad->Blood, 0, RPGProgressionPrivate::MostBlood);
 	WorldRecord.Cleared = PendingLoad->ClearedZones;
 	WorldRecord.LastZone = PendingLoad->LastZone;
 	WorldRecord.Watchfires = PendingLoad->Watchfires;
 	WorldRecord.LastWatchfire = PendingLoad->LastWatchfire;
 	WorldRecord.Found = PendingLoad->Found;
 	WorldRecord.SeenMap = PendingLoad->SeenMap;
-	WorldRecord.Grave = { PendingLoad->bGrave, PendingLoad->GraveAt, PendingLoad->GraveWeapon, FMath::Max(0, PendingLoad->GraveGold) };
+	WorldRecord.Grave = { PendingLoad->bGrave, PendingLoad->GraveAt, PendingLoad->GraveWeapon, FMath::Max(0, PendingLoad->GraveGold), FMath::Max(0, PendingLoad->GraveBlood) };
 
 	// An area is cleared by the death of its boss, also in saves that did not count bosses yet.
 	TArray<FName> Bosses = PendingLoad->KilledBosses;
@@ -68,6 +111,7 @@ void URPGProgressionComponent::ReadSave(FName ClassId)
 		// First, because the upgrades are bought once more with all points.
 		Class->SetShrines(CountShrines());
 		Class->Restore(ClassId, PendingLoad->Upgrades, Bosses);
+		Class->RestoreArt(PendingLoad->ArtPath, PendingLoad->bArtPathsOpen);
 	}
 	// Only here: a world that ends must not overrule the class that was chosen for the next one.
 	URPGSaveGame::SetLastClass(ClassId);
@@ -77,6 +121,7 @@ void URPGProgressionComponent::HandOverItems()
 {
 	if (URPGInventoryComponent* Inventory = FindInventory())
 	{
+		Inventory->SetFlaskFinds(CountChests());
 		Inventory->ImportFrom(*PendingLoad);
 		// A new game, or a save from someone who had none left.
 		Inventory->GiveStarterWands();
@@ -188,7 +233,8 @@ FRPGProgressView URPGProgressionComponent::GetProgress() const
 	FRPGProgressView View;
 	View.Level = Level;
 	View.XPToNext = GetXPToNext(Level);
-	View.XP = Level < MaxLevel ? XP : View.XPToNext;
+	View.XP = Level < MaxLevel ? FMath::Min(Blood, View.XPToNext) : View.XPToNext;
+	View.Blood = Blood;
 	if (const URPGInventoryComponent* Inventory = FindInventory())
 	{
 		View.Gold = Inventory->GetGold();
@@ -198,45 +244,85 @@ FRPGProgressView URPGProgressionComponent::GetProgress() const
 
 void URPGProgressionComponent::HandleEnemyKilled(const FRPGEnemyKilledEvent& Event)
 {
-	AddXP(Event.XP);
+	AddBlood(Event.XP);
 	if (Event.bBoss)
 	{
 		RequestSave();
 	}
 }
 
-void URPGProgressionComponent::AddXP(int32 Amount)
+void URPGProgressionComponent::AddBlood(int32 Amount)
 {
-	if (Amount <= 0 || Level >= MaxLevel)
+	if (Amount > 0)
 	{
-		return;
+		Blood = static_cast<int32>(FMath::Min<int64>(static_cast<int64>(Blood) + Amount, RPGProgressionPrivate::MostBlood));
+		FireChanged.Broadcast();
 	}
+}
 
-	const int32 OldLevel = Level;
-	int64 Total = static_cast<int64>(XP) + Amount;
-	while (Level < MaxLevel && Total >= GetXPToNext(Level))
-	{
-		Total -= GetXPToNext(Level);
-		++Level;
-	}
-	XP = Level < MaxLevel ? static_cast<int32>(Total) : 0;
-	if (Level == OldLevel)
-	{
-		return;
-	}
+int32 URPGProgressionComponent::TakeBlood()
+{
+	const int32 Taken = Blood;
+	Blood = 0;
+	FireChanged.Broadcast();
+	return Taken;
+}
 
+bool URPGProgressionComponent::GainLevel()
+{
+	const int32 Price = GetXPToNext(Level);
+	if (Level >= MaxLevel || Blood < Price)
+	{
+		return false;
+	}
+	Blood -= Price;
+	++Level;
 	ApplyLevelStats();
 	FillUp();
-
 	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
 	{
-		// One broadcast per level: listeners may unlock something at each of them.
-		for (int32 Reached = OldLevel + 1; Reached <= Level; ++Reached)
-		{
-			Events->OnLevelUp.Broadcast(Reached);
-		}
+		Events->OnLevelUp.Broadcast(Level);
 	}
+	FireChanged.Broadcast();
 	RequestSave();
+	return true;
+}
+
+void URPGProgressionComponent::AddXP(int32 Amount)
+{
+	AddBlood(Amount);
+	while (GainLevel())
+	{
+	}
+}
+
+bool URPGProgressionComponent::BuyLevel()
+{
+	return GetFireView().bAtFire && GainLevel();
+}
+
+void URPGProgressionComponent::SetFire(FName FireId)
+{
+	if (Fire != FireId)
+	{
+		Fire = FireId;
+		FireChanged.Broadcast();
+	}
+}
+
+FRPGFireView URPGProgressionComponent::GetFireView() const
+{
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
+	FRPGFireView View;
+	View.bAtFire = !Fire.IsNone() && Health && Health->IsAlive();
+	View.Fire = Fire;
+	View.Blood = Blood;
+	View.Level = Level;
+	View.bHighest = Level >= MaxLevel;
+	View.Price = View.bHighest ? 0 : GetXPToNext(Level);
+	View.bCanAfford = !View.bHighest && Blood >= View.Price;
+	View.BloodAtGrave = WorldRecord.Grave.bDug ? WorldRecord.Grave.Blood : 0;
+	return View;
 }
 
 void URPGProgressionComponent::ApplyLevelStats()
@@ -251,10 +337,11 @@ void URPGProgressionComponent::ApplyLevelStats()
 	TMap<ERPGStat, float> Bonus;
 	if (Level > 1)
 	{
-		Bonus.Add(ERPGStat::MaxHealth, 12.f * Gained);
+		// Half of the strength is meant to come from the tree, so the levels themselves give little harm.
+		Bonus.Add(ERPGStat::MaxHealth, 10.f * Gained);
 		Bonus.Add(ERPGStat::MaxMana, 6.f * Gained);
 		Bonus.Add(ERPGStat::ManaRegen, 0.35f * Gained);
-		Bonus.Add(ERPGStat::SpellPower, 0.06f * Gained);
+		Bonus.Add(ERPGStat::SpellPower, 0.03f * Gained);
 		Bonus.Add(ERPGStat::CritChance, 0.003f * Gained);
 		Bonus.Add(ERPGStat::Armor, 1.f * Gained);
 	}
@@ -268,6 +355,10 @@ void URPGProgressionComponent::SetWorldRecord(const FRPGWorldRecord& InRecord, b
 	{
 		Class->SetShrines(CountShrines());
 	}
+	if (URPGInventoryComponent* Inventory = FindInventory())
+	{
+		Inventory->SetFlaskFinds(CountChests());
+	}
 	if (bSave)
 	{
 		RequestSave();
@@ -276,6 +367,16 @@ void URPGProgressionComponent::SetWorldRecord(const FRPGWorldRecord& InRecord, b
 
 int32 URPGProgressionComponent::CountShrines() const
 {
+	return CountFound(&FRPGPlaceRow::Shrines);
+}
+
+int32 URPGProgressionComponent::CountChests() const
+{
+	return CountFound(&FRPGPlaceRow::Chests);
+}
+
+int32 URPGProgressionComponent::CountFound(TArray<FRPGPlaceSpot> FRPGPlaceRow::* Kind) const
+{
 	int32 Count = 0;
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
 	for (const FName ZoneId : Data ? Data->GetZoneIds() : TArray<FName>())
@@ -283,9 +384,9 @@ int32 URPGProgressionComponent::CountShrines() const
 		const TArray<FRPGPlaceRow>* Places = Data->FindWorld(ZoneId);
 		for (int32 Index = 0; Places && Index < Places->Num(); ++Index)
 		{
-			for (const FRPGPlaceSpot& Shrine : (*Places)[Index].Shrines)
+			for (const FRPGPlaceSpot& Spot : (*Places)[Index].*Kind)
 			{
-				Count += WorldRecord.Found.Contains(Shrine.Id) ? 1 : 0;
+				Count += WorldRecord.Found.Contains(Spot.Id) ? 1 : 0;
 			}
 		}
 	}
@@ -320,9 +421,11 @@ void URPGProgressionComponent::SaveNow()
 	{
 		Save->Upgrades = Class->GetOwnedUpgrades();
 		Save->KilledBosses = Class->GetKilledBosses();
+		Save->ArtPath = Class->GetArtPath();
+		Save->bArtPathsOpen = Class->AreArtPathsOpen();
 	}
 	Save->Level = Level;
-	Save->XP = XP;
+	Save->Blood = Blood;
 	Save->ClearedZones = WorldRecord.Cleared;
 	Save->LastZone = WorldRecord.LastZone;
 	Save->Watchfires = WorldRecord.Watchfires;
@@ -333,6 +436,7 @@ void URPGProgressionComponent::SaveNow()
 	Save->GraveAt = WorldRecord.Grave.At;
 	Save->GraveWeapon = WorldRecord.Grave.Weapon;
 	Save->GraveGold = WorldRecord.Grave.Gold;
+	Save->GraveBlood = WorldRecord.Grave.Blood;
 	Inventory->ExportTo(*Save);
 	if (!Save->SaveToDisk())
 	{
