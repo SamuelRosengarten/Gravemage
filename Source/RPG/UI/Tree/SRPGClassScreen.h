@@ -9,7 +9,7 @@ class UWorld;
  * The choice of a class: one card for each row of Classes.json, four to a row, with emblem, colour, one sentence and the kind of
  * weapon. A class with a save says its level and Continue. Sealed classes are dimmed and cannot be chosen.
  * Mouse: click a card. Keys, WASD and gamepad: directions choose a card, Enter takes it.
- * Tools/UI/tree_mockup.py draws it without the engine, with the same layout.
+ * Tools/UI/mock_altar.py draws it without the engine, with the same layout.
  */
 class SRPGClassScreen : public SRPGMenuScreen
 {
@@ -39,7 +39,7 @@ public:
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 
 protected:
-	/** The screen finds its own buttons, because it draws with the units of FRPGPanelCanvas. */
+	/** The screen finds its own buttons. */
 	virtual TArray<FRPGArtRect> GetButtonAreas(const FIntPoint& Screen) const override { return TArray<FRPGArtRect>(); }
 
 private:
@@ -55,9 +55,12 @@ private:
 		bool bPlayable = false;
 	};
 
-	static FRPGArtRect GetCard(const FIntPoint& Screen, int32 Index);
-	static FRPGArtRect GetBackButton(const FIntPoint& Screen);
-	int32 FindCardAt(const FIntPoint& Screen, const FIntPoint& Point) const;
+	/** In the field of RPGAltar.h. */
+	static FRPGArtRect GetCard(int32 Index);
+	int32 FindCardAt(const FVector2f& Point) const;
+	void DrawNiche(FRPGArtPainter& Painter, int32 Index) const;
+	/** The marked class: its saint, large, and what there is to know on parchment. */
+	void DrawMarked(FRPGArtPainter& Painter) const;
 	void Mark(int32 Index);
 	/** Runs the delegate last, because it may remove this widget. */
 	void Take(int32 Index);
@@ -70,6 +73,7 @@ private:
 	/** The card on which the mouse button went down. */
 	int32 HeldCard = INDEX_NONE;
 	bool bHeldBack = false;
-	/** The mouse, in units of the canvas. */
-	FIntPoint Mouse = FIntPoint(-1, -1);
+	bool bHeldBegin = false;
+	/** In the field. */
+	FVector2f Mouse = FVector2f(-1000.f, -1000.f);
 };

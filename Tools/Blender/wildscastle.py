@@ -28,7 +28,7 @@ from kit_wilds import CRIMSON, FIRE, FLAME, LAMP, blood, moon
 CAMERA = dict(wilds.CAMERA)
 MATERIALS = {}  # All of its surfaces are those of the Courtyard, the Gallows Gate and the Blood Altar
 ENCOUNTER = {}
-BOX = (0, 0, 6900, 7000)
+BOX = (0, 0, 6900, 7800)
 FLOORS = wilds.PLACES["wildscastle"]["floors"]
 HEART = (2300, 3300)  # The fountain
 DOOR_X = 5215
@@ -39,10 +39,9 @@ def _boxes(numbers):
     return [numbers[i:i + 4] for i in range(0, len(numbers), 4)]
 
 
-FIELD = wilds.Field("wildscastle", others=[(gate, 4590, 7880)],
-                    seen=[(_boxes(build_layout.floors(courtyard))[1:] + [[-620, -1020, 620, -430]], -2550, -8500), (_boxes(bloodaltar.FLOORS), -6100, -5480)],
-                    # The gate's own land, the courtyard's meadow and the lake under the altar's stairs
-                    voids=[(-9000, -9000, -250, 9000), (-9000, 7050, 20000, 20000), (4650, 4350, 20000, 20000)],
+FIELD = wilds.Field("wildscastle", seen=[(_boxes(bloodaltar.FLOORS), -6100, -5480)],
+                    # The lake under the altar's stairs
+                    voids=[(4650, 4350, 20000, 20000)],
                     level=[(-600, -800, 7300, 7700)])
 edge, ground = FIELD.edge, FIELD.ground
 
@@ -142,13 +141,13 @@ def court_way(s, planter):
         brazier(s, planter, x, 4720, MAGENTA, (1.0, 0.3, 0.85), 30, shadows)
         put(siege.banner_pole(3, HELD, 460), x + (60 if x < 2500 else -20), 5060, 0, radius=55, z=0)
     for y in (6150, 6750):
-        brazier(s, planter, 2130 if y < 6500 else 2980, y, MAGENTA, (1.0, 0.3, 0.85), 16, False, 1.0)
+        brazier(s, planter, 1950 if y < 6500 else 3180, y, MAGENTA, (1.0, 0.3, 0.85), 16, False, 1.0)
     # The walls of the way: tall and with windows up the screen, low on the camera's side
-    wall(s, "CourtWalls", (3050, 5700), (3050, 7050), 380, 74, 0.25)
-    wall(s, "CourtWalls", (2080, 5700), (2080, 7050), 84, 60, 0.45)
+    wall(s, "CourtWalls", (3345, 5700), (3345, 7050), 380, 74, 0.25)
+    wall(s, "CourtWalls", (1775, 5700), (1775, 7050), 84, 60, 0.45)
     p = part(s, "CourtWalls")
     for y in (6050, 6600):
-        window(p, (3012, y, 110), 104, 180)
+        window(p, (3307, y, 110), 104, 180)
     s.light((2900, 6320, 250), LAMP, 12, 720, 0.15)
     for x, y, yaw, kind in ((2350, 5650, 70, 1), (2700, 6500, 260, 0)):
         put(forest.corpse(kind), x, y, yaw, z=0)
@@ -331,4 +330,5 @@ def build():
     wilds.thin_lights(s, FLOORS)
     wilds.kit_ground.hang(s)
     wilds.growth(s, FIELD, BOX, 49, paved)
+    openwood.lift(s, "wildscastle")
     return s

@@ -1,0 +1,9 @@
+# The average bot at one boss of the open world, with the level it would have by then. Look for "Autoplay: try".
+0 fresh
+1 rpg.Class Mage
+2 rpg.Seed 5
+3 rpg.XP 800
+4 rpg.JourneyOrder RedFord
+4.5 rpg.Teleport 9140 33260
+5 rpg.Autoplay 1 average quit
+900 quit

@@ -1,0 +1,7 @@
+[
+	{"Id": "Glutton", "Name": "Glutton", "Text": "Its own attack costs a third more.", "DeepText": "Its own attack costs two thirds more.", "From": "Trait", "Cost": 0.34},
+	{"Id": "Leaden", "Name": "Leaden", "Text": "Every blow takes a fifth more breath.", "DeepText": "Every blow takes two fifths more breath.", "From": "Head", "Stamina": 0.2},
+	{"Id": "Thorned", "Name": "Thorned", "Text": "Its own attack cuts you: 2% of your life.", "DeepText": "Its own attack cuts you: 4% of your life.", "From": "Keen", "Blood": 0.02},
+	{"Id": "Sullen", "Name": "Sullen", "Text": "Its own attack waits a quarter longer.", "DeepText": "Its own attack waits half as long again.", "From": "Double", "Recharge": 0.25},
+	{"Id": "Jealous", "Name": "Jealous", "Text": "It takes 1% of your life for everyone it kills.", "DeepText": "It takes 2% of your life for everyone it kills.", "From": "Catalyst", "KillBlood": 0.01}
+]

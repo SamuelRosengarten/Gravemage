@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Core/RPGDataRows.h"
 
+class AActor;
 struct FRPGBlowRow;
 struct FRPGSpellCast;
 class URPGDataSubsystem;
@@ -23,6 +24,19 @@ namespace RPGForge
 	void ShapeBlow(const URPGDataSubsystem& Data, const FRPGWandProps& Weapon, int32 Blow, bool bDash, FRPGBlowRow& Row);
 	/** Element and light of the heart. */
 	void Dress(const URPGDataSubsystem& Data, const FRPGWandProps& Weapon, FRPGSpellCast& Spell);
+
+	// Bonds. The belt asks for these, and URPGForgeComponent of the player keeps count.
+
+	/** The attack that the right button does next: the weapon's own, the link that its chain has come to, or the graft that is awake. */
+	FName GetOwnAttack(const AActor* Player, const FRPGItemRow& Weapon);
+	/** The second head of a graft is awake: free, and it has a wait of its own. */
+	bool IsGraftAwake(const AActor* Player, const FRPGItemRow& Weapon);
+	/** The own attack was paid for and begins. Moves the chain on, puts the graft to sleep and lets a curse take its share. */
+	void NoteOwnAttack(const AActor* Player, const FRPGItemRow& Weapon);
+	/** Breath for each use of the own attack. */
+	float GetBondStamina(const FRPGWandProps& Weapon);
+	/** What goes off together with the own attack, or null. OutPower is its strength. */
+	const FRPGSpellRow* FindTwin(const URPGDataSubsystem& Data, const FRPGWandProps& Weapon, float& OutPower);
 
 	/** What the blow is to its neighbours: its piece, and the heart. */
 	TArray<FName> GetNatures(const URPGDataSubsystem& Data, const FRPGWandProps& Weapon, int32 Blow);

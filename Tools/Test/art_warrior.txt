@@ -1,0 +1,132 @@
+# The art of the Warrior and its three paths. Written by arts.py. The log must say:
+#   Combat: art, a great blow of stage 1, then 2 and 3
+#   Combat: art, the rage burns at stage 3        the key is held
+#   ... after WarriorTally a second great blow soon after the first has killed
+#   ... after WarriorPyre it burns at once, and life goes down
+#   ... after WarriorScars some of all life given back
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Warrior
+4.00 rpg.CombatTrace 1
+4.10 rpg.XP 3000
+4.30 Input.+key Gamepad_RightY 1
+4.60 rpg.Steady 1
+# WarriorPyre
+4.65 rpg.Art path WarriorPyre
+4.85 rpg.Kill Enemies
+4.95 rpg.Teleport 30 1300
+5.05 rpg.Health 100
+5.10 rpg.Spawn OathCaptain 1 190
+5.70 Input.+key LeftMouseButton 1
+9.70 rpg.Health 100
+9.75 Input.+key Q 1
+10.00 Input.-key Q
+12.50 shot showui filename="@OUT@/01-pyre.png"
+14.50 Input.-key LeftMouseButton
+14.90 shot showui filename="@OUT@/02-pyre-ends-rage.png"
+15.00 Input.+key Q 1
+15.25 Input.-key Q
+15.59 shot showui filename="@OUT@/03-pyre-ends-raised.png"
+15.89 shot showui filename="@OUT@/04-pyre-ends-falls.png"
+16.24 shot showui filename="@OUT@/05-pyre-ends-after.png"
+# None
+17.74 rpg.Art path None
+17.94 rpg.God
+17.99 rpg.Kill Enemies
+18.09 rpg.Teleport 30 1300
+18.19 rpg.Health 100
+18.24 rpg.Spawn OathCaptain 1 190
+18.84 Input.+key LeftMouseButton 1
+22.04 Input.-key LeftMouseButton
+22.14 shot showui filename="@OUT@/06-one-rage.png"
+22.24 Input.+key Q 1
+22.49 Input.-key Q
+22.83 shot showui filename="@OUT@/07-one-raised.png"
+23.13 shot showui filename="@OUT@/08-one-falls.png"
+23.48 shot showui filename="@OUT@/09-one-after.png"
+24.98 rpg.Kill Enemies
+25.08 rpg.Teleport 30 1300
+25.18 rpg.Health 100
+25.23 rpg.Spawn OathCaptain 1 190
+25.83 Input.+key LeftMouseButton 1
+31.83 Input.-key LeftMouseButton
+31.93 shot showui filename="@OUT@/10-two-rage.png"
+32.03 Input.+key Q 1
+32.28 Input.-key Q
+32.62 shot showui filename="@OUT@/11-two-raised.png"
+32.92 shot showui filename="@OUT@/12-two-falls.png"
+33.27 shot showui filename="@OUT@/13-two-after.png"
+34.77 rpg.Kill Enemies
+34.87 rpg.Teleport 30 1300
+34.97 rpg.Health 100
+35.02 rpg.Spawn OathCaptain 1 190
+35.62 Input.+key LeftMouseButton 1
+46.12 Input.-key LeftMouseButton
+46.22 shot showui filename="@OUT@/14-three-rage.png"
+46.32 Input.+key Q 1
+46.57 Input.-key Q
+46.91 shot showui filename="@OUT@/15-three-raised.png"
+47.21 shot showui filename="@OUT@/16-three-falls.png"
+47.56 shot showui filename="@OUT@/17-three-after.png"
+49.06 rpg.Kill Enemies
+49.16 rpg.Teleport 30 1300
+49.26 rpg.Health 100
+49.31 rpg.Spawn OathCaptain 1 190
+49.91 Input.+key LeftMouseButton 1
+60.41 Input.-key LeftMouseButton
+60.51 Input.+key Q 1
+61.01 Input.-key Q
+61.21 Input.+key LeftMouseButton 1
+62.71 shot showui filename="@OUT@/18-burns.png"
+69.71 Input.-key LeftMouseButton
+70.01 shot showui filename="@OUT@/19-burnt-down.png"
+# WarriorTally
+70.51 rpg.Art path WarriorTally
+70.71 rpg.Kill Enemies
+70.81 rpg.Teleport 30 1300
+70.91 rpg.Health 100
+70.96 rpg.Spawn OathCaptain 1 190
+71.56 Input.+key LeftMouseButton 1
+82.06 Input.-key LeftMouseButton
+82.16 rpg.Kill Enemies
+82.26 rpg.Teleport 30 1300
+82.36 rpg.Health 100
+82.41 rpg.Spawn TolledDead 4 180
+83.01 shot showui filename="@OUT@/20-tally-rage.png"
+83.11 Input.+key Q 1
+83.36 Input.-key Q
+83.70 shot showui filename="@OUT@/21-tally-raised.png"
+84.00 shot showui filename="@OUT@/22-tally-falls.png"
+84.35 shot showui filename="@OUT@/23-tally-after.png"
+85.25 shot showui filename="@OUT@/24-tally-again-rage.png"
+85.35 Input.+key Q 1
+85.60 Input.-key Q
+85.94 shot showui filename="@OUT@/25-tally-again-raised.png"
+86.24 shot showui filename="@OUT@/26-tally-again-falls.png"
+86.59 shot showui filename="@OUT@/27-tally-again-after.png"
+# WarriorScars
+88.09 rpg.Art path WarriorScars
+88.29 rpg.Kill Enemies
+88.39 rpg.Teleport 30 1300
+88.49 rpg.Health 100
+88.54 rpg.Spawn OathCaptain 1 190
+89.14 Input.+key LeftMouseButton 1
+98.14 Input.-key LeftMouseButton
+98.44 rpg.Attack OathCaptain
+98.94 shot showui filename="@OUT@/28-scars-rage.png"
+99.04 Input.+key Q 1
+99.29 Input.-key Q
+99.63 shot showui filename="@OUT@/29-scars-raised.png"
+99.93 shot showui filename="@OUT@/30-scars-falls.png"
+100.28 shot showui filename="@OUT@/31-scars-after.png"
+101.78 rpg.Steady 0
+# The screen of the paths, and that a path is kept: after the other class the log names it again
+101.83 rpg.Kill Enemies
+102.13 rpg.ArtPaths
+102.93 shot showui filename="@OUT@/32-paths.png"
+103.23 rpg.Key Escape
+103.73 rpg.Class Mage
+104.73 rpg.Class Warrior
+105.73 rpg.Art show
+106.23 rpg.Class Mage
+107.23 quit

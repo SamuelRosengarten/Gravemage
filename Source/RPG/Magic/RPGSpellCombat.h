@@ -49,6 +49,10 @@ struct FRPGSpellCast
 	float SplitDamage = 0.f;
 	/** Which blow of the chain, from 1. 0 for everything else, so that no piece of the weapon answers. */
 	int32 BlowIndex = 0;
+	/** Multiplies what the weight of the blow wears off a posture. */
+	float PostureScale = 1.f;
+	/** Of the harm, against somebody who has not been hurt yet. */
+	float OpeningScale = 1.f;
 	/** The weapon in the hand draws its own way through the air, so that no picture is needed. Only known to URPGMeleeComponent. */
 	bool bByHand = false;
 

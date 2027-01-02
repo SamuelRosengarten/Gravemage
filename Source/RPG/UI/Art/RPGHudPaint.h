@@ -8,15 +8,28 @@
 
 /**
  * The forged parts of the HUD: the block of the player at the top left, the bars of bosses and enemies, and what stands behind words.
- * The frames are sculpted by Tools/UI/hud_forge.py, what moves in them is painted by Tools/UI/hud.py. Places are in Tools/UI/hud_layout.py
- * and, with the same numbers, at the top of RPGHudPaint.cpp. Tools/UI/hud_mockup.py shows all of it without the engine.
- * Everything is in art pixels. Times are seconds and only matter for movement.
+ * The frames are carved by scene_hud and scene_boss of Tools/UI/altar.py, what moves in them is painted by Tools/UI/hud.py. Places are at
+ * the top of both, with the same numbers in RPGHudPaint.cpp. Tools/UI/mock_altar.py shows all of it without the engine. Without the carved
+ * sheets the older frames of Tools/UI/hud_forge.py are used, one for each class.
+ * Everything is in units. Times are seconds and only matter for movement.
  */
 
 /** Everything about the player, in one block. */
 struct FRPGPlayerView
 {
 	static constexpr int32 FlaskCount = 2;
+
+	struct FFlask
+	{
+		int32 Sips = 0;
+		/** None means that there is no such flask. */
+		int32 Most = 0;
+		/** From 0 to 1 while the player drinks from it. */
+		float Drinking = 0.f;
+		/** 1 when it was asked for and empty, then falling to 0. */
+		float Refused = 0.f;
+		FString Key;
+	};
 
 	/** Also decides whose head and metal the frame has. */
 	ERPGResource Resource = ERPGResource::Mana;
@@ -35,7 +48,6 @@ struct FRPGPlayerView
 	int32 ShieldPoints = 0;
 	int32 PoolPoints = 0;
 	int32 Level = 1;
-	int32 Gold = 0;
 
 	/** The weapon's own attack. Price is a share of the whole pool and 0 when it costs nothing of it. */
 	bool bHasAttack = false;
@@ -47,11 +59,29 @@ struct FRPGPlayerView
 	float SinceReady = 1000.f;
 	FString AttackKey;
 
-	/** For health first, then for the resource. */
-	int32 Flasks[FlaskCount] = { 0, 0 };
-	FString FlaskKeys[FlaskCount];
-	/** 1 just after drinking, 0 when the next one may be drunk. */
-	float Drunk = 0.f;
+	/** What the seal shows: the class, and the charge of its art. */
+	FName ClassId;
+	FRPGArtView Art;
+	FLinearColor ArtColor = FLinearColor::White;
+	FString ArtKey;
+	/** 1 when the art was asked for and not ready, then falling to 0. */
+	float ArtRefused = 0.f;
+
+	/** The green bar. Trail is what the last effort took. */
+	float Stamina = 1.f;
+	float StaminaTrail = 1.f;
+	float StaminaRefused = 0.f;
+	/** Used up: nothing goes until some of it has come back. */
+	bool bExhausted = false;
+	/** How far the player's own posture is worn down, from 0 to 1. */
+	float Strain = 0.f;
+
+	/** For health first, then for what the class pays with. */
+	FFlask Flasks[FlaskCount];
+
+	/** What the dead have left. */
+	int32 Blood = 0;
+	float BloodGained = 0.f;
 
 	/** 1 when it happens, then falling to 0. */
 	float Hurt = 0.f;
@@ -70,18 +100,15 @@ namespace RPGHudPaint
 	/** Of health at which the vessel cracks and everything pulses. */
 	constexpr float LowHealth = 0.35f;
 
-	/** 300 by 110. */
+	/** 264 by 92. */
 	void DrawPlayer(FRPGArtPainter& Painter, const FRPGPlayerView& View, int32 X, int32 Y);
 
-	/** Middle is the middle of the bar, Y the top of its frame. The skull reaches 23 higher. Length goes up to 288. */
-	void DrawBoss(FRPGArtPainter& Painter, const FString& Name, int32 Middle, int32 Y, int32 Length, float Fraction, float Trail, float Time);
+	/** Middle is the middle of the bar, Y the top of its frame. Its face reaches 20 higher. Length goes up to 288. Face is the visual of the boss, see RPGAltar::Medal. */
+	void DrawBoss(FRPGArtPainter& Painter, const FString& Name, int32 Middle, int32 Y, int32 Length, float Fraction, float Trail, float Strain, float Time, FName Face = NAME_None);
 
-	/** A sliver over the head of an enemy, centred. */
-	void DrawFoe(FRPGArtPainter& Painter, int32 Middle, int32 Y, bool bElite, float Fraction, float Trail);
+	/** A sliver over the head of an enemy, centred. Strain is a thin line under it that grows from the middle until its balance breaks. */
+	void DrawFoe(FRPGArtPainter& Painter, int32 Middle, int32 Y, bool bElite, float Fraction, float Trail, float Strain, float Time);
 
 	/** A stroke of soot behind a line of letters, 26 high. Its ends fade over about 40. */
 	void DrawSmear(FRPGArtPainter& Painter, int32 Middle, int32 Y, int32 Width);
-
-	/** A strap with an iron tongue at its right end, 20 high, for something that was picked up. */
-	void DrawStrap(FRPGArtPainter& Painter, int32 Right, int32 Y, int32 Width, const FLinearColor& Color);
 }

@@ -44,7 +44,11 @@ namespace RPGStatText
 			{ ERPGStat::AfflictionPower, TEXT("Burning, bleeding and poison"), TEXT("Wounds"), true },
 			{ ERPGStat::PotionPower, TEXT("Potion strength"), TEXT("Potions"), true },
 			{ ERPGStat::HealthRegen, TEXT("Health per second"), TEXT("Healing"), false },
-			{ ERPGStat::SummonPower, TEXT("Servants"), TEXT("Servants"), true }
+			{ ERPGStat::SummonPower, TEXT("Servants"), TEXT("Servants"), true },
+			{ ERPGStat::MaxStamina, TEXT("Stamina"), TEXT("Stamina"), false },
+			{ ERPGStat::StaminaRegen, TEXT("Stamina per second"), TEXT("Breath"), false },
+			{ ERPGStat::PostureDamage, TEXT("Breaking their balance"), TEXT("Impact"), true },
+			{ ERPGStat::Poise, TEXT("Your own balance"), TEXT("Poise"), true }
 		};
 		return Labels;
 	}

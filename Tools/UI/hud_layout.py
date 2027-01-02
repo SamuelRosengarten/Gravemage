@@ -17,11 +17,18 @@ LEVEL = (44, 91)
 STONE = (229, 50)
 STONE_RADIUS = 6.6
 STONE_KEY = (246, 43)
-# The flasks: the corner of each picture, and what stands beside it.
+# Stamina, in a slim channel under the bar of the class.
+STAMINA = (92, 65, 118, 5)
+# The flasks, for life and for what the class pays with: the corner of each picture, and from there the number of sips and the key.
 FLASK = (26, 36)
-FLASKS = ((90, 61), (140, 61))
+FLASKS = ((86, 72), (130, 72))
+SIPS = (33, 8)
+FLASK_KEY = (33, 19)
 FLASK_BELLY = (13, 23.5, 9.4)
-GOLD = (190, 74)
+# The blood that is carried: a drop, and the number to the right of it.
+DROP = (16, 20)
+DROP_AT = (176, 76)
+BLOOD_AT = (195, 82)
 # The oath hangs from the end of the vessel. The corner of its picture, and the middle of the wax in it.
 OATH = (36, 52)
 OATH_AT = (254, 34)

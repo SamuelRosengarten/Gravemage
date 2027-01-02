@@ -14,7 +14,7 @@ import rpg_mesh as shapes
 # Size in cm that one repeat of each painting covers. Chosen so that a texel is about one pixel of the game's grid.
 TILE = {
     "floor_flagstone": 620, "wall_brick": 360, "wall_trim": 240, "roof_tiles": 330, "wood_planks": 170,
-    "cliff_rock": 640, "ground_grass": 460, "blood_water": 560, "bark_leaves": 210, "iron": 100,
+    "cliff_rock": 640, "ground_grass": 460, "blood_water": 560, "brook_water": 560, "bark_leaves": 210, "iron": 100,
 }
 
 

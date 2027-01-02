@@ -1,0 +1,29 @@
+# The gallows hill. The log must say, each with "Combat:":
+#   Hangman begins Noose, Lash, Drop (0.40 s held), ReelIn. "Hangman strikes with Noose for N and hits" and then "pulls the noose tight"
+#   CrowSwarm begins Dive, Return, Peck, Murder (0.50 s held)       CarrionHound begins Bite, SecondBite, Rush, DragDown
+#   Oathbroken begins Slash, Overhead (0.45 s held), First, Second, ShieldBash
+# Pictures: 1 the noose, 2 the crows bunched up, 3 a hound before it drags somebody down, 4 the sword over the head.
+0 fresh
+0.5 rpg.Class Guardian
+1.6 rpg.Peace 1
+2 rpg.Zone GallowsGate
+7 rpg.CombatTrace 1
+7.2 rpg.Teleport 350 2000
+7.5 rpg.Spawn Hangman 1 420
+7.8 rpg.Attack Hangman Noose
+9.2 shot showui filename="@OUT@/1-noose.png"
+11 rpg.God
+11.2 rpg.Attack Hangman
+18 rpg.Kill Enemies
+18.3 rpg.Spawn CrowSwarm 1 400
+18.5 rpg.Attack CrowSwarm
+19.1 shot showui filename="@OUT@/2-crows.png"
+25 rpg.Kill Enemies
+25.3 rpg.Spawn CarrionHound 1 240
+25.5 rpg.Attack CarrionHound
+29.3 shot showui filename="@OUT@/3-hound.png"
+31 rpg.Kill Enemies
+31.3 rpg.Spawn Oathbroken 1 200
+31.5 rpg.Attack Oathbroken
+33.6 shot showui filename="@OUT@/4-overhead.png"
+41 quit

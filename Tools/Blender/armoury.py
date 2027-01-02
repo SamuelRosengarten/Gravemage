@@ -24,13 +24,16 @@ sys.dont_write_bytecode = True
 import numpy as np
 
 import arms
+import bells
 import butchery
 import halves
 import landmarks
+import scythes
 import smithy
 import spoils
 import staffs
 import strawman
+import weapons_two
 from sculpted import BAKED, Sculpted, cells, fbm, ridge, step
 
 
@@ -56,11 +59,15 @@ SETS = {
     "Daggers": Set("/Game/Weapons", arms.DAGGERS, 1024, 0.17, (34, 30), 4, 0.55, 0.5, 256),
     "Staffs": Set("/Game/Weapons", staffs.STAFFS, 1024, 0.32, (92, 66), 3, 0.85, 0.75, 256),
     "Wands": Set("/Game/Weapons", staffs.WANDS, 1024, 0.30, (84, 72), 3, 0.85, 0.75, 256),
+    "Scythes": Set("/Game/Weapons", scythes.SCYTHES, 1024, 0.32, (104, 60), 3, 0.85, 0.75, 256),
+    "Bells": Set("/Game/Weapons", bells.BELLS, 1024, 0.30, (66, 66), 3, 0.85, 0.75, 256),
     "GreatswordHalves": Set("/Game/Weapons", halves.GREATSWORDS, 1024, 0.27, (78, 62), 3, 0.85, 0.42, 256, True),
     "ShieldHalves": Set("/Game/Weapons", halves.SHIELDS, 1024, 0.30, (92, 106), 4, 0.85, 0.42, 256),
     "DaggerHalves": Set("/Game/Weapons", halves.DAGGERS, 1024, 0.15, (34, 30), 4, 0.55, 0.26, 256, True),
     "StaffHalves": Set("/Game/Weapons", halves.STAFFS, 1024, 0.30, (92, 66), 3, 0.85, 0.42, 256, True),
     "WandHalves": Set("/Game/Weapons", halves.WANDS, 1024, 0.28, (84, 72), 3, 0.85, 0.42, 256, True),
+    "ScytheHalves": Set("/Game/Weapons", halves.SCYTHES, 2048, 0.28, (104, 60), 3, 0.85, 0.42, 256, True),
+    "BellHalves": Set("/Game/Weapons", halves.BELLS, 2048, 0.27, (66, 66), 3, 0.85, 0.42, 256, True),
     "Pieces": Set("/Game/Weapons", spoils.PIECES, 1024, 0.13, (27, 27), 5, 0.42, 0.24, 256),
     "Hearts": Set("/Game/Weapons", spoils.HEARTS, 512, 0.13, (27, 27), 3, 0.42, 0.24, 256),
     "Straw": Set("/Game/Weapons", strawman.THINGS, 1024, 0.46, (130, 190), 3, 0.9, 0.6, 256),
@@ -68,6 +75,8 @@ SETS = {
     "Landmarks": Set("/Game/Environment/Landmark", landmarks.THINGS, 1024, 0.42, (150, 190), 2, 0.9, 0.8, 256),
     "Gore": Set("/Game/Gore", butchery.GORE, 512, 0.34, (62, 74), 3, 0.7, 0.7, 128),
 }
+
+SETS.update(weapons_two.sets(Set))
 
 
 def shifted(part, origin):

@@ -2,6 +2,7 @@
 
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -237,7 +238,7 @@ void ARPGSpellFXManager::SpawnShape(const FRPGFXParticle& Particle)
 	{
 		// Rubble stops where it lands: solve z + v t - g t^2 / 2 = floor.
 		const float Rise = static_cast<float>(Particle.Velocity.Z);
-		const float Height = FMath::Max(0.f, static_cast<float>(Particle.Location.Z) - RPGSpellFX::GroundZ);
+		const float Height = FMath::Max(0.f, static_cast<float>(Particle.Location.Z - RPGTerrain::GetZ(this, FVector2D(Particle.Location), 0.0)) - RPGSpellFX::GroundZ);
 		Slot.LandTime = (Rise + FMath::Sqrt(Rise * Rise + 2.f * Particle.Gravity * Height)) / Particle.Gravity;
 	}
 
@@ -477,7 +478,7 @@ void ARPGSpellFXManager::SpawnSprite(const FRPGFXParticle& Particle)
 		Sprite.Sheet = ERPGFXSheet::Glow;
 		Sprite.SetFrames(0, 1);
 		Sprite.bFlat = true;
-		Sprite.Location.Z = 0.0;
+		Sprite.Location.Z = RPGTerrain::GetZ(this, FVector2D(Sprite.Location), 0.0);
 		Sprite.Opacity = 0.5f;
 	}
 	else if (Particle.Shape == ERPGFXShape::Cone)

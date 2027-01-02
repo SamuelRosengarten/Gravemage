@@ -1,62 +1,66 @@
-"""Draws the art of the bag and the crafting window and packs it for the game.
+"""Draws the art of the bag, the forge and the watchfire and packs it for the game.
 
-    python Tools/UI/make_panels.py          atlas, then both windows as they look at 1920x1080
+    python Tools/UI/make_panels.py                     everything: Content/UI/panel_atlas.png and panel_atlas.json
+    python Tools/UI/make_panels.py --only slot_ plate  only the sprites whose names begin like this, the rest stays as it was
 
-Writes Content/UI/panel_atlas.png and panel_atlas.json, which FRPGPanelArt loads at run time. The drawings are in panel_art.py,
-the items in loot_icons.py, the small letters in font_small.py. panel_mockup.py shows the windows.
+FRPGPanelArt loads both files at run time. Frames are in ornaments.py, the parts of weapons are renders (forge_pictures.py).
 """
 
-import json
+import argparse
 import sys
 from pathlib import Path
 
-from PIL import Image
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import font_small  # noqa: E402
-import panel_art  # noqa: E402
+import fine  # noqa: E402  before everything that draws
+import forge_pictures  # noqa: E402
+import make_ui  # noqa: E402
+import ornaments  # noqa: E402
 import pixel as px  # noqa: E402
+import things  # noqa: E402
+import wands  # noqa: E402
 
-REPO = Path(__file__).resolve().parents[2]
-OUT = REPO / "Content" / "UI"
-WIDTH = 1024
+WIDTH = 4096
+# What stands for an empty place
+GHOSTS = {"Hat": "HatFelt", "Robe": "RobeApprentice", "Ring": "RingCopper", "Wand": "SwordVerdict"}
 
 
-def pack(sprites):
-    """Shelves, tallest first, with a gap of one pixel."""
-    x = y = shelf = 0
-    places = {}
-    for name in sorted(sprites, key=lambda k: (-sprites[k].shape[0], -sprites[k].shape[1], k)):
-        h, w = sprites[name].shape[:2]
-        if x + w > WIDTH:
-            x, y, shelf = 0, y + shelf + 1, 0
-        places[name] = (x, y, w, h)
-        x, shelf = x + w + 1, max(shelf, h)
-    atlas = px.blank(WIDTH, 4 * -(-(y + shelf) // 4))
-    for name, (x, y, w, h) in places.items():
-        atlas[y:y + h, x:x + w] = sprites[name]
-    return atlas, places
+def sign(name):
+    return ornaments.signs()[name]
+
+
+def button(name):
+    return ornaments.buttons()[name]
+
+
+def element(name):
+    """A drop of light in the colour of an element, 11 units."""
+    X, Y = ornaments.grid_of(11, 11, fine.DETAIL)
+    d = np.abs(X - 5.5) + np.abs(Y - 5.5) - 4.3
+    light, deep = (px.RAMPS[wands.ELEMENT_RAMP[name]][i] for i in (-3, 2))
+    return ornaments.ring(ornaments.flat(ornaments.mix(light, deep, np.clip((X + Y) / 13 - 0.25, 0, 1)), ornaments.smooth(0.15, -0.15, d)), 3)
+
+
+def jobs():
+    out = {name: (entry, None) for name, entry in ornaments.panel_jobs().items()}
+    out.update({name: ((sign, name), None) for name in ("up", "down", "plus", "becomes", "check")})
+    out.update({name: ((button, name), None) for name in ("button", "button_hover", "button_press", "button_off")})
+    out.update({f"ghost_{kind}": ((things.shadow, name), (40, 40)) for kind, name in GHOSTS.items()})
+    out.update({f"pip_{name}": ((element, name), None) for name in wands.ELEMENT_RAMP})
+    return out
+
+
+def picture(array):
+    return array
 
 
 def main():
-    sprites, fonts = panel_art.sprites(), font_small.build()
-    glyphs = {f"{cut}/{ord(c)}": s for cut, table in fonts.items() for c, (s, _) in table.items() if s is not None}
-    atlas, places = pack({**sprites, **glyphs})
-    # Always four channels: Unreal would load a grey picture into another pixel format.
-    Image.fromarray(atlas).convert("RGBA").save(OUT / "panel_atlas.png", optimize=True)
-
-    # Name, x, y, width, height. Letters: code point, x, y, width, height, advance. The same form as ui_atlas.json.
-    data = {"Sprites": [[n, *places[n]] for n in sorted(sprites)], "Fonts": {}}
-    for cut, table in fonts.items():
-        data["Fonts"][cut] = {**font_small.METRICS, "Glyphs": [[ord(c), *(places[f"{cut}/{ord(c)}"] if s is not None else (0, 0, 0, 0)), advance]
-                                                               for c, (s, advance) in sorted(table.items())]}
-    text = json.dumps(data, separators=(",", ":")).replace('"Fonts"', '\n"Fonts"').replace('],"', '],\n"')
-    (OUT / "panel_atlas.json").write_text(text + "\n", encoding="ascii", newline="\n")
-    size = sum((OUT / f"panel_atlas.{kind}").stat().st_size for kind in ("png", "json"))
-    print(f"{len(places)} sprites in {atlas.shape[1]} x {atlas.shape[0]}, {size // 1024} KB")
-
-    import panel_mockup
-    panel_mockup.main()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", nargs="*", help="beginnings of names")
+    args = parser.parse_args()
+    parts = {name: ((picture, array), (40, 40)) for name, array in forge_pictures.sprites().items()}
+    make_ui.build({**jobs(), **parts}, "panel_atlas", args.only, WIDTH)
 
 
 if __name__ == "__main__":

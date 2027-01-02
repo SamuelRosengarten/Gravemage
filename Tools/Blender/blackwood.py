@@ -10,18 +10,28 @@ import functools
 import math
 import random
 
+import clearing
 import kit
 import kit_forest as forest
 import kit_ground
 import openwood
+import terrain
 import rpg_mesh as shapes
 import sleepers
 from courtyard import Stage
 
 # Surfaces that the courtyard does not have. The other forest areas use them as well.
 MATERIALS = {
-    "painted": {"bark_dead": (1.0, 1.3, 0.0), "leaves_red": (1.0, 1.0, 0.0), "forest_floor": (1.0, 1.0, 0.0), "forest_road": (0.9, 1.2, 0.0), "tent_cloth": (1.0, 1.0, 0.0)},
+    "painted": {"bark_dead": (1.0, 1.3, 0.0), "leaves_red": (1.0, 1.0, 0.0), "forest_floor": (1.0, 1.0, 0.0), "forest_road": (0.9, 1.2, 0.0), "tent_cloth": (1.0, 1.0, 0.0),
+                # The clearing, see kit_clearing.py and Tools/Textures/clearing.py
+                "hewn_stone": (1.0, 1.0, 0.0), "old_bark": (1.0, 1.0, 0.0), "old_timber": (1.0, 1.0, 0.0), "cap_skin": (1.0, 0.8, 1.3)},
     "cutout": {"leaf_spray": 0.0, "decal_blood": 0.0},
+    # Grounds of three paintings each, which are blended by their heights: (size in cm of the first, second and third)
+    "ground": {"clearing_ground": {"E": "clearing_earth", "L": "clearing_litter", "S": "clearing_moss", "Sizes": (720, 340, 340)}},
+    # Leaves that keep the light and dark of their painting
+    "foliage": {"leaf_mass": 0.0, "undergrowth": 0.0},
+    # Models that get two simpler steps for the distance, by the beginning of their name
+    "steps": ["RedTreeOld", "GreatMushroomOld", "MushroomsOld", "RootsOld", "RootsClaw", "FenceOld", "LogOld", "StumpOld", "BoulderOld", "GreatArchOld", "RuinWallOld", "BrokenPillarOld"],
     "plain": {"fungus": ((0.06, 0.42, 0.34), 0.35, 0.0, (0.06, 1.0, 0.68), 1.1), "glow_cap": ((1.0, 1.0, 1.0), 0.42, 0.0, (1.0, 1.0, 1.0), 0.85)},
 }
 
@@ -245,22 +255,23 @@ def land(s):
         return (v, v * (0.95 + 0.03 * w), v)
 
     uv = lambda p, size: (p[1] / size, -p[0] / size)
+
+    rock = openwood.Rock("blackwood", ground, step)
     for i in range(-40, 90):
         for j in range(-40, 128):
             x, y = i * step, j * step
+            if clearing.covers(x, y, step):
+                continue
             middle = edge(x + step / 2, y + step / 2)
             wild = openwood.walk(x + step / 2, y + step / 2)
             if min(middle, wild + 1000) > 2700 or (wild > 1000 and ground(x, y) < -500 and y < 9000):
                 continue
             if middle > 0 and not openwood.mine("blackwood", x, y, 260):
                 continue
-            quad = [(q, w, ground(q, w)) for q, w in ((x, y), (x + step, y), (x + step, y + step), (x, y + step))]
-            steep = max(q[2] for q in quad) - min(q[2] for q in quad) > step * 0.85
-            if steep:
-                openwood.crag(part(x, y, "Ground"), quad, lambda q: ((q[0] + q[1]) / kit.TILE["cliff_rock"], q[2] / kit.TILE["cliff_rock"]), tone)
+            if rock.lay(part(x, y, "Ground"), i, j, tone):
                 continue
-            material = "forest_floor"
-            part(x, y, "Ground").face(quad, [uv(q, kit.TILE[material]) for q in quad], material, [tone(q[0], q[1]) for q in quad], True)
+            quad = [(q, w, ground(q, w)) for q, w in ((x, y), (x + step, y), (x + step, y + step), (x, y + step))]
+            openwood.earth(part(x, y, "Ground"), "blackwood", quad, tone)
 
     # Old paving, laid over the earth with a ragged edge
     step = 58
@@ -268,7 +279,7 @@ def land(s):
     for i in range(-16, 104):
         for j in range(-16, 172):
             x, y = i * step, j * step
-            if edge(x, y) > 30:
+            if edge(x, y) > 30 or clearing.inside(x + step / 2, y + step / 2) < 0:
                 continue
             corners = [(x, y), (x + step, y), (x + step, y + step), (x, y + step)]
             values = [paving(*c) for c in corners]
@@ -293,6 +304,8 @@ class Planter(openwood.Room):
 
     def put(self, prop, x, y, radius, yaw=0.0, scale=1.0, sink=0.0, tall=None, half=30, low=0.0):
         """tall is the height that must not hide the way. Returns whether the prop was placed."""
+        if clearing.inside(x, y) < 40:
+            return False  # Composed by hand, see clearing.py
         z = ground(x, y) - sink
         if not self.free(x, y, radius) or (tall and hides(x, y, z + tall * scale, half * scale, z + low * scale)):
             return False
@@ -329,7 +342,7 @@ def woods(s, planter):
         return rng.choice(pines), 130, 780, 130, 0
 
     import kit_wonders as wonders  # here, because it reads this file too
-    openwood.plant(s, "blackwood", planter, 71, kinds, landmarks=[(wonders.great_mother, 2700, 10300, 620), (wonders.burning_beacon, 5060, 7000, 420)], red=thicket_land)
+    openwood.plant(s, "blackwood", planter, 71, kinds, landmarks=[(wonders.great_mother, 2500, 9700, 620), (wonders.burning_beacon, 6260, 7100, 420)], red=thicket_land)
 
     for _ in range(16000):
         x, y = rng.uniform(-4200, 9600), rng.uniform(-4200, 13400)
@@ -550,28 +563,8 @@ def red_lane(s, planter):
 
 
 def thicket(s, planter):
-    put = functools.partial(stand, s, planter)
-    for i, (x, y, scale) in enumerate(((3330, 6420, 1.15), (3400, 7180, 1.35), (3210, 7690, 0.9), (2190, 6240, 0.62), (2130, 7330, 0.6), (3110, 6070, 0.8))):
-        put(forest.great_mushroom(1 + i % 2), x, y, i * 40, scale, radius=95 * scale, block=int(44 * scale) if edge(x, y) < 40 else 0)
-        s.light((x - 95 * scale, y, 120 * scale), SPORE, 30 * scale, 1000, 0.0, i < 3)
-    for i, (x, y) in enumerate(((3260, 6750), (2960, 7810), (2150, 6900), (2380, 7820), (2700, 6060))):
-        put(forest.mushrooms(1 + i % 2, 22 if i % 2 == 0 else 30), x, y, i * 60, 1.2, radius=50)
-        s.light((x - 30, y, 85), SPORE, 15, 620)
-    put(forest.fallen_log(1), 3190, 6960, 12, radius=130, block=40)
-    put(forest.flayed_rack(), 3190, 6240, 20, radius=80, block=30)
-    put(forest.body_heap(2), 3180, 7420, 200, radius=120, block=70)
-    for x, y, yaw, kind in ((2620, 6500, 10, 2), (2420, 7150, 80, 0), (2960, 6750, 215, 3), (2830, 7500, 320, 1)):
-        put(forest.corpse(kind), x, y, yaw)
-    for i, (x, y, yaw) in enumerate(((2560, 6350, 30), (2800, 7050, 160), (2350, 6750, 100), (3050, 7250, 10), (2600, 7600, 60))):
-        put(forest.roots(1 + i % 2, 320 if i % 2 == 0 else 380), x, y, yaw, 1.1, radius=20)
-    for x, y in ((3380, 6830), (3340, 7520), (3390, 6180)):
-        put(forest.impaled(3), x, y, (x + y) % 40 - 20, radius=45)
-    put(forest.stump(3), 2250, 7060, 0, radius=60)
-    # The picture that the whole land is measured by: docs/art/target.jpg
-    openwood.evening_gate(openwood.Scene(s, planter, 3430, 6400, planter.rng))
-    moon(s, 2700, 6500, 26, 1150)
-    moon(s, 2700, 7350, 26, 1150)
-    blood(s, [(2620, 6510, 250), (2420, 7160, 220), (2950, 6760, 230), (2830, 7510, 250), (3090, 7400, 340), (2700, 7000, 170), (2540, 6800, 130), (3110, 6250, 220)])
+    """The picture that the whole land is measured by. It has a file of its own."""
+    s.clearing = clearing.compose(s, planter)
 
 
 def passage(s, planter):
@@ -696,7 +689,7 @@ def growth(s):
         return kit_ground.Mood(ash=0.0, wine=1.0 if red else 0.0, murk=0.0 if red else 1.0, accents=("aster3",) if red else ("ghost",), lush=openwood.patches(x, y), tone=0.66, trodden=0.9 * paved)
 
     # Nothing grows in the river, and what stands on the road stands on its paving
-    height = lambda x, y: None if ground(x, y) < RIVER_Z + 25 or any((x - a) ** 2 + (y - b) ** 2 < r * r for a, b, r in getattr(s, "puddles", ())) else ground(x, y) + (1.3 if edge(x, y) < 0 else 0.0)
+    height = lambda x, y: None if clearing.inside(x, y) < -60 or terrain.brook(x, y) < 40 or ground(x, y) < RIVER_Z + 25 or any((x - a) ** 2 + (y - b) ** 2 < r * r for a, b, r in getattr(s, "puddles", ())) else ground(x, y) + (1.3 if edge(x, y) < 0 else 0.0)
     def lush(x, y):
         """The forest floor is as green as the edge of a clearing, all the way to where it ends."""
         clearing = edge(x, y)
@@ -714,11 +707,14 @@ def build():
     openwood.walls(s, "blackwood")
     for place in (arrival, camp, gallows_lane, old_road, red_lane, thicket, passage, grove, ledge):
         place(s, planter)
+    openwood.brooks(s, "blackwood", planter)
     woods(s, planter)
     hedges(s, planter)
     mist(s)
     kit_ground.hang(s)
     growth(s)
+    clearing.lay(s, lambda x, y: ground(x, y))
     import kit_wilds  # here, because it reads this file too
     kit_wilds.give_way(s, "blackwood")
+    openwood.lift(s, "blackwood")
     return s

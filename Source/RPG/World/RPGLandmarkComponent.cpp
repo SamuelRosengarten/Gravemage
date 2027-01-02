@@ -5,6 +5,7 @@
 #include "Core/RPGFocus.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/World.h"
 #include "FX/RPGFXEffects.h"
 #include "FX/RPGFXField.h"
@@ -120,6 +121,10 @@ void URPGLandmarkComponent::StartWorld(URPGOpenWorldComponent& InWorld, URPGCamp
 {
 	World = &InWorld;
 	Camps = &InCamps;
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		Events->OnRestWanted.AddWeakLambda(this, [this]() { bWantsRest = true; });
+	}
 	const TArray<FRPGPlace>& Places = World->GetPlaces();
 	for (int32 Index = 0; Index < Places.Num(); ++Index)
 	{
@@ -191,7 +196,7 @@ void URPGLandmarkComponent::Show(FRPGLandmark& Landmark, bool bDone)
 {
 	Hide(Landmark);
 	FRPGStageSite Site;
-	Site.Origin = FVector(Landmark.At, 0.0);
+	Site.Origin = RPGTerrain::Drop(this, FVector(Landmark.At, 0.0));
 	Landmark.Builder.Begin(*GetOwner(), RPGLandmarks::Make(Landmark.Kind, bDone), RPGLandmarks::Art, Site);
 	Landmark.Builder.Advance(Landmark.Scenery, UE_DOUBLE_BIG_NUMBER);
 	Landmark.bShown = true;
@@ -226,6 +231,11 @@ void URPGLandmarkComponent::Rest(const FRPGLandmark& Fire, APawn& Player)
 	{
 		Stats->RestoreMana(Stats->GetMaxMana());
 	}
+	if (Stats)
+	{
+		// Stamina, both flasks, and what is given once between two fires
+		Stats->Rest();
+	}
 	Camps->Rest(true, Fire.At);
 	Camps->SetCheckpoint(Fire.Stand);
 	if (URPGWorldProgressComponent* Progress = FindProgress())
@@ -243,7 +253,7 @@ void URPGLandmarkComponent::Reach(const FRPGLandmark& Landmark, APawn& Player)
 	{
 		return;
 	}
-	const FVector Ground(Landmark.At, 0.0);
+	const FVector Ground = RPGTerrain::Drop(this, FVector(Landmark.At, 0.0));
 	ARPGFXField* Field = ARPGFXField::Get(this);
 	UE_LOG(LogRPG, Log, TEXT("World: the player reaches %s"), *Landmark.Id.ToString());
 	switch (Landmark.Kind)
@@ -333,6 +343,11 @@ void URPGLandmarkComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		Reach(*Reached, *Player);
 	}
 	const FName FireId = Fire ? Fire->Id : NAME_None;
+	if (URPGWorldProgressComponent* Progress = FindProgress())
+	{
+		// Only here blood becomes levels, and nobody thinks about that in the middle of a fight.
+		Progress->SetFire(Fire && !bFight && IsDone(*Fire) ? FireId : NAME_None);
+	}
 	if (FireId != Near)
 	{
 		Near = FireId;
@@ -348,11 +363,11 @@ void URPGLandmarkComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 			}
 		}
 	}
-	else if (Fire && !bRested && !bFight && IsDone(*Fire))
+	else if (Fire && (!bRested || bWantsRest) && !bFight && IsDone(*Fire))
 	{
 		// Only whoever stands still.
 		Stayed = Player->GetVelocity().Size2D() < 20.0 ? Stayed + DeltaTime : 0.f;
-		if (Stayed >= RPGLandmarks::RestSeconds)
+		if (Stayed >= RPGLandmarks::RestSeconds || bWantsRest)
 		{
 			bRested = true;
 			Rest(*Fire, *Player);
@@ -360,4 +375,5 @@ void URPGLandmarkComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 			Announce(NSLOCTEXT("RPGLandmarks", "Rested", "You have rested. So have they."));
 		}
 	}
+	bWantsRest = false;
 }

@@ -1,0 +1,52 @@
+# What each setting costs at 4K Balanced with TSR in the thicket. Run with -Width 3840 -Height 2160.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+2.2 rpg.Key F8
+2.4 rpg.Key F8
+4 rpg.Teleport 2700 6900
+10 ProfileGPU
+11.7 rpg.Frames 1
+13.5 rpg.Frames 0
+14.1 r.MegaLights.Allowed 0
+14.8 rpg.Frames 1
+16.6 rpg.Frames 0
+16.7 r.MegaLights.Allowed 1
+17.2 r.Lumen.DiffuseIndirect.Allow 0
+17.9 rpg.Frames 1
+19.7 rpg.Frames 0
+19.8 r.Lumen.DiffuseIndirect.Allow 1
+20.3 ShowFlag.InstancedStaticMeshes 0
+21.0 rpg.Frames 1
+22.8 rpg.Frames 0
+22.9 ShowFlag.InstancedStaticMeshes 1
+23.4 r.VolumetricFog 0
+24.1 rpg.Frames 1
+25.9 rpg.Frames 0
+26.0 r.VolumetricFog 1
+26.5 ShowFlag.Translucency 0
+27.2 rpg.Frames 1
+29.0 rpg.Frames 0
+29.1 ShowFlag.Translucency 1
+29.6 ShowFlag.DynamicShadows 0
+30.3 rpg.Frames 1
+32.1 rpg.Frames 0
+32.2 ShowFlag.DynamicShadows 1
+32.7 r.DepthOfFieldQuality 0
+33.4 rpg.Frames 1
+35.2 rpg.Frames 0
+35.3 r.DepthOfFieldQuality 2
+35.8 r.BloomQuality 0
+36.5 rpg.Frames 1
+38.3 rpg.Frames 0
+38.4 r.BloomQuality 5
+38.9 sg.AntiAliasingQuality 1
+39.6 rpg.Frames 1
+41.4 rpg.Frames 0
+41.5 sg.AntiAliasingQuality 2
+42.0 ShowFlag.PostProcessMaterial 0
+42.7 rpg.Frames 1
+44.5 rpg.Frames 0
+44.6 ShowFlag.PostProcessMaterial 1
+45.1 quit

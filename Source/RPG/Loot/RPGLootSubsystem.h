@@ -42,13 +42,12 @@ protected:
 private:
 	void HandleEnemyKilled(const FRPGEnemyKilledEvent& Event);
 	void HandleChestOpened(FName LootTableId, const FVector& Location);
-	/** bFull: a boss or a chest, which always leave something to wear and both potions. Worth: how often the death counts. */
+	/** bFull: a boss or a chest, which always leave something to wear. Worth: how often the death counts. */
 	void DropTable(const FRPGLootTableRow& Table, const FVector& Location, const FVector& Throw, bool bFull, int32 Worth);
 	float GetPlayerLuck() const;
 	const URPGInventoryComponent* FindBag() const;
 	static bool Owns(const URPGInventoryComponent& Bag, FName ItemId);
-	/** Badly hurt, and no potion left. */
-	bool IsInNeed() const;
+
 	static FName PickWeighted(const TArray<TPair<FName, float>>& From);
 	bool TryMergeGold(int32 Count, const FVector& Origin);
 	void MakeRoom();
@@ -65,7 +64,11 @@ private:
 	/** Not zero at first, so that a new player soon finds the first thing to wear. */
 	int32 KillsSinceWorn = 12;
 	int32 NextWorn = 22;
-	int32 KillsSincePotion = 0;
+
+	/** Something rare that can go into a merge. Seldom, one at a time, and soon enough to find the first before the first soul of a boss. */
+	int32 KillsSinceCatalyst = 0;
+	int32 NextCatalyst = 24;
+
 	/** Until it is enough for a pile. */
 	int32 GoldOwed = 0;
 };

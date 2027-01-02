@@ -1,6 +1,8 @@
 # Watchfires, a chest and a shrine, the map, travel, and waking up at the last fire. Run worldsave straight after it.
 0 fresh
 1 rpg.Peace 1
+# The roads open with the first boss, and here none is dead
+1.1 rpg.OpenRoads 1
 2 rpg.Seed 7
 6 shot showui filename="@OUT@/01-start.png"
 # Lights it by standing there, then rests

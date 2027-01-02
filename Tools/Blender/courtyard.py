@@ -47,6 +47,15 @@ ENCOUNTER = {
     ],
 }
 
+# The meadow, the bridge and the court
+FLOORS = [[-620, -1500, 620, RIVER_WEST], [-BRIDGE_HALF, RIVER_WEST, BRIDGE_HALF, COURT_WEST], [COURT_SOUTH, COURT_WEST, COURT_NORTH, COURT_EAST]]
+
+
+def edge(x, y):
+    """Distance to the walkable ground, 0 on it."""
+    return min(math.hypot(max(x0 - x, 0, x - x1), max(y0 - y, 0, y - y1)) for x0, y0, x1, y1 in FLOORS)
+
+
 WARM, MAGENTA, RED, COLD = (1.0, 0.55, 0.2), (1.0, 0.16, 0.75), (1.0, 0.07, 0.06), (0.35, 0.55, 1.0)
 
 
@@ -284,7 +293,7 @@ def wilderness(s):
     kit.cliff(p, [(COURT_NORTH + 1150, 100), (COURT_NORTH + 1000, 1300), (COURT_NORTH + 760, 2250), (COURT_NORTH + 330, 2800)][::-1], 1050, 420, TERRACE_Z - 120, 21)
     kit.cliff(p, [(COURT_NORTH + 260, 2420), (COURT_NORTH + 190, COURT_EAST + 190), (330, COURT_EAST + 260), (-300, COURT_EAST + 280), (COURT_SOUTH - 200, COURT_EAST + 200)][::-1], 760, 330, -60, 22)
     kit.cliff(p, [(COURT_SOUTH - 260, COURT_EAST + 100), (COURT_SOUTH - 330, 2000), (COURT_SOUTH - 300, 1300), (COURT_SOUTH - 340, 640)][::-1], 210, 160, -440, 23)
-    kit.cliff(p, [(720, -560), (760, -1000), (620, -1500)], 520, 240, -40, 24)
+    kit.cliff(p, [(720, -560), (800, -1000), (790, -1260)], 520, 240, -40, 24)
     kit.cliff(p, [(-700, -1500), (-720, -1000), (-700, -520)], 130, 120, -160, 25)
 
     # Nothing may end in empty sky: a dark valley floor under everything, and a black ridge with forest behind it all.
@@ -422,4 +431,6 @@ def build():
     for step in (floors, river, bridge, court_walls, castle, wilderness, dressing, cruelty):
         step(s)
     growth(s)
+    import openwood  # here, because it reads this file too
+    openwood.lift(s, "courtyard")
     return s

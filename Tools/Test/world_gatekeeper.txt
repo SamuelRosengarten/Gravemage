@@ -1,0 +1,9 @@
+# The average bot at one boss of the open world, with the level it would have by then. Look for "Autoplay: try".
+0 fresh
+1 rpg.Class Warrior
+2 rpg.Seed 5
+3 rpg.XP 1500
+4 rpg.JourneyOrder GallowsGate
+4.5 rpg.Teleport 11690 50820
+5 rpg.Autoplay 1 average quit
+900 quit

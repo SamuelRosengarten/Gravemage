@@ -25,37 +25,45 @@
 #include "UI/Art/RPGItemArt.h"
 #include "UI/RPGHUD.h"
 #include "UI/Shell/RPGShellComponent.h"
+#include "UI/Tree/RPGTreeArt.h"
 
-// Layout and behaviour only. The look is in Crafting/RPGPanelSkin.cpp. Tools/Blender/bag_mockup.py repeats the layout.
+// Tools/UI/mock_altar.py repeats the layout.
 
 namespace RPGInventoryPanelPrivate
 {
-	// Everything is relative to the window, in pixels of the art: the screen is 540 high at 1080p.
-	constexpr float WindowWidth = 536.f;
-	constexpr float WindowHeight = 392.f;
-	constexpr float LeftX = 20.f;
-	// What is worn: three slots and the hand, side by side, each with its name.
-	constexpr float WornTop = 61.f;
-	constexpr float WornStep = 126.f;
-	constexpr float WornSize = RPGPanelSkin::SlotSize;
-	constexpr float WornText = 66.f;
-	constexpr int32 BagColumns = 8;
-	constexpr float BagTop = 141.f;
-	constexpr float BagCell = RPGPanelSkin::CellSize;
-	constexpr float BagStep = 40.f;
-	constexpr float StatsX = 358.f;
-	constexpr float StatsValueX = 466.f;
-	constexpr float StatsRight = 516.f;
-	constexpr float StatsStep = 19.5f;
-	constexpr float HintsTop = 365.f;
-	constexpr float TooltipWidth = 212.f;
+	/** Right of it is the bag, left of it the niche. */
+	constexpr float PageLeft = 404.f;
+	/** Where the figure stands, in the middle of the niche. */
+	constexpr float FigureX = 208.f;
+	constexpr float NicheX = 24.f;
+	constexpr float NicheY = 50.f;
+	constexpr float NicheMiddle = 216.f;
+	constexpr float WornSize = 56.f;
+	constexpr int32 WornText = 76;
+	constexpr int32 BagColumns = 10;
+	constexpr float BagX = 420.f;
+	constexpr float BagY = 90.f;
+	constexpr float BagCell = 46.f;
+	constexpr float BagStepX = 51.f;
+	constexpr float BagStepY = 50.f;
+	constexpr float BagRight = 926.f;
+	constexpr float SlipX = 416.f;
+	constexpr float SlipWidth = 322.f;
+	/** It grows upwards when there is much to say. */
+	constexpr float SlipBottom = 508.f;
+	constexpr float SlipHeight = 216.f;
+	constexpr float StatsX = 746.f;
+	constexpr float StatsY = 296.f;
+	constexpr float StatsWidth = 180.f;
+	constexpr float StatsHeight = 208.f;
+	constexpr float StatsStep = 16.4f;
 	constexpr float DragDistance = 4.f;
-	/** Of the place that a dragged item came from. */
+	/** What is being dragged stays behind as a shadow. */
 	constexpr float LiftedOpacity = 0.3f;
-	/** Degrees of the figure for one pixel of the mouse, and for one notch of the wheel. */
+	/** Degrees for each unit and for each notch of the wheel. */
 	constexpr float SpinSpeed = 0.9f;
 	constexpr float SpinNotch = 30.f;
-	/** Anywhere within this is on the body, for something that is dropped. */
+	/** Of the figure, for letting go of something without aiming. */
 	constexpr float BodyHalfWidth = 130.f;
 
 	const TCHAR* const EquipmentNames[URPGInventoryComponent::EquipmentSlotCount] =
@@ -75,31 +83,43 @@ namespace RPGInventoryPanelPrivate
 		{ 0.085f, 0.075f, TEXT("Head") }, { 0.115f, 0.15f, TEXT("Body") }, { 0.035f, 0.035f, TEXT("Finger") }, { 0.05f, 0.05f, TEXT("Hand") }
 	};
 
+	/** The numbers of the hero in three groups: what keeps them alive, what strikes, and what moves. */
+	struct FNumber
+	{
+		ERPGStat Stat;
+		const TCHAR* Name;
+		/** A new group begins here. */
+		bool bFirst;
+	};
+	const FNumber Numbers[] =
+	{
+		{ ERPGStat::MaxHealth, TEXT("Health"), false }, { ERPGStat::MaxMana, TEXT("Mana"), false }, { ERPGStat::ManaRegen, TEXT("Regeneration"), false },
+		{ ERPGStat::Armor, TEXT("Armor"), false },
+		{ ERPGStat::SpellPower, TEXT("Power"), true }, { ERPGStat::CritChance, TEXT("Critical"), false }, { ERPGStat::CritDamage, TEXT("Critical harm"), false },
+		{ ERPGStat::CooldownReduction, TEXT("Haste"), false },
+		{ ERPGStat::MoveSpeed, TEXT("Speed"), true }, { ERPGStat::Luck, TEXT("Luck"), false }
+	};
+
 	FVector2f GetBagCell(int32 Index)
 	{
-		return FVector2f(LeftX + (Index % BagColumns) * BagStep, BagTop + (Index / BagColumns) * BagStep);
+		return FVector2f(BagX + (Index % BagColumns) * BagStepX, BagY + (Index / BagColumns) * BagStepY);
 	}
 
-	/** Hat, robe, ring and then the weapon, as on the body. */
+	/** Hat, robe, ring and then the weapon, around the body where they are worn. */
 	FVector2f GetWornCell(int32 Place)
 	{
-		return FVector2f(LeftX + Place * WornStep, WornTop);
+		static const FVector2f Cells[URPGWardrobeComponent::PlaceCount] = { FVector2f(318.f, 126.f), FVector2f(318.f, 224.f), FVector2f(318.f, 322.f), FVector2f(48.f, 300.f) };
+		return Cells[FMath::Clamp(Place, 0, URPGWardrobeComponent::PlaceCount - 1)];
 	}
 
-	bool IsInside(const FVector2f& Point, float X, float Y, float Width, float Height)
+	bool IsInside(const FVector2f& Point, const FVector2f& Corner, float Size)
 	{
-		return Point.X >= X && Point.X < X + Width && Point.Y >= Y && Point.Y < Y + Height;
+		return Point.X >= Corner.X && Point.X < Corner.X + Size && Point.Y >= Corner.Y && Point.Y < Corner.Y + Size;
 	}
 
-	RPGPanelSkin::FSlotLook MakeSlotLook(const FRPGItemRow* Row, bool bHovered)
+	TOptional<ERPGRarity> GetWorth(const FRPGItemRow* Row)
 	{
-		RPGPanelSkin::FSlotLook Look;
-		if (Row)
-		{
-			Look.Rarity = Row->Rarity;
-		}
-		Look.bHovered = bHovered;
-		return Look;
+		return Row ? TOptional<ERPGRarity>(Row->Rarity) : TOptional<ERPGRarity>();
 	}
 
 	/** Hears the keys that steer menus while the bag is open. Behind that of the menus, which keep Escape and the back button. */
@@ -139,7 +159,7 @@ namespace RPGInventoryPanelPrivate
 				return;
 			}
 			const FGeometry& Geometry = Panel->GetTickSpaceGeometry();
-			const FVector2f At = FVector2f(Geometry.LocalToAbsolute(Point * RPGPanelSkin::FCanvas::GetDesignScale(Geometry)));
+			const FVector2f At = RPGAltar::FromField(Geometry, Point);
 			const bool bRight = Args[0] == TEXT("right");
 			const FPointerEvent Event(0u, At, At, TSet<FKey>(), bRight ? EKeys::RightMouseButton : EKeys::LeftMouseButton, 1.f, FModifierKeysState());
 			Panel->OnMouseMove(Geometry, Event);
@@ -207,7 +227,7 @@ int32 SRPGInventoryPanel::GetBodyPlace(const FRPGItemRow& Row)
 	return Index;
 }
 
-bool SRPGInventoryPanel::GetBodyArea(int32 Place, const FVector2f& ScreenSize, FVector2f& OutMiddle, FVector2f& OutHalf) const
+bool SRPGInventoryPanel::GetBodyArea(int32 Place, FVector2f& OutMiddle, FVector2f& OutHalf) const
 {
 	const URPGWardrobeComponent* Figure = GetFigure();
 	FVector2f Share;
@@ -215,8 +235,8 @@ bool SRPGInventoryPanel::GetBodyArea(int32 Place, const FVector2f& ScreenSize, F
 	{
 		return false;
 	}
-	OutMiddle = Share * ScreenSize;
-	OutHalf = FVector2f(RPGInventoryPanelPrivate::BodyPlaces[Place].HalfWidth, RPGInventoryPanelPrivate::BodyPlaces[Place].HalfHeight) * ScreenSize.Y;
+	OutMiddle = RPGAltar::ShareToField(Share, LastScreen);
+	OutHalf = FVector2f(RPGInventoryPanelPrivate::BodyPlaces[Place].HalfWidth, RPGInventoryPanelPrivate::BodyPlaces[Place].HalfHeight) * static_cast<float>(RPGAltar::Height);
 	return true;
 }
 
@@ -224,7 +244,7 @@ void SRPGInventoryPanel::Tick(const FGeometry& AllottedGeometry, const double In
 {
 	using namespace RPGInventoryPanelPrivate;
 	SLeafWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
-	LastScreen = FVector2f(AllottedGeometry.GetLocalSize()) / RPGPanelSkin::FCanvas::GetDesignScale(AllottedGeometry);
+	LastScreen = FRPGArtPainter::GetArtSize(AllottedGeometry);
 	const ARPGHUD* Hud = HudPtr.Get();
 	const URPGInventoryComponent* Inventory = Hud ? Hud->GetPlayerInventory() : nullptr;
 	URPGWardrobeComponent* Figure = Hud ? URPGWardrobeComponent::Find(Hud->GetOwningPawn()) : nullptr;
@@ -232,9 +252,13 @@ void SRPGInventoryPanel::Tick(const FGeometry& AllottedGeometry, const double In
 	{
 		return;
 	}
-	URPGWardrobeComponent::Arrange(Hud->GetOwningPawn(), RPGPanelSkin::GetWindowOrigin(LastScreen, WindowWidth, WindowHeight).X, LastScreen, MousePoint);
+	// The figure stands in the middle between the left edge and the number it is given.
+	const float Fit = RPGAltar::GetFit(LastScreen);
+	const FVector2f Screen(LastScreen);
+	const FVector2f Corner = (Screen - FVector2f(static_cast<float>(RPGAltar::Width), static_cast<float>(RPGAltar::Height)) * Fit) * 0.5f;
+	URPGWardrobeComponent::Arrange(Hud->GetOwningPawn(), 2.f * (Corner.X + FigureX * Fit), Screen, MousePoint.X > -500.f ? Corner + MousePoint * Fit : MousePoint);
 
-	const FHit Hover = HitTest(MousePoint, LastScreen);
+	const FHit Hover = HitTest(MousePoint);
 	if (const FRPGItemRow* Dragged = IsDragging() ? FindItem(PressedItem) : nullptr)
 	{
 		// The place shines as soon as the thing is in the air, and brighter when it can be let go.
@@ -253,49 +277,46 @@ void SRPGInventoryPanel::Tick(const FGeometry& AllottedGeometry, const double In
 // ---------------------------------------------------------------------------------------------------------------------
 // What is where
 
-SRPGInventoryPanel::FHit SRPGInventoryPanel::HitTest(const FVector2f& Point, const FVector2f& ScreenSize) const
+SRPGInventoryPanel::FHit SRPGInventoryPanel::HitTest(const FVector2f& Point) const
 {
 	using namespace RPGInventoryPanelPrivate;
 
 	FHit Hit;
-	const FVector2f Origin = RPGPanelSkin::GetWindowOrigin(ScreenSize, WindowWidth, WindowHeight);
-	const FVector2f Local = Point - Origin;
-	Hit.bInWindow = IsInside(Local, 0.f, 0.f, WindowWidth, WindowHeight);
 	const auto SetPlace = [&Hit](int32 Place)
 	{
 		(Place == URPGWardrobeComponent::Weapon ? Hit.BeltIndex : Hit.EquipmentIndex) = Place == URPGWardrobeComponent::Weapon ? 0 : Place;
 	};
+	for (int32 Place = 0; Place < URPGWardrobeComponent::PlaceCount; ++Place)
+	{
+		if (IsInside(Point, GetWornCell(Place), WornSize))
+		{
+			Hit.bInWindow = true;
+			SetPlace(Place);
+			return Hit;
+		}
+	}
+	Hit.bInWindow = Point.X >= PageLeft || (Point.X > -500.f && Point.Y < RPGAltar::Top);
 	if (!Hit.bInWindow)
 	{
 		// Small places first, because they lie in front of the large ones.
 		FVector2f Middle, Half;
 		for (const int32 Place : { URPGWardrobeComponent::Ring, URPGWardrobeComponent::Weapon, URPGWardrobeComponent::Hat, URPGWardrobeComponent::Robe })
 		{
-			if (GetBodyArea(Place, ScreenSize, Middle, Half) && FMath::Abs(Point.X - Middle.X) < Half.X && FMath::Abs(Point.Y - Middle.Y) < Half.Y)
+			if (GetBodyArea(Place, Middle, Half) && FMath::Abs(Point.X - Middle.X) < Half.X && FMath::Abs(Point.Y - Middle.Y) < Half.Y)
 			{
 				Hit.bOnBody = true;
 				SetPlace(Place);
 				return Hit;
 			}
 		}
-		Hit.bOnBody = GetFigure() && Point.X > 0.f && FMath::Abs(Point.X - Origin.X * 0.5f) < BodyHalfWidth;
+		Hit.bOnBody = GetFigure() && Point.X > 0.f && FMath::Abs(Point.X - FigureX) < BodyHalfWidth;
 		return Hit;
 	}
 	for (int32 Index = 0; Index < URPGInventoryComponent::SlotCount; ++Index)
 	{
-		const FVector2f Cell = GetBagCell(Index);
-		if (IsInside(Local, Cell.X, Cell.Y, BagCell, BagCell))
+		if (IsInside(Point, GetBagCell(Index), BagCell))
 		{
 			Hit.BagIndex = Index;
-			return Hit;
-		}
-	}
-	for (int32 Place = 0; Place < URPGWardrobeComponent::PlaceCount; ++Place)
-	{
-		const FVector2f Cell = GetWornCell(Place);
-		if (IsInside(Local, Cell.X, Cell.Y, WornSize, WornSize))
-		{
-			SetPlace(Place);
 			return Hit;
 		}
 	}
@@ -324,10 +345,9 @@ bool SRPGInventoryPanel::IsDragging() const
 bool SRPGInventoryPanel::FindPoint(const FString& Name, FVector2f& OutPoint) const
 {
 	using namespace RPGInventoryPanelPrivate;
-	const FVector2f Origin = RPGPanelSkin::GetWindowOrigin(LastScreen, WindowWidth, WindowHeight);
 	if (Name == TEXT("Away"))
 	{
-		OutPoint = Origin + FVector2f(WindowWidth * 0.5f, WornTop - 12.f);
+		OutPoint = FVector2f(0.5f * (PageLeft + BagRight), BagY - 12.f);
 		return true;
 	}
 	for (int32 Place = 0; Place < URPGWardrobeComponent::PlaceCount; ++Place)
@@ -336,11 +356,11 @@ bool SRPGInventoryPanel::FindPoint(const FString& Name, FVector2f& OutPoint) con
 		FVector2f Half;
 		if (Name == BodyPlaces[Place].Name)
 		{
-			return GetBodyArea(Place, LastScreen, OutPoint, Half);
+			return GetBodyArea(Place, OutPoint, Half);
 		}
 		if (Name == Slot)
 		{
-			OutPoint = Origin + GetWornCell(Place) + FVector2f(WornSize * 0.5f);
+			OutPoint = GetWornCell(Place) + FVector2f(WornSize * 0.5f);
 			return true;
 		}
 	}
@@ -350,7 +370,7 @@ bool SRPGInventoryPanel::FindPoint(const FString& Name, FVector2f& OutPoint) con
 	{
 		return !Stack.IsEmpty() && Stack.ItemId.ToString() == Name;
 	}) : INDEX_NONE;
-	OutPoint = Origin + GetBagCell(FMath::Max(0, Index)) + FVector2f(BagCell * 0.5f);
+	OutPoint = GetBagCell(FMath::Max(0, Index)) + FVector2f(BagCell * 0.5f);
 	return Index >= 0 && Index < URPGInventoryComponent::SlotCount;
 }
 
@@ -414,15 +434,20 @@ void SRPGInventoryPanel::Drop(URPGInventoryComponent& Inventory, const FHit& Tar
 
 SRPGInventoryPanel::FHit SRPGInventoryPanel::HitTestEvent(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent, FVector2f& OutPoint)
 {
-	const float Scale = RPGPanelSkin::FCanvas::GetDesignScale(MyGeometry);
-	OutPoint = FVector2f(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition())) / Scale;
+	OutPoint = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+	LastScreen = FRPGArtPainter::GetArtSize(MyGeometry);
 	bKeys = false;
-	return HitTest(OutPoint, FVector2f(MyGeometry.GetLocalSize()) / Scale);
+	return HitTest(OutPoint);
 }
 
 FReply SRPGInventoryPanel::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	const FHit Hit = HitTestEvent(MyGeometry, MouseEvent, MousePoint);
+	if (const TOptional<ERPGWing> Wing = RPGAltar::FindGable(MousePoint); Wing.IsSet())
+	{
+		URPGShellComponent::Turn(HudPtr.Get(), Wing.GetValue());
+		return FReply::Handled();
+	}
 	if (!Hit.bInWindow && !GetFigure())
 	{
 		// Nobody strikes with the bag open.
@@ -565,15 +590,14 @@ void SRPGInventoryPanel::OnMouseLeave(const FPointerEvent& MouseEvent)
 void SRPGInventoryPanel::MoveFocus(const FVector2f& Way)
 {
 	using namespace RPGInventoryPanelPrivate;
-	const FVector2f Origin = RPGPanelSkin::GetWindowOrigin(LastScreen, WindowWidth, WindowHeight);
 	if (!bKeys)
 	{
 		// From the slot under the mouse, or else the first one of the bag.
-		const FHit Hit = HitTest(MousePoint, LastScreen);
+		const FHit Hit = HitTest(MousePoint);
 		bKeys = true;
 		if (!Hit.bInWindow || !Hit.IsPlace())
 		{
-			MousePoint = Origin + GetBagCell(0) + FVector2f(BagCell * 0.5f);
+			MousePoint = GetBagCell(0) + FVector2f(BagCell * 0.5f);
 			return;
 		}
 	}
@@ -592,11 +616,11 @@ void SRPGInventoryPanel::MoveFocus(const FVector2f& Way)
 	};
 	for (int32 Index = 0; Index < URPGInventoryComponent::SlotCount; ++Index)
 	{
-		Try(Origin + GetBagCell(Index) + FVector2f(BagCell * 0.5f));
+		Try(GetBagCell(Index) + FVector2f(BagCell * 0.5f));
 	}
 	for (int32 Place = 0; Place < URPGWardrobeComponent::PlaceCount; ++Place)
 	{
-		Try(Origin + GetWornCell(Place) + FVector2f(WornSize * 0.5f));
+		Try(GetWornCell(Place) + FVector2f(WornSize * 0.5f));
 	}
 	if (BestCost < MAX_flt)
 	{
@@ -634,7 +658,7 @@ bool SRPGInventoryPanel::HandleKey(const FKey& Key, bool bShift)
 	{
 		return false;
 	}
-	const FHit Hit = HitTest(MousePoint, LastScreen);
+	const FHit Hit = HitTest(MousePoint);
 	if (bUse)
 	{
 		Use(*Inventory, Hit);
@@ -661,160 +685,175 @@ int32 SRPGInventoryPanel::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 		return LayerId;
 	}
 
-	RPGPanelSkin::FCanvas Painter(OutDrawElements, AllottedGeometry, LayerId);
-	const FVector2f Origin = RPGPanelSkin::GetWindowOrigin(Painter.GetSize(), WindowWidth, WindowHeight);
-	const FHit Hover = HitTest(MousePoint, Painter.GetSize());
-
-	RPGPanelSkin::Window(Painter, Origin.X, Origin.Y, WindowWidth, WindowHeight, TEXT("Bag of Regrettable Things"));
-	RPGPanelSkin::Text(Painter, FString::Printf(TEXT("%s gold"), *FString::FormatAsNumber(Inventory->GetGold())), Origin.X + StatsRight, Origin.Y + 20.f,
-		RPGPanelSkin::EText::Body, RPGPanelSkin::ETone::Accent, ERPGTextAlign::Right);
-	DrawWorn(Painter, *Inventory, Origin, Hover);
-	DrawBag(Painter, *Inventory, Origin, Hover);
-	DrawStats(Painter, *Hud, *Inventory, Origin, Hover);
-	DrawHints(Painter, Origin);
-
-	const FRPGItemRow* Dragged = IsDragging() ? FindItem(PressedItem) : nullptr;
-	if (Dragged)
+	RPGLetters::FKeepScale KeepScale;
+	RPGAltar::FView View;
+	View.Wing = ERPGWing::Character;
+	View.Age = RPGAltar::Touch();
+	View.bPad = Hud->GetShell() && Hud->GetShell()->IsUsingGamepad();
+	View.Hints = GetHints();
+	if (const TOptional<ERPGWing> Wing = RPGAltar::FindGable(MousePoint); Wing.IsSet())
 	{
-		Painter.Raise();
+		View.Hovered = static_cast<int32>(Wing.GetValue());
+	}
+	const float Open = RPGAltar::GetOpening(View.Age);
+	const FHit Hover = HitTest(MousePoint);
+
+	FRPGArtPainter Painter(OutDrawElements, AllottedGeometry, LayerId);
+	Painter.SetResource(RPGClasses::GetResource(Hud->GetOwningPawn()));
+	Painter.SetOpacity(Open);
+	// The world goes on behind the niche, and nowhere else.
+	const FIntPoint Screen = Painter.GetSize();
+	const float Fit = RPGAltar::GetFit(Screen);
+	const float Left = (Screen.X - RPGAltar::Width * Fit) * 0.5f;
+	Painter.Rect(0.f, 0.f, Left, static_cast<float>(Screen.Y), RPGArtColor::Shadow);
+	Painter.Rect(Left + PageLeft * Fit, 0.f, Screen.X - Left - PageLeft * Fit, static_cast<float>(Screen.Y), RPGArtColor::Shadow);
+	Painter.Center(RPGAltar::Width, RPGAltar::Height);
+
+	RPGAltar::Shade(Painter, PageLeft - 16.f, 30.f, 34.f, 500.f, 0.9f);
+	RPGAltar::Boards(Painter, PageLeft, static_cast<float>(RPGAltar::Top), RPGAltar::Width - RPGAltar::Side - PageLeft, static_cast<float>(RPGAltar::Foot - RPGAltar::Top));
+	RPGAltar::Arch(Painter, NicheX, NicheY, View.Age);
+	DrawWorn(Painter, *Hud, *Inventory, Hover, View.Age);
+
+	Painter.Text(TEXT("Bag of Regrettable Things"), BagX, 65.f, ERPGPixelFont::Title, RPGArtColor::Title);
+	const FString Gold = FString::FormatAsNumber(Inventory->GetGold());
+	Painter.Text(Gold, BagRight, 71.f, ERPGPixelFont::Name, RPGArtColor::Gold, ERPGTextAlign::Right);
+	Painter.Text(TEXT("gold"), BagRight - 6.f - FRPGArtPainter::MeasureText(Gold, ERPGPixelFont::Name), 72.f, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Right);
+	DrawBag(Painter, *Inventory, Hover);
+	DrawStats(Painter, *Hud, *Inventory, Hover);
+	DrawSlip(Painter, *Inventory, Hover);
+
+	Painter.SetOpacity(1.f);
+	RPGAltar::Frame(Painter, View);
+
+	if (const FRPGItemRow* Dragged = IsDragging() ? FindItem(PressedItem) : nullptr)
+	{
 		DrawTarget(Painter, Hover);
 		DrawItem(Painter, *Dragged, MousePoint.X - BagCell * 0.5f, MousePoint.Y - BagCell * 0.5f, BagCell);
-	}
-	else if (!bSpinning)
-	{
-		DrawTooltip(Painter, *Inventory, Hover);
 	}
 	return Painter.GetLayer();
 }
 
-void SRPGInventoryPanel::DrawHints(RPGPanelSkin::FCanvas& Painter, const FVector2f& Origin) const
+TArray<RPGAltar::FHint> SRPGInventoryPanel::GetHints() const
 {
-	using namespace RPGInventoryPanelPrivate;
 	const ARPGHUD* Hud = HudPtr.Get();
 	// Made anew each time, because the keys can change.
 	if (Hud && Hud->GetShell() && Hud->GetShell()->IsUsingGamepad())
 	{
-		const RPGPanelSkin::FHint Pad[] = { { TEXT("A"), TEXT("Wear or drink") }, { TEXT("X"), TEXT("Sell") }, { TEXT("B"), TEXT("Close") } };
-		RPGPanelSkin::Hints(Painter, Pad, Origin.X + LeftX, Origin.Y + HintsTop);
-		return;
+		return { { TEXT("PadA"), TEXT("Wear or drink") }, { TEXT("PadX"), TEXT("Sell") }, { TEXT("PadB"), TEXT("Close") } };
 	}
-	const RPGPanelSkin::FHint Keys[] =
+	return
 	{
-		{ TEXT("LMB"), TEXT("Wear or drink") }, { TEXT("Drag"), TEXT("Onto yourself") }, { TEXT("Shift + RMB"), TEXT("Sell") },
-		{ RPGKeys::GetKeyLabel(ERPGAction::Anvil), TEXT("Forge") }, { RPGKeys::GetKeyLabel(ERPGAction::Bag), TEXT("Close") }
+		{ TEXT("LMB"), TEXT("Wear, or drag onto yourself") }, { TEXT("Del"), TEXT("Sell") }, { RPGKeys::GetCapLabel(ERPGAction::Anvil), TEXT("Forge") },
+		{ RPGKeys::GetCapLabel(ERPGAction::Bag), TEXT("Close") }
 	};
-	RPGPanelSkin::Hints(Painter, Keys, Origin.X + LeftX, Origin.Y + HintsTop);
 }
 
-void SRPGInventoryPanel::DrawItem(RPGPanelSkin::FCanvas& Painter, const FRPGItemRow& Row, float X, float Y, float Size, float Opacity) const
+void SRPGInventoryPanel::DrawItem(FRPGArtPainter& Painter, const FRPGItemRow& Row, float X, float Y, float Size, float Opacity) const
 {
+	const FLinearColor Tint(1.f, 1.f, 1.f, Opacity);
 	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(HudPtr.Get());
-	if (Data && RPGWandCraft::IsWand(Row))
+	const float Inset = RPGAltar::GetSlotInset(Size);
+	if (!Data || !RPGWandCraft::IsWand(Row))
 	{
-		const FRPGSpellRow* Attack = Data->FindSpell(Row.Wand.SpellId);
-		RPGPanelSkin::WandIcon(Painter, X, Y, Size, RPGItemArt::GetWandLook(*Data, Row, Attack), Attack, Opacity);
-	}
-	else
-	{
-		RPGPanelSkin::ItemIcon(Painter, X, Y, Row, Opacity);
-	}
-}
-
-void SRPGInventoryPanel::DrawTarget(RPGPanelSkin::FCanvas& Painter, const FHit& Hover) const
-{
-	using namespace RPGInventoryPanelPrivate;
-	const FRPGItemRow* Dragged = FindItem(PressedItem);
-	const int32 Place = Dragged && PressedHit.BagIndex != INDEX_NONE ? GetBodyPlace(*Dragged) : INDEX_NONE;
-	FVector2f Middle, Half;
-	if (!GetBodyArea(Place, Painter.GetSize(), Middle, Half))
-	{
+		Painter.ItemIcon(Row, X + Inset, Y + Inset, Size - 2.f * Inset, Tint);
 		return;
 	}
-	const bool bReady = Hover.bOnBody;
-	const FLinearColor Color = RPGPanelSkin::GetToneColor(bReady ? RPGPanelSkin::ETone::Accent : RPGPanelSkin::ETone::Normal).CopyWithNewOpacity(bReady ? 1.f : 0.45f);
-	// The corners close in when it can be let go.
-	const int32 Gap = bReady ? 0 : 4;
-	const int32 Left = FMath::RoundToInt32(Middle.X - Half.X) - Gap;
-	const int32 Top = FMath::RoundToInt32(Middle.Y - Half.Y) - Gap;
-	const int32 Right = FMath::RoundToInt32(Middle.X + Half.X) + Gap;
-	const int32 Bottom = FMath::RoundToInt32(Middle.Y + Half.Y) + Gap;
-	const int32 Arm = FMath::Clamp((Right - Left) / 5, 5, 14);
-	for (const int32 X : { Left, Right - Arm })
+	const FRPGSpellRow* Attack = Data->FindSpell(Row.Wand.SpellId);
+	RPGItemArt::DrawWand(Painter, RPGItemArt::GetWandLook(*Data, Row, Attack), X + Inset * 0.8f, Y + Inset * 0.8f, Size - 1.6f * Inset, Tint);
+	if (Attack)
 	{
-		Painter.Rect(X, Top, Arm, 1, Color);
-		Painter.Rect(X, Bottom - 1, Arm, 1, Color);
+		Painter.SpellIcon(*Attack, X + 2.f, Y + 2.f, FMath::Clamp(Size * 0.27f, 13.f, 20.f), Tint);
 	}
-	for (const int32 Y : { Top, Bottom - Arm })
-	{
-		Painter.Rect(Left, Y, 1, Arm, Color);
-		Painter.Rect(Right - 1, Y, 1, Arm, Color);
-	}
-	RPGPanelSkin::Text(Painter, BodyPlaces[Place].Name, static_cast<float>((Left + Right) / 2), static_cast<float>(Bottom + 5), RPGPanelSkin::EText::Small, Color, ERPGTextAlign::Center);
 }
 
-void SRPGInventoryPanel::DrawWorn(RPGPanelSkin::FCanvas& Painter, const URPGInventoryComponent& Inventory, const FVector2f& Origin, const FHit& Hover) const
+void SRPGInventoryPanel::DrawWorn(FRPGArtPainter& Painter, const ARPGHUD& Hud, const URPGInventoryComponent& Inventory, const FHit& Hover, float Time) const
 {
 	using namespace RPGInventoryPanelPrivate;
+	static const TCHAR* const Ghosts[URPGWardrobeComponent::PlaceCount] = { TEXT("ghost_Hat"), TEXT("ghost_Robe"), TEXT("ghost_Ring"), TEXT("ghost_Wand") };
 
-	RPGPanelSkin::Text(Painter, TEXT("Worn"), Origin.X + LeftX, Origin.Y + WornTop - 16.f, RPGPanelSkin::EText::Heading, RPGPanelSkin::ETone::Dim);
+	const ERPGResource Resource = RPGClasses::GetResource(Hud.GetOwningPawn());
 	const FRPGItemRow* Dragged = IsDragging() ? FindItem(PressedItem) : nullptr;
+	const FRPGItemRow* Rows[URPGWardrobeComponent::PlaceCount];
+	for (int32 Place = 0; Place < URPGWardrobeComponent::PlaceCount; ++Place)
+	{
+		Rows[Place] = FindItem(Place == URPGWardrobeComponent::Weapon ? Inventory.GetBeltWandId(0) : Inventory.GetEquipped(Place));
+		// Threads first, so that every slot lies over them. Each ends at the near side of what it points to.
+		FVector2f Middle, Half;
+		if (GetBodyArea(Place, Middle, Half))
+		{
+			const FVector2f Cell = GetWornCell(Place);
+			const bool bRight = Cell.X > FigureX;
+			const FVector2f From(bRight ? Cell.X : Cell.X + WornSize, Cell.Y + WornSize * 0.5f);
+			const float Reach = FMath::Min(Half.X * 0.6f, FMath::Abs(From.X - Middle.X) - 8.f);
+			RPGAltar::Tie(Painter, From, Middle + FVector2f(bRight ? Reach : -Reach, 0.f), Rows[Place] ? 0.75f : 0.35f);
+		}
+	}
 	for (int32 Place = 0; Place < URPGWardrobeComponent::PlaceCount; ++Place)
 	{
 		const bool bHand = Place == URPGWardrobeComponent::Weapon;
-		const FVector2f Cell = Origin + GetWornCell(Place);
-		const FRPGItemRow* Row = FindItem(bHand ? Inventory.GetBeltWandId(0) : Inventory.GetEquipped(Place));
-		RPGPanelSkin::FSlotLook Look = MakeSlotLook(Row, bHand ? Hover.BeltIndex == 0 : Hover.EquipmentIndex == Place);
-		Look.bTarget = Dragged && PressedHit.BagIndex != INDEX_NONE && GetBodyPlace(*Dragged) == Place && (!bHand || Inventory.CanUse(*Dragged));
-		RPGPanelSkin::Slot(Painter, Cell.X, Cell.Y, WornSize, Look);
+		const FVector2f Cell = GetWornCell(Place);
+		const FRPGItemRow* Row = Rows[Place];
+		const bool bHovered = bHand ? Hover.BeltIndex == 0 : Hover.EquipmentIndex == Place;
+		const bool bTarget = Dragged && PressedHit.BagIndex != INDEX_NONE && GetBodyPlace(*Dragged) == Place && (!bHand || Inventory.CanUse(*Dragged));
+		RPGAltar::Slot(Painter, Cell.X, Cell.Y, WornSize, GetWorth(Row), bTarget ? RPGAltar::EClaws::Chosen : bHovered ? RPGAltar::EClaws::Hover : RPGAltar::EClaws::None);
 		if (Row)
 		{
-			// Clothes have pictures for the cells of the bag, and sit in the middle of the larger slot.
-			const float Inset = bHand ? 0.f : (WornSize - BagCell) * 0.5f;
-			DrawItem(Painter, *Row, Cell.X + Inset, Cell.Y + Inset, WornSize - 2.f * Inset, Row == Dragged ? LiftedOpacity : 1.f);
+			DrawItem(Painter, *Row, Cell.X, Cell.Y, WornSize, Row == Dragged ? LiftedOpacity : 1.f);
 		}
 		else
 		{
-			RPGPanelSkin::EmptyIcon(Painter, Cell.X, Cell.Y, WornSize, static_cast<RPGPanelSkin::EEmpty>(Place));
+			Painter.CarvedCentered(Ghosts[Place], Cell.X + WornSize * 0.5f, Cell.Y + WornSize * 0.5f, 1.f, FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		}
 
-		const FString Name = Row ? RPGClasses::NameResource(Row->DisplayName, RPGClasses::GetResource(HudPtr.IsValid() ? HudPtr->GetOwningPawn() : nullptr))
+		const FString Name = Row ? RPGClasses::NameResource(Row->DisplayName, Resource)
 			: bHand ? FString(TEXT("Bare hands")) : FString::Printf(TEXT("No %s"), *FString(EquipmentNames[Place]).ToLower());
-		const TArray<FString> Lines = RPGPanelSkin::Wrap(Name, RPGPanelSkin::EText::Small, WornText);
-		const int32 Shown = FMath::Min(Lines.Num(), 4);
-		const float Step = RPGPanelSkin::GetLineHeight(RPGPanelSkin::EText::Small);
-		for (int32 Line = 0; Line < Shown; ++Line)
+		const TArray<FString> Lines = FRPGArtPainter::WrapText(Name, WornText);
+		for (int32 Line = 0; Line < FMath::Min(Lines.Num(), 3); ++Line)
 		{
-			RPGPanelSkin::Text(Painter, Lines[Line], Cell.X + WornSize + 7.f, FMath::FloorToFloat(Cell.Y + (WornSize - Shown * Step) * 0.5f + Line * Step + 2.f),
-				RPGPanelSkin::EText::Small, Row ? RPGPanelSkin::GetRarityColor(Row->Rarity) : RPGPanelSkin::GetToneColor(RPGPanelSkin::ETone::Off));
+			Painter.Text(Lines[Line], Cell.X + WornSize * 0.5f, Cell.Y + WornSize + 6.f + Line * 12.f, ERPGPixelFont::Text,
+				Row ? RPGArtColor::Rarity(Row->Rarity) : RPGArtColor::Disabled, ERPGTextAlign::Center);
 		}
+	}
+
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(&Hud);
+	const IRPGProgressSource* Progress = Hud.GetProgressSource();
+	const IRPGClassSource* Source = Cast<IRPGClassSource>(RPGTreeArt::FindClassSource(Hud.GetWorld()));
+	const FRPGClassRow* Class = Data && Source ? Data->FindClass(Source->GetClassId()) : nullptr;
+	RPGAltar::Soot(Painter, NicheMiddle, 482.f, 250.f);
+	if (Class)
+	{
+		Painter.Text(Class->DisplayName, NicheMiddle, 474.f, ERPGPixelFont::Title, RPGArtColor::Cream, ERPGTextAlign::Center);
+	}
+	if (Progress)
+	{
+		Painter.Text(FString::Printf(TEXT("Level %d"), Progress->GetProgress().Level), NicheMiddle, 497.f, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
 	}
 }
 
-void SRPGInventoryPanel::DrawBag(RPGPanelSkin::FCanvas& Painter, const URPGInventoryComponent& Inventory, const FVector2f& Origin, const FHit& Hover) const
+void SRPGInventoryPanel::DrawBag(FRPGArtPainter& Painter, const URPGInventoryComponent& Inventory, const FHit& Hover) const
 {
 	using namespace RPGInventoryPanelPrivate;
 
 	const TArray<FRPGItemStack>& Slots = Inventory.GetSlots();
-	int32 Filled = 0;
 	for (int32 Index = 0; Index < Slots.Num(); ++Index)
 	{
-		const FVector2f Cell = Origin + GetBagCell(Index);
+		const FVector2f Cell = GetBagCell(Index);
 		const FRPGItemRow* Row = Slots[Index].IsEmpty() ? nullptr : FindItem(Slots[Index].ItemId);
-		RPGPanelSkin::Slot(Painter, Cell.X, Cell.Y, BagCell, MakeSlotLook(Row, Hover.BagIndex == Index));
-		if (Row)
+		RPGAltar::Slot(Painter, Cell.X, Cell.Y, BagCell, GetWorth(Row), Hover.BagIndex == Index ? RPGAltar::EClaws::Hover : RPGAltar::EClaws::None);
+		if (!Row)
 		{
-			const bool bLifted = IsDragging() && PressedHit.BagIndex == Index;
-			DrawItem(Painter, *Row, Cell.X, Cell.Y, BagCell, bLifted ? LiftedOpacity : 1.f);
-			RPGPanelSkin::Count(Painter, Cell.X, Cell.Y, Slots[Index].Count);
-			++Filled;
+			continue;
+		}
+		const bool bLifted = IsDragging() && PressedHit.BagIndex == Index;
+		DrawItem(Painter, *Row, Cell.X, Cell.Y, BagCell, bLifted ? LiftedOpacity : 1.f);
+		if (Slots[Index].Count > 1)
+		{
+			Painter.Text(FString::FromInt(Slots[Index].Count), Cell.X + BagCell - 7.f, Cell.Y + BagCell - 16.f, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Right);
 		}
 	}
-	RPGPanelSkin::Text(Painter, TEXT("Carried"), Origin.X + LeftX, Origin.Y + BagTop - 16.f, RPGPanelSkin::EText::Heading, RPGPanelSkin::ETone::Dim);
-	RPGPanelSkin::Text(Painter, FString::Printf(TEXT("%d of %d"), Filled, Slots.Num()), Origin.X + LeftX + BagColumns * BagStep - 4.f, Origin.Y + BagTop - 16.f,
-		RPGPanelSkin::EText::Body, RPGPanelSkin::ETone::Dim, ERPGTextAlign::Right);
 }
 
-void SRPGInventoryPanel::DrawStats(RPGPanelSkin::FCanvas& Painter, const ARPGHUD& Hud, const URPGInventoryComponent& Inventory, const FVector2f& Origin, const FHit& Hover) const
+void SRPGInventoryPanel::DrawStats(FRPGArtPainter& Painter, const ARPGHUD& Hud, const URPGInventoryComponent& Inventory, const FHit& Hover) const
 {
 	using namespace RPGInventoryPanelPrivate;
 
@@ -823,213 +862,256 @@ void SRPGInventoryPanel::DrawStats(RPGPanelSkin::FCanvas& Painter, const ARPGHUD
 	{
 		return;
 	}
-	// What would change with the thing under the mouse, or in it. For something worn: what is lost without it.
+	// What would change with the thing under the hand, or in it. For something worn: what is lost without it.
 	const FRPGItemRow* Row = FindItem(IsDragging() ? PressedItem : GetItemAt(Inventory, Hover));
 	const int32 Place = Row ? URPGInventoryComponent::GetEquipmentIndex(Row->Type) : INDEX_NONE;
 	const bool bClothes = Place >= 0 && Place < URPGInventoryComponent::EquipmentSlotCount;
 	const FRPGItemRow* Worn = bClothes ? FindItem(Inventory.GetEquipped(Place)) : nullptr;
 	const bool bOwn = Row && Row == Worn;
 
-	RPGPanelSkin::Text(Painter, !bClothes ? TEXT("You") : bOwn ? TEXT("Without it") : TEXT("With it"), Origin.X + StatsX, Origin.Y + BagTop - 16.f,
-		RPGPanelSkin::EText::Heading, RPGPanelSkin::ETone::Dim);
-	const TArray<RPGStatText::FLabel>& Labels = RPGStatText::GetLabels();
-	for (int32 Index = 0; Index < Labels.Num(); ++Index)
+	RPGAltar::Page(Painter, StatsX, StatsY, StatsWidth, StatsHeight);
+	float Y = StatsY + 15.f;
+	for (const FNumber& Number : Numbers)
 	{
-		const RPGStatText::FLabel& Label = Labels[Index];
-		const float Y = FMath::FloorToFloat(Origin.Y + BagTop + 5.f + Index * StatsStep);
-		const float Change = !bClothes ? 0.f : bOwn ? -Row->Stats.FindRef(Label.Stat) : Row->Stats.FindRef(Label.Stat) - (Worn ? Worn->Stats.FindRef(Label.Stat) : 0.f);
-		RPGPanelSkin::Text(Painter, RPGClasses::NameResource(Label.ShortName, Stats->GetResource()), Origin.X + StatsX, Y, RPGPanelSkin::EText::Small, RPGPanelSkin::ETone::Dim);
-		RPGPanelSkin::Text(Painter, RPGStatText::FormatValue(Stats->GetStat(Label.Stat), Label.bPercent, false), Origin.X + StatsValueX, Y, RPGPanelSkin::EText::Value,
-			RPGPanelSkin::ETone::Normal, ERPGTextAlign::Right);
+		const RPGStatText::FLabel* Label = RPGStatText::Find(Number.Stat);
+		if (!Label)
+		{
+			continue;
+		}
+		if (Number.bFirst)
+		{
+			RPGAltar::Divide(Painter, StatsX + StatsWidth * 0.5f, Y + 1.f, 140.f);
+			Y += 11.f;
+		}
+		const float Change = !bClothes ? 0.f : bOwn ? -Row->Stats.FindRef(Number.Stat) : Row->Stats.FindRef(Number.Stat) - (Worn ? Worn->Stats.FindRef(Number.Stat) : 0.f);
+		Painter.Text(RPGClasses::NameResource(Number.Name, Stats->GetResource()), StatsX + 16.f, Y, ERPGPixelFont::Text, RPGArtColor::Muted);
+		Painter.Text(RPGStatText::FormatValue(Stats->GetStat(Number.Stat), Label->bPercent, false), StatsX + 126.f, Y, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Right);
 		if (!FMath::IsNearlyZero(Change, 0.0005f))
 		{
-			const RPGPanelSkin::ETone Tone = Change > 0.f ? RPGPanelSkin::ETone::Good : RPGPanelSkin::ETone::Bad;
-			RPGPanelSkin::Text(Painter, RPGStatText::FormatValue(Change, Label.bPercent, true), Origin.X + StatsRight - 11.f, Y, RPGPanelSkin::EText::Value, Tone, ERPGTextAlign::Right);
-			RPGPanelSkin::Sign(Painter, Change > 0.f ? RPGPanelSkin::ESign::Up : RPGPanelSkin::ESign::Down, Origin.X + StatsRight - 8.f, Y + 1.f, Tone);
+			Painter.Text(RPGStatText::FormatValue(Change, Label->bPercent, true), StatsX + StatsWidth - 16.f, Y, ERPGPixelFont::Bold,
+				Change > 0.f ? RPGArtColor::Green : RPGArtColor::Red, ERPGTextAlign::Right);
 		}
+		Y += StatsStep;
 	}
 }
 
-void SRPGInventoryPanel::DrawTooltip(RPGPanelSkin::FCanvas& Painter, const URPGInventoryComponent& Inventory, const FHit& Hover) const
+void SRPGInventoryPanel::DrawTarget(FRPGArtPainter& Painter, const FHit& Hover) const
 {
-	using namespace RPGInventoryPanelPrivate;
-
-	const bool bWorn = Hover.EquipmentIndex != INDEX_NONE;
-	const FRPGItemRow* Row = FindItem(GetItemAt(Inventory, Hover));
-	if (!Row)
+	const FRPGItemRow* Dragged = FindItem(PressedItem);
+	const int32 Place = Dragged && PressedHit.BagIndex != INDEX_NONE ? GetBodyPlace(*Dragged) : INDEX_NONE;
+	FVector2f Middle, Half;
+	if (!GetBodyArea(Place, Middle, Half))
 	{
 		return;
 	}
+	// The claws close in when it can be let go.
+	const bool bReady = Hover.bOnBody;
+	RPGAltar::Claws(Painter, Middle.X, Middle.Y, FMath::Max(Half.X, Half.Y) + (bReady ? 0.f : 5.f), bReady ? RPGAltar::EClaws::Chosen : RPGAltar::EClaws::Hover, bReady ? 1.f : 0.6f);
+	Painter.Text(RPGInventoryPanelPrivate::BodyPlaces[Place].Name, Middle.X, Middle.Y + FMath::Max(Half.X, Half.Y) + 9.f, ERPGPixelFont::Bold,
+		bReady ? RPGArtColor::Gold : RPGArtColor::Cream, ERPGTextAlign::Center);
+}
 
-	using RPGPanelSkin::EText;
-	using RPGPanelSkin::ETone;
-	struct FLine
+void SRPGInventoryPanel::DrawSlip(FRPGArtPainter& Painter, const URPGInventoryComponent& Inventory, const FHit& Hover) const
+{
+	using namespace RPGInventoryPanelPrivate;
+
+	// With nothing under the hand it tells about what is in it.
+	const FName Under = IsDragging() ? PressedItem : GetItemAt(Inventory, Hover);
+	const FName InHand = Inventory.GetBeltWandId(0);
+	const FRPGItemRow* Row = FindItem(Under.IsNone() ? InHand : Under);
+	if (!Row)
+	{
+		RPGAltar::Slip(Painter, SlipX, SlipBottom - SlipHeight, SlipWidth, SlipHeight);
+		Painter.Ink(TEXT("Nothing lies under your hand."), SlipX + SlipWidth * 0.5f, SlipBottom - SlipHeight * 0.5f - 4.f, ERPGPixelFont::Text, RPGInk::Pale, ERPGTextAlign::Center);
+		return;
+	}
+
+	struct FWords
 	{
 		FString Text;
-		EText Style = EText::Body;
-		FLinearColor Color = FLinearColor::White;
-		/** Drawn against the right edge. */
-		FString RightText;
-		ETone RightTone = ETone::Normal;
-		/** The right text is the difference to what is worn, with an arrow up or down. */
-		bool bDifference = false;
+		ERPGPixelFont Font = ERPGPixelFont::Text;
+		FLinearColor Color = RPGInk::Black;
 		/** Room above, where something new begins. */
 		float Gap = 0.f;
 	};
-	constexpr float Padding = 10.f;
-	constexpr float TextWidth = TooltipWidth - 2.f * Padding;
-	TArray<FLine> Lines;
-	float NextGap = 0.f;
-	const auto AddColored = [&Lines, &NextGap](const FString& Text, EText Style, const FLinearColor& Color, const FString& RightText = FString(), ETone RightTone = ETone::Normal)
+	/** One number: of what is worn, of this, and the difference. */
+	struct FFact
 	{
-		FLine& Line = Lines.AddDefaulted_GetRef();
-		Line.Text = Text;
-		Line.Style = Style;
-		Line.Color = Color;
-		Line.RightText = RightText;
-		Line.RightTone = RightTone;
-		Line.Gap = NextGap;
-		NextGap = 0.f;
+		FString Name;
+		FString Now;
+		FString This;
+		FString Change;
+		/** Above 0 is better, below is worse. */
+		int32 Better = 0;
 	};
-	const auto AddLine = [&AddColored](const FString& Text, EText Style, ETone Tone, const FString& RightText = FString(), ETone RightTone = ETone::Normal)
-	{
-		AddColored(Text, Style, RPGPanelSkin::GetToneColor(Tone), RightText, RightTone);
-	};
-	const auto AddWrapped = [&AddLine](const FString& Text, EText Style, ETone Tone)
-	{
-		for (const FString& Part : RPGPanelSkin::Wrap(Text, Style, TextWidth))
-		{
-			AddLine(Part, Style, Tone);
-		}
-	};
+	TArray<FWords> Beside;
+	TArray<FFact> Facts;
+	TArray<FWords> Below;
 
-	const FLinearColor RarityText = RPGPanelSkin::GetRarityColor(Row->Rarity);
 	const ERPGResource Resource = RPGClasses::GetResource(HudPtr.IsValid() ? HudPtr->GetOwningPawn() : nullptr);
-	for (const FString& Text : RPGPanelSkin::Wrap(RPGClasses::NameResource(Row->DisplayName, Resource), EText::Heading, TextWidth))
-	{
-		AddColored(Text, EText::Heading, RarityText);
-	}
-
+	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(HudPtr.Get());
 	const bool bWand = RPGWandCraft::IsWand(*Row);
 	const int32 EquipmentIndex = bWand ? INDEX_NONE : URPGInventoryComponent::GetEquipmentIndex(Row->Type);
-	const TCHAR* TypeName = bWand ? RPGClasses::GetWeaponNoun(Row->Wand.Family) : EquipmentIndex != INDEX_NONE ? EquipmentNames[EquipmentIndex]
+	const TCHAR* TypeName = bWand ? RPGClasses::GetWeaponNoun(Row->Wand.Family) : EquipmentIndex >= 0 && EquipmentIndex < URPGInventoryComponent::EquipmentSlotCount ? EquipmentNames[EquipmentIndex]
 		: Row->Type == ERPGItemType::Potion ? TEXT("Potion") : TEXT("Material");
-	AddLine(FString::Printf(TEXT("%s %s"), RPGLootStyle::RarityName(Row->Rarity), *FString(TypeName).ToLower()), EText::Small, ETone::Dim);
-	constexpr float Gap = 5.f;
-	NextGap = Gap;
-	AddWrapped(RPGClasses::NameResource(Row->Description, Resource), EText::Body, ETone::Dim);
-	NextGap = Gap;
+	Beside.Add({ RPGClasses::NameResource(Row->Description, Resource) });
 
-	const URPGDataSubsystem* Data = URPGDataSubsystem::Get(HudPtr.Get());
 	const FRPGSpellRow* Attack = Data && bWand ? Data->FindSpell(Row->Wand.SpellId) : nullptr;
+	FString NowName = TEXT("worn");
 	if (Attack)
 	{
-		AddWrapped(Attack->DisplayName, EText::Heading, ETone::Normal);
-		AddWrapped(Attack->Description, EText::Body, ETone::Normal);
+		NowName = TEXT("in hand");
+		Beside.Add({ Attack->DisplayName, ERPGPixelFont::Bold, RPGInk::Black, 5.f });
+		Beside.Add({ Attack->Description });
 		if (!Attack->TwistText.IsEmpty())
 		{
-			AddWrapped(Attack->TwistText, EText::Body, ETone::Accent);
+			Beside.Add({ Attack->TwistText, ERPGPixelFont::Text, RPGInk::Gold });
 		}
-		NextGap = Gap;
-		// Green is better than what is in the hand, red is worse.
-		const FRPGItemRow* Held = Hover.BeltIndex == INDEX_NONE && Inventory.CanUse(*Row) ? FindItem(Inventory.GetBeltWandId(0)) : nullptr;
+		const FRPGItemRow* Held = Row->Id != InHand && Inventory.CanUse(*Row) ? FindItem(InHand) : nullptr;
 		const FRPGSpellRow* HeldAttack = Held ? Data->FindSpell(Held->Wand.SpellId) : nullptr;
 		const TArray<RPGWandCraft::FWandLine> HeldNumbers = HeldAttack ? RPGWandCraft::ListNumbers(*Held, *HeldAttack) : TArray<RPGWandCraft::FWandLine>();
-		const TArray<RPGWandCraft::FWandLine> Numbers = RPGWandCraft::ListNumbers(*Row, *Attack);
-		for (int32 Index = 0; Index < Numbers.Num(); ++Index)
+		const TArray<RPGWandCraft::FWandLine> Own = RPGWandCraft::ListNumbers(*Row, *Attack);
+		for (int32 Index = 0; Index < Own.Num(); ++Index)
 		{
-			const RPGWandCraft::FWandLine& Number = Numbers[Index];
-			if (Number.Value > 0.f)
+			const RPGWandCraft::FWandLine& Number = Own[Index];
+			const bool bBoth = HeldNumbers.IsValidIndex(Index);
+			if (Number.Value <= 0.f && (!bBoth || HeldNumbers[Index].Value <= 0.f))
 			{
-				const float Change = HeldNumbers.IsValidIndex(Index) ? Number.Value - HeldNumbers[Index].Value : 0.f;
-				const ETone Tone = FMath::IsNearlyZero(Change, 0.005f) ? ETone::Normal : (Change > 0.f) == Number.bLessIsBetter ? ETone::Bad : ETone::Good;
-				AddLine(RPGClasses::NameResource(Number.Label, Resource), EText::Body, ETone::Dim, Number.Text, Tone);
+				continue;
 			}
+			const float Change = bBoth ? Number.Value - HeldNumbers[Index].Value : 0.f;
+			FFact& Fact = Facts.AddDefaulted_GetRef();
+			Fact.Name = RPGClasses::NameResource(Number.Label, Resource);
+			Fact.Now = bBoth ? HeldNumbers[Index].Text : FString();
+			Fact.This = Number.Text;
+			Fact.Better = FMath::IsNearlyZero(Change, 0.005f) ? 0 : (Change > 0.f) == Number.bLessIsBetter ? -1 : 1;
 		}
-		NextGap = Gap;
 		for (const ERPGWandTrait Trait : Row->Wand.Traits)
 		{
-			AddWrapped(FString::Printf(TEXT("%s: %s"), RPGWandCraft::GetTraitName(Trait), *RPGClasses::NameResource(RPGWandCraft::GetTraitText(Trait), Resource)), EText::Body, ETone::Accent);
+			Below.Add({ FString::Printf(TEXT("%s: %s"), RPGWandCraft::GetTraitName(Trait), *RPGClasses::NameResource(RPGWandCraft::GetTraitText(Trait), Resource)), ERPGPixelFont::Text, RPGInk::Gold, 2.f });
 		}
 		// What the forge has put into it
-		NextGap = Gap;
 		for (const FName& Id : { Row->Wand.Grip, Row->Wand.Heart, Row->Wand.GetPiece(1), Row->Wand.GetPiece(2), Row->Wand.GetPiece(3) })
 		{
 			if (const FRPGTrophyRow* Part = Row->Wand.bInstance ? Data->FindTrophy(Id) : nullptr)
 			{
-				AddWrapped(FString::Printf(TEXT("%s: %s"), *Part->Name, *Part->Text), EText::Small, ETone::Normal);
+				Below.Add({ FString::Printf(TEXT("%s: %s"), *Part->Name, *Part->Text), ERPGPixelFont::Text, RPGInk::Black, 2.f });
 			}
 		}
 	}
-
-	const FRPGItemRow* Worn = bWorn || EquipmentIndex == INDEX_NONE ? nullptr : FindItem(Inventory.GetEquipped(EquipmentIndex));
-	if (EquipmentIndex != INDEX_NONE)
+	if (EquipmentIndex >= 0 && EquipmentIndex < URPGInventoryComponent::EquipmentSlotCount)
 	{
+		const FRPGItemRow* Worn = FindItem(Inventory.GetEquipped(EquipmentIndex));
+		const bool bOwn = Worn == Row;
 		for (const RPGStatText::FLabel& Label : RPGStatText::GetLabels())
 		{
 			const float Value = Row->Stats.FindRef(Label.Stat);
-			const float WornValue = Worn ? Worn->Stats.FindRef(Label.Stat) : 0.f;
-			// What is only lost with it stands in the numbers of the window.
-			if (FMath::IsNearlyZero(Value))
+			const float WornValue = Worn && !bOwn ? Worn->Stats.FindRef(Label.Stat) : 0.f;
+			if (FMath::IsNearlyZero(Value) && FMath::IsNearlyZero(WornValue))
 			{
 				continue;
 			}
-			const float Difference = Value - WornValue;
-			const bool bCompare = !bWorn && !FMath::IsNearlyZero(Difference, 0.0005f);
-			AddLine(FString::Printf(TEXT("%s %s"), *RPGStatText::FormatValue(Value, Label.bPercent, true), *RPGClasses::NameResource(Label.Name, Resource)), EText::Body, ETone::Normal,
-				bCompare ? RPGStatText::FormatValue(Difference, Label.bPercent, true) : FString(), Difference > 0.f ? ETone::Good : ETone::Bad);
-			Lines.Last().bDifference = bCompare;
-		}
-		NextGap = Gap;
-		if (Worn)
-		{
-			AddWrapped(FString::Printf(TEXT("Compared with %s"), *Worn->DisplayName), EText::Small, ETone::Dim);
-		}
-	}
-	if (bWand && Hover.BeltIndex == INDEX_NONE && Inventory.CanUse(*Row))
-	{
-		if (const FRPGItemRow* Held = FindItem(Inventory.GetBeltWandId(0)))
-		{
-			NextGap = Gap;
-			AddWrapped(FString::Printf(TEXT("Compared with %s"), *RPGClasses::NameResource(Held->DisplayName, Resource)), EText::Small, ETone::Dim);
+			const float Change = bOwn ? 0.f : Value - WornValue;
+			const bool bSame = FMath::IsNearlyZero(Change, 0.0005f);
+			FFact& Fact = Facts.AddDefaulted_GetRef();
+			Fact.Name = RPGClasses::NameResource(Label.Name, Resource);
+			Fact.Now = bOwn ? FString() : RPGStatText::FormatValue(WornValue, Label.bPercent, false);
+			Fact.This = RPGStatText::FormatValue(Value, Label.bPercent, false);
+			Fact.Change = bSame ? FString() : RPGStatText::FormatValue(Change, Label.bPercent, true);
+			Fact.Better = bSame ? 0 : Change > 0.f ? 1 : -1;
 		}
 	}
 	if (Row->HealAmount > 0.f)
 	{
-		AddLine(FString::Printf(TEXT("Restores %d health"), FMath::RoundToInt(Row->HealAmount)), EText::Body, ETone::Normal);
+		Below.Add({ FString::Printf(TEXT("Restores %d health"), FMath::RoundToInt(Row->HealAmount)), ERPGPixelFont::Bold });
 	}
 	if (Row->ManaAmount > 0.f)
 	{
-		AddLine(FString::Printf(TEXT("Restores %d %s"), FMath::RoundToInt(Row->ManaAmount), *FString(RPGClasses::GetResourceName(Resource)).ToLower()), EText::Body, ETone::Normal);
-	}
-	AddLine(FString::Printf(TEXT("Sells for %d gold"), Row->GoldValue), EText::Small, ETone::Accent);
-
-	float Height = 2.f * Padding - 1.f;
-	for (const FLine& Line : Lines)
-	{
-		Height += Line.Gap + RPGPanelSkin::GetLineHeight(Line.Style);
+		Below.Add({ FString::Printf(TEXT("Restores %d %s"), FMath::RoundToInt(Row->ManaAmount), *FString(RPGClasses::GetResourceName(Resource)).ToLower()), ERPGPixelFont::Bold });
 	}
 
-	const FVector2f Size = Painter.GetSize();
-	float X = FMath::FloorToFloat(MousePoint.X + 12.f);
-	if (X + TooltipWidth > Size.X - 4.f)
+	// Once to measure, once to draw.
+	const float Left = SlipX + 24.f;
+	const float Right = SlipX + SlipWidth - 26.f;
+	const float NowX = SlipX + 190.f;
+	const float ThisX = SlipX + 240.f;
+	// A weapon has more to say than to show.
+	const float Picture = bWand ? 56.f : 78.f;
+	const float WordsX = SlipX + 20.f + Picture + 14.f;
+	const int32 WordsWidth = FMath::FloorToInt32(Right - WordsX);
+	const FString Name = RPGClasses::NameResource(Row->DisplayName, Resource);
+	// Long names in the smaller letters, so that they stay on one line.
+	const bool bLong = FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Title) > WordsWidth - 22;
+	const auto Lay = [&](float Top, bool bDraw) -> float
 	{
-		X = FMath::FloorToFloat(MousePoint.X - TooltipWidth - 8.f);
-	}
-	const float Y = FMath::FloorToFloat(FMath::Clamp(MousePoint.Y + 6.f, 4.f, FMath::Max(4.f, Size.Y - Height - 4.f)));
-
-	RPGPanelSkin::Tooltip(Painter, X, Y, TooltipWidth, Height, Row->Rarity);
-	const float Right = X + TooltipWidth - Padding;
-	float LineY = Y + Padding + 1.f;
-	for (const FLine& Line : Lines)
-	{
-		LineY += Line.Gap;
-		RPGPanelSkin::Text(Painter, Line.Text, X + Padding, LineY, Line.Style, Line.Color);
-		RPGPanelSkin::Text(Painter, Line.RightText, Line.bDifference ? Right - 11.f : Right, LineY, EText::Value, Line.RightTone, ERPGTextAlign::Right);
-		if (Line.bDifference)
+		float Y = Top + 24.f;
+		const auto Write = [&](const FWords& Words, float X, int32 Width)
 		{
-			RPGPanelSkin::Sign(Painter, Line.RightText.StartsWith(TEXT("-")) ? RPGPanelSkin::ESign::Down : RPGPanelSkin::ESign::Up, Right - 8.f, LineY + 1.f, Line.RightTone);
+			Y += Words.Gap;
+			if (bDraw)
+			{
+				Painter.InkParagraph(Words.Text, X, Y, Width, Words.Font, Words.Color);
+			}
+			Y += FRPGArtPainter::WrapText(Words.Text, Width, Words.Font).Num() * FRPGArtPainter::GetLineHeight(Words.Font);
+		};
+		if (bDraw)
+		{
+			RPGAltar::Slot(Painter, SlipX + 20.f, Y, Picture, Row->Rarity);
+			DrawItem(Painter, *Row, SlipX + 20.f, Y, Picture);
 		}
-		LineY += RPGPanelSkin::GetLineHeight(Line.Style);
+		const float PictureEnd = Y + Picture + 8.f;
+		Write({ Name, bLong ? ERPGPixelFont::Name : ERPGPixelFont::Title, RPGInk::Rarity(Row->Rarity) }, WordsX, WordsWidth - 20);
+		Y -= bLong ? 2.f : 4.f;
+		Write({ FString::Printf(TEXT("%s %s"), RPGLootStyle::RarityName(Row->Rarity), *FString(TypeName).ToLower()), ERPGPixelFont::Text, RPGInk::Pale }, WordsX, WordsWidth);
+		for (const FWords& Words : Beside)
+		{
+			Write(Words, WordsX, WordsWidth);
+		}
+		Y = FMath::Max(Y + 4.f, PictureEnd);
+		if (Facts.Num() > 0)
+		{
+			if (bDraw)
+			{
+				if (Facts.ContainsByPredicate([](const FFact& Fact) { return !Fact.Now.IsEmpty(); }))
+				{
+					Painter.Ink(NowName, NowX, Y, ERPGPixelFont::Text, RPGInk::Pale, ERPGTextAlign::Right);
+					Painter.Ink(TEXT("this"), ThisX, Y, ERPGPixelFont::Text, RPGInk::Pale, ERPGTextAlign::Right);
+				}
+				RPGAltar::InkLine(Painter, Left, Y + 12.f, Right - Left);
+			}
+			Y += 17.f;
+			for (const FFact& Fact : Facts)
+			{
+				if (bDraw)
+				{
+					const FLinearColor Judged = Fact.Better > 0 ? RPGInk::Good : Fact.Better < 0 ? RPGInk::Bad : RPGInk::Black;
+					Painter.Ink(Fact.Name, Left, Y, ERPGPixelFont::Text, RPGInk::Black);
+					Painter.Ink(Fact.Now, NowX, Y, ERPGPixelFont::Bold, RPGInk::Pale, ERPGTextAlign::Right);
+					Painter.Ink(Fact.This, ThisX, Y, ERPGPixelFont::Bold, Fact.Change.IsEmpty() ? Judged : RPGInk::Black, ERPGTextAlign::Right);
+					Painter.Ink(Fact.Change, Right, Y, ERPGPixelFont::Bold, Judged, ERPGTextAlign::Right);
+					if (Fact.Better != 0)
+					{
+						// Told by the shape as well, for whoever cannot tell the colours apart.
+						const float SignX = Fact.Change.IsEmpty() ? ThisX + 6.f : Right - FRPGArtPainter::MeasureText(Fact.Change, ERPGPixelFont::Bold) - 13.f;
+						Painter.Carved(Fact.Better > 0 ? TEXT("up") : TEXT("down"), SignX, Y + 1.5f, 1.f, Judged);
+					}
+				}
+				Y += 15.f;
+			}
+		}
+		for (const FWords& Words : Below)
+		{
+			Write(Words, Left, FMath::FloorToInt32(Right - Left));
+		}
+		return Y + 26.f;
+	};
+	const float Needed = FMath::Clamp(Lay(0.f, false), SlipHeight, SlipBottom - RPGAltar::Top - 8.f);
+	const float Top = SlipBottom - Needed;
+	RPGAltar::Slip(Painter, SlipX, Top, SlipWidth, Needed);
+	Lay(Top, true);
+	if (Row->GoldValue > 0)
+	{
+		Painter.Ink(FString::Printf(TEXT("Sells for %d gold"), Row->GoldValue), Left, SlipBottom - 25.f, ERPGPixelFont::Text, RPGInk::Pale);
 	}
+	RPGAltar::Seal(Painter, SlipX + SlipWidth - 18.f, Top + 14.f, Row->Rarity);
 }

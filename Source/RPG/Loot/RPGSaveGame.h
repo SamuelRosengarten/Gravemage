@@ -43,9 +43,14 @@ class RPG_API URPGSaveGame : public USaveGame
 public:
 	/**
 	 * 2 added owned wands. 3 put the attacks into the wands and the wands onto the toolbar. 4 added the way through the world.
-	 * 5 added the class, its upgrades and the bosses it has killed. 6 added the open world.
+	 * 5 added the class, its upgrades and the bosses it has killed. 6 added the open world. 7 turned experience into blood, and the tree is a new one.
 	 */
-	static constexpr int32 CurrentVersion = 6;
+	static constexpr int32 CurrentVersion = 7;
+	/**
+	 * Of the land, not of the file: raise it when places move. What a save says in numbers of the world is forgotten then, and what it says
+	 * in Ids stays: fires, chests, seals. 1 was the row of areas, 2 is the round land with heights.
+	 */
+	static constexpr int32 CurrentWorld = 2;
 
 	/** Returns null when there is no usable save of this class. Falls back to the backup when the main file is damaged. */
 	static URPGSaveGame* LoadFromDisk(FName ClassId);
@@ -64,10 +69,17 @@ public:
 
 	/** 0 means that the file did not contain a version. */
 	UPROPERTY() int32 SaveVersion = 0;
+	/** 0 in saves from before the land had versions. It must stay 0 here: only what differs from it is written. */
+	UPROPERTY() int32 WorldVersion = 0;
 	UPROPERTY() FName ClassId;
 	UPROPERTY() int32 Level = 1;
+	/** Towards the next level, until version 7. */
 	UPROPERTY() int32 XP = 0;
+	UPROPERTY() int32 Blood = 0;
 	UPROPERTY() int32 Gold = 0;
+	/** Left in the two flasks. Negative for full, as in saves from before there were any. */
+	UPROPERTY() int32 LifeSips = -1;
+	UPROPERTY() int32 PoolSips = -1;
 	/** By slot index. Empty slots are kept so that items do not move. */
 	UPROPERTY() TArray<FRPGItemStack> Items;
 	/** Any order. The slot comes from the item type. */
@@ -79,6 +91,8 @@ public:
 	UPROPERTY() TArray<FName> Trophies;
 	/** Of the book of the forge. */
 	UPROPERTY() TArray<FName> Reactions;
+	/** What pays for the ranks of weapons. -1 in saves that kept it in FRPGWandProps::Marrow of their first weapon, or had none yet. */
+	UPROPERTY() int32 Marrow = -1;
 	/** By toolbar slot. Empty in saves from before version 3. */
 	UPROPERTY() TArray<FName> Belt;
 
@@ -99,9 +113,13 @@ public:
 	UPROPERTY() FVector2D GraveAt = FVector2D::ZeroVector;
 	UPROPERTY() FName GraveWeapon;
 	UPROPERTY() int32 GraveGold = 0;
+	UPROPERTY() int32 GraveBlood = 0;
 
 	/** Bought nodes of the upgrade tree. */
 	UPROPERTY() TArray<FName> Upgrades;
 	/** Enemy ids. The first death of each gave a point for the tree. */
 	UPROPERTY() TArray<FName> KilledBosses;
+	/** The path of the class's art, a row of ClassArts.json, and whether the choice is open. None and false in saves from before there were any. */
+	UPROPERTY() FName ArtPath;
+	UPROPERTY() bool bArtPathsOpen = false;
 };

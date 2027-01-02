@@ -1,0 +1,21 @@
+# Every attack of RedRevenant once, by command, and then the scenes of its second and third phase. The log must say:
+#   Combat: RedRevenant begins   Cut, Recut, Crown (0.65 s held), Judgement (0.90 s held), TurnCut, NoMercy
+#   Combat: RedRevenant begins ..., special   Charge, Slam, RootLines, Beds, Thorns
+#   Boss: RedRevenant begins phase 2, then phase 3, and the place changes: "changes the place, N beds" with the second one
+# No red shape lies on the ground but for what falls from above. Every mark that the colour of earth has breaks out of the ground.
+# Pictures: 1 the chain of three, 2 and 3 special attacks, 4 and 5 the scenes.
+1.5 rpg.God
+1.6 rpg.Peace 1
+2 rpg.Zone Courtyard
+7 rpg.CombatTrace 1
+9.5 rpg.Teleport 30 1300
+10 rpg.Spawn RedRevenant 1 450
+14.5 rpg.Attack RedRevenant
+16 shot showui filename="@OUT@/1-chain.png"
+25 shot showui filename="@OUT@/2-special.png"
+30 shot showui filename="@OUT@/3-special.png"
+36 rpg.BossPhase 2
+36.9 shot showui filename="@OUT@/4-second.png"
+40 rpg.BossPhase 3
+40.9 shot showui filename="@OUT@/5-third.png"
+44 quit

@@ -27,6 +27,11 @@ public:
 	/** Items from the data file and owned wands. */
 	const FRPGItemRow* FindItem(FName Id) const;
 	const FRPGClassRow* FindClass(FName Id) const;
+	const FRPGArtRow* FindArtRow(FName Id) const { return Arts.Find(Id); }
+	/** The first row of this kind for a class. */
+	const FRPGArtRow* FindArt(FName ClassId, ERPGArtKind Kind) const;
+	/** In the order of the file. */
+	TArray<FName> ListPaths(FName ClassId) const;
 	const FRPGUpgradeRow* FindUpgrade(FName Id) const;
 	const FRPGOathRow* FindOath(FName Id) const { return Oaths.Find(Id); }
 	/** In the order of the file, for all families. */
@@ -90,6 +95,7 @@ private:
 	UPROPERTY() TMap<FName, FRPGClassRow> Classes;
 	UPROPERTY() TMap<FName, FRPGUpgradeRow> Upgrades;
 	UPROPERTY() TMap<FName, FRPGOathRow> Oaths;
+	UPROPERTY() TMap<FName, FRPGArtRow> Arts;
 	UPROPERTY() TMap<FName, FRPGTrophyRow> Trophies;
 	UPROPERTY() TMap<FName, FRPGWorldRows> Worlds;
 	UPROPERTY() TArray<FRPGWandererRow> Wanderers;
@@ -98,6 +104,7 @@ private:
 	TArray<FName> OathIds;
 	TArray<FName> TrophyIds;
 	TArray<FName> ClassIds;
+	TArray<FName> ArtIds;
 	TArray<FName> UpgradeIds;
 
 	/** Allocated one by one, because growing a map of rows would move the ones that callers hold. */

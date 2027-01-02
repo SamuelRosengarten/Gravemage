@@ -29,6 +29,7 @@ from kit_siege import CAME, HELD
 
 # Surfaces that the earlier areas do not have
 MATERIALS = {
+    "steps": ["BoulderOld"],
     "painted": {"rutted_mud": (0.85, 1.2, 0.0), "rusted_iron": (0.9, 1.2, 0.0), "scorched_wood": (1.0, 1.3, 0.5)},
     "cutout": {"banner_cloth": 0.0},
     "plain": {},
@@ -275,15 +276,21 @@ def land(s):
         return x, y, ground(x, y)
 
     uv = lambda p, size: (p[1] / size, -p[0] / size)
+    rock = openwood.Rock("gallowsgate", ground, step)
     for i in range(-48, 66):
         for j in range(-28, 182):
             x, y = i * step, j * step
-            middle, behind = dry(x + 40, y + 40), x > 3720 and y > 6000
+            middle, behind = dry(x + 40, y + 40), x > 3720 and y > 6000 and walk(x + 40, y + 40) > 260
             if firm(x + 40, y + 40) > (700 if x < spine(y) else 2900) or (middle > 0 and not openwood.mine("gallowsgate", x, y, 260)) or (behind and not (abs(y - 7870) < 800 and x < 4700) and not (abs(y - GATE_Y) < 420) and y < 12500):
                 continue
             quad = [corner(*c) for c in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+            if middle > 60 and ditch(x, y) > 120 and pit(x, y) > 130 and rock.lay(part(x, y, "Ground"), i, j, tone):
+                continue
             steep = max(q[2] for q in quad) - min(q[2] for q in quad) > step * 0.85
             material = "cliff_rock" if steep else "forest_floor"
+            if material == "forest_floor":
+                openwood.earth(part(x, y, "Ground"), "gallowsgate", quad, tone)
+                continue
             # On a steep face the painting hangs down it instead of being stretched
             side = 0 if abs(quad[1][2] - quad[0][2]) + abs(quad[2][2] - quad[3][2]) < abs(quad[3][2] - quad[0][2]) + abs(quad[2][2] - quad[1][2]) else 1
             lie = (lambda q, size: (q[side] / size, q[2] / size)) if steep else uv
@@ -852,8 +859,9 @@ def build():
     growth(s, planter)
     mist(s)
     import kit_wilds  # here, because it reads this file too
-    kit_wilds.thin_lights(s, CLEARINGS + openwood.floors("gallowsgate"), (9, 10))
+    kit_wilds.thin_lights(s, CLEARINGS + openwood.floors("gallowsgate"))
     kit_ground.hang(s)
     plants(s)
     kit_wilds.give_way(s, "gallowsgate")
+    openwood.lift(s, "gallowsgate")
     return s

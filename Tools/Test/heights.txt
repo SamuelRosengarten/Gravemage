@@ -1,0 +1,23 @@
+# The Blackwood with heights: brook, ramp, terrace, rock, and a fight on the slope. Run with -Width 3840 -Height 2160.
+0 fresh
+1 rpg.God
+1.2 rpg.Peace 1
+1.5 rpg.Seed 7
+4 rpg.Teleport 760 2950
+8 shot showui filename="@OUT@/1-brook.png"
+8.5 rpg.Teleport 1500 1250
+12 shot showui filename="@OUT@/2-ramp.png"
+12.3 rpg.Walk 3600 1500
+17 shot showui filename="@OUT@/3-above.png"
+17.5 rpg.Teleport 6350 2100
+21 shot showui filename="@OUT@/4-rock.png"
+21.5 rpg.Teleport 1750 -300
+25 shot showui filename="@OUT@/5-terrace.png"
+25.5 rpg.Teleport 3750 8750
+28 rpg.Spawn Oathbroken 2 380
+30 shot showui filename="@OUT@/6-fight.png"
+30.6 shot showui filename="@OUT@/7-fight.png"
+31.5 shot showui filename="@OUT@/8-fight.png"
+32.5 stat unit
+34 shot showui filename="@OUT@/9-time.png"
+34.5 quit

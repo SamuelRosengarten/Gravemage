@@ -6,6 +6,7 @@
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
 #include "Core/RPGStatsComponent.h"
+#include "Crafting/RPGBond.h"
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
 #include "Engine/World.h"
@@ -96,6 +97,35 @@ namespace RPGCraftingDev
 				FMath::RoundToInt(Numbers.Damage), FMath::RoundToInt(Numbers.Mana), Numbers.Cooldown, *Attack->Description);
 		}
 	}
+
+	void LogBond(const URPGDataSubsystem& Data, const FRPGItemRow& Weapon, const URPGInventoryComponent& Inventory)
+	{
+		const FRPGWandProps& Wand = Weapon.Wand;
+		const RPGBond::FHarm Harm = RPGBond::GetHarm(Data, Wand);
+		float One = 0.f;
+		float Many = 0.f;
+		for (const FName& Head : Wand.Heads.Num() > 0 ? Wand.Heads : TArray<FName>{ Wand.LookId })
+		{
+			const RPGBond::FHarm Alone = RPGBond::GetHeadHarm(Data, Head);
+			One = FMath::Max(One, Alone.Single);
+			Many = FMath::Max(Many, Alone.Group);
+		}
+		UE_LOG(LogRPG, Display, TEXT("rpg.Forge: %s | %s | rank %d of %d, harm %.2f | measure %.2f, one %.2f, many %.2f of the best head | strain %d of %d, curse %s %d | finish %s %.2f | parents %d, fed %d, melted %d | marrow %d"),
+			*Weapon.DisplayName, *Wand.SpellId.ToString(), Wand.Rank, Inventory.GetHighestRank(), RPGBond::GetRankHarm(Wand.Rank), Wand.Measure, Harm.Single / FMath::Max(0.1f, One),
+			Harm.Group / FMath::Max(0.1f, Many), RPGBond::GetStrain(Data, Wand), RPGBond::GetBearing(Wand.Rank), *Wand.Curse.ToString(), Wand.CurseDepth, *Wand.Finish.ToString(), Wand.Skill,
+			Wand.Parents.Num(), Wand.Fed, Wand.Melted, Inventory.GetMarrow());
+	}
+
+	FAutoConsoleCommandWithWorldAndArgs MarrowCommand(TEXT("rpg.Marrow"), TEXT("rpg.Marrow <Amount>. Gives marrow, or takes it with a minus"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			URPGInventoryComponent* Inventory = GetInventory(World);
+			if (Inventory && Args.Num() > 0)
+			{
+				Inventory->AddMarrow(FCString::Atoi(*Args[0]));
+				UE_LOG(LogRPG, Display, TEXT("rpg.Marrow: %d, and ranks up to %d"), Inventory->GetMarrow(), Inventory->GetHighestRank());
+			}
+		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GiveWandCommand(TEXT("rpg.GiveWand"), TEXT("rpg.GiveWand <ItemId> [Slot 1-6]. Also refills mana and clears cooldowns"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
@@ -243,12 +273,23 @@ namespace RPGCraftingDev
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs ForgeCommand(TEXT("rpg.Forge"),
-		TEXT("rpg.Forge <open|close|socket 0-5|hover Id|press Id|merge|pick 0-9|strike|apart|book|try>. Uses the window of the forge as the mouse would"),
+		TEXT("rpg.Forge <open|close|socket 0-5|hover Id|press Id|merge|pick 0-9|bond Id|graft Id|lead ItemId|trait Name|heart Id|catalyst ItemId Trait|heat Seconds|strike [hold]|quench Id|rank|melt 0-9|apart|book|try|say>. Uses the window of the forge as the mouse would"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			URPGInventoryComponent* Inventory = GetInventory(World);
 			if (!Inventory || Args.IsEmpty())
 			{
+				return;
+			}
+			if (Args[0] == TEXT("say"))
+			{
+				// The weapon in the hand, in one line for the log of a test
+				const FRPGItemRow* Held = Inventory->GetSwornWeapon();
+				const URPGDataSubsystem* Data = URPGDataSubsystem::Get(World);
+				if (Held && Data)
+				{
+					LogBond(*Data, *Held, *Inventory);
+				}
 				return;
 			}
 			StopFight(World);

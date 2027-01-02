@@ -105,7 +105,9 @@ enum class ERPGSpellBody : uint8
 	Shield,
 	Knife,
 	/** Shelters only: a flag in the ground instead of smoke. */
-	Banner
+	Banner,
+	/** Of a bow. */
+	Arrow
 };
 
 /** A spell carried inside a fused one. Always a simple spell, so a payload can never carry another payload. */
@@ -247,10 +249,120 @@ struct RPG_API FRPGEnemyRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") float AttackWindup = 0.45f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") float Scale = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") FLinearColor Color = FLinearColor::White;
+	/** What its posture takes before it breaks. 0 goes by its size, see ARPGEnemyCharacter. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") float Posture = 0.f;
+	/** The blood that its death gives. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") int32 XP = 10;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") FName LootTableId;
 	/** Fraction of damage ignored per element. Negative means weak to it. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemy") TMap<ERPGElement, float> Resistances;
+};
+
+/** The area that an attack of an enemy covers, or what it does instead. */
+UENUM(BlueprintType)
+enum class ERPGEnemyStrike : uint8
+{
+	/** In front of the body: Reach far, Angle wide. */
+	Arc,
+	/** A strip ahead: Reach long, Width to either side. */
+	Lane,
+	/** All around: Reach. */
+	Ring,
+	/** Runs Reach far with Speed, and strikes whoever is in the way. */
+	Charge,
+	/** Jumps onto the player, Reach far at most, and is in the air for Interval seconds. Strikes Width around the landing. */
+	Leap,
+	/** An Arc that holds on: a part of the harm at once, the rest with the bite. */
+	Grab,
+	/** A Lane whose rope hauls the player in: a part of the harm at once, the rest when it is pulled tight. */
+	Noose,
+	/** Count shots over Spread degrees, each Width wide and Speed fast. */
+	Shot,
+	/** Count things fall from above, Width wide, one every Interval seconds. Each is marked on the ground for Delay seconds. */
+	Drop,
+	/** Not an attack: what stands between the player and its body while it waits. Takes blows from Angle degrees in front, and Harm is the share that gets through. */
+	Guard,
+	/** Raises the weapon and does not strike. */
+	Feint,
+	/** A quick step of Reach with Speed. Spread is its direction: 0 is towards the player, 180 away, 90 aside. */
+	Step,
+	/** Calls everybody within Reach: they wake up, and may strike again at once. */
+	Call,
+	/** While it waits for its turn: shows its teeth for Recovery seconds. */
+	Threat
+};
+
+/** When an attack is chosen. Everything but Any is an answer, and comes before all others. */
+UENUM(BlueprintType)
+enum class ERPGEnemyMoment : uint8
+{
+	Any,
+	/** The player drinks. */
+	Drinks,
+	/** The player has walked around it for a while. */
+	Circles,
+	/** The player runs away from it. */
+	Retreats,
+	/** The player has no stamina left. */
+	Exhausted,
+	/** The player stands behind it. */
+	Behind
+};
+
+/** Content/Data/EnemyAttacks.json: one attack of one or more kinds of enemies. Lengths are in cm, times in seconds. Checked by Tools/Balance/check_attacks.py. */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGEnemyAttackRow
+{
+	GENERATED_BODY()
+
+	/** For logs, for the source of the harm (<Enemy>_<Name>) and for rpg.Attack. Every kind has each name once. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") FName Name;
+	/** Rows of Enemies.json. Those without an attack of their own make one from the numbers of their row. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") TArray<FName> Enemies;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") ERPGEnemyStrike Shape = ERPGEnemyStrike::Arc;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") ERPGEnemyMoment When = ERPGEnemyMoment::Any;
+
+	/** Attack, Attack2 or Cast. Attack is played when the model does not have it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") FName Clip = TEXT("Attack");
+	/** From the first sign to the blow, without Hold. Never less than half a second. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Windup = 0.7f;
+	/** The raised weapon stays up for so long before it falls. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Hold = 0.f;
+	/** How far the body leans back while it raises the weapon, and turns, in degrees. Makes two attacks with one clip look different. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Lean = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Twist = 0.f;
+	/** The step that the body makes with the blow. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Lunge = 0.f;
+
+	/** From the edge of its body. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Reach = 180.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Angle = 110.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Width = 45.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Speed = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") int32 Count = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Spread = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Interval = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Delay = 0.9f;
+
+	/** Multiplies the Damage of the enemy: 1 is an ordinary blow, 1.8 a heavy one, 2 a whole grab. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Harm = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Push = 380.f;
+	/** What it wears off the player's posture, besides what the harm does. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Posture = 0.f;
+	/** How long it is open after the blow. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Recovery = 0.6f;
+
+	/** Chosen when the gap between both bodies is between these. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Near = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Far = 160.f;
+	/** How often, compared to the others. 0: only as the follow-up of another one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Weight = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float Cooldown = 0.f;
+	/** Name of the attack that follows without a pause. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") FName Follow;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") float FollowChance = 1.f;
+	/** Of a boss: 1, 2 and 3. Empty means all of them. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack") TArray<int32> Phases;
 };
 
 UENUM(BlueprintType)
@@ -288,7 +400,11 @@ enum class ERPGWandTrait : uint8
 	/** Some casts go off twice. */
 	Echoing,
 	/** Projectiles fly through the first enemy. */
-	Piercing
+	Piercing,
+	/** More critical hits. */
+	Keen,
+	/** Two copies at once, each of them weaker. */
+	Double
 };
 
 /** What a wand casts and how. */
@@ -328,6 +444,31 @@ struct RPG_API FRPGWandProps
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Forge") TArray<FName> Pieces;
 	/** False for the rows of Items.json, true for the wands that the player owns. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Wand") bool bInstance = false;
+
+	// What was decided about it, owned weapons only. Every number of the weapon is worked out from this by RPGBond::WorkOut, never from older numbers: docs/POWER.md
+	/** 1 to 5. 0 is a weapon from before there were ranks, which is brought under the rules when it is loaded. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") int32 Rank = 0;
+	/** Row of Bonds.json. None for a weapon that was never merged. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") FName Bond;
+	/** Rows of Items.json whose attacks are bound in it, the leading one first. Empty without a bond. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") TArray<FName> Heads;
+	/** What wakes the second head of a graft: ThirdBlow, Dodge or Kill. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") FName Graft;
+	/** Item that was given to the merge. It comes back when the weapon is taken apart. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") FName Catalyst;
+	/** Water, Blood or Oil, and how well it was struck, from 0 to 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") FName Finish;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") float Skill = 0.f;
+	/** Marrow that went into its ranks, and what its own making melted. Both are undone when it is taken apart. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") int32 Fed = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") int32 Melted = 0;
+	/** Only read from the first saves that had marrow: all that the player had. Now it is in URPGSaveGame. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") int32 Marrow = 0;
+	/** Worked out: row of Curses.json or None, and how deep it goes, 1 or 2. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") FName Curse;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") int32 CurseDepth = 0;
+	/** Worked out: what is left of the harm of its attacks, so that all of it together keeps to the rules. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bond") float Measure = 1.f;
 
 	// Oath and family, owned weapons only. Rules in docs/OATHS.md
 	/** Row of Oaths.json. None until one is sworn. */
@@ -376,6 +517,8 @@ struct RPG_API FRPGItemRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") FString Description;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") ERPGItemType Type = ERPGItemType::Material;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") ERPGRarity Rarity = ERPGRarity::Common;
+	/** Weapons only: the item whose model is in the hand until /Game/Weapons/SM_Weapon_<Id> exists. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") FName StandIn;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") int32 MaxStack = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") int32 GoldValue = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Item") float HealAmount = 0.f;
@@ -456,6 +599,8 @@ struct RPG_API FRPGClassRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") TMap<ERPGStat, float> Stats;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FLinearColor Color = FLinearColor::White;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FName VisualId = TEXT("Mage");
+	/** The body that is made for it. It takes the place of VisualId as soon as /Game/Characters/<OwnBody>/SK_<OwnBody> exists. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") FName OwnBody;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") ERPGResource Resource = ERPGResource::Mana;
 	/** False shows it as sealed. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Class") bool bPlayable = false;
@@ -488,6 +633,11 @@ struct RPG_API FRPGUpgradeRow
 	/** One owned neighbour is enough to buy a node. Links count in both directions. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TArray<FName> Links;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TMap<ERPGStat, float> Stats;
+	/** What it changes about the way one plays, and that in one sentence for the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") ERPGPerk Perk = ERPGPerk::None;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") FString Text;
+	/** Added to the numbers of the class's art by their names, see URPGClassArt::Number. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Upgrade") TMap<FName, float> Art;
 };
 
 /** Content/Data/Oaths.json: a promise that a weapon carries, and what comes of it. See docs/OATHS.md */
@@ -567,6 +717,50 @@ struct RPG_API FRPGTrophyRow
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Crit = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") float Pool = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grip") bool bHolds = false;
+
+	// Mixed hearts only, which are never found: two hearts become one in a merge
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mixed heart") TArray<FName> MadeOf;
+	/** Burst, Wound, Hold, Jump, Pull, Echo, Pool, Ward, Cower or Drink, see URPGForgeComponent::AnswerMixed. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mixed heart") FName Effect;
+	/** Every so many blows. 0: when somebody dies of it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mixed heart") int32 Every = 1;
+	/** Of the harm of the blow, or of all life for Ward and Drink. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mixed heart") float Share = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mixed heart") float Around = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Mixed heart") float Seconds = 0.f;
+
+	bool IsMixed() const { return MadeOf.Num() == 2; }
+};
+
+UENUM(BlueprintType)
+enum class ERPGArtKind : uint8
+{
+	/** What the class does with its own key. One for each class. */
+	Art,
+	/** One of three ways to go on from there. */
+	Path
+};
+
+/** Content/Data/ClassArts.json: what only one class can do. The code of each is in Classes/RPGArt<ClassId>. */
+USTRUCT(BlueprintType)
+struct RPG_API FRPGArtRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") FName Id;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") FName ClassId;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") ERPGArtKind Kind = ERPGArtKind::Art;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") FString DisplayName;
+	/** What it does, in at most two sentences. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") FString Text;
+	/** One sentence for the choice: who this is for. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") FString Words;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") FLinearColor Color = FLinearColor::White;
+	/** Of the pool of the class. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") float Cost = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") float Cooldown = 0.f;
+	/** Everything that its code wants to have balanced. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Art") TMap<FName, float> Numbers;
 };
 
 UENUM(BlueprintType)
@@ -763,4 +957,76 @@ struct RPG_API FRPGWorldRows
 
 	/** The first one is where a new game begins. */
 	UPROPERTY() TArray<FRPGPlaceRow> Places;
+};
+
+// The deep merge, see docs/FORGE.md and docs/POWER.md. Read by Crafting/RPGBond and by Tools/Balance/merge_budget.py.
+
+/** Content/Data/Bonds.json: how two heads are held together. */
+USTRUCT()
+struct RPG_API FRPGBondRow
+{
+	GENERATED_BODY()
+
+	/** Fused, Chained, Grafted or Twinned. What each of them does is in RPGForgeComponent and the belt. */
+	UPROPERTY() FName Id;
+	UPROPERTY() FString Name;
+	/** What it does and what it costs, each in one sentence. */
+	UPROPERTY() FString Text;
+	UPROPERTY() FString Price;
+	/** Most heads that it can hold. */
+	UPROPERTY() int32 Heads = 2;
+	UPROPERTY() int32 Strain = 2;
+	/** Aims of the harm against one and against many, in parts of the best head alone. */
+	UPROPERTY() float Single = 1.f;
+	UPROPERTY() float Group = 1.f;
+	/** Multiply the price and the wait of the attack. */
+	UPROPERTY() float Cost = 1.f;
+	UPROPERTY() float Recharge = 1.f;
+	/** For each use of the attack. */
+	UPROPERTY() float Stamina = 0.f;
+	/** Strength of the second head when both go off at once. */
+	UPROPERTY() float Second = 1.f;
+};
+
+/** Content/Data/Curses.json: what a weapon does to its owner when it holds more than it can bear. Numbers are for the first step, the second is twice as bad. */
+USTRUCT()
+struct RPG_API FRPGCurseRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() FString Name;
+	/** Of each step. */
+	UPROPERTY() FString Text;
+	UPROPERTY() FString DeepText;
+	/** Comes from whatever strains the weapon most: Trait, Head, Keen, Double or Catalyst. */
+	UPROPERTY() FName From;
+	/** Added to the multiples, as shares. */
+	UPROPERTY() float Cost = 0.f;
+	UPROPERTY() float Recharge = 0.f;
+	UPROPERTY() float Stamina = 0.f;
+	/** Of all life, for each own attack and for each kill. */
+	UPROPERTY() float Blood = 0.f;
+	UPROPERTY() float KillBlood = 0.f;
+};
+
+/** Content/Data/Catalysts.json. Id is the item in the bag. */
+USTRUCT()
+struct RPG_API FRPGCatalystRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	/** The player takes one of them. */
+	UPROPERTY() TArray<ERPGWandTrait> Traits;
+};
+
+/** Content/Data/MergeRules.json: every other number of the rules, by name. */
+USTRUCT()
+struct RPG_API FRPGMergeRuleRow
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Id;
+	UPROPERTY() float Value = 0.f;
 };

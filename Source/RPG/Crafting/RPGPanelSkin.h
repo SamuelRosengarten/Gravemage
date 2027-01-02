@@ -9,7 +9,7 @@
 
 /**
  * The look of the bag and the merging table. Both widgets only decide what is where and call these functions. No function knows
- * about gameplay or handles input. Everything is in pixels of the art, see FRPGPanelCanvas.
+ * about gameplay or handles input. Everything is in units, see FRPGPanelCanvas.
  *
  * Surfaces are dark and flat. Colour always means something: rarity, the selection in gold, the mouse in cream, better in green and
  * worse in red. Tools/UI/panel_mockup.py draws the same without the engine.
@@ -73,11 +73,11 @@ namespace RPGPanelSkin
 		Wand
 	};
 
-	/** For grids. The picture is 32. */
+	/** For grids. */
 	constexpr float CellSize = 36.f;
-	/** The size of the toolbar. The picture is 40. */
+	/** For what is worn, and for the parts of a weapon. */
 	constexpr float SlotSize = 50.f;
-	/** For the one thing that matters most. The picture is 80. */
+	/** For the one thing that matters most. */
 	constexpr float LargeSize = 90.f;
 
 	struct FSlotLook
@@ -108,6 +108,8 @@ namespace RPGPanelSkin
 	FVector2f GetWindowOrigin(const FVector2f& ScreenSize, float Width, float Height);
 
 	void Window(FCanvas& Painter, float X, float Y, float Width, float Height, const FString& Title);
+	/** A dark ground for words over the world, without a title. */
+	void Plate(FCanvas& Painter, float X, float Y, float Width, float Height);
 	/** A thin line, across or down. */
 	void Rule(FCanvas& Painter, float X, float Y, float Width, float Height);
 	/** Every other row of a table. */
@@ -124,7 +126,7 @@ namespace RPGPanelSkin
 	void Sign(FCanvas& Painter, ESign Which, float X, float Y, ETone Tone = ETone::Normal);
 
 	// Pictures. X and Y are the corner of the slot, and Size is the size of the slot.
-	void ItemIcon(FCanvas& Painter, float X, float Y, const FRPGItemRow& Item, float Opacity = 1.f);
+	void ItemIcon(FCanvas& Painter, float X, float Y, const FRPGItemRow& Item, float Opacity = 1.f, float Size = CellSize);
 	/** Attack is the round emblem in the corner, as on the toolbar. It may be null. */
 	void WandIcon(FCanvas& Painter, float X, float Y, float Size, const FRPGWandLook& Look, const FRPGSpellRow* Attack, float Opacity = 1.f);
 	void EmptyIcon(FCanvas& Painter, float X, float Y, float Size, EEmpty Which);

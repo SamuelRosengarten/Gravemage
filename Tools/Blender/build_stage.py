@@ -24,6 +24,7 @@ import build_layout
 import deadkit
 import kit
 import kit_ground
+import openwood
 import rpg_blender
 import rpg_mesh as shapes
 import sleepers
@@ -166,10 +167,11 @@ def preview(module, stage, args):
         add_light("POINT", f"L{i}", l["candelas"] * 9, l["color"], mirrored(l["at"])).shadow_soft_size = 0.12
     add_light("SUN", "Moon", 0.75, (0.45, 0.6, 1.0), rotation=(-38, 22, 60)).angle = 0.05
     x, y = look_at(module, args)
+    ground = openwood.high(args.stage.lower(), x, y)
     # A stand-in as tall as the mage, to judge the scale by
     body = kit.Part("Mage")
     body.add(shapes.cone(38, 140, 10), "iron", tint=(0.5, 0.2, 1.0))
-    make_mesh(body, "Mage", material_for, metre).location = mirrored((x, y, 0))
+    make_mesh(body, "Mage", material_for, metre).location = mirrored((x, y, ground))
     scene = bpy.context.scene
     scene.world = bpy.data.worlds.new("World")
     scene.world.use_nodes = True
@@ -180,7 +182,7 @@ def preview(module, stage, args):
     look = module.CAMERA
     camera.data.sensor_fit, camera.data.angle, camera.data.clip_end = "HORIZONTAL", math.radians(look["fov"]), 500
     pitch, arm = math.radians(look["pitch"]), look["arm"] * metre / args.zoom
-    camera.location = ((x + look["ahead"]) * metre - math.cos(pitch) * arm, -y * metre, 0.7 + math.sin(pitch) * arm)
+    camera.location = ((x + look["ahead"]) * metre - math.cos(pitch) * arm, -y * metre, 0.7 + ground * metre + math.sin(pitch) * arm)
     camera.rotation_euler = (math.pi / 2 - pitch, 0, -math.pi / 2)
     bpy.context.collection.objects.link(camera)
     scene.camera = camera
@@ -199,7 +201,8 @@ def export(name, module, stage, out):
     for part in stage.parts + list(stage.props.values()):
         mesh = f"SM_{name}_{part.name}"
         item = make_mesh(part, mesh, material_for)
-        rpg_blender.export(out / f"{mesh}.fbx", [item])
+        # Unreal drops a whole tile of ground when it cannot cut one of its faces
+        rpg_blender.export(out / f"{mesh}.fbx", [item], triangles=part.name.startswith("Ground"))
         meshes.append({"name": part.name, "materials": sorted(set(part.materials)), "prop": part.name in stage.props})
     (out / "manifest.json").write_text(json.dumps(meshes, indent="\t"))
     (out / "materials.json").write_text(json.dumps(getattr(module, "MATERIALS", {}), indent="\t"))

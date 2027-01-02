@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
+#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "RPG.h"
 #include "Serialization/JsonReader.h"
@@ -153,6 +154,15 @@ void URPGDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LoadRows(TEXT("Fusions.json"), Fusions, &FusionIds);
 	LoadRows(TEXT("WandDrops.json"), WandDrops);
 	LoadRows(TEXT("Classes.json"), Classes, &ClassIds);
+	for (TPair<FName, FRPGClassRow>& Class : Classes)
+	{
+		const FString Body = Class.Value.OwnBody.ToString();
+		if (!Class.Value.OwnBody.IsNone() && FPackageName::DoesPackageExist(FString::Printf(TEXT("/Game/Characters/%s/SK_%s"), *Body, *Body)))
+		{
+			Class.Value.VisualId = Class.Value.OwnBody;
+		}
+	}
+	LoadRows(TEXT("ClassArts.json"), Arts, &ArtIds);
 	LoadRows(TEXT("Upgrades.json"), Upgrades, &UpgradeIds);
 	LoadRows(TEXT("Oaths.json"), Oaths, &OathIds);
 	LoadRows(TEXT("Parts.json"), Trophies, &TrophyIds);
@@ -160,6 +170,28 @@ void URPGDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	LoadList(TEXT("Wanderers.json"), Wanderers);
 	LoadList(TEXT("Events.json"), NightEvents);
 	LoadList(TEXT("Scenery.json"), Scenery);
+}
+
+const FRPGArtRow* URPGDataSubsystem::FindArt(FName ClassId, ERPGArtKind Kind) const
+{
+	for (const FName& Id : ArtIds)
+	{
+		const FRPGArtRow* Row = Arts.Find(Id);
+		if (Row && Row->ClassId == ClassId && Row->Kind == Kind)
+		{
+			return Row;
+		}
+	}
+	return nullptr;
+}
+
+TArray<FName> URPGDataSubsystem::ListPaths(FName ClassId) const
+{
+	return ArtIds.FilterByPredicate([this, ClassId](const FName& Id)
+	{
+		const FRPGArtRow* Row = Arts.Find(Id);
+		return Row && Row->ClassId == ClassId && Row->Kind == ERPGArtKind::Path;
+	});
 }
 
 const TArray<FRPGPlaceRow>* URPGDataSubsystem::FindWorld(FName ZoneId) const

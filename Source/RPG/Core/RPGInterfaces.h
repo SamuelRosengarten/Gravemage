@@ -119,7 +119,10 @@ struct FRPGGrave
 	FVector2D At = FVector2D::ZeroVector;
 	/** The weapon that was in the hand. */
 	FName Weapon;
+	/** Only in graves of saves from before there was blood. */
 	int32 Gold = 0;
+	/** Everything the player carried. */
+	int32 Blood = 0;
 };
 
 /** What somebody does who lives in a camp of an open world. */
@@ -164,9 +167,103 @@ public:
 struct FRPGProgressView
 {
 	int32 Level = 1;
+	/** Blood towards the next level, never more than XPToNext. All of it is in Blood. */
 	int32 XP = 0;
+	/** The price of the next level at a watchfire. */
 	int32 XPToNext = 1;
 	int32 Gold = 0;
+	int32 Blood = 0;
+};
+
+/** The body of the player, for the bars. Times are those of the world. */
+struct FRPGBodyView
+{
+	/** 1 is rested. */
+	float Stamina = 1.f;
+	/** Used up: no roll and no strike until it has come back a little. */
+	bool bExhausted = false;
+	/** When something was last refused for want of stamina. The bar should twitch. */
+	double RefusedAt = -1000.0;
+	/** 1 stands firm, 0 is broken. */
+	float Posture = 1.f;
+	/** On the knees, and the next blow hurts more. */
+	bool bBroken = false;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGBodySource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Implemented by URPGStatsComponent, read by the HUD. */
+class RPG_API IRPGBodySource
+{
+	GENERATED_BODY()
+
+public:
+	virtual FRPGBodyView GetBodyView() const = 0;
+};
+
+struct FRPGFlaskView
+{
+	int32 Sips = 0;
+	int32 MostSips = 0;
+	/** From 0 to 1 while the player drinks from this one, otherwise 0. */
+	float Drinking = 0.f;
+	/** When it was last asked for and empty. */
+	double RefusedAt = -1000.0;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGFlaskSource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** The two flasks: one for life, one for what the class pays with. Implemented by the inventory, read by the HUD. */
+class RPG_API IRPGFlaskSource
+{
+	GENERATED_BODY()
+
+public:
+	virtual FRPGFlaskView GetFlask(bool bHealth) const = 0;
+};
+
+/** What a window at a watchfire shows. */
+struct FRPGFireView
+{
+	/** The player stands at a burning fire and nobody fights. Only then BuyLevel does something. */
+	bool bAtFire = false;
+	/** FRPGMapFire::Id, None away from the fires. */
+	FName Fire;
+	int32 Blood = 0;
+	int32 Level = 1;
+	/** Of the next level. 0 at the highest. */
+	int32 Price = 0;
+	bool bCanAfford = false;
+	bool bHighest = false;
+	/** What lies at the grave, and is lost with the next death. */
+	int32 BloodAtGrave = 0;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGFireSource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Blood and what it buys. Implemented by progression, read by the window of the watchfire. OnLevelUp in URPGEventSubsystem tells of each level. */
+class RPG_API IRPGFireSource
+{
+	GENERATED_BODY()
+
+public:
+	virtual FRPGFireView GetFireView() const = 0;
+	/** One level. False away from a fire, without enough blood and at the highest level. */
+	virtual bool BuyLevel() = 0;
+	/** Blood, level or the fire at which the player stands. */
+	virtual FSimpleMulticastDelegate& OnFireChanged() = 0;
 };
 
 UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
@@ -291,4 +388,83 @@ class RPG_API IRPGFightSense
 public:
 	/** Nothing can be forged meanwhile. */
 	virtual bool IsInFight() const = 0;
+};
+
+/** Where the player is going. Shown by the small map. */
+struct FRPGGoalView
+{
+	/** False without an open world, and when every stronghold is free. */
+	bool bThere = false;
+	/** By the player, on the map. */
+	bool bChosen = false;
+	FString Name;
+	FVector2D At = FVector2D::ZeroVector;
+	/** Along the roads. */
+	double Metres = 0.0;
+	/** Of the weakest there. */
+	int32 Level = 0;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGGoalSource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Implemented by a component of the player in World/, read by the HUD and the map. */
+class RPG_API IRPGGoalSource
+{
+	GENERATED_BODY()
+
+public:
+	virtual FRPGGoalView GetGoal() const = 0;
+	/** A stronghold or a fire of FRPGWorldMapView. */
+	virtual void FollowGoal(const FVector2D& At, const FString& Name) = 0;
+};
+
+/** What only the player's class can do, for the HUD and the screens. Names and texts are in FRPGArtRow. */
+struct FRPGArtView
+{
+	/** None while the class has none. */
+	FName ArtId;
+	FName Path;
+	/** The choice of a path is open: the first boss is dead. */
+	bool bPathsOpen = false;
+	float Cost = 0.f;
+	/** 1 just after it was used, 0 when it is ready. */
+	float Cooldown = 0.f;
+	bool bHeld = false;
+	/** What the class has gathered: sigils, servants, marks, debts. Most is 0 when there is nothing to count. */
+	int32 Gathered = 0;
+	int32 Most = 0;
+	/** One for each that was gathered, when they differ. */
+	TArray<FLinearColor> Colors;
+	/** 0 to 1 for arts that fill up instead. Below 0 for none. */
+	float Charge = -1.f;
+	/** It would do something great now. */
+	bool bPrimed = false;
+	/** What the key would do right now, in two or three words. Empty: the name of the art is shown. */
+	FString Words;
+	/** On the clock of real time. */
+	double RefusedAt = -1000.0;
+};
+
+UINTERFACE(MinimalAPI, meta = (CannotImplementInterfaceInBlueprint))
+class URPGArtSource : public UInterface
+{
+	GENERATED_BODY()
+};
+
+/** Implemented by URPGClassArtComponent of the player. */
+class RPG_API IRPGArtSource
+{
+	GENERATED_BODY()
+
+public:
+	virtual FRPGArtView GetArt() const = 0;
+	/** Three rows of ClassArts.json. */
+	virtual TArray<FName> GetPaths() const = 0;
+	/** Only at a watchfire, and only when the choice is open. Another path can be taken there at any time. */
+	virtual bool ChoosePath(FName PathId) = 0;
+	virtual FSimpleMulticastDelegate& OnArtChanged() = 0;
 };

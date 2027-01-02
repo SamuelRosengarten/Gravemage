@@ -35,7 +35,9 @@ enum class ERPGEnemyHazardStyle : uint8
 	/** A lane that a gallows falls over. It rises at the start of the lane first. */
 	Gallows,
 	/** Blood covers the whole arena but for a few lanes, which stay dry and wander. Hurts whoever stands in it. */
-	Flood
+	Flood,
+	/** A patch of thorns that grows out of the ground and stays. Hurts whoever stands in it, and never anybody else. */
+	Bed
 };
 
 /** Boss attack that lives on its own: draws its warning, hurts the player once at most, then removes itself. */
@@ -84,6 +86,14 @@ public:
 	static ARPGEnemyHazard* SpawnFlood(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Center, float InRadius, const FVector& InDirection,
 		const FVector& FirstDry, float DryHalfWidth, float InDelay, float Seconds);
 
+	/** The body of the attacker tells of it, not the ground: no mark. Call it right after spawning. */
+	void Hush();
+	/** Breaks out of the ground, which cracks and throws up earth, instead of falling from above. Call it right after spawning. */
+	void BreakGround();
+
+	/** Grows within Delay seconds and stays for Seconds. */
+	static ARPGEnemyHazard* SpawnBed(UWorld* World, const FRPGEnemyAttack& InAttack, const FVector& Location, float InRadius, float InDelay, float Seconds);
+
 	/** What was thrown sticks in the ground for so long, point first, instead of bursting. */
 	void Stand(float Seconds);
 
@@ -98,6 +108,7 @@ public:
 	bool IsShockwave() const { return Style == ERPGEnemyHazardStyle::Shockwave; }
 	/** Only the inside of its radius is safe. */
 	bool IsThorns() const { return Style == ERPGEnemyHazardStyle::Thorns; }
+	bool IsBed() const { return Style == ERPGEnemyHazardStyle::Bed; }
 	/** A strip from its location along GetLaneDirection. GetRadius is half of its width. */
 	bool IsLane() const { return Style == ERPGEnemyHazardStyle::Cleave || Style == ERPGEnemyHazardStyle::Hook || Style == ERPGEnemyHazardStyle::Gallows; }
 	const FVector& GetLaneDirection() const { return LaneDirection; }
@@ -108,7 +119,7 @@ public:
 	FVector GetWayToDry(const FVector& Point, float SecondsAhead = 0.f) const;
 	float GetDryHalfWidth() const { return DryHalf; }
 	/** It can still hurt the player inside its circle or on its ring. Never true for thorns and floods. */
-	bool IsDangerous() const { return !bStruck && !bContactUsed && !IsThorns() && !IsFlood() && !(SharedContact && *SharedContact); }
+	bool IsDangerous() const { return !bStruck && !bContactUsed && !IsThorns() && !IsFlood() && !IsBed() && !(SharedContact && *SharedContact); }
 	/** Of the marked circle, or of the ring at this moment. */
 	float GetRadius() const { return Radius; }
 	float GetRingSpeed() const { return RingSpeed; }
@@ -121,6 +132,7 @@ private:
 	void TickCircle();
 	void TickShockwave(float DeltaSeconds);
 	void TickThorns(float DeltaSeconds);
+	void TickBed(float DeltaSeconds);
 	void TickThrown();
 	void TickWeb();
 	void TickLane();
@@ -166,6 +178,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<URPGEnemyRopeComponent> Chain;
 	float ThornsFrom = 0.f;
 	bool bStands = false;
+	bool bBreaksGround = false;
+	float NextClod = 0.f;
 	bool bThread = false;
 	float ThreadHeight = 0.f;
 	/** Of a flood. */

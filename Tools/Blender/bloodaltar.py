@@ -711,4 +711,6 @@ def build():
     kit_ground.hang(s)
     import kit_wilds  # here, because it reads this file too
     kit_wilds.give_way(s, "bloodaltar")
+    import openwood  # here, because it reads this file too
+    openwood.lift(s, "bloodaltar")
     return s

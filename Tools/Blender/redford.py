@@ -28,6 +28,7 @@ from kit_river import WATER_Z
 
 # Surfaces that neither the courtyard nor the Blackwood has.
 MATERIALS = {
+    "steps": ["BoulderOld"],
     "painted": {"swamp_mud": (0.8, 1.1, 0.0), "wet_planks": (0.8, 1.2, 0.0), "thatch": (1.0, 1.2, 0.0), "egg_skin": (0.8, 0.9, 0.12)},
     "cutout": {"reeds": 0.0, "fish_net": 0.0, "web": 0.0},
     "plain": {"silk": ((0.34, 0.31, 0.34), 0.6, 0.0, (0.0, 0.0, 0.0), 0.0), "wisp": ((0.2, 0.9, 0.35), 0.4, 0.0, (0.15, 1.0, 0.35), 5.0)},
@@ -271,6 +272,7 @@ def land(s):
         return x, y, ground(x, y)
 
     uv = lambda p, size: (p[1] / size, -p[0] / size)
+    rock = openwood.Rock("redford", ground, step)
     for i in range(-62, 118):
         for j in range(-40, 222):
             x, y = i * step, j * step
@@ -281,11 +283,13 @@ def land(s):
                 continue
             steep = max(q[2] for q in quad) - min(q[2] for q in quad) > step * 0.8
             grove = y < 620 - 0.2 * x + 90 * wobble(x, y) or y > 11900 + 160 * wobble(x, y)
-            if steep and dry(x, y) > 120:
-                openwood.crag(part(x, y, "Ground"), quad, lambda q: ((q[0] + q[1]) / kit.TILE["cliff_rock"], q[2] / kit.TILE["cliff_rock"]), tone)
+            if dry(x, y) > 120 and water(x, y) > 0 and rock.lay(part(x, y, "Ground"), i, j, tone):
                 continue
             far = dry(x, y) > 300 and water(x, y) > 430 + 120 * wobble(x * 0.8, y * 0.8)
             material = "cliff_rock" if steep else "forest_floor" if grove or far else "swamp_mud"
+            if material == "forest_floor":
+                openwood.earth(part(x, y, "Ground"), "redford", quad, tone)
+                continue
             # On a steep face the painting hangs down it instead of being stretched
             lie = (lambda q, size: uv(q, size)) if not steep else (lambda q, size: (q[1] / size, q[2] / size)) if abs(quad[1][2] - quad[0][2]) + abs(quad[2][2] - quad[3][2]) > abs(quad[3][2] - quad[0][2]) + abs(quad[2][2] - quad[1][2]) else (lambda q, size: (q[0] / size, q[2] / size))
             part(x, y, "Ground").face(quad, [lie(q, kit.TILE[material]) for q in quad], material, [tone(q[0], q[1]) for q in quad], True)
@@ -888,8 +892,9 @@ def build():
     trees(s, planter)
     growth(s, planter)
     mist(s)
-    kit_wilds.thin_lights(s, CLEARINGS + openwood.floors("redford"), (9, 10))
+    kit_wilds.thin_lights(s, CLEARINGS + openwood.floors("redford"))
     kit_ground.hang(s)
     plants(s)
     kit_wilds.give_way(s, "redford")
+    openwood.lift(s, "redford")
     return s

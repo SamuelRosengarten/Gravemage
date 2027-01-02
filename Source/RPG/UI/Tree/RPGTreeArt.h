@@ -28,7 +28,7 @@ namespace RPGTreeArt
 	};
 
 	/** Icons are numbered like ERPGStat. The star of the start follows the last stat. */
-	constexpr int32 StarIcon = static_cast<int32>(ERPGStat::HealthRegen) + 1;
+	constexpr int32 StarIcon = static_cast<int32>(ERPGStat::Poise) + 1;
 
 	/** Side of a node without zoom, in units. */
 	int32 GetNodeSize(ERPGUpgradeKind Kind);

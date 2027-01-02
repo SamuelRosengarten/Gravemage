@@ -1,0 +1,16 @@
+# The small map at the top right: at the start, on the road, in a fight, and after another goal was chosen on the big map.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+8 shot showui filename="@OUT@/1-start.png"
+8.5 rpg.Teleport 1550 4350
+13 shot showui filename="@OUT@/2-road.png"
+13.5 rpg.Teleport 2700 6900
+18.5 shot showui filename="@OUT@/3-clearing.png"
+19 rpg.Key M
+21 shot showui filename="@OUT@/4-map.png"
+21.5 rpg.Key M
+22.5 rpg.Spawn ThornWolf 2 500
+24 shot showui filename="@OUT@/5-fight.png"
+25 quit

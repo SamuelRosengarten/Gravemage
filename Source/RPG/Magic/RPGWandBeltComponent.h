@@ -74,6 +74,8 @@ private:
 	void OnSlotPressed(int32 SlotIndex);
 	void OnSlotHeld(int32 SlotIndex);
 	void OnOwnerDeath(const FRPGDamageInfo& Info);
+	/** Whatever was wound up or waits for its turn is dropped. */
+	void StopCasting();
 	void OnEnemyKilled(const FRPGEnemyKilledEvent& Event);
 	void OnDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied);
 
@@ -109,7 +111,7 @@ private:
 	/** The attack of a wand, or null. */
 	const FRPGSpellRow* FindAttack(const FRPGItemRow* Wand, int32 Attack) const;
 	/** What the cooldown of an attack is remembered by. */
-	static FName GetStateId(const FRPGItemRow& Wand, int32 Attack);
+	FName GetStateId(const FRPGItemRow& Wand, int32 Attack) const;
 	FRPGSpellCast MakeCast(const FCastOrder& Order, const FRPGSpellRow& Row) const;
 	/** Where attacks leave the wand. */
 	FVector GetMuzzle() const;
@@ -142,6 +144,8 @@ private:
 	FCastOrder PendingCast;
 	bool bCasting = false;
 	int32 QueuedSlot = INDEX_NONE;
+	/** The key is forgotten after that. */
+	double QueuedUntil = -1000.0;
 
 	double NextCastTime = 0.0;
 	/** Of any wand: the traits that care about pauses mean the hand, not the wand. */

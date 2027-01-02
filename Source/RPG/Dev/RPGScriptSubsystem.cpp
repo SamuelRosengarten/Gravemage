@@ -6,6 +6,7 @@
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGInterfaces.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGZoomComponent.h"
 #include "Dev/RPGAutoplay.h"
 #include "Engine/Engine.h"
@@ -38,7 +39,7 @@ namespace RPGDev
 
 	void MovePlayer(APawn* Player, const FVector2D& Point)
 	{
-		Player->SetActorLocation(FVector(Point.X, Point.Y, Player->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+		Player->SetActorLocation(RPGTerrain::Stand(*Player, Point), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 
 	URPGOpenWorldComponent* FindOpenWorld(UWorld* World)
@@ -52,6 +53,19 @@ namespace RPGDev
 
 	/** The way that rpg.Walk still has to go. */
 	TArray<FVector2D> WalkRoad;
+	/** Nearer to the next corner than ever, when that was, and when a step to the side ends. */
+	double WalkBest = 0.0;
+	double WalkBestAt = 0.0;
+	double WalkAsideUntil = 0.0;
+	int32 WalkTries = 0;
+
+	void StartWalk(UWorld* World)
+	{
+		WalkBest = UE_DOUBLE_BIG_NUMBER;
+		WalkBestAt = World->GetTimeSeconds();
+		WalkAsideUntil = 0.0;
+		WalkTries = 0;
+	}
 
 	/** Straight from corner to corner, without the thinking of the bot, which would spoil the frame times. */
 	void WalkOn(UWorld* World)
@@ -65,11 +79,48 @@ namespace RPGDev
 		if (Way.Size() < 90.0)
 		{
 			WalkRoad.RemoveAt(0);
+			StartWalk(World);
 			UE_CLOG(WalkRoad.IsEmpty(), LogRPG, Display, TEXT("Walk: arrived at %s"), *Player->GetActorLocation().ToCompactString());
 			return;
 		}
-		Player->AddMovementInput(FVector(Way.GetSafeNormal(), 0.0));
+		const double Now = World->GetTimeSeconds();
+		if (Way.Size() < WalkBest - 20.0)
+		{
+			WalkBest = Way.Size();
+			WalkBestAt = Now;
+		}
+		else if (Now > WalkAsideUntil && Now - WalkBestAt > 0.8)
+		{
+			// Around a trunk: to the left, to the right, and each time a little longer
+			++WalkTries;
+			WalkBestAt = Now;
+			WalkBest = UE_DOUBLE_BIG_NUMBER;
+			WalkAsideUntil = Now + 0.3 * WalkTries;
+			if (WalkTries == 7)
+			{
+				UE_LOG(LogRPG, Warning, TEXT("Walk: stuck at %s on the way to %s"), *Player->GetActorLocation().ToCompactString(), *WalkRoad[0].ToString());
+				MovePlayer(Player, WalkRoad[0]);
+				return;
+			}
+		}
+		const FVector2D Ahead = Way.GetSafeNormal();
+		const double Side = WalkTries % 2 == 0 ? 1.0 : -1.0;
+		const FVector2D Step = Now < WalkAsideUntil ? (FVector2D(-Ahead.Y, Ahead.X) * Side + Ahead * 0.2).GetSafeNormal() : Ahead;
+		Player->AddMovementInput(FVector(Step, 0.0));
 	}
+
+	FAutoConsoleCommandWithWorldAndArgs WalkPathCommand(TEXT("rpg.WalkPath"), TEXT("rpg.WalkPath <X> <Y> <X> <Y> ... walks from corner to corner, without fighting. See Tools/Test/land.py"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			UE_CLOG(!WalkRoad.IsEmpty(), LogRPG, Warning, TEXT("Walk: %d corners were still left"), WalkRoad.Num());
+			WalkRoad.Reset();
+			for (int32 Index = 0; Index + 1 < Args.Num(); Index += 2)
+			{
+				WalkRoad.Emplace(FCString::Atod(*Args[Index]), FCString::Atod(*Args[Index + 1]));
+			}
+			StartWalk(World);
+			UE_LOG(LogRPG, Display, TEXT("Walk: %d corners"), WalkRoad.Num());
+		}));
 
 	FAutoConsoleCommandWithWorldAndArgs WalkCommand(TEXT("rpg.Walk"), TEXT("rpg.Walk <X> <Y>. In an open world: walks there by road, without fighting"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
@@ -80,6 +131,7 @@ namespace RPGDev
 			if (Player && Places && Args.Num() == 2)
 			{
 				WalkRoad = Places->FindRoad(FVector2D(Player->GetActorLocation()), FVector2D(FCString::Atod(*Args[0]), FCString::Atod(*Args[1])));
+				StartWalk(World);
 				UE_LOG(LogRPG, Display, TEXT("Walk: %d corners"), WalkRoad.Num());
 			}
 		}));
@@ -597,6 +649,13 @@ void URPGScriptSubsystem::PlaySteps()
 	}
 	while (Steps.IsValidIndex(NextStep) && Now - StartTime >= Steps[NextStep].Time)
 	{
+		// A key that is pressed stays down for a few frames, even when a picture held up the game in between.
+		static uint64 KeyDownAt = 0;
+		if (Steps[NextStep].Command.StartsWith(TEXT("Input.-key")) && GFrameCounter < KeyDownAt + 3)
+		{
+			break;
+		}
+		KeyDownAt = Steps[NextStep].Command.StartsWith(TEXT("Input.+key")) ? GFrameCounter : KeyDownAt;
 		const FString Command = Steps[NextStep++].Command;
 		UE_LOG(LogRPG, Display, TEXT("Script: %s"), *Command);
 		if (APlayerController* PC = GetWorld()->GetFirstPlayerController())

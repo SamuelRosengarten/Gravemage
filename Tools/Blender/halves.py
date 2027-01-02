@@ -13,6 +13,8 @@ import math
 import numpy as np
 
 import arms
+import bells
+import scythes
 import staffs
 from arms import BRASS, DARK, RUSTY, band, disc, knob
 from brood import put
@@ -38,8 +40,10 @@ AT = {"SwordDoorstop": (5.9, "iron"), "SwordHeadstone": (5.4, "rope"), "SwordWea
       "StaffTwig": (12.5, "rope"), "StaffButcher": (9.0, "iron"), "StaffIcicle": (9.5, "rope"), "StaffBroom": (16.5, "rope"), "StaffSpine": (9.0, "iron"), "StaffLantern": (15.5, "brass"), "StaffMeatHook": (14.0, "iron"),
       "StaffRotroot": (13.0, "bone"), "StaffTyrantFemur": (14.5, "iron"), "StaffCradle": (11.0, "bone"), "StaffNoose": (16.5, "iron"),
       "WandCandle": (9.5, "brass"), "WandNail": (13.5, "rope"), "WandFlies": (10.5, "iron"), "WandFork": (12.5, "bone"), "WandStraw": (10.0, "rope"), "WandSpade": (13.5, "iron"), "WandThurible": (12.5, "brass"), "WandRedVow": (14.5, "bone")}
+AT.update({**scythes.AT, **bells.AT})
 # Parts by number that go elsewhere than the rule says: to the head, to the grip, or nowhere
 GOES = {"SwordHeirloom": {13: "head"}, "WandStraw": {20: "head"}, "DaggerNeedles": {4: -2.5}}
+GOES.update(bells.GOES)
 # The middle of a weapon that does not run straight through its joint
 WAY = {"StaffSpine": lambda x: 5.0 * math.sin(x * 0.055)}
 
@@ -199,5 +203,7 @@ GREATSWORDS = halves(arms.GREATSWORDS, SWORD, 2330, 500)
 DAGGERS = halves(arms.DAGGERS, DAGGER, 1200, 420)
 STAFFS = halves(staffs.STAFFS, STAFF, 2350, 750)
 WANDS = halves(staffs.WANDS, STAFF, 2350, 600)
+SCYTHES = halves(scythes.SCYTHES, STAFF, 2700, 600)
+BELLS = halves(bells.BELLS, STAFF, 2800, 500)
 # Same builders in the same order as arms.SHIELDS, so they share its bake
 SHIELDS = {f"{thing[:-4]}_Head" if thing.endswith("_Off") else f"{thing}_Grip": value for thing, value in arms.SHIELDS.items()}

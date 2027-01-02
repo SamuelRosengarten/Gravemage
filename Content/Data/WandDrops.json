@@ -222,5 +222,21 @@
 		"MaxKills": 1,
 		"RarityWeights": [0, 0, 70, 28, 2],
 		"WandIds": ["WandNail", "WandSpade", "WandStraw", "SwordHeadstone", "SwordPoker", "ShieldTombdoor", "ShieldRam", "DaggerObituary", "DaggerRegret"]
-	}
+	},
+	{"Id": "BellPool", "bPool": true, "WandIds": ["BellSupper", "BellGoat", "BellShip", "BellPull", "BellMute", "BellSkull", "BellFuneral"]},
+	{"Id": "ScythePool", "bPool": true, "WandIds": ["ScytheBread", "ScytheGrass", "ScytheFrost", "ScytheChain", "ScytheWheel", "ScytheMoon", "ScytheSnuffer"]},
+	{"Id": "BowPool", "bPool": true, "WandIds": ["BowBranch", "BowFiddle", "BowFishing", "BowHeron", "BowRain", "BowPyre", "BowPerch"]},
+	{"Id": "FlaskPool", "bPool": true, "WandIds": ["FlaskVinegar", "FlaskOil", "FlaskWell", "FlaskWeather", "FlaskPerfume", "FlaskMercury", "FlaskNothing"]},
+	{"Id": "RedRevenantLate", "AddTo": "RedRevenant", "WandIds": ["BellVigil", "ScytheOath", "BowWidowmaker", "FlaskVintage"]},
+	{"Id": "HollowGrandfatherLate", "AddTo": "HollowGrandfather", "WandIds": ["BellRoot", "ScytheRoot", "BowOldWood", "FlaskSap"]},
+	{"Id": "BroodmotherLate", "AddTo": "Broodmother", "WandIds": ["BellCocoon", "ScytheLeg", "BowSilk", "FlaskEggs"]},
+	{"Id": "GatekeeperLate", "AddTo": "Gatekeeper", "WandIds": ["BellGallows", "ScytheBeam", "BowCrossbeam", "FlaskTar"]},
+	{"Id": "BloodWeaverLate", "AddTo": "BloodWeaver", "WandIds": ["BellMute", "ScytheSnuffer", "BowHeron", "FlaskPerfume"]},
+	{"Id": "BellringerLate", "AddTo": "Bellringer", "WandIds": ["BellFuneral", "ScytheMoon", "BowFiddle", "FlaskWeather"]},
+	{"Id": "TaxCollectorLate", "AddTo": "TaxCollector", "WandIds": ["BellPull", "ScytheGrass", "BowFishing", "FlaskMercury"]},
+	{"Id": "NewlywedsLate", "AddTo": "Newlyweds", "WandIds": ["BellSupper", "ScytheSnuffer", "BowFiddle", "FlaskPerfume"]},
+	{"Id": "LamplighterLate", "AddTo": "Lamplighter", "WandIds": ["BellShip", "ScytheFrost", "BowPyre", "FlaskOil"]},
+	{"Id": "ChoirLate", "AddTo": "Choir", "WandIds": ["BellSkull", "ScytheWheel", "BowRain", "FlaskWeather"]},
+	{"Id": "HuntsmanLate", "AddTo": "Huntsman", "WandIds": ["BellGoat", "ScytheChain", "BowPerch", "FlaskWell"]},
+	{"Id": "CoffinLate", "AddTo": "Coffin", "WandIds": ["BellSkull", "BellFuneral", "ScytheMoon", "ScytheChain", "BowPerch", "BowPyre", "FlaskNothing", "FlaskMercury"]}
 ]

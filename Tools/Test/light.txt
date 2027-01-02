@@ -1,0 +1,9 @@
+# The clearing as the user will see it. Run with -Width 3840 -Height 2160.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+4 rpg.Teleport 2700 6900
+9 rpg.Spawn Oathbroken 3 420
+10.2 shot showui filename="@OUT@/1.png"
+11.2 quit

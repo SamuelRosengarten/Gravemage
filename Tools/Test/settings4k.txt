@@ -1,0 +1,26 @@
+# The four settings at 4K in the thicket, and the forge. Run with -Width 3840 -Height 2160.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+2.2 rpg.Key F8
+4 rpg.Teleport 2700 6900
+12.2 rpg.Frames 1
+14.6 rpg.Frames 0
+14.7 rpg.Key F5
+16.2 rpg.Frames 1
+18.6 rpg.Frames 0
+18.7 rpg.Key F5
+20.2 rpg.Frames 1
+22.6 rpg.Frames 0
+22.7 rpg.Key F5
+24.2 rpg.Frames 1
+26.6 rpg.Frames 0
+26.7 rpg.Key F5
+27.2 rpg.Key F8
+28.4 rpg.Frames 1
+30.6 rpg.Frames 0
+31.0 rpg.Spawn ThornWolf 3 330
+31.1 rpg.Spawn Oathbroken 3 420
+32.4 shot showui filename="@OUT@/fight.png"
+33.4 quit

@@ -6,9 +6,14 @@
 #include "Core/RPGMapGrid.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "FX/RPGFXEffects.h"
+#include "FX/RPGFXField.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 #include "Loot/RPGInventoryComponent.h"
 #include "Loot/RPGProgressionComponent.h"
+#include "Core/RPGStatsComponent.h"
+#include "Player/RPGClassComponent.h"
 #include "RPG.h"
 #include "World/RPGLandmarkComponent.h"
 #include "World/RPGOpenWorldComponent.h"
@@ -18,8 +23,12 @@ namespace RPGProgress
 {
 	/** How far the player sees, for the map. */
 	constexpr double SightRadius = 2300.0;
-	/** Share of the gold that stays where the player dies. The event YourGrave gives it back. */
-	constexpr float GraveGold = 0.25f;
+	/** Of the blood, with the upgrade ThickBlood, that stays with who dies. Everything else waits at the grave for one try. */
+	constexpr float ThickShare = 0.5f;
+	constexpr double GraveReach = 170.0;
+	constexpr double GraveSeen = 2600.0;
+
+	TAutoConsoleVariable<int32> CVarRoads(TEXT("rpg.OpenRoads"), 0, TEXT("1: one can travel between watchfires before the first boss is dead. For test scripts"));
 }
 
 URPGWorldProgressComponent::URPGWorldProgressComponent()
@@ -188,6 +197,15 @@ bool URPGWorldProgressComponent::TravelToFire(FName FireId)
 	{
 		return false;
 	}
+	const URPGClassComponent* Class = GetOwner()->FindComponentByClass<URPGClassComponent>();
+	if (RPGProgress::CVarRoads.GetValueOnGameThread() <= 0 && (!Class || Class->GetKilledBosses().IsEmpty()))
+	{
+		if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+		{
+			Events->OnNotification.Broadcast(NSLOCTEXT("RPGProgress", "RoadsShut", "The roads are sewn shut. Cut the first knot."));
+		}
+		return false;
+	}
 	// The camps stay as they are: this is a way, not a rest. But whoever dies now wakes up there.
 	RestAt(FireId);
 	Zones->TravelWithin(Point);
@@ -308,14 +326,61 @@ void URPGWorldProgressComponent::DigGrave(const FVector2D& At)
 	{
 		return;
 	}
+	const URPGStatsComponent* Stats = URPGStatsComponent::Find(GetOwner());
+	const int32 Carried = Progression->TakeBlood();
+	const int32 Kept = Stats && Stats->HasPerk(ERPGPerk::ThickBlood) ? FMath::FloorToInt32(Carried * RPGProgress::ThickShare) : 0;
+	Progression->AddBlood(Kept);
 	const FRPGItemRow* Weapon = Inventory->GetSwornWeapon();
 	FRPGWorldRecord Record = Progression->GetWorldRecord();
 	Record.Grave.bDug = true;
 	Record.Grave.At = At;
 	Record.Grave.Weapon = Weapon ? Weapon->Id : FName();
-	Record.Grave.Gold = FMath::RoundToInt32(Inventory->GetGold() * RPGProgress::GraveGold);
-	Inventory->AddGold(-Record.Grave.Gold);
+	UE_LOG(LogRPG, Log, TEXT("Blood: %d stay at the grave at X %.0f Y %.0f, %d are kept, and %d of the grave before are lost"), Carried - Kept, At.X, At.Y, Kept, Record.Grave.Blood);
+	Record.Grave.Gold = 0;
+	Record.Grave.Blood = Carried - Kept;
 	Progression->SetWorldRecord(Record);
+}
+
+void URPGWorldProgressComponent::SetFire(FName FireId)
+{
+	if (URPGProgressionComponent* Progression = FindProgression())
+	{
+		Progression->SetFire(FireId);
+	}
+}
+
+void URPGWorldProgressComponent::TickGrave()
+{
+	const FRPGGrave Grave = GetGrave();
+	const URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner());
+	URPGEventSubsystem* Events = URPGEventSubsystem::Get(this);
+	// On some nights somebody rises from it, and has to be beaten first. See URPGNightDirector.
+	static const FName Rises(TEXT("YourGrave"));
+	if (!Grave.bDug || Grave.Blood + Grave.Gold <= 0 || !Health || !Health->IsAlive() || !Events || (Events->NightEvent.IsSet() && Events->NightEvent->Id == Rises))
+	{
+		return;
+	}
+	const double Distance = FVector2D::Distance(FVector2D(GetOwner()->GetActorLocation()), Grave.At);
+	ARPGFXField* Field = Distance < RPGProgress::GraveSeen ? ARPGFXField::Get(this) : nullptr;
+	const FRPGFXLook Red(ERPGElement::Physical, FLinearColor(4.f, 0.15f, 0.2f));
+	if (Field && Field->HasArt())
+	{
+		RPGFX::Glitter(*Field, FVector(Grave.At, 45.0), FVector(45.0, 45.0, 45.0), 5, Red, 0.9f);
+	}
+	if (Distance > RPGProgress::GraveReach)
+	{
+		return;
+	}
+	if (Field && Field->HasArt())
+	{
+		RPGFX::Shockwave(*Field, FVector(Grave.At, 0.0), 220.f, Red, 0.45f);
+	}
+	if (URPGInventoryComponent* Inventory = GetOwner()->FindComponentByClass<URPGInventoryComponent>(); Inventory && Grave.Gold > 0)
+	{
+		Inventory->AddGold(Grave.Gold);
+	}
+	CloseGrave();
+	Events->OnNotification.Broadcast(FText::Format(NSLOCTEXT("RPGProgress", "GraveFound", "You take {0} blood back from your grave."), Grave.Blood));
 }
 
 void URPGWorldProgressComponent::CloseGrave()
@@ -323,8 +388,11 @@ void URPGWorldProgressComponent::CloseGrave()
 	if (URPGProgressionComponent* Progression = FindProgression())
 	{
 		FRPGWorldRecord Record = Progression->GetWorldRecord();
+		const int32 Waiting = Record.Grave.bDug ? Record.Grave.Blood : 0;
 		Record.Grave = FRPGGrave();
 		Progression->SetWorldRecord(Record);
+		Progression->AddBlood(Waiting);
+		UE_LOG(LogRPG, Log, TEXT("Blood: %d come back from the grave"), Waiting);
 	}
 }
 
@@ -355,6 +423,7 @@ void URPGWorldProgressComponent::TickComponent(float DeltaTime, ELevelTick TickT
 	{
 		return;
 	}
+	TickGrave();
 	TArray<uint8> Seen = Progression->GetWorldRecord().SeenMap;
 	if (FRPGMapGrid(Row->MapArea).See(Seen, FVector2D(GetOwner()->GetActorLocation()), RPGProgress::SightRadius))
 	{

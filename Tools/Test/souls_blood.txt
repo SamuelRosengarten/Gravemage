@@ -1,0 +1,32 @@
+# Blood: levels at a fire, the grave, and the second death. The log must say, in this order:
+#   Blood: 500, level 1, the next costs 50, affordable, at the fire None, 0 at the grave
+#   Blood: no level, not here or not enough     away from the fire
+#   Blood: a level was bought                   three times at the camp, and level 4 with 290 blood left (prices 50, 68 and 92)
+#   World: travel to BlackwoodGrove refused     the roads are shut until the first boss is dead
+#   Blood: 290 stay at the grave at X .. Y .., 0 are kept, and 0 of the grave before are lost
+#   Blood: 0, level 4, ... 290 at the grave     nobody loses levels
+#   Blood: 290 come back from the grave
+#   Blood: 290 stay at the grave again, and then   0 stay ..., and 290 of the grave before are lost
+# Pictures: 1 after the levels, 2 the red light over the grave, 3 after taking it.
+0 fresh
+1 rpg.Peace 1
+6 rpg.Teleport 20 900
+7 rpg.Blood 500
+7.5 rpg.Fire 1
+9 rpg.Teleport 20 200
+11 rpg.Fire 3
+11.5 shot showui filename="@OUT@/1-levels.png"
+12 rpg.Travel BlackwoodGrove
+13 rpg.Teleport 1000 3000
+15 rpg.Kill Player
+19.5 rpg.Blood 0
+20 rpg.Teleport 1500 3000
+21.5 shot showui filename="@OUT@/2-grave.png"
+22 rpg.Teleport 1000 3000
+24 shot showui filename="@OUT@/3-taken.png"
+24.5 rpg.Blood 0
+25 rpg.Kill Player
+30 rpg.Teleport 2000 3000
+31 rpg.Kill Player
+36 rpg.Blood 0
+37 quit

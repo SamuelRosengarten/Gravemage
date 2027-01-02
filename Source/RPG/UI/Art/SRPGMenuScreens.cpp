@@ -17,10 +17,14 @@ namespace RPGMenuPrivate
 	constexpr int32 ButtonStep = 30;
 
 	// Title screen, from the top of the lettering.
-	constexpr int32 TaglineOffset = 102;
-	constexpr int32 ButtonsOffset = 128;
+	constexpr float LogoScale = 0.8f;
+	constexpr int32 TaglineOffset = 128;
+	constexpr int32 ButtonsOffset = 160;
 	constexpr int32 TitleEntries = 5;
-	constexpr int32 TitleHeight = ButtonsOffset + TitleEntries * ButtonStep;
+	constexpr int32 TitleButtonWidth = 190;
+	constexpr int32 TitleButtonHeight = 29;
+	constexpr int32 TitleButtonStep = 40;
+	constexpr int32 TitleHeight = ButtonsOffset + TitleEntries * TitleButtonStep;
 
 	// Pause menu.
 	constexpr int32 PauseWidth = 232;
@@ -44,40 +48,20 @@ namespace RPGMenuPrivate
 	constexpr int32 EndButtonWidth = 136;
 	constexpr int32 EndButtonStep = EndButtonWidth + 10;
 
-	/** The pictures of the title are this much larger than the screen on each side. MARGIN in Tools/UI/backdrop.py. */
-	const FIntPoint SceneMargin(12, 6);
-
-	/** The places below are those of title() in Tools/UI/backdrop.py. */
-	struct FWindowLight
-	{
-		int32 X;
-		int32 Y;
-		int32 HalfWidth;
-		int32 HalfHeight;
-	};
-	constexpr FWindowLight CastleWindows[] =
-	{
-		{ 772, 158, 3, 8 }, { 772, 200, 3, 8 }, { 858, 214, 3, 7 }, { 706, 196, 3, 8 }, { 706, 236, 3, 8 }, { 616, 244, 3, 7 },
-		{ 567, 304, 2, 6 }, { 812, 276, 7, 15 }, { 930, 260, 4, 10 }, { 674, 334, 4, 9 }, { 752, 334, 4, 9 }, { 876, 336, 4, 9 }
-	};
-	const FIntPoint Lanterns[] = { FIntPoint(352, 378), FIntPoint(412, 372), FIntPoint(492, 370), FIntPoint(552, 374) };
-	const FIntPoint StaffLight(462, 357);
-	const FIntPoint Fires[] = { FIntPoint(44, 476), FIntPoint(902, 474) };
-	/** Middle of the moon's path on the water, and the first row of the water. */
-	constexpr int32 GlintX = 652;
-	constexpr int32 GlintY = 466;
+	/** The picture of the title was composed in a field of this size, see title() in Tools/UI/mock_work.py. It is shown a little larger, so that its layers can move. */
+	constexpr float SceneWidth = 960.f;
+	constexpr float SceneHeight = 540.f;
+	constexpr float SceneZoom = 1.035f;
 
 	int32 GetTitleTop(const FIntPoint& Screen)
 	{
-		return FMath::Max(8, (Screen.Y - TitleHeight) * 2 / 5);
+		return FMath::Clamp((Screen.Y - TitleHeight) / 5, 8, 44);
 	}
 
 	/** The name and the buttons share this middle line, in the calm left part of the picture. */
-	int32 GetTitleCenter(const FIntPoint& Screen, const FString& Name)
+	int32 GetTitleCenter(const FIntPoint& Screen)
 	{
-		const FRPGUIArt::FSprite* Logo = FRPGUIArt::Get().Find(TEXT("logo"));
-		const int32 Width = Logo ? Logo->W : FMath::Max(216, FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Gothic));
-		return FMath::Min(FMath::Max(16, Screen.X / 24) + Width / 2, Screen.X / 2);
+		return FMath::Min(216, Screen.X / 2);
 	}
 
 	FRPGArtRect GetPausePanel(const FIntPoint& Screen)
@@ -122,14 +106,6 @@ namespace RPGMenuPrivate
 	float Flicker(float Time, int32 Seed)
 	{
 		return FMath::Clamp(0.5f + 0.7f * FMath::PerlinNoise1D(Time + Seed * 17.3f), 0.f, 1.f);
-	}
-
-	/** Soft glow of a wand's head, borrowed for lamps. */
-	void DrawLamp(FRPGArtPainter& Painter, FName Glow, const FIntPoint& Point, int32 Step, float Alpha)
-	{
-		const FIntPoint GlowSize = Painter.GetSpriteSize(Glow);
-		Painter.SpriteStretched(Glow, Point.X - GlowSize.X * Step / 2, Point.Y - GlowSize.Y * Step / 2, GlowSize.X * Step, GlowSize.Y * Step,
-			FLinearColor(1.f, 1.f, 1.f, Alpha));
 	}
 }
 
@@ -177,12 +153,12 @@ void SRPGMenuScreen::DrawEmbers(FRPGArtPainter& Painter, int32 Count) const
 		const float Column = Random.FRand();
 		const float Sway = 4.f + 10.f * Random.FRand();
 		const float Progress = FMath::Frac(Start + Age * Speed);
-		const int32 X = FMath::RoundToInt32(Column * Size.X + Sway * FMath::Sin(Progress * 9.f + Start * 20.f));
-		const int32 Y = FMath::RoundToInt32(Size.Y * (1.05f - 1.1f * Progress));
+		const float X = Column * Size.X + Sway * FMath::Sin(Progress * 9.f + Start * 20.f);
+		const float Y = Size.Y * (1.05f - 1.1f * Progress);
 		const float Glow = FMath::Sin(Progress * UE_PI) * (0.55f + 0.45f * FMath::Sin(Age * 7.f + Start * 40.f));
-		const int32 EmberSize = Index % 4 == 0 ? 2 : 1;
+		const float EmberSize = Index % 4 == 0 ? 6.f : 3.5f;
 		const FLinearColor Color(Index % 3 == 0 ? FColor(255, 96, 150) : FColor(255, 150, 60));
-		Painter.Rect(X, Y, EmberSize, EmberSize, Color.CopyWithNewOpacity(FMath::Clamp(Glow, 0.f, 1.f)));
+		Painter.SpriteStretched(TEXT("halo"), X - EmberSize * 0.5f, Y - EmberSize * 0.5f, EmberSize, EmberSize, Color.CopyWithNewOpacity(FMath::Clamp(Glow, 0.f, 1.f)));
 	}
 }
 
@@ -216,7 +192,7 @@ void SRPGMenuScreen::DrawButtons(FRPGArtPainter& Painter) const
 			: bSelected && Index == Pressed ? ERPGButtonState::Pressed
 			: bSelected ? ERPGButtonState::Hover : ERPGButtonState::Normal;
 		Painter.Button(Area, Entries[Index].Label.ToString(), State);
-		if (bSelected)
+		if (bSelected && !Painter.HasCarved())
 		{
 			Painter.SpriteCentered(TEXT("arrow"), Area.X + 13, Area.Y + Area.H / 2);
 		}
@@ -395,18 +371,18 @@ void SRPGTitleScreen::Construct(const FArguments& InArgs)
 	Menu.Add({ LOCTEXT("Credits", "Credits"), InArgs._OnCredits, true });
 	Menu.Add({ LOCTEXT("Quit", "Quit"), InArgs._OnQuit, true });
 	const int32 First = Menu[1].IsEnabled() ? 1 : 0;
-	SetupMenu(MoveTemp(Menu), First, { TEXT("title_sky.png"), TEXT("title_castle.png"), TEXT("title_front.png") });
+	SetupMenu(MoveTemp(Menu), First, { TEXT("title_sky.jpg"), TEXT("title_lady.png"), TEXT("title_castle.png"), TEXT("title_front.png") });
 }
 
 TArray<FRPGArtRect> SRPGTitleScreen::GetButtonAreas(const FIntPoint& Screen) const
 {
 	using namespace RPGMenuPrivate;
-	const int32 Left = GetTitleCenter(Screen, GameName) - ButtonWidth / 2;
+	const int32 Left = GetTitleCenter(Screen) - TitleButtonWidth / 2;
 	const int32 Top = GetTitleTop(Screen) + ButtonsOffset;
 	TArray<FRPGArtRect> Areas;
 	for (int32 Index = 0; Index < TitleEntries; ++Index)
 	{
-		Areas.Add({ Left, Top + Index * ButtonStep, ButtonWidth, ButtonHeight });
+		Areas.Add({ Left, Top + Index * TitleButtonStep, TitleButtonWidth, TitleButtonHeight });
 	}
 	return Areas;
 }
@@ -418,96 +394,62 @@ void SRPGTitleScreen::DrawScene(FRPGArtPainter& Painter) const
 	const FIntPoint Size = Painter.GetSize();
 	const float Time = GetAge();
 	Painter.Rect(0, 0, Size.X, Size.Y, RPGArtColor::Shadow);
-	const FRPGUIPicture* const Sky = GetPicture(0);
-	const FRPGUIPicture* const Castle = GetPicture(1);
-	const FRPGUIPicture* const Front = GetPicture(2);
-	if (!Sky || !Castle || !Front || !Sky->IsReady())
-	{
-		Painter.Tile(TEXT("panel_fill"), 0, 0, Size.X, Size.Y);
-		return;
-	}
 
-	// Near things move more than far ones, with the mouse and by themselves.
-	const FVector2f Look = GetGaze() * 0.75f + FVector2f(0.25f * FMath::Sin(Time * 0.13f), 0.25f * FMath::Sin(Time * 0.17f));
-	const auto Slide = [&Look](float X, float Y) { return FIntPoint(FMath::RoundToInt32(-Look.X * X), FMath::RoundToInt32(-Look.Y * Y)); };
-	const FVector2f Focus(0.6f, 0.5f);
-	const auto At = [](const FRPGPicturePlace& Place, const FIntPoint& Point) { return Place.At(Point.X + SceneMargin.X, Point.Y + SceneMargin.Y); };
-
-	const FRPGPicturePlace SkyPlace = Painter.Picture(*Sky, Focus, Slide(2.f, 1.f));
-
-	// Bats circle in front of the moon.
-	static const FName Bats[] = { TEXT("title_bat_0"), TEXT("title_bat_1"), TEXT("title_bat_2"), TEXT("title_bat_1") };
-	for (int32 Index = 0; Index < 7; ++Index)
+	// The field covers the whole screen, whatever its shape. Near things move more than far ones, with the mouse and by themselves.
+	const float Scale = FMath::Max(Size.X / SceneWidth, Size.Y / SceneHeight) * SceneZoom;
+	const FVector2f Look = GetGaze() * 0.7f + FVector2f(0.3f * FMath::Sin(Time * 0.13f), 0.3f * FMath::Sin(Time * 0.17f));
+	const auto At = [&](float X, float Y, float Depth)
 	{
-		const float Turn = Time * (0.16f + 0.03f * (Index % 3)) + Index * 1.7f;
-		const float Reach = 110.f + 34.f * (Index % 4);
-		const FIntPoint Point(FMath::RoundToInt32(640.f + Reach * FMath::Cos(Turn)), FMath::RoundToInt32(130.f + Index * 9.f + (26.f + 6.f * (Index % 3)) * FMath::Sin(Turn * 1.7f)));
-		// A few beats, then a glide.
-		const float Beat = FMath::Frac(Time * 0.45f + Index * 0.37f);
-		const int32 Frame = Beat < 0.7f ? FMath::FloorToInt32(Time * 11.f + Index) & 3 : 1;
-		const FIntPoint Where = At(SkyPlace, Point);
-		Painter.SpriteScaled(Bats[Frame], Where.X - 10 * SkyPlace.Step, Where.Y - 5 * SkyPlace.Step, SkyPlace.Step);
-	}
-	DrawFog(Painter, TEXT("fog_b"), At(SkyPlace, FIntPoint(0, 338)).Y, 5.f, 0.5f, SkyPlace.Step);
-
-	const FRPGPicturePlace Place = Painter.Picture(*Castle, Focus, Slide(5.f, 2.f));
-	for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(CastleWindows)); ++Index)
-	{
-		// Candles behind the glass: mostly bright, sometimes low.
-		const FWindowLight& Window = CastleWindows[Index];
-		const float Dim = FMath::Square(Flicker(Time * (1.1f + 0.2f * (Index % 4)), Index)) * 0.6f;
-		const FIntPoint Corner = At(Place, FIntPoint(Window.X - Window.HalfWidth, Window.Y - Window.HalfHeight));
-		Painter.Rect(Corner.X, Corner.Y, Window.HalfWidth * 2 * Place.Step, Window.HalfHeight * 2 * Place.Step, RPGArtColor::Shadow.CopyWithNewOpacity(Dim));
-	}
-	for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Lanterns)); ++Index)
-	{
-		DrawLamp(Painter, TEXT("glow_Fire_32"), At(Place, Lanterns[Index]), Place.Step, 0.25f + 0.5f * Flicker(Time * 2.3f, Index + 20));
-	}
-	DrawLamp(Painter, TEXT("glow_Frost_40"), At(Place, StaffLight), Place.Step, 0.45f + 0.25f * FMath::Sin(Time * 1.9f));
-
-	// Glints where the moon falls on the water.
-	const FRandomStream Random(19);
-	for (int32 Index = 0; Index < 34; ++Index)
-	{
-		const float Depth = Random.FRand();
-		const float Spread = 30.f + 64.f * Depth;
-		const float Phase = Random.FRand() * 9.f;
-		const int32 Length = 2 + Random.RandRange(0, 2 + FMath::RoundToInt32(4.f * Depth));
-		const FIntPoint Point(GlintX + FMath::RoundToInt32((Random.FRand() * 2.f - 1.f) * Spread + 3.f * FMath::Sin(Time * 0.7f + Phase)),
-			GlintY + FMath::RoundToInt32(Depth * 68.f));
-		const float Shine = FMath::Square(FMath::Max(0.f, FMath::Sin(Time * (1.1f + 0.5f * Depth) + Phase)));
-		const FIntPoint Where = At(Place, Point);
-		Painter.Rect(Where.X, Where.Y, Length * Place.Step, Place.Step, FLinearColor(FColor(255, 168, 128)).CopyWithNewOpacity(0.75f * Shine));
-	}
-	DrawFog(Painter, TEXT("fog_a"), At(Place, FIntPoint(0, 424)).Y, -7.f, 0.8f, Place.Step);
-
-	const FRPGPicturePlace Near = Painter.Picture(*Front, Focus, Slide(11.f, 5.f));
-	static const FName Flames[2][4] =
-	{
-		{ TEXT("title_fire_l_0"), TEXT("title_fire_l_1"), TEXT("title_fire_l_2"), TEXT("title_fire_l_3") },
-		{ TEXT("title_fire_r_0"), TEXT("title_fire_r_1"), TEXT("title_fire_r_2"), TEXT("title_fire_r_3") }
+		return FVector2f(Size) * 0.5f + FVector2f(X - SceneWidth * 0.5f, Y - SceneHeight * 0.5f) * Scale - FVector2f(Look.X, Look.Y * 0.45f) * (Depth * Scale);
 	};
-	for (int32 Side = 0; Side < 2; ++Side)
+	const auto Draw = [&](int32 Which, float X, float Y, float Width, float Height, float Depth)
 	{
-		const FIntPoint Foot = At(Near, Fires[Side]);
-		const FName Flame = Flames[Side][(FMath::FloorToInt32(Time * 8.f) + Side) & 3];
-		const FIntPoint FlameSize = Painter.GetSpriteSize(Flame);
-		DrawLamp(Painter, TEXT("glow_Void_80"), FIntPoint(Foot.X, Foot.Y - 22 * Near.Step), Near.Step, 0.5f + 0.3f * Flicker(Time * 3.f, Side + 40));
-		Painter.SpriteScaled(Flame, Foot.X - FlameSize.X / 2 * Near.Step, Foot.Y - FlameSize.Y * Near.Step, Near.Step);
-		// Sparks from the bowl.
-		const FRandomStream Sparks(31 + Side);
-		for (int32 Index = 0; Index < 12; ++Index)
+		if (const FRPGUIPicture* const Layer = GetPicture(Which))
 		{
-			const float Start = Sparks.FRand();
-			const float Drift = Sparks.FRand() * 2.f - 1.f;
-			const float Progress = FMath::Frac(Start + Time * (0.16f + 0.16f * Sparks.FRand()));
-			const int32 X = FMath::RoundToInt32(Drift * (8.f + 26.f * Progress) + 5.f * FMath::Sin(Progress * 11.f + Start * 30.f));
-			const int32 Y = -FMath::RoundToInt32(20.f + 130.f * Progress);
-			Painter.Rect(Foot.X + X * Near.Step, Foot.Y + Y * Near.Step, Near.Step, Near.Step,
-				FLinearColor(Index % 2 ? FColor(255, 130, 190) : FColor(255, 190, 200)).CopyWithNewOpacity((1.f - Progress) * 0.95f));
+			const FVector2f Corner = At(X, Y, Depth);
+			Painter.Sheet(*Layer, Corner.X, Corner.Y, Width * Scale, Height * Scale);
 		}
+	};
+	const auto Glow = [&](float X, float Y, float Depth, float Radius, const FColor& Color, float Strength)
+	{
+		const FVector2f Point = At(X, Y, Depth);
+		Painter.Light(Point.X, Point.Y, Radius * Scale, FLinearColor(Color), Strength);
+	};
+	/** Mist that drifts past between two layers. */
+	const auto Mist = [&](float Y, float Depth, float Speed, const FColor& Color, float Strength, int32 Seed)
+	{
+		const FRandomStream Random(Seed);
+		constexpr float Path = SceneWidth + 400.f;
+		for (int32 Index = 0; Index < 8; ++Index)
+		{
+			const float X = FMath::Frac(Random.FRand() * 0.06f + Index / 8.f + Time * Speed / Path) * Path - 200.f;
+			Glow(X, Y + Random.FRandRange(-16.f, 16.f) + 5.f * FMath::Sin(Time * 0.21f + Index), Depth, Random.FRandRange(90.f, 150.f), Color, Strength * Random.FRandRange(0.6f, 1.f));
+		}
+	};
+
+	Draw(0, 0.f, 0.f, SceneWidth, SceneHeight, 2.f);
+	Glow(640.f, 176.f, 2.f, 330.f, FColor(255, 60, 30), 0.07f + 0.05f * FMath::Sin(Time * 0.5f));
+	// She breathes, and her halo with her.
+	const float Breath = FMath::Sin(Time * 0.62f);
+	Draw(1, 320.f - 1.6f * Breath, 14.f - 2.5f * Breath, 640.f + 3.2f * Breath, 500.f + 2.5f * Breath, 4.f);
+	Glow(634.f, 168.f, 4.f, 120.f, FColor(255, 90, 40), 0.10f + 0.07f * Breath);
+	Glow(640.f, 430.f, 5.f, 330.f, FColor(92, 18, 14), 0.8f);
+	Mist(404.f, 5.f, 5.f, FColor(120, 28, 24), 0.22f, 11);
+	Draw(2, 0.f, 262.f, SceneWidth, 260.f, 6.5f);
+	for (int32 Index = 0; Index < 5; ++Index)
+	{
+		// Somebody is at home.
+		const float X = 498.f + Index * 74.f;
+		Glow(X, 384.f - 22.f * (Index % 2), 6.5f, 30.f, FColor(255, 150, 60), 0.10f + 0.16f * Flicker(Time * 1.7f, Index));
 	}
-	DrawFog(Painter, TEXT("fog_b"), At(Near, FIntPoint(0, 500)).Y, 11.f, 0.55f, Near.Step);
+	Mist(478.f, 8.f, -8.f, FColor(74, 18, 24), 0.34f, 23);
+	Draw(3, 0.f, 110.f, SceneWidth, 440.f, 11.f);
+	Glow(467.f, 373.f, 11.f, 46.f, FColor(214, 110, 255), 0.36f + 0.12f * FMath::Sin(Time * 1.9f));
+	Glow(553.f, 441.f, 11.f, 34.f, FColor(255, 160, 70), 0.18f + 0.26f * Flicker(Time * 2.3f, 30));
+	Mist(536.f, 13.f, 13.f, FColor(20, 8, 14), 0.5f, 37);
+	// Calm behind the name and the buttons
+	Painter.Light(150.f, Size.Y * 0.46f, 480.f, FLinearColor(FColor(4, 3, 8)), 0.85f);
+	DrawEmbers(Painter, 30);
 }
 
 int32 SRPGTitleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -524,19 +466,22 @@ int32 SRPGTitleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Allotted
 		return Painter.GetLayer();
 	}
 
-	const int32 Middle = GetTitleCenter(Size, GameName);
+	const int32 Middle = GetTitleCenter(Size);
 	const int32 Top = GetTitleTop(Size);
 	Painter.SetOpacity((Age - 0.7f) * 1.1f);
-	const FIntPoint Logo = Painter.GetSpriteSize(TEXT("logo"));
-	if (Logo.X > 0)
+	if (Painter.HasCarved())
 	{
-		Painter.Sprite(TEXT("logo"), Middle - Logo.X / 2, Top);
+		const float Scale = FMath::Min(LogoScale, 2.f * (Middle - 8) / FRPGAltarArt::Get().GetSize(TEXT("logo")).X);
+		Painter.CarvedCentered(TEXT("logo"), static_cast<float>(Middle), Top + 60.f, Scale);
 	}
 	else
 	{
 		DrawHeading(Painter, GameName, Middle, Top + 20);
 	}
-	Painter.Text(Tagline, Middle, Top + TaglineOffset, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
+	if (!Tagline.IsEmpty())
+	{
+		Painter.Text(Tagline, Middle, Top + TaglineOffset, ERPGPixelFont::Text, RPGArtColor::Title, ERPGTextAlign::Center);
+	}
 
 	Painter.SetOpacity((Age - 1.4f) * 2.f);
 	DrawButtons(Painter);

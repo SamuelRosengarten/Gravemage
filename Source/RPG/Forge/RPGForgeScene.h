@@ -31,6 +31,8 @@ public:
 	void Show(const FRPGItemRow& Weapon, const FRPGItemRow* Second);
 	/** The hammer falls on one of the places, or on the middle with INDEX_NONE. */
 	void Strike(int32 Place, bool bHard);
+	/** How hot what lies there is, 0 to 1. */
+	void SetHeat(float Share);
 	/** Turns the weapon, in degrees. */
 	void Turn(const FVector2f& Degrees);
 	/** The place of the weapon that the mouse is at, or INDEX_NONE. */
@@ -64,6 +66,7 @@ private:
 	float Clock = 0.f;
 	float SinceStrike = 100.f;
 	float Force = 0.f;
+	float Heat = 0.f;
 	FVector2f Turned = FVector2f::ZeroVector;
 	FVector2f WantedTurn = FVector2f::ZeroVector;
 	int32 Hot = INDEX_NONE;

@@ -6,6 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGClasses.h"
+#include "Core/RPGDataSubsystem.h"
 #include "Core/RPGHealthComponent.h"
 #include "Crafting/RPGWeaponModel.h"
 #include "Engine/StaticMesh.h"
@@ -172,7 +173,11 @@ void ARPGPickup::BuildModel(const FRPGItemRow& Row)
 {
 	if (Row.Type == ERPGItemType::Staff && Row.Wand.Family != ERPGWeaponFamily::Wand)
 	{
-		RPGWeaponModel::AddPile(*this, *Body, Row);
+		const URPGDataSubsystem* Data = URPGDataSubsystem::Get(this);
+		const FRPGItemRow* Look = Data ? Data->FindItem(Row.GetLookId()) : nullptr;
+		const bool bBorrows = Look && !Look->StandIn.IsNone() && !FPackageName::DoesPackageExist(TEXT("/Game/Weapons/SM_Weapon_") + Look->Id.ToString());
+		const FRPGItemRow* StandIn = bBorrows ? Data->FindItem(Look->StandIn) : nullptr;
+		RPGWeaponModel::AddPile(*this, *Body, StandIn ? *StandIn : Row);
 		RestHeight = 34.f;
 		return;
 	}

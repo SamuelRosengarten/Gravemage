@@ -1,5 +1,6 @@
 #include "Magic/RPGMeleeFX.h"
 
+#include "Core/RPGTerrain.h"
 #include "Crafting/RPGWandFX.h"
 #include "Engine/World.h"
 #include "FX/RPGFXEffects.h"
@@ -59,7 +60,7 @@ namespace RPGMeleeFXParts
 		Halo.Lifetime = 0.3f;
 		Field.Spawn(Halo);
 
-		const FVector Foot(Point.X, Point.Y, 0.0);
+		const FVector Foot = RPGTerrain::Drop(&Field, FVector(Point.X, Point.Y, 0.0));
 		// Twelve short spears fall in from the rim of the window, and it goes out.
 		for (int32 Index = 0; Index < 12; ++Index)
 		{
@@ -277,7 +278,7 @@ void RPGMeleeFX::Impact(UWorld* World, const FVector& Ground, float Radius, cons
 {
 	using namespace RPGMeleeFXParts;
 
-	const FVector Foot(Ground.X, Ground.Y, 0.0);
+	const FVector Foot = RPGTerrain::Drop(World, FVector(Ground.X, Ground.Y, 0.0));
 	if (ARPGFXField* Field = FindField(World))
 	{
 		RPGFX::Smoke(*Field, Foot + FVector(0.f, 0.f, 22.f), Radius * 0.8f, 7, ERPGFXRamp::Smoke, 0.6f);

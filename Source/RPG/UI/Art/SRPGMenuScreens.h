@@ -75,6 +75,9 @@ protected:
 	/** A strip of fog that drifts sideways. Speed is in art pixels per second. */
 	void DrawFog(FRPGArtPainter& Painter, FName Sprite, int32 Y, float Speed, float Alpha, int32 Scale = 1) const;
 
+	int32 GetSelected() const { return Selected; }
+	/** Held down with the mouse. */
+	bool IsHeld(int32 Index) const { return Pressed == Index && Selected == Index; }
 	void PlayCue(FName Cue) const;
 	void Select(int32 Index);
 	int32 FindButton(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) const;

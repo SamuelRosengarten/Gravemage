@@ -5,6 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGHealthComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Enemies/RPGEnemyHazard.h"
 #include "Enemies/RPGEnemyProjectile.h"
@@ -73,7 +74,9 @@ enum class ERPGBossPattern : uint8
 	/** Count bodies are pulled down, each onto a circle of Size after Delay seconds. They fight, and feed her as long as their threads hold. Once per fight. */
 	Puppets,
 	/** Blood covers the arena for Count seconds after a warning of Delay seconds. Lanes stay dry, Size to either side of their middle, and wander. */
-	Flood
+	Flood,
+	/** Count patches of thorns or silk, each on a circle of Size after Delay seconds. They stay until the fight is over. */
+	Beds
 };
 
 /** One attack. What Count, Repeat and Size mean depends on the pattern. */
@@ -96,6 +99,10 @@ struct FRPGBossMove
 	/** Multiplies the row's Damage. */
 	float Damage = 1.f;
 	float Cooldown = 4.f;
+	/** Seconds in which it stands open afterwards. 0: hardly any. */
+	float Open = 0.f;
+	/** Each of its phases begins with it. */
+	bool bFirst = false;
 };
 
 struct FRPGBossProfile
@@ -115,6 +122,10 @@ struct FRPGBossProfile
 	FName EggId;
 	/** Bone of its model with everything that it only wears in the third phase. */
 	FName LateBone;
+	/** What is read when the second and the third phase begin. */
+	FText Scenes[2];
+	/** Its beds are webs instead of thorns. */
+	bool bSilk = false;
 	/** Bones sac_1 to sac_<Sacs> of its model. The first half bursts in the second phase, the rest in the third. */
 	int32 Sacs = 0;
 };
@@ -131,10 +142,24 @@ namespace RPGBossTuning
 	constexpr float ChargeLength = 1400.f;
 	constexpr float CorpseSeconds = 5.f;
 	/** Health at which the second and the third phase begin. */
-	constexpr float SecondPhase = 0.66f;
-	constexpr float ThirdPhase = 0.33f;
-	/** Share of its health that it gets back when the player dies or runs, but never more than it had when its phase began. */
-	constexpr float BossRecovery = 0.05f;
+	constexpr float SecondPhase = 0.65f;
+	constexpr float ThirdPhase = 0.3f;
+	/** Share of its health that it gets back when the player dies or runs. Every try begins at the beginning. */
+	constexpr float BossRecovery = 1.f;
+	/** Between two phases. Nobody is hurt meanwhile. */
+	constexpr float SceneSeconds = 1.9f;
+	constexpr float SceneReach = 420.f;
+	constexpr float SceneShove = 900.f;
+	constexpr float PostureRecovery = 14.f;
+	/** Turns slowly enough for somebody to get behind it. */
+	constexpr float ToldTurn = 170.f;
+	constexpr float GlintBefore = 0.34f;
+	/** Told blows are begun from here: gap to the player. */
+	constexpr float ToldGap = 150.f;
+	/** Special moves are drawn as often as a blow with this weight. */
+	constexpr float MoveWeight = 0.9f;
+	constexpr float BedRing = 0.6f;
+	constexpr float BedSeconds = 900.f;
 	/** How long the player may stay out of the arena before the fight is over. */
 	constexpr float LeaveSeconds = 8.f;
 	/** Half the angle that a sweep of the arm covers, measured to its outermost circles. */
@@ -199,8 +224,16 @@ namespace RPGBossTuning
 	constexpr float OpenArenaRadius = 1000.f;
 	const FLinearColor RageFlash(2.2f, 0.5f, 0.4f);
 
-	/** Played at 66% and 33% health: pushes the player away and marks the change. */
-	const FRPGBossMove PhaseRoar{ .Pattern = ERPGBossPattern::Slam, .Windup = 1.2f, .Count = 1, .Size = 430.f, .Speed = 650.f, .Damage = 0.8f };
+	/** In the order of ERPGBossPattern, for logs and for rpg.Attack. */
+	const TCHAR* const PatternNames[] = { TEXT("Slam"), TEXT("Radial"), TEXT("Volley"), TEXT("Charge"), TEXT("Summon"), TEXT("Hazards"), TEXT("Eruptions"), TEXT("RootLines"),
+		TEXT("Sweep"), TEXT("Bombs"), TEXT("Thorns"), TEXT("Webs"), TEXT("Leap"), TEXT("Eggs"), TEXT("Scream"), TEXT("Cleave"), TEXT("Hooks"), TEXT("Whirl"), TEXT("Gallows"),
+		TEXT("Needles"), TEXT("Star"), TEXT("Puppets"), TEXT("Flood"), TEXT("Beds") };
+	static_assert(UE_ARRAY_COUNT(PatternNames) == static_cast<int32>(ERPGBossPattern::Beds) + 1);
+
+	const TCHAR* GetName(ERPGBossPattern Pattern)
+	{
+		return PatternNames[static_cast<int32>(Pattern)];
+	}
 
 	TArray<FRPGBossProfile> BuildProfiles()
 	{
@@ -287,17 +320,17 @@ namespace RPGBossTuning
 		Malgrave.Pause[0] = 1.4f;
 		Malgrave.Pause[1] = 1.1f;
 		Malgrave.Pause[2] = 0.8f;
+		Malgrave.Scenes[0] = NSLOCTEXT("RPGEnemies", "MalgraveSecond", "Malgrave lowers his sword. The stones under it begin to bleed.");
+		Malgrave.Scenes[1] = NSLOCTEXT("RPGEnemies", "MalgraveThird", "Malgrave takes off what is left of his mercy. There is less and less room.");
 		Malgrave.Moves = {
-			{ .Pattern = Charge, .Phases = P1, .Windup = 0.95f, .Repeat = 1, .Interval = 0.9f, .Speed = 1400.f, .Damage = 1.4f, .Cooldown = 4.f },
-			{ .Pattern = Charge, .Phases = P2, .Windup = 0.9f, .Repeat = 2, .Interval = 0.85f, .Speed = 1500.f, .Damage = 1.4f, .Cooldown = 5.f },
-			{ .Pattern = Charge, .Phases = P3, .Windup = 0.85f, .Repeat = 3, .Interval = 0.8f, .Speed = 1600.f, .Damage = 1.4f, .Cooldown = 6.f },
-			{ .Pattern = Slam, .Phases = P1 | P2, .Windup = 1.05f, .Count = 1, .Size = 340.f, .Speed = 700.f, .Damage = 1.6f, .Cooldown = 5.f },
-			{ .Pattern = Slam, .Phases = P3, .Windup = 1.f, .Count = 2, .Interval = 1.1f, .Size = 350.f, .Speed = 750.f, .Damage = 1.6f, .Cooldown = 6.f },
-			{ .Pattern = Volley, .Phases = P1 | P2, .Windup = 0.7f, .Count = 3, .Repeat = 3, .Interval = 0.4f, .Size = 26.f, .Speed = 1150.f, .Damage = 0.7f, .Cooldown = 5.f },
-			{ .Pattern = Eruptions, .Phases = P2, .Windup = 0.7f, .Count = 5, .Interval = 0.5f, .Size = 115.f, .Delay = 0.85f, .Damage = 1.f, .Cooldown = 8.f },
-			{ .Pattern = RootLines, .Phases = P2 | P3, .Windup = 0.85f, .Count = 4, .Repeat = 6, .Interval = 0.1f, .Size = 100.f, .Delay = 0.8f, .Damage = 1.1f, .Cooldown = 9.f },
-			{ .Pattern = Radial, .Phases = P3, .Windup = 0.85f, .Count = 12, .Repeat = 2, .Interval = 0.7f, .Size = 15.f, .Speed = 620.f, .Damage = 0.7f, .Cooldown = 8.f },
-			{ .Pattern = Summon, .Phases = P2 | P3, .Windup = 1.1f, .Count = 2, .Cooldown = 24.f },
+			{ .Pattern = Charge, .Phases = P1, .Windup = 0.95f, .Repeat = 1, .Interval = 0.9f, .Speed = 1400.f, .Damage = 1.2f, .Cooldown = 5.f, .Open = 1.2f },
+			{ .Pattern = Charge, .Phases = P2, .Windup = 0.9f, .Repeat = 2, .Interval = 0.85f, .Speed = 1500.f, .Damage = 1.2f, .Cooldown = 7.f, .Open = 1.4f },
+			{ .Pattern = Charge, .Phases = P3, .Windup = 0.85f, .Repeat = 3, .Interval = 0.8f, .Speed = 1600.f, .Damage = 1.1f, .Cooldown = 9.f, .Open = 1.8f },
+			{ .Pattern = Slam, .Phases = P1 | P2, .Windup = 1.05f, .Count = 1, .Size = 340.f, .Speed = 700.f, .Damage = 1.5f, .Cooldown = 7.f, .Open = 1.5f },
+			{ .Pattern = Slam, .Phases = P3, .Windup = 1.f, .Count = 2, .Interval = 1.1f, .Size = 350.f, .Speed = 750.f, .Damage = 1.5f, .Cooldown = 8.f, .Open = 1.7f },
+			{ .Pattern = RootLines, .Phases = P2 | P3, .Windup = 0.85f, .Count = 4, .Repeat = 6, .Interval = 0.1f, .Size = 100.f, .Delay = 0.8f, .Damage = 1.f, .Cooldown = 9.f, .Open = 0.8f },
+			{ .Pattern = Beds, .Phases = P2, .Windup = 1.f, .Count = 5, .Size = 115.f, .Delay = 1.2f, .Damage = 0.6f, .Open = 0.5f, .bFirst = true },
+			{ .Pattern = Thorns, .Phases = P3, .Windup = 1.1f, .Size = 640.f, .Delay = 7.f, .Damage = 0.5f, .Cooldown = 1.f, .bFirst = true },
 		};
 
 		// The Blackwood: a dead oak for a mage of level 3. One new thing per phase: watch the arm and the lines in the ground,
@@ -310,15 +343,16 @@ namespace RPGBossTuning
 		Grandfather.Pause[0] = 1.6f;
 		Grandfather.Pause[1] = 1.3f;
 		Grandfather.Pause[2] = 1.05f;
+		Grandfather.Scenes[0] = NSLOCTEXT("RPGEnemies", "GrandfatherSecond", "The Grandfather pulls up his roots. Some of them stay where they are.");
+		Grandfather.Scenes[1] = NSLOCTEXT("RPGEnemies", "GrandfatherThird", "The bark splits. Everything that ever hanged on him wants to come down.");
 		Grandfather.Moves = {
-			{ .Pattern = Sweep, .Phases = P1, .Windup = 1.2f, .Count = 5, .Repeat = 1, .Interval = 0.06f, .Size = 165.f, .Damage = 1.5f, .Cooldown = 3.f },
-			{ .Pattern = Sweep, .Phases = P2 | P3, .Windup = 1.1f, .Count = 5, .Repeat = 2, .Interval = 0.06f, .Size = 165.f, .Delay = 0.95f, .Damage = 1.5f, .Cooldown = 4.f },
-			{ .Pattern = RootLines, .Phases = P1, .Windup = 0.9f, .Count = 3, .Repeat = 6, .Interval = 0.13f, .Size = 95.f, .Delay = 0.95f, .Damage = 1.1f, .Cooldown = 5.f },
-			{ .Pattern = RootLines, .Phases = P2 | P3, .Windup = 0.85f, .Count = 5, .Repeat = 6, .Interval = 0.11f, .Size = 95.f, .Delay = 0.9f, .Damage = 1.1f, .Cooldown = 7.f },
-			{ .Pattern = Eruptions, .Phases = P1 | P2, .Windup = 0.8f, .Count = 3, .Interval = 0.65f, .Size = 110.f, .Delay = 0.95f, .Damage = 1.f, .Cooldown = 7.f },
-			{ .Pattern = Bombs, .Phases = P2, .Windup = 0.9f, .Count = 4, .Interval = 0.5f, .Size = 150.f, .Delay = 1.35f, .Damage = 1.2f, .Cooldown = 6.f },
-			{ .Pattern = Bombs, .Phases = P3, .Windup = 0.85f, .Count = 6, .Interval = 0.42f, .Size = 150.f, .Delay = 1.25f, .Damage = 1.2f, .Cooldown = 7.f },
-			{ .Pattern = Thorns, .Phases = P3, .Windup = 1.2f, .Size = 620.f, .Delay = 7.f, .Damage = 0.6f, .Cooldown = 1.f },
+			{ .Pattern = RootLines, .Phases = P1, .Windup = 0.9f, .Count = 3, .Repeat = 6, .Interval = 0.13f, .Size = 95.f, .Delay = 0.95f, .Damage = 1.f, .Cooldown = 7.f, .Open = 1.f },
+			{ .Pattern = RootLines, .Phases = P2 | P3, .Windup = 0.85f, .Count = 5, .Repeat = 6, .Interval = 0.11f, .Size = 95.f, .Delay = 0.9f, .Damage = 1.f, .Cooldown = 9.f, .Open = 1.f },
+			{ .Pattern = Eruptions, .Phases = P1 | P2, .Windup = 0.8f, .Count = 3, .Interval = 0.65f, .Size = 110.f, .Delay = 0.95f, .Damage = 0.9f, .Cooldown = 9.f, .Open = 0.8f },
+			{ .Pattern = Bombs, .Phases = P2, .Windup = 0.9f, .Count = 4, .Interval = 0.5f, .Size = 150.f, .Delay = 1.35f, .Damage = 1.2f, .Cooldown = 8.f, .Open = 1.f },
+			{ .Pattern = Bombs, .Phases = P3, .Windup = 0.85f, .Count = 6, .Interval = 0.42f, .Size = 150.f, .Delay = 1.25f, .Damage = 1.2f, .Cooldown = 9.f, .Open = 1.2f },
+			{ .Pattern = Beds, .Phases = P2, .Windup = 1.f, .Count = 5, .Size = 120.f, .Delay = 1.3f, .Damage = 0.6f, .Open = 0.5f, .bFirst = true },
+			{ .Pattern = Thorns, .Phases = P3, .Windup = 1.2f, .Size = 620.f, .Delay = 7.f, .Damage = 0.6f, .Cooldown = 1.f, .bFirst = true },
 		};
 
 		// The Red Ford: what the drowned women became, for a player of level 5. One new thing per phase: silk on the ground and the
@@ -332,17 +366,19 @@ namespace RPGBossTuning
 		Broodmother.Pause[0] = 1.5f;
 		Broodmother.Pause[1] = 1.25f;
 		Broodmother.Pause[2] = 1.f;
+		Broodmother.Scenes[0] = NSLOCTEXT("RPGEnemies", "BroodmotherSecond", "She tears open her own back. The ford is hers now, silk and all.");
+		Broodmother.Scenes[1] = NSLOCTEXT("RPGEnemies", "BroodmotherThird", "Something in all of her eggs has heard her.");
+		Broodmother.bSilk = true;
 		Broodmother.Moves = {
-			{ .Pattern = Sweep, .Phases = P1, .Windup = 1.1f, .Count = 3, .Repeat = 1, .Interval = 0.05f, .Size = 150.f, .Damage = 1.4f, .Cooldown = 3.f },
-			{ .Pattern = Sweep, .Phases = P2 | P3, .Windup = 1.f, .Count = 3, .Repeat = 2, .Interval = 0.05f, .Size = 150.f, .Delay = 0.9f, .Damage = 1.4f, .Cooldown = 4.f },
-			{ .Pattern = Webs, .Phases = P1, .Windup = 0.8f, .Count = 3, .Interval = 0.4f, .Size = 170.f, .Delay = 1.1f, .Damage = 0.f, .Cooldown = 7.f },
-			{ .Pattern = Webs, .Phases = P2 | P3, .Windup = 0.75f, .Count = 4, .Interval = 0.35f, .Size = 175.f, .Delay = 1.05f, .Damage = 0.f, .Cooldown = 9.f },
-			{ .Pattern = Leap, .Phases = P1, .Windup = 1.1f, .Repeat = 1, .Interval = 0.7f, .Size = 260.f, .Speed = 620.f, .Delay = 0.9f, .Damage = 1.6f, .Cooldown = 5.f },
-			{ .Pattern = Leap, .Phases = P2, .Windup = 1.f, .Repeat = 2, .Interval = 0.7f, .Size = 260.f, .Speed = 620.f, .Delay = 1.f, .Damage = 1.6f, .Cooldown = 7.f },
-			{ .Pattern = Leap, .Phases = P3, .Windup = 1.f, .Repeat = 2, .Interval = 0.65f, .Size = 260.f, .Speed = 660.f, .Delay = 0.95f, .Damage = 1.6f, .Cooldown = 7.f },
-			{ .Pattern = Eggs, .Phases = P2, .Windup = 1.1f, .Count = 3, .Repeat = 2, .Interval = 0.6f, .Size = 330.f, .Delay = 7.f, .Cooldown = 15.f },
-			{ .Pattern = Eggs, .Phases = P3, .Windup = 1.f, .Count = 3, .Repeat = 2, .Interval = 0.6f, .Size = 330.f, .Delay = 6.f, .Cooldown = 17.f },
-			{ .Pattern = Scream, .Phases = P3, .Windup = 1.15f, .Count = 13, .Repeat = 4, .Interval = 0.7f, .Size = 150.f, .Speed = 560.f, .Damage = 0.8f, .Cooldown = 7.f },
+			{ .Pattern = Webs, .Phases = P1, .Windup = 0.8f, .Count = 3, .Interval = 0.4f, .Size = 170.f, .Delay = 1.1f, .Damage = 0.f, .Cooldown = 9.f, .Open = 0.7f },
+			{ .Pattern = Webs, .Phases = P2 | P3, .Windup = 0.75f, .Count = 4, .Interval = 0.35f, .Size = 175.f, .Delay = 1.05f, .Damage = 0.f, .Cooldown = 12.f, .Open = 0.7f },
+			{ .Pattern = Leap, .Phases = P1, .Windup = 1.1f, .Repeat = 1, .Interval = 0.7f, .Size = 260.f, .Speed = 620.f, .Delay = 0.9f, .Damage = 1.5f, .Cooldown = 7.f, .Open = 1.5f },
+			{ .Pattern = Leap, .Phases = P2, .Windup = 1.f, .Repeat = 2, .Interval = 0.7f, .Size = 260.f, .Speed = 620.f, .Delay = 1.f, .Damage = 1.5f, .Cooldown = 9.f, .Open = 1.7f },
+			{ .Pattern = Leap, .Phases = P3, .Windup = 1.f, .Repeat = 2, .Interval = 0.65f, .Size = 260.f, .Speed = 660.f, .Delay = 0.95f, .Damage = 1.5f, .Cooldown = 9.f, .Open = 1.9f },
+			{ .Pattern = Beds, .Phases = P2, .Windup = 1.f, .Count = 5, .Size = 165.f, .Delay = 1.2f, .Damage = 0.f, .Open = 0.5f, .bFirst = true },
+			{ .Pattern = Eggs, .Phases = P2, .Windup = 1.1f, .Count = 3, .Repeat = 1, .Interval = 0.6f, .Size = 330.f, .Delay = 7.f, .Cooldown = 20.f, .Open = 0.6f },
+			{ .Pattern = Eggs, .Phases = P3, .Windup = 1.f, .Count = 4, .Repeat = 1, .Interval = 0.6f, .Size = 330.f, .Delay = 6.f, .Cooldown = 24.f, .Open = 0.6f, .bFirst = true },
+			{ .Pattern = Scream, .Phases = P3, .Windup = 1.15f, .Count = 13, .Repeat = 4, .Interval = 0.7f, .Size = 150.f, .Speed = 560.f, .Damage = 0.8f, .Cooldown = 10.f, .Open = 1.3f },
 		};
 
 		// The Gallows Gate: the executioner of both armies, for a player of level 7. One new thing per phase: step out of the line of the
@@ -356,17 +392,16 @@ namespace RPGBossTuning
 		Gatekeeper.Pause[0] = 1.5f;
 		Gatekeeper.Pause[1] = 1.25f;
 		Gatekeeper.Pause[2] = 1.f;
+		Gatekeeper.Scenes[0] = NSLOCTEXT("RPGEnemies", "GatekeeperSecond", "The Gatekeeper pulls the chains. The gallows splinter where they stand.");
+		Gatekeeper.Scenes[1] = NSLOCTEXT("RPGEnemies", "GatekeeperThird", "Every gallows on the hill bows to him.");
 		Gatekeeper.Moves = {
-			{ .Pattern = Cleave, .Phases = P1, .Windup = 1.15f, .Count = 1, .Repeat = 1, .Interval = 0.3f, .Size = 105.f, .Damage = 1.6f, .Cooldown = 2.5f },
-			{ .Pattern = Cleave, .Phases = P2, .Windup = 1.1f, .Count = 1, .Repeat = 2, .Interval = 0.3f, .Size = 105.f, .Delay = 0.95f, .Damage = 1.6f, .Cooldown = 4.f },
-			{ .Pattern = Cleave, .Phases = P3, .Windup = 1.1f, .Count = 3, .Repeat = 2, .Interval = 0.3f, .Size = 95.f, .Delay = 1.05f, .Damage = 1.6f, .Cooldown = 5.f },
-			{ .Pattern = Hooks, .Phases = P1, .Windup = 1.f, .Count = 1, .Interval = 0.3f, .Size = 52.f, .Damage = 0.7f, .Cooldown = 6.f },
-			{ .Pattern = Hooks, .Phases = P2 | P3, .Windup = 0.95f, .Count = 3, .Interval = 0.3f, .Size = 50.f, .Damage = 0.7f, .Cooldown = 8.f },
-			{ .Pattern = Whirl, .Phases = P1, .Windup = 0.9f, .Count = 12, .Repeat = 1, .Interval = 1.3f, .Size = 112.f, .Delay = 0.8f, .Damage = 1.2f, .Cooldown = 9.f },
-			{ .Pattern = Whirl, .Phases = P2 | P3, .Windup = 0.85f, .Count = 12, .Repeat = 3, .Interval = 1.25f, .Size = 112.f, .Delay = 0.75f, .Damage = 1.2f, .Cooldown = 10.f },
-			{ .Pattern = Gallows, .Phases = P2, .Windup = 0.9f, .Count = 4, .Repeat = 1, .Interval = 0.65f, .Size = 100.f, .Delay = 1.25f, .Damage = 1.3f, .Cooldown = 7.f },
-			{ .Pattern = Gallows, .Phases = P3, .Windup = 0.9f, .Count = 2, .Repeat = 5, .Interval = 1.6f, .Size = 100.f, .Delay = 1.35f, .Damage = 1.3f, .Cooldown = 8.f },
-			{ .Pattern = Summon, .Phases = P3, .Windup = 1.1f, .Count = 1, .Cooldown = 22.f },
+			{ .Pattern = Hooks, .Phases = P1, .Windup = 1.f, .Count = 1, .Interval = 0.3f, .Size = 52.f, .Damage = 0.6f, .Cooldown = 8.f, .Open = 1.2f },
+			{ .Pattern = Hooks, .Phases = P2 | P3, .Windup = 0.95f, .Count = 3, .Interval = 0.3f, .Size = 50.f, .Damage = 0.6f, .Cooldown = 10.f, .Open = 1.4f },
+			{ .Pattern = Whirl, .Phases = P1, .Windup = 0.9f, .Count = 12, .Repeat = 1, .Interval = 1.3f, .Size = 112.f, .Delay = 0.8f, .Damage = 1.1f, .Cooldown = 12.f, .Open = 1.3f },
+			{ .Pattern = Whirl, .Phases = P2 | P3, .Windup = 0.85f, .Count = 12, .Repeat = 3, .Interval = 1.25f, .Size = 112.f, .Delay = 0.75f, .Damage = 1.1f, .Cooldown = 14.f, .Open = 1.8f },
+			{ .Pattern = Gallows, .Phases = P2, .Windup = 0.9f, .Count = 4, .Repeat = 1, .Interval = 0.65f, .Size = 100.f, .Delay = 1.25f, .Damage = 1.2f, .Cooldown = 9.f, .Open = 1.f },
+			{ .Pattern = Gallows, .Phases = P3, .Windup = 0.9f, .Count = 2, .Repeat = 5, .Interval = 1.6f, .Size = 100.f, .Delay = 1.35f, .Damage = 1.2f, .Cooldown = 11.f, .Open = 1.2f, .bFirst = true },
+			{ .Pattern = Beds, .Phases = P2, .Windup = 1.f, .Count = 5, .Size = 115.f, .Delay = 1.2f, .Damage = 0.6f, .Open = 0.5f, .bFirst = true },
 		};
 
 		// The Blood Altar: the seamstress, for a player of level 11. One new thing per phase, and each of them is about where to stand: between
@@ -380,19 +415,17 @@ namespace RPGBossTuning
 		Weaver.Pause[0] = 1.35f;
 		Weaver.Pause[1] = 1.15f;
 		Weaver.Pause[2] = 0.95f;
+		Weaver.Scenes[0] = NSLOCTEXT("RPGEnemies", "WeaverSecond", "Seraphine pulls on her threads. Somebody at the other end gets up.");
+		Weaver.Scenes[1] = NSLOCTEXT("RPGEnemies", "WeaverThird", "The gown tears from top to bottom, and it was never red from the dye.");
 		Weaver.Moves = {
-			{ .Pattern = Needles, .Phases = P1, .Windup = 1.f, .Count = 4, .Repeat = 1, .Interval = 0.28f, .Size = 78.f, .Delay = 1.2f, .Damage = 1.2f, .Cooldown = 4.f },
-			{ .Pattern = Needles, .Phases = P2 | P3, .Windup = 0.95f, .Count = 5, .Repeat = 2, .Interval = 0.24f, .Size = 78.f, .Delay = 1.15f, .Damage = 1.2f, .Cooldown = 7.f },
-			{ .Pattern = Volley, .Phases = P1, .Windup = 0.75f, .Count = 3, .Repeat = 2, .Interval = 0.5f, .Size = 30.f, .Speed = 1000.f, .Damage = 0.8f, .Cooldown = 5.f },
-			{ .Pattern = Volley, .Phases = P2 | P3, .Windup = 0.7f, .Count = 3, .Repeat = 3, .Interval = 0.45f, .Size = 30.f, .Speed = 1050.f, .Damage = 0.8f, .Cooldown = 6.f },
-			{ .Pattern = Eruptions, .Phases = P1, .Windup = 0.8f, .Count = 4, .Interval = 0.5f, .Size = 105.f, .Delay = 0.9f, .Damage = 1.f, .Cooldown = 7.f },
-			{ .Pattern = Eruptions, .Phases = P3, .Windup = 0.75f, .Count = 6, .Interval = 0.42f, .Size = 105.f, .Delay = 0.85f, .Damage = 1.f, .Cooldown = 7.f },
-			{ .Pattern = Sweep, .Phases = P1 | P2 | P3, .Windup = 1.1f, .Count = 5, .Repeat = 1, .Interval = 0.05f, .Size = 135.f, .Damage = 1.4f, .Cooldown = 5.f },
-			{ .Pattern = Puppets, .Phases = P2, .Windup = 1.2f, .Count = 4, .Interval = 0.4f, .Size = 125.f, .Delay = 1.5f, .Damage = 1.f, .Cooldown = 1.f },
-			{ .Pattern = Star, .Phases = P2, .Windup = 1.f, .Count = 7, .Repeat = 1, .Interval = 1.9f, .Size = 42.f, .Delay = 1.7f, .Damage = 1.3f, .Cooldown = 11.f },
-			{ .Pattern = Star, .Phases = P3, .Windup = 0.95f, .Count = 7, .Repeat = 2, .Interval = 1.9f, .Size = 42.f, .Delay = 1.6f, .Damage = 1.3f, .Cooldown = 12.f },
-			{ .Pattern = Flood, .Phases = P3, .Windup = 1.1f, .Count = 12, .Interval = 0.5f, .Size = 135.f, .Delay = 1.8f, .Damage = 0.7f, .Cooldown = 24.f },
-			{ .Pattern = Scream, .Phases = P3, .Windup = 1.15f, .Count = 14, .Repeat = 5, .Interval = 0.75f, .Size = 160.f, .Speed = 560.f, .Damage = 0.8f, .Cooldown = 8.f },
+			{ .Pattern = Needles, .Phases = P1, .Windup = 1.f, .Count = 4, .Repeat = 1, .Interval = 0.28f, .Size = 78.f, .Delay = 1.2f, .Damage = 1.1f, .Cooldown = 7.f, .Open = 1.f },
+			{ .Pattern = Needles, .Phases = P2 | P3, .Windup = 0.95f, .Count = 5, .Repeat = 2, .Interval = 0.24f, .Size = 78.f, .Delay = 1.15f, .Damage = 1.1f, .Cooldown = 10.f, .Open = 1.2f },
+			{ .Pattern = Volley, .Phases = P1, .Windup = 0.75f, .Count = 3, .Repeat = 2, .Interval = 0.5f, .Size = 30.f, .Speed = 1000.f, .Damage = 0.8f, .Cooldown = 7.f, .Open = 0.9f },
+			{ .Pattern = Volley, .Phases = P2 | P3, .Windup = 0.7f, .Count = 3, .Repeat = 3, .Interval = 0.5f, .Size = 30.f, .Speed = 1050.f, .Damage = 0.8f, .Cooldown = 8.f, .Open = 1.f },
+			{ .Pattern = Puppets, .Phases = P2, .Windup = 1.2f, .Count = 3, .Interval = 0.4f, .Size = 125.f, .Delay = 1.5f, .Damage = 1.f, .Cooldown = 1.f, .Open = 0.5f, .bFirst = true },
+			{ .Pattern = Star, .Phases = P2, .Windup = 1.f, .Count = 7, .Repeat = 1, .Interval = 1.9f, .Size = 42.f, .Delay = 1.7f, .Damage = 1.2f, .Cooldown = 13.f, .Open = 1.2f },
+			{ .Pattern = Star, .Phases = P3, .Windup = 0.95f, .Count = 7, .Repeat = 2, .Interval = 1.9f, .Size = 42.f, .Delay = 1.6f, .Damage = 1.2f, .Cooldown = 14.f, .Open = 1.5f },
+			{ .Pattern = Flood, .Phases = P3, .Windup = 1.1f, .Count = 12, .Interval = 0.5f, .Size = 135.f, .Delay = 1.8f, .Damage = 0.6f, .Cooldown = 28.f, .Open = 0.5f, .bFirst = true },
 		};
 
 		// Hell: meteors everywhere and charges between them.
@@ -493,6 +526,7 @@ void ARPGBossCharacter::BeginPlay()
 
 	Profile = RPGBossTuning::FindProfile(Row);
 	MoveReadyAt.Init(0.f, Profile->Moves.Num());
+	MoveOpened.Init(false, Profile->Moves.Num());
 	RPGEnemyCombat::ShowBone(Visual, Profile->LateBone, false);
 
 	if (const URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
@@ -530,6 +564,9 @@ void ARPGBossCharacter::OnFightStarted()
 	SpeedScale = 1.f;
 	LastMoveIndex = INDEX_NONE;
 	MoveReadyAt.Init(0.f, Profile->Moves.Num());
+	MoveOpened.Init(false, Profile->Moves.Num());
+	ActReadyAt.Reset();
+	bScene = false;
 	NextAttackTime = Clock + 1.2f;
 	PlayerLeftAt = -1.f;
 	bPuppetsUsed = false;
@@ -563,6 +600,8 @@ void ARPGBossCharacter::OnFightEnded()
 	RPGEnemyCombat::ShowBone(Visual, Profile->LateBone, false);
 	ShowSacs(Profile->Sacs, false);
 	ClearEffects();
+	ClearBeds();
+	ForcedMoves.Reset();
 	for (const TWeakObjectPtr<ARPGEnemyCharacter>& Minion : Minions)
 	{
 		if (Minion.IsValid() && Minion->IsEnemyAlive())
@@ -573,9 +612,10 @@ void ARPGBossCharacter::OnFightEnded()
 	Minions.Reset();
 
 	SetFightActive(false);
-	// Most wounds stay. The waves are over by now, so a player who is too weak could never get stronger between two attempts,
-	// and the last fight would have no way out.
-	Health->Heal(FMath::Min(Row.MaxHealth * RPGBossTuning::BossRecovery, Row.MaxHealth * GetPhaseStart() - Health->GetHealth()));
+	// Every try begins at the beginning. Whoever is too weak finds more blood in the land, and the camps come back.
+	Health->Heal(Row.MaxHealth * RPGBossTuning::BossRecovery);
+	Health->InitPosture(GetPostureForRow(), RPGBossTuning::PostureRecovery);
+	bScene = false;
 	Phase = 1;
 	SpeedScale = 1.f;
 	GetCharacterMovement()->MaxWalkSpeed = Row.MoveSpeed * 1.5f;
@@ -602,6 +642,7 @@ void ARPGBossCharacter::OnKilled()
 	DropPuppets();
 	ShowSacs(Profile->Sacs, true);
 	ClearEffects();
+	ClearBeds();
 	NextMinionDeath = Clock + 0.5f;
 	SetLifeSpan(RPGBossTuning::CorpseSeconds);
 	SetFightActive(false);
@@ -757,6 +798,8 @@ bool ARPGBossCharacter::UpdatePhase()
 	Phase = WantedPhase;
 	SpeedScale = Phase == 3 ? 1.35f : 1.15f;
 	MoveReadyAt.Init(0.f, Profile->Moves.Num());
+	MoveOpened.Init(false, Profile->Moves.Num());
+	ActReadyAt.Reset();
 	CurrentMoveIndex = INDEX_NONE;
 	const bool bMarked = CurrentMove && (RPGBossTuning::HasFixedMarks(CurrentMove->Pattern) || CurrentMove->Pattern == ERPGBossPattern::Leap);
 	// Of a chain the second half, the axe, is marked while the attack is already under way.
@@ -770,24 +813,16 @@ bool ARPGBossCharacter::UpdatePhase()
 	EndWhirl();
 	// Needles that stand already stay without a thread.
 	ThreadPlans.Reset();
-	if (Phase == 3)
-	{
-		if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
-		{
-			Events->OnNotification.Broadcast(FText::Format(NSLOCTEXT("RPGEnemies", "BossEnraged", "{0} is enraged!"), FText::FromString(Row.DisplayName)));
-		}
-	}
 	if (Profile->Sacs > 0)
 	{
 		ShowSacs(Phase == 3 ? Profile->Sacs : Profile->Sacs / 2, true);
 	}
-	BeginMove(RPGBossTuning::PhaseRoar, RPGBossTuning::PhaseRoar.Windup);
+	BeginScene();
 	if (Phase == 3 && !Profile->LateBone.IsNone())
 	{
 		RPGEnemyCombat::ShowBone(Visual, Profile->LateBone, true);
 		// Without this clip she raises her arms, which looks much the same.
-		Visual->PlayAction(TEXT("Cast"), WindupDuration / URPGVisualComponent::BlowFraction);
-		Visual->PlayAction(TEXT("Tear"), WindupDuration / URPGVisualComponent::BlowFraction);
+		Visual->PlayAction(Visual->HasAction(TEXT("Tear")) ? TEXT("Tear") : TEXT("Cast"), RPGBossTuning::SceneSeconds);
 		if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt())
 		{
 			const FVector Chest = GetActorLocation() + FVector(0.f, 0.f, GetHalfHeightFor(Row) * 0.5f);
@@ -798,8 +833,119 @@ bool ARPGBossCharacter::UpdatePhase()
 	return true;
 }
 
+void ARPGBossCharacter::BeginScene()
+{
+	using namespace RPGBossTuning;
+
+	SetState(ERPGEnemyState::Recover);
+	bScene = true;
+	RecoverTime = SceneSeconds;
+	NextAttackTime = Clock + SceneSeconds;
+	GetCharacterMovement()->StopMovementImmediately();
+	// What had worn it down is forgotten, or it would fall to its knees in the middle of it.
+	Health->EndBreak();
+	Health->SetInvulnerable(true);
+	static const FName Rises(TEXT("Wake"));
+	Visual->PlayAction(Visual->HasAction(Rises) ? Rises : FName(TEXT("Cast")), SceneSeconds);
+	URPGEventSubsystem::PlayCueAt(this, TEXT("BossTaunt"), GetActorLocation());
+	if (URPGEnemySpawnSubsystem* Spawner = GetSpawner())
+	{
+		// Its brood stands still and listens.
+		Spawner->ReportHold(SceneSeconds);
+	}
+	if (URPGEventSubsystem* Events = URPGEventSubsystem::Get(this))
+	{
+		const FText& Line = Profile->Scenes[FMath::Clamp(Phase - 2, 0, 1)];
+		Events->OnNotification.Broadcast(Line.IsEmpty() ? FText::Format(NSLOCTEXT("RPGEnemies", "BossEnraged", "{0} is enraged!"), FText::FromString(Row.DisplayName)) : Line);
+	}
+	// Thrown off, and not hurt.
+	ACharacter* Player = Cast<ACharacter>(Target.Pawn);
+	if (Player && GetTargetGap() < SceneReach)
+	{
+		Player->LaunchCharacter(GetTargetDirection() * SceneShove * (1.f - 0.5f * GetTargetGap() / SceneReach) + FVector(0.f, 0.f, 60.f), true, false);
+	}
+	if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt())
+	{
+		const FVector Chest = GetActorLocation() + FVector(0.f, 0.f, GetHalfHeightFor(Row) * 0.4f);
+		RPGFX::Slam(*Field, GetGroundLocation(), SceneReach * 0.8f, Row.Element);
+		RPGFX::Smoke(*Field, Chest, 200.f, 6, ERPGFXRamp::Blood, 0.75f);
+		Field->FlashLight(Chest, FLinearColor(1.f, 0.12f, 0.06f), 140.f, 1900.f, SceneSeconds);
+		Field->Shake(1.4f);
+		Field->OnSlowMotion.Broadcast(0.45f, 0.4f);
+	}
+	RPGEnemyCombat::StrikeWorld(*this, GetGroundLocation(), SceneReach, Row.Element, 4.f);
+	UE_LOG(LogRPG, Log, TEXT("Boss: %s begins phase %d"), *Row.Id.ToString(), Phase);
+}
+
+void ARPGBossCharacter::EndScene()
+{
+	bScene = false;
+	Health->SetInvulnerable(false);
+}
+
+void ARPGBossCharacter::Hush(ARPGEnemyHazard* Hazard) const
+{
+	if (Hazard && IsTold())
+	{
+		Hazard->Hush();
+	}
+}
+
+void ARPGBossCharacter::OnActOver(float RecoverSeconds)
+{
+	const float Pause = ForcedMoves.Num() + ForcedActs.Num() > 0 ? 0.1f : Profile->Pause[Phase - 1];
+	NextAttackTime = Clock + FMath::Max(Pause, RecoverSeconds);
+	RecoverTime = RecoverSeconds;
+	SetState(ERPGEnemyState::Recover);
+}
+
+bool ARPGBossCharacter::ForceAct(FName Name)
+{
+	const bool bBlow = Super::ForceAct(Name);
+	const int32 Before = ForcedMoves.Num();
+	TSet<ERPGBossPattern> Known;
+	for (int32 Index = 0; Index < Profile->Moves.Num(); ++Index)
+	{
+		const ERPGBossPattern Pattern = Profile->Moves[Index].Pattern;
+		if (!Known.Contains(Pattern) && (Name.IsNone() || Name == FName(RPGBossTuning::GetName(Pattern))))
+		{
+			Known.Add(Pattern);
+			ForcedMoves.Add(Index);
+		}
+	}
+	if (!bBlow && ForcedMoves.Num() > Before)
+	{
+		ForcedSince = Clock;
+		if (State == ERPGEnemyState::Idle)
+		{
+			Alert();
+		}
+	}
+	return bBlow || ForcedMoves.Num() > Before;
+}
+
+bool ARPGBossCharacter::TickForcedMoves()
+{
+	if (TickForced(GetTargetGap()))
+	{
+		return true;
+	}
+	if (ForcedMoves.IsEmpty() || Clock < NextAttackTime)
+	{
+		return false;
+	}
+	const int32 Index = ForcedMoves[0];
+	ForcedMoves.RemoveAt(0);
+	StartMove(Index);
+	return true;
+}
+
 void ARPGBossCharacter::TickFight(float DeltaSeconds)
 {
+	if (bScene && (State != ERPGEnemyState::Recover || StateTime >= RecoverTime))
+	{
+		EndScene();
+	}
 	WatchPlayerLeaving();
 	TickEggs();
 	TickThreads();
@@ -810,7 +956,7 @@ void ARPGBossCharacter::TickFight(float DeltaSeconds)
 		return;
 	}
 
-	if (Phase == 3 && State != ERPGEnemyState::Windup && Clock >= NextRagePulse)
+	if (Phase == 3 && !IsTold() && State != ERPGEnemyState::Windup && Clock >= NextRagePulse)
 	{
 		NextRagePulse = Clock + 0.7f;
 		Visual->Flash(RPGBossTuning::RageFlash, 0.15f);
@@ -822,9 +968,19 @@ void ARPGBossCharacter::TickFight(float DeltaSeconds)
 		TickApproach(DeltaSeconds);
 		break;
 	case ERPGEnemyState::Windup:
+		if (Act)
+		{
+			TickActWindup(DeltaSeconds);
+			break;
+		}
 		TickMoveWindup(DeltaSeconds);
 		break;
 	case ERPGEnemyState::Attack:
+		if (Act)
+		{
+			TickActStrike(DeltaSeconds);
+			break;
+		}
 		if (CurrentMove->Pattern == ERPGBossPattern::Charge)
 		{
 			TickBossCharge(DeltaSeconds);
@@ -863,29 +1019,73 @@ void ARPGBossCharacter::TickApproach(float DeltaSeconds)
 	{
 		return;
 	}
-	if (Clock >= NextAttackTime)
+	if (TickForcedMoves() || StartSomething(Clock < NextAttackTime))
 	{
-		const int32 Index = PickMove();
-		if (Index != INDEX_NONE)
-		{
-			CurrentMoveIndex = Index;
-			LastMoveIndex = Index;
-			const FRPGBossMove& Move = Profile->Moves[Index];
-			BeginMove(Move, Move.Windup);
-			return;
-		}
+		return;
 	}
 
 	const FVector ToTarget = GetTargetDirection();
 	const float Gap = GetTargetGap();
-	TurnTowards(ToTarget, DeltaSeconds, 300.f);
-	if (Gap > Row.AttackRange * 0.7f)
+	TurnTowards(ToTarget, DeltaSeconds, IsTold() ? RPGBossTuning::ToldTurn : 300.f);
+	if (Gap > (IsTold() ? RPGBossTuning::ToldGap : Row.AttackRange * 0.7f))
 	{
 		Approach(1.f);
 	}
 }
 
 // --- Moves -----------------------------------------------------------------------------------------------------------
+
+void ARPGBossCharacter::StartMove(int32 Index)
+{
+	CurrentMoveIndex = Index;
+	LastMoveIndex = Index;
+	MoveOpened[Index] = true;
+	const FRPGBossMove& Move = Profile->Moves[Index];
+	BeginMove(Move, Move.Windup);
+}
+
+bool ARPGBossCharacter::StartSomething(bool bOnlyAnswers)
+{
+	const float Gap = GetTargetGap();
+	TArray<const FRPGEnemyAttackRow*> Blows;
+	ListActs(Gap, bOnlyAnswers, Blows);
+	if (Flood.IsValid())
+	{
+		// On a dry lane there is only room to step aside along it.
+		Blows.RemoveAll([](const FRPGEnemyAttackRow* Blow) { return Blow->Shape == ERPGEnemyStrike::Lane || !Blow->Follow.IsNone(); });
+	}
+	const bool bAnswers = Blows.Num() > 0 && Blows[0]->When != ERPGEnemyMoment::Any;
+	if (bAnswers)
+	{
+		BeginAct(*PickAct(Blows));
+		return true;
+	}
+	if (bOnlyAnswers)
+	{
+		return false;
+	}
+	const int32 Index = PickMove();
+	if (Index == INDEX_NONE && Blows.IsEmpty())
+	{
+		return false;
+	}
+	const bool bOpens = Index != INDEX_NONE && Profile->Moves[Index].bFirst && !MoveOpened[Index];
+	float Weight = 0.f;
+	for (const FRPGEnemyAttackRow* Blow : Blows)
+	{
+		Weight += Blow->Weight;
+	}
+	const float Special = Index == INDEX_NONE ? 0.f : RPGBossTuning::MoveWeight * (Gap > 350.f ? 2.f : 1.f);
+	if (!bOpens && Blows.Num() > 0 && FMath::FRand() * (Weight + Special) >= Special)
+	{
+		// The next special move may be the same one again.
+		LastMoveIndex = INDEX_NONE;
+		BeginAct(*PickAct(Blows));
+		return true;
+	}
+	StartMove(Index);
+	return true;
+}
 
 int32 ARPGBossCharacter::PickMove() const
 {
@@ -896,7 +1096,7 @@ int32 ARPGBossCharacter::PickMove() const
 		if (IsMoveUsable(Index, Gap))
 		{
 			const ERPGBossPattern Pattern = Profile->Moves[Index].Pattern;
-			if (Pattern == ERPGBossPattern::Thorns || Pattern == ERPGBossPattern::Puppets || (Pattern == ERPGBossPattern::Flood && LastMoveIndex != Index))
+			if ((Profile->Moves[Index].bFirst && !MoveOpened[Index]) || Pattern == ERPGBossPattern::Thorns || Pattern == ERPGBossPattern::Puppets || (Pattern == ERPGBossPattern::Flood && LastMoveIndex != Index))
 			{
 				// The phase begins with it.
 				return Index;
@@ -929,6 +1129,8 @@ bool ARPGBossCharacter::IsMoveUsable(int32 Index, float Gap) const
 	{
 	case ERPGBossPattern::Puppets:
 		return !bPuppetsUsed;
+	case ERPGBossPattern::Beds:
+		return !MoveOpened[Index];
 	case ERPGBossPattern::Flood:
 		// Not while threads are still about to cut.
 		return ThreadPlans.IsEmpty();
@@ -966,6 +1168,8 @@ void ARPGBossCharacter::BeginMove(const FRPGBossMove& Move, float WindupSeconds)
 	ChargesLeft = Move.Repeat;
 	AttackDirection = GetTargetDirection();
 	bLeapMarked = false;
+	bGlowed = false;
+	UE_CLOG(IsTraced(), LogRPG, Display, TEXT("Combat: %s begins %s, special, %.2f s"), *Row.Id.ToString(), RPGBossTuning::GetName(Move.Pattern), WindupSeconds);
 
 	const bool bSweep = Move.Pattern == ERPGBossPattern::Sweep;
 	const bool bLeap = Move.Pattern == ERPGBossPattern::Leap;
@@ -990,6 +1194,12 @@ void ARPGBossCharacter::BeginMove(const FRPGBossMove& Move, float WindupSeconds)
 
 void ARPGBossCharacter::PlaceMoveTelegraph()
 {
+	if (IsTold())
+	{
+		// For the sound only.
+		Telegraph->ShowNothing(WindupDuration);
+		return;
+	}
 	const FVector Ground = GetGroundLocation();
 	const float BodyRadius = GetBodyRadius();
 	switch (CurrentMove->Pattern)
@@ -1022,8 +1232,10 @@ void ARPGBossCharacter::PlaceSweep()
 		// From its right to its left, like the arm. The one in the middle is struck when the blow lands.
 		const float Share = static_cast<float>(Index) / Last;
 		const FVector Direction = AttackDirection.RotateAngleAxis(RPGBossTuning::SweepHalfAngle * (1.f - 2.f * Share), FVector::UpVector);
-		TrackEffect(ARPGEnemyHazard::SpawnBlow(GetWorld(), Blow, Ground, Ground + Direction * Distance, CurrentMove->Size,
-			WindupDuration + CurrentMove->Interval * (Index - Last * 0.5f), Contact));
+		ARPGEnemyHazard* Mark = ARPGEnemyHazard::SpawnBlow(GetWorld(), Blow, Ground, Ground + Direction * Distance, CurrentMove->Size,
+			WindupDuration + CurrentMove->Interval * (Index - Last * 0.5f), Contact);
+		Hush(Mark);
+		TrackEffect(Mark);
 	}
 }
 
@@ -1040,7 +1252,15 @@ void ARPGBossCharacter::TickMoveWindup(float DeltaSeconds)
 	}
 	TurnTowards(AttackDirection, DeltaSeconds, 720.f);
 	Telegraph->Place(GetGroundLocation(), AttackDirection);
-	BlinkTelegraph(Alpha);
+	if (!IsTold())
+	{
+		BlinkTelegraph(Alpha);
+	}
+	else if (!bGlowed && WindupDuration - StateTime <= RPGBossTuning::GlintBefore)
+	{
+		bGlowed = true;
+		Glint();
+	}
 	if (Alpha >= 1.f)
 	{
 		StartSteps();
@@ -1056,6 +1276,10 @@ void ARPGBossCharacter::StartSteps()
 	{
 	case ERPGBossPattern::Charge:
 		BeginCharge(AttackDirection, CurrentMove->Speed, RPGBossTuning::ChargeLength, MakeMoveAttack(TEXT("Charge"), 1.f, 850.f));
+		if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt() && IsTold())
+		{
+			Field->Attach(GetRootComponent(), ERPGFXBody::Rush, FRPGFXLook(Row.Element), GetBodyRadius() * 1.7f);
+		}
 		break;
 	case ERPGBossPattern::Leap:
 		BeginLeap();
@@ -1079,6 +1303,7 @@ void ARPGBossCharacter::StartSteps()
 	case ERPGBossPattern::Eggs:
 	case ERPGBossPattern::Cleave:
 	case ERPGBossPattern::Flood:
+	case ERPGBossPattern::Beds:
 		StepCount = 1;
 		break;
 	default:
@@ -1159,8 +1384,9 @@ void ARPGBossCharacter::EndMove()
 		MoveReadyAt[CurrentMoveIndex] = Clock + CurrentMove->Cooldown;
 		CurrentMoveIndex = INDEX_NONE;
 	}
-	NextAttackTime = Clock + Profile->Pause[Phase - 1];
-	RecoverTime = FMath::Min(0.5f, Profile->Pause[Phase - 1]);
+	const float Pause = ForcedMoves.Num() > 0 ? 0.1f : Profile->Pause[Phase - 1];
+	RecoverTime = CurrentMove->Open > 0.f && ForcedMoves.IsEmpty() ? CurrentMove->Open : FMath::Min(0.5f, Pause);
+	NextAttackTime = Clock + FMath::Max(Pause, RecoverTime);
 	SetState(ERPGEnemyState::Recover);
 }
 
@@ -1185,6 +1411,7 @@ void ARPGBossCharacter::PerformStep(int32 Step)
 	case ERPGBossPattern::Star: StepStar(Step); break;
 	case ERPGBossPattern::Puppets: StepPuppet(Step); break;
 	case ERPGBossPattern::Flood: StepFlood(); break;
+	case ERPGBossPattern::Beds: StepBeds(); break;
 	default: break;
 	}
 }
@@ -1195,6 +1422,10 @@ void ARPGBossCharacter::StepSlam(int32 Step)
 	if (Step == 0)
 	{
 		RPGEnemyCombat::StrikeWorld(*this, Ground, CurrentMove->Size, Row.Element, 5.f);
+		if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt() && IsTold())
+		{
+			RPGFX::Slam(*Field, Ground, CurrentMove->Size, Row.Element);
+		}
 	}
 	bool bHit = false;
 	if (Step == 0 && Target.IsValidTarget())
@@ -1222,7 +1453,14 @@ void ARPGBossCharacter::StepSlam(int32 Step)
 	{
 		// Leads into the next ring.
 		Visual->PlayAction(TEXT("Attack"), CurrentMove->Interval);
-		Telegraph->ShowCircle(Ground, GetBodyRadius() + 45.f, CurrentMove->Interval, Row.Color);
+		if (IsTold())
+		{
+			Telegraph->ShowNothing(CurrentMove->Interval);
+		}
+		else
+		{
+			Telegraph->ShowCircle(Ground, GetBodyRadius() + 45.f, CurrentMove->Interval, Row.Color);
+		}
 	}
 }
 
@@ -1262,7 +1500,7 @@ void ARPGBossCharacter::StepHazard(int32 Step)
 		return;
 	}
 	FVector Location = Target.Pawn->GetActorLocation();
-	Location.Z = Home.Z;
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z);
 	// Every third one is aimed, the others cut off the way out.
 	if (Step % 3 != 0)
 	{
@@ -1284,9 +1522,14 @@ void ARPGBossCharacter::StepEruption(int32 Step)
 	{
 		Location += (Target.Pawn->GetVelocity() * CurrentMove->Delay * 0.6).GetClampedToMaxSize2D(280.0);
 	}
-	Location.Z = Home.Z;
-	TrackEffect(ARPGEnemyHazard::SpawnCircle(GetWorld(), ERPGEnemyHazardStyle::Eruption, MakeMoveAttack(TEXT("Eruption"), 1.f, 300.f),
-		Location, CurrentMove->Size, CurrentMove->Delay));
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z);
+	ARPGEnemyHazard* Root = ARPGEnemyHazard::SpawnCircle(GetWorld(), ERPGEnemyHazardStyle::Eruption, MakeMoveAttack(TEXT("Eruption"), 1.f, 300.f),
+		Location, CurrentMove->Size, CurrentMove->Delay);
+	if (Root && IsTold())
+	{
+		Root->BreakGround();
+	}
+	TrackEffect(Root);
 }
 
 void ARPGBossCharacter::StepRootLines(int32 Step)
@@ -1297,8 +1540,13 @@ void ARPGBossCharacter::StepRootLines(int32 Step)
 	for (int32 Line = 0; Line < CurrentMove->Count; ++Line)
 	{
 		const FVector Direction = AttackDirection.RotateAngleAxis(360.f * Line / CurrentMove->Count, FVector::UpVector);
-		TrackEffect(ARPGEnemyHazard::SpawnCircle(GetWorld(), ERPGEnemyHazardStyle::Eruption, Eruption, Ground + Direction * Distance,
-			CurrentMove->Size, CurrentMove->Delay));
+		ARPGEnemyHazard* Root = ARPGEnemyHazard::SpawnCircle(GetWorld(), ERPGEnemyHazardStyle::Eruption, Eruption, Ground + Direction * Distance,
+			CurrentMove->Size, CurrentMove->Delay);
+		if (Root && IsTold())
+		{
+			Root->BreakGround();
+		}
+		TrackEffect(Root);
 	}
 }
 
@@ -1343,7 +1591,7 @@ void ARPGBossCharacter::StepBomb(int32 Step)
 		return;
 	}
 	FVector Location = Target.Pawn->GetActorLocation();
-	Location.Z = Home.Z;
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z);
 	// Every other one is aimed, the others fall beside the way out.
 	if (Step % 2 == 1)
 	{
@@ -1357,7 +1605,7 @@ void ARPGBossCharacter::StepBomb(int32 Step)
 
 void ARPGBossCharacter::StepThorns()
 {
-	const FVector Center = Arena.bIsValid ? FVector(Arena.GetCenter(), Home.Z) : Home;
+	const FVector Center = Arena.bIsValid ? FVector(Arena.GetCenter(), RPGTerrain::GetZ(this, Arena.GetCenter(), Home.Z)) : Home;
 	const float Widest = Arena.bIsValid ? static_cast<float>(Arena.GetExtent().GetMin()) : RPGBossTuning::OpenArenaRadius;
 	AActor* Ring = ARPGEnemyHazard::SpawnThorns(GetWorld(), MakeMoveAttack(TEXT("Thorns"), 1.f, 500.f), Center,
 		FMath::Max(Widest, CurrentMove->Size), CurrentMove->Size, CurrentMove->Delay);
@@ -1369,6 +1617,48 @@ void ARPGBossCharacter::StepThorns()
 	}
 }
 
+void ARPGBossCharacter::StepBeds()
+{
+	using namespace RPGBossTuning;
+
+	const FVector Center = GetArenaCenter();
+	const float Turn = FMath::FRandRange(0.f, 360.f);
+	const int32 Count = FMath::Max(1, CurrentMove->Count);
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const FVector Place = KeepInArena(Center + FRotator(0.f, Turn + 360.f * Index / Count, 0.f).Vector() * GetArenaRadius() * BedRing, CurrentMove->Size);
+		// Never under somebody: these are there to be walked around.
+		const bool bTaken = FVector::Dist2D(Place, GetActorLocation()) < CurrentMove->Size + GetBodyRadius()
+			|| (Target.Pawn && FVector::Dist2D(Place, Target.Pawn->GetActorLocation()) < CurrentMove->Size + 70.f);
+		if (bTaken)
+		{
+			continue;
+		}
+		if (Profile->bSilk)
+		{
+			const FVector Mouth = GetGroundLocation() + AttackDirection * GetBodyRadius() + FVector(0.f, 0.f, GetHalfHeightFor(Row) * 1.5f);
+			Beds.Add(ARPGEnemyHazard::SpawnWeb(GetWorld(), MakeMoveAttack(TEXT("Web"), 1.f, 0.f), Mouth, Place, CurrentMove->Size, CurrentMove->Delay, BedSeconds));
+		}
+		else
+		{
+			Beds.Add(ARPGEnemyHazard::SpawnBed(GetWorld(), MakeMoveAttack(TEXT("Bed"), 1.f, 260.f), Place, CurrentMove->Size, CurrentMove->Delay, BedSeconds));
+		}
+	}
+	UE_LOG(LogRPG, Log, TEXT("Boss: %s changes the place, %d beds"), *Row.Id.ToString(), Beds.Num());
+}
+
+void ARPGBossCharacter::ClearBeds()
+{
+	for (const TWeakObjectPtr<AActor>& Bed : Beds)
+	{
+		if (AActor* Actor = Bed.Get())
+		{
+			Actor->Destroy();
+		}
+	}
+	Beds.Reset();
+}
+
 void ARPGBossCharacter::StepWeb(int32 Step)
 {
 	if (!Target.Pawn)
@@ -1376,7 +1666,7 @@ void ARPGBossCharacter::StepWeb(int32 Step)
 		return;
 	}
 	FVector Location = Target.Pawn->GetActorLocation();
-	Location.Z = Home.Z;
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z);
 	// The first one is aimed, the others lie where the player would like to go.
 	if (Step > 0)
 	{
@@ -1435,8 +1725,10 @@ void ARPGBossCharacter::PlaceHooks()
 	for (int32 Index = 0; Index < CurrentMove->Count; ++Index)
 	{
 		const float Angle = RPGBossTuning::HookSpread * (Index - (CurrentMove->Count - 1) * 0.5f);
-		TrackEffect(ARPGEnemyHazard::SpawnLane(GetWorld(), ERPGEnemyHazardStyle::Hook, Blow, GetGroundLocation(),
-			AttackDirection.RotateAngleAxis(Angle, FVector::UpVector), RPGBossTuning::HookLength, CurrentMove->Size, WindupDuration, Contact, Caught));
+		ARPGEnemyHazard* Lane = ARPGEnemyHazard::SpawnLane(GetWorld(), ERPGEnemyHazardStyle::Hook, Blow, GetGroundLocation(),
+			AttackDirection.RotateAngleAxis(Angle, FVector::UpVector), RPGBossTuning::HookLength, CurrentMove->Size, WindupDuration, Contact, Caught);
+		Hush(Lane);
+		TrackEffect(Lane);
 	}
 }
 
@@ -1460,8 +1752,10 @@ void ARPGBossCharacter::TickHooks()
 			// The axe is raised while the chain comes in.
 			const float Warning = DragEnds - StateTime;
 			Visual->PlayAction(TEXT("Attack"), Warning / URPGVisualComponent::BlowFraction);
-			TrackEffect(ARPGEnemyHazard::SpawnLane(GetWorld(), ERPGEnemyHazardStyle::Cleave, MakeAttack(TEXT("Cleave"), 1.6f, 650.f), GetGroundLocation(),
-				AttackDirection, RPGBossTuning::CleaveLength * 0.75f, 105.f, Warning, MakeShared<bool>(false)));
+			ARPGEnemyHazard* Axe = ARPGEnemyHazard::SpawnLane(GetWorld(), ERPGEnemyHazardStyle::Cleave, MakeAttack(TEXT("Cleave"), 1.6f, 650.f), GetGroundLocation(),
+				AttackDirection, RPGBossTuning::CleaveLength * 0.75f, 105.f, Warning, MakeShared<bool>(false));
+			Hush(Axe);
+			TrackEffect(Axe);
 		}
 		else if (StateTime >= CurrentMove->Interval + 0.1f)
 		{
@@ -1541,8 +1835,10 @@ void ARPGBossCharacter::PlaceWhirlRound(int32 Round)
 	{
 		const float Share = static_cast<float>(Index) / Count;
 		const FVector Direction = FRotator(0.f, WhirlYaw + 360.f * Share, 0.f).Vector();
-		TrackEffect(ARPGEnemyHazard::SpawnBlow(GetWorld(), Blow, WhirlCenter, WhirlCenter + Direction * GetWhirlRadius(Round), CurrentMove->Size,
-			CurrentMove->Delay + CurrentMove->Interval * Share, Contact));
+		ARPGEnemyHazard* Mark = ARPGEnemyHazard::SpawnBlow(GetWorld(), Blow, WhirlCenter, WhirlCenter + Direction * GetWhirlRadius(Round), CurrentMove->Size,
+			CurrentMove->Delay + CurrentMove->Interval * Share, Contact);
+		Hush(Mark);
+		TrackEffect(Mark);
 	}
 }
 
@@ -1620,7 +1916,7 @@ void ARPGBossCharacter::StepGallows(int32 Step)
 		return;
 	}
 	FVector Middle = Target.Pawn->GetActorLocation();
-	Middle.Z = Home.Z;
+	Middle.Z = RPGTerrain::GetZ(this, FVector2D(Middle), Home.Z);
 	const bool bRow = CurrentMove->Repeat > 1;
 	// A single one may fall beside the player, where they would like to go. Rows are always aimed.
 	if (!bRow && Step % 2 == 1)
@@ -1657,7 +1953,7 @@ void ARPGBossCharacter::StepGallows(int32 Step)
 
 FVector ARPGBossCharacter::GetArenaCenter() const
 {
-	return Arena.bIsValid ? FVector(Arena.GetCenter(), Home.Z) : Home;
+	return Arena.bIsValid ? FVector(Arena.GetCenter(), RPGTerrain::GetZ(this, Arena.GetCenter(), Home.Z)) : Home;
 }
 
 float ARPGBossCharacter::GetArenaRadius() const
@@ -1669,7 +1965,7 @@ FVector ARPGBossCharacter::KeepInArena(const FVector& Point, float Margin) const
 {
 	const FVector Center = GetArenaCenter();
 	const FVector Kept = Center + (Point - Center).GetClampedToMaxSize2D(FMath::Max(100.f, GetArenaRadius() - Margin));
-	return FVector(Kept.X, Kept.Y, Home.Z);
+	return FVector(Kept.X, Kept.Y, RPGTerrain::GetZ(this, FVector2D(Kept), Home.Z));
 }
 
 FVector ARPGBossCharacter::GetHandPlace(bool bLeft) const
@@ -1745,6 +2041,8 @@ void ARPGBossCharacter::TickThreads()
 			Plan.HalfWidth, FMath::Max(0.4f, Plan.TightAt - Clock), Plan.Contact.ToSharedRef()))
 		{
 			Thread->MakeThread(RPGBossTuning::NeedleThreadHeight);
+			// The thread itself is there to be seen.
+			Hush(Thread);
 			TrackEffect(Thread);
 		}
 		ThreadPlans.RemoveAtSwap(Index);
@@ -1774,6 +2072,7 @@ void ARPGBossCharacter::StepStar(int32 Step)
 			CurrentMove->Size, CurrentMove->Delay, Contact))
 		{
 			Thread->MakeThread(Tuning::BasinHeight);
+			Hush(Thread);
 			TrackEffect(Thread);
 		}
 		if (ARPGFXField* Field = ARPGFXField::Get(this); Field && Field->HasArt())
@@ -2019,12 +2318,12 @@ FVector ARPGBossCharacter::FindLanding(const FVector& Wanted) const
 {
 	const float BodyRadius = GetBodyRadius();
 	const FVector Start = GetGroundLocation();
-	FVector Goal(Wanted.X, Wanted.Y, Home.Z);
+	FVector Goal(Wanted.X, Wanted.Y, RPGTerrain::GetZ(this, FVector2D(Wanted), Home.Z));
 	if (Arena.bIsValid)
 	{
 		const FBox2D Inside = Arena.ExpandBy(-FMath::Min<double>(BodyRadius + 20.0, Arena.GetExtent().GetMin() * 0.5));
 		const FVector2D Kept = Inside.GetClosestPointTo(FVector2D(Goal));
-		Goal = FVector(Kept, Home.Z);
+		Goal = FVector(Kept, RPGTerrain::GetZ(this, Kept, Home.Z));
 	}
 	// Shorter and shorter until there is room, in the worst case straight up.
 	const float ProbeRadius = BodyRadius * 0.7f;
@@ -2074,7 +2373,7 @@ void ARPGBossCharacter::TickLeap()
 {
 	const float Alpha = FMath::Clamp(StateTime / FMath::Max(0.1f, CurrentMove->Interval), 0.f, 1.f);
 	FVector Location = FMath::Lerp(LeapFrom, LeapTo, Alpha);
-	Location.Z = Home.Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f * RPGBossTuning::LeapHeight * Alpha * (1.f - Alpha);
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f * RPGBossTuning::LeapHeight * Alpha * (1.f - Alpha);
 	SetActorLocation(Location);
 	if (Alpha < 1.f)
 	{
@@ -2112,7 +2411,7 @@ void ARPGBossCharacter::EndLeap()
 	}
 	bAirborne = false;
 	FVector Location = GetActorLocation();
-	Location.Z = Home.Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f;
+	Location.Z = RPGTerrain::GetZ(this, FVector2D(Location), Home.Z) + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f;
 	SetActorLocation(Location);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);

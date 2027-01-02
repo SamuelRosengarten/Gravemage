@@ -6,6 +6,7 @@
 #include "Core/RPGHealthComponent.h"
 #include "Core/RPGKeys.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Core/RPGVisualComponent.h"
 #include "Crafting/RPGSpellFusion.h"
 #include "Crafting/RPGWandCraft.h"
@@ -46,19 +47,43 @@ namespace RPGWandBeltTuning
 	constexpr float GreatStrikeCooldown = 2.4f;
 
 	/** A key that is pressed this many seconds too early is not lost. */
-	constexpr float BufferSeconds = 0.35f;
+	constexpr float BufferSeconds = 0.2f;
 	/** The chain begins anew when no blow follows for this long after the last one could. */
 	constexpr double ChainPause = 0.7;
 	/** A strike this soon after the beginning of a dash is the dash strike. */
-	constexpr double DashStrikeWindow = 0.5;
-	/** How soon one can strike out of a dash. */
-	constexpr double DashStrikeDelay = 0.1;
+	constexpr double DashStrikeWindow = 0.75;
+	/** A strike comes out of a roll no sooner than here, when the roll has stopped to protect. */
+	constexpr double DashStrikeDelay = 0.28;
+	/** Of a weapon without a chain. */
+	constexpr float PlainStamina = 15.f;
+
+	// A blow that has fallen is carried through. By weight, from Light to Finisher.
+	/** Of the time until the next strike. */
+	constexpr float StrikeRecovery[] = { 0.3f, 0.45f, 0.6f, 0.75f };
+	/** Seconds after a weapon's own attack, which waits for its cooldown anyway. */
+	constexpr float SkillRecovery[] = { 0.12f, 0.2f, 0.32f, 0.45f };
+	constexpr float BlowWalk[] = { 0.7f, 0.45f, 0.25f, 0.12f };
+
+	// The tree
+	constexpr double PatienceSeconds = 1.0;
+	constexpr float PatiencePower = 1.4f;
+	constexpr float CorneredPower = 1.25f;
+	constexpr float OpeningPower = 1.5f;
+	constexpr float RollingPower = 1.3f;
+	constexpr float RipostePosture = 3.f;
+	constexpr float BreakerPosture = 2.f;
+	constexpr float ThiefPosture = 1.35f;
+
+	/** What a strike that is done in a big way loses. Merged weapons have a measure of their own, see RPGBond. */
+	constexpr float MixLoss = 0.35f;
 	/** A held key only strikes out of a dash that went towards the cursor: nobody should be pulled back into what they flee. Cosine. */
 	constexpr double DashStrikeDot = 0.2;
 	/** Of the first blow after a perfect dodge. */
 	constexpr float DodgePower = 1.5f;
 
 	constexpr float CopyInterval = 0.2f;
+	/** The second of two that go off together, so that both are seen. */
+	constexpr float TwinDelay = 0.1f;
 	constexpr float CopyOffset = 260.f;
 	constexpr float ArcaneCrit = 0.1f;
 
@@ -88,6 +113,24 @@ namespace RPGWandBeltTuning
 	/** Attacks that are used without a pause live from their cooldown alone, so attack speed shortens it. */
 	constexpr float QuickCooldown = 1.2f;
 	constexpr float MinSwiftness = 0.4f;
+
+	/** An arrow has no room to fly when somebody is this close, from skin to skin, and this is what is left of it. */
+	constexpr float BowRoom = 190.f;
+	constexpr float BowTooClose = 0.55f;
+	/** A vial is never thrown shorter than this, or it would break in the hand. */
+	constexpr float ShortestThrow = 160.f;
+}
+
+/** Sounds of the families that neither cast like a wand nor swing like a blade. None for all others. */
+static FName FindFamilyCue(ERPGWeaponFamily Family, bool bFinisher, bool bSecond)
+{
+	switch (Family)
+	{
+	case ERPGWeaponFamily::Bell: return bFinisher ? TEXT("BellKnell") : bSecond ? TEXT("BellSecondToll") : TEXT("BellToll");
+	case ERPGWeaponFamily::Bow: return TEXT("BowLoose");
+	case ERPGWeaponFamily::Flask: return TEXT("FlaskThrow");
+	default: return NAME_None;
+	}
 }
 
 URPGWandBeltComponent::URPGWandBeltComponent()
@@ -108,6 +151,7 @@ void URPGWandBeltComponent::BeginPlay()
 	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
 	{
 		Health->OnDeath.AddUObject(this, &URPGWandBeltComponent::OnOwnerDeath);
+		Health->OnPostureBroken.AddUObject(this, &URPGWandBeltComponent::StopCasting);
 	}
 	if (!GetMage())
 	{
@@ -130,6 +174,7 @@ void URPGWandBeltComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	if (URPGHealthComponent* Health = URPGHealthComponent::Find(GetOwner()))
 	{
 		Health->OnDeath.RemoveAll(this);
+		Health->OnPostureBroken.RemoveAll(this);
 	}
 	if (const UWorld* World = GetWorld())
 	{
@@ -263,9 +308,14 @@ const FRPGItemRow* URPGWandBeltComponent::GetBeltWand(int32 SlotIndex) const
 	return Source ? Source->GetBeltWand(SlotIndex) : nullptr;
 }
 
-FName URPGWandBeltComponent::GetStateId(const FRPGItemRow& Wand, int32 Attack)
+FName URPGWandBeltComponent::GetStateId(const FRPGItemRow& Wand, int32 Attack) const
 {
 	static const FName StrikeId(TEXT("Strike"));
+	static const FName GraftId(TEXT("Graft"));
+	if (Attack == RPGWandBelt::Skill && RPGForge::IsGraftAwake(GetOwner(), Wand))
+	{
+		return GraftId;
+	}
 	return Attack == RPGWandBelt::Strike ? StrikeId : Wand.Id;
 }
 
@@ -284,9 +334,9 @@ const FRPGSpellRow* URPGWandBeltComponent::FindAttack(const FRPGItemRow* Wand, i
 	{
 		return Data->FindSpell(StrikeId);
 	}
-	if (Wand->Wand.SpellId != StrikeId)
+	if (const FName OwnId = RPGForge::GetOwnAttack(GetOwner(), *Wand); OwnId != StrikeId)
 	{
-		return Data->FindSpell(Wand->Wand.SpellId);
+		return Data->FindSpell(OwnId);
 	}
 	// A weapon that knows nothing but the strike does it in a big way.
 	if (GreatStrike.IsNone())
@@ -297,6 +347,8 @@ const FRPGSpellRow* URPGWandBeltComponent::FindAttack(const FRPGItemRow* Wand, i
 		{
 			return Data->FindSpell(StrikeId);
 		}
+		// Not the id of two such weapons that were fused, which wait less and have a measure of their own.
+		Great.Id = FName(*(TEXT("Great-") + StrikeId.ToString()));
 		Great.ManaCost = FMath::Max(Great.ManaCost, RPGWandBeltTuning::GreatStrikeCost);
 		Great.Cooldown = FMath::Max(Great.Cooldown, RPGWandBeltTuning::GreatStrikeCooldown);
 		GreatStrike = Mutable->RegisterSpell(Great)->Id;
@@ -323,6 +375,11 @@ int32 URPGWandBeltComponent::GetPlayerLevel() const
 }
 
 void URPGWandBeltComponent::OnOwnerDeath(const FRPGDamageInfo& Info)
+{
+	StopCasting();
+}
+
+void URPGWandBeltComponent::StopCasting()
 {
 	bCasting = false;
 	QueuedSlot = INDEX_NONE;
@@ -381,6 +438,9 @@ FRPGSpellCast URPGWandBeltComponent::MakeCast(const FCastOrder& Order, const FRP
 	Spell.CritChance = FMath::Clamp(GetTotal(ERPGStat::CritChance) + ArcaneCrit, 0.f, 1.f);
 	Spell.CritDamage = FMath::Max(1.f, GetTotal(ERPGStat::CritDamage));
 	Spell.AfflictionPower = Stats->GetStat(ERPGStat::AfflictionPower);
+	Spell.PostureScale = FMath::Max(0.1f, 1.f + Stats->GetStat(ERPGStat::PostureDamage)) * (Stats->HasPerk(ERPGPerk::StaminaThief) ? RPGWandBeltTuning::ThiefPosture : 1.f)
+		* (Order.Slot == RPGWandBelt::Skill && Stats->HasPerk(ERPGPerk::Breaker) ? RPGWandBeltTuning::BreakerPosture : 1.f);
+	Spell.OpeningScale = Stats->HasPerk(ERPGPerk::OpeningBlow) ? RPGWandBeltTuning::OpeningPower : 1.f;
 	Spell.Pierces = Order.Wand.Has(ERPGWandTrait::Piercing) ? 1 : 0;
 	Spell.bSplits = Order.Wand.Has(ERPGWandTrait::Splitting);
 	Spell.CritMana = Order.Wand.Has(ERPGWandTrait::Leech) ? RPGWandBeltTuning::LeechMana : 0.f;
@@ -470,7 +530,7 @@ void URPGWandBeltComponent::CastQueued()
 {
 	const int32 SlotIndex = QueuedSlot;
 	QueuedSlot = INDEX_NONE;
-	if (SlotIndex == INDEX_NONE)
+	if (SlotIndex == INDEX_NONE || GetWorld()->GetTimeSeconds() > QueuedUntil)
 	{
 		return;
 	}
@@ -528,11 +588,13 @@ void URPGWandBeltComponent::OnDash()
 	{
 		State->ReadyTime = FMath::Min(State->ReadyTime, Now + RPGWandBeltTuning::DashStrikeDelay);
 	}
-	NextCastTime = FMath::Min(NextCastTime, Now + RPGWandBeltTuning::DashStrikeDelay);
+	// Neither sooner nor later: nobody strikes while the roll protects them.
+	NextCastTime = Now + RPGWandBeltTuning::DashStrikeDelay;
 	ChainUntil = FMath::Max(ChainUntil, Now + RPGWandBeltTuning::ChainPause);
 	Melee->BreakOff();
 	if (QueuedSlot != INDEX_NONE)
 	{
+		QueuedUntil = Now + RPGWandBeltTuning::DashStrikeWindow;
 		QueueCast(QueuedSlot, static_cast<float>(RPGWandBeltTuning::DashStrikeDelay) + 0.01f);
 	}
 }
@@ -564,13 +626,22 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain, bool bPresse
 	}
 
 	const double Now = World->GetTimeSeconds();
+	if (Mage->IsHindered())
+	{
+		return;
+	}
+	if (bExplain)
+	{
+		// A press of its own. It is remembered for a moment, whatever it has to wait for.
+		QueuedUntil = Now + (Mage->IsRolling() ? RPGWandBeltTuning::DashStrikeWindow : RPGWandBeltTuning::BufferSeconds + 0.02);
+	}
 	const FName StateId = GetStateId(*Wand, SlotIndex);
 	const FWandState* Known = WandStates.Find(StateId);
 	if (Known && Now < Known->ReadyTime)
 	{
 		// Pressed a little too early: the blow follows as soon as it can.
 		const float Wait = static_cast<float>(FMath::Max(Known->ReadyTime, NextCastTime) - Now);
-		if (bExplain && Wait <= RPGWandBeltTuning::BufferSeconds)
+		if (bExplain && (Wait <= RPGWandBeltTuning::BufferSeconds || Mage->IsRolling()))
 		{
 			UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: a blow is buffered for %.2f s"), Wait);
 			QueueCast(SlotIndex, Wait + 0.01f);
@@ -579,7 +650,7 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain, bool bPresse
 	}
 	if (bCasting || Now < NextCastTime)
 	{
-		if (bExplain)
+		if (bExplain && (NextCastTime - Now <= RPGWandBeltTuning::BufferSeconds || Mage->IsRolling()))
 		{
 			QueueCast(SlotIndex, static_cast<float>(NextCastTime - Now) + 0.01f);
 		}
@@ -623,9 +694,22 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain, bool bPresse
 	Row = &Shaped;
 	const RPGWandCraft::FAttackNumbers Numbers = RPGWandCraft::GetNumbers(*Wand, *Row);
 
-	const bool bFree = Props.Has(ERPGWandTrait::ThirdFree) && Known && Known->Casts % 3 == 2;
+	const float Breath = !bStrike ? RPGForge::GetBondStamina(Props) : (bDashStrike && Mage->GetStats()->HasPerk(ERPGPerk::RollingStrike)) ? 0.f : Blow ? Blow->Stamina : RPGWandBeltTuning::PlainStamina;
+	if (!bStrike && Breath > 0.f && !Mage->GetStats()->CanSpendStamina(Breath) && !Mage->GetStats()->HasPerk(ERPGPerk::BloodPrice))
+	{
+		// Before anything is paid. It says so itself.
+		Mage->GetStats()->TrySpendStamina(Breath, bPressed);
+		return;
+	}
+	const bool bFree = (Props.Has(ERPGWandTrait::ThirdFree) && Known && Known->Casts % 3 == 2) || (!bStrike && RPGForge::IsGraftAwake(GetOwner(), *Wand));
 	if (!PayForCast(bFree || bStrike ? 0.f : Numbers.Mana, Props.Has(ERPGWandTrait::Blood), bExplain, Order.bPlain))
 	{
+		return;
+	}
+
+	if (!Mage->GetStats()->TrySpendStamina(Breath, bPressed))
+	{
+		UE_CLOG(RPGCombatTrace::IsOn() && bPressed, LogRPG, Display, TEXT("Combat: no strike, %.0f stamina"), Mage->GetStats()->GetStamina());
 		return;
 	}
 
@@ -637,6 +721,15 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain, bool bPresse
 	const float Haste = Props.Has(ERPGWandTrait::Frenzy) ? 1.f - RPGWandBeltTuning::FrenzyPerStack * FrenzyStacks : 1.f;
 	const bool bOvercharged = Props.Has(ERPGWandTrait::Overcharge) && Pause >= RPGWandBeltTuning::OverchargePause;
 	Order.Power = (bOvercharged ? RPGWandBeltTuning::OverchargePower : 1.f) * (bStrike ? RPGWandBeltTuning::StrikePower : 1.f);
+	if (!bStrike)
+	{
+		// What the rules leave of a merged weapon, docs/POWER.md. A strike that is done in a big way is a little weaker as well.
+		Order.Power *= Props.Measure * (Row->Id == GreatStrike ? 1.f / (1.f + RPGWandBeltTuning::MixLoss) : 1.f);
+	}
+	Order.Power *= Mage->GetStats()->IsCornered() ? RPGWandBeltTuning::CorneredPower : 1.f;
+	Order.Power *= bDashStrike && Mage->GetStats()->HasPerk(ERPGPerk::RollingStrike) ? RPGWandBeltTuning::RollingPower : 1.f;
+	Order.Power *= Pause >= RPGWandBeltTuning::PatienceSeconds && Mage->GetStillSeconds() >= RPGWandBeltTuning::PatienceSeconds && Mage->GetStats()->HasPerk(ERPGPerk::Patience)
+		? RPGWandBeltTuning::PatiencePower : 1.f;
 	Order.bRepeats = Props.Has(ERPGWandTrait::Echoing) && FMath::FRand() < RPGWandBeltTuning::EchoChance;
 	LastCastTime = Now;
 	if (Order.bPlain)
@@ -667,6 +760,27 @@ void URPGWandBeltComponent::TryCast(int32 SlotIndex, bool bExplain, bool bPresse
 		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: %s %s, %s %s, lands in %.2f s, next after %.2f s"),
 			bDashStrike ? TEXT("dash strike") : *FString::Printf(TEXT("blow %d of %d"), Done + 1, Length), *Blow->Name.ToString(),
 			*RPGCombatTrace::Name(Blow->Weight), *RPGCombatTrace::Name(Blow->Kind), CastTime, State.CooldownTotal);
+	}
+
+	if (!bStrike)
+	{
+		RPGForge::NoteOwnAttack(GetOwner(), *Wand);
+	}
+
+	// From here on it is finished. What only protects, carries away or goes on by itself leaves the feet free.
+	const bool bFeetFree = Row->Shape == ERPGSpellShape::Shield || Row->Shape == ERPGSpellShape::Guard || Row->Shape == ERPGSpellShape::Shelter || Row->Shape == ERPGSpellShape::Blink;
+	FRPGSpellCast Weighed;
+	Weighed.Row = *Row;
+	RPGCombo::Dress(Weighed);
+	const int32 Weight = static_cast<int32>(Blow ? Blow->Weight : Weighed.Weight);
+	if (!bFeetFree)
+	{
+		const float After = Blow ? FMath::Max(0.f, State.CooldownTotal - CastTime) * RPGWandBeltTuning::StrikeRecovery[Weight] : RPGWandBeltTuning::SkillRecovery[Weight];
+		Mage->Commit(CastTime, CastTime + After, RPGWandBeltTuning::BlowWalk[Weight]);
+	}
+	else
+	{
+		Mage->EndRoll();
 	}
 
 	// Held wands keep facing the cursor until the next shot, or the body would swing back between two bolts.
@@ -727,6 +841,13 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 	{
 		RPGCombo::Dress(Spell, Order.Blow.GetValue());
 		Spell.BlowIndex = Order.BlowIndex;
+		if (const FRPGSpellRow* Filling = Row->Family == ERPGWeaponFamily::Flask ? Data->FindSpell(Order.Wand.SpellId) : nullptr)
+		{
+			// The chain throws what is in the flask.
+			Spell.Row.Element = Filling->Element;
+			Spell.Row.Color = Filling->Color;
+			Spell.Look = RPGWandFX::MakeLook(*Filling);
+		}
 		RPGForge::Dress(*Data, Order.Wand, Spell);
 		// Blades have their sounds from RPGMeleeComponent.
 		if (Row->Family == ERPGWeaponFamily::Wand && Order.Blow->Weight == ERPGBlowWeight::Finisher)
@@ -745,6 +866,7 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 	if (Row->Damage > 0.f && Row->Shape != ERPGSpellShape::Shield && Row->Shape != ERPGSpellShape::Shelter && GetMage()->TakeDodgeBonus())
 	{
 		Spell.SpellPower *= RPGWandBeltTuning::DodgePower;
+		Spell.PostureScale *= GetMage()->GetStats()->HasPerk(ERPGPerk::Riposte) ? RPGWandBeltTuning::RipostePosture : 1.f;
 		UE_CLOG(RPGCombatTrace::IsOn(), LogRPG, Display, TEXT("Combat: the blow after a perfect dodge is %.1f times as strong"), RPGWandBeltTuning::DodgePower);
 	}
 	Spell.SpellPower *= RPGWandCraft::GetCopyPower(Copies);
@@ -753,10 +875,39 @@ void URPGWandBeltComponent::Release(const FCastOrder& Order)
 	{
 		Spell.CritChance = 1.f;
 	}
+	float TwinPower = 0.f;
+	if (const FRPGSpellRow* Twin = Order.Slot == RPGWandBelt::Skill && !Order.bPlain ? RPGForge::FindTwin(*Data, Order.Wand, TwinPower) : nullptr)
+	{
+		FRPGSpellCast Second = MakeCast(Order, *Twin);
+		RPGCombo::Dress(Second);
+		const int32 Twins = RPGWandCraft::GetCopies(Order.Wand, *Twin);
+		Second.SpellPower *= TwinPower * RPGWandCraft::GetCopyPower(Twins);
+		for (int32 Index = 0; Index < Twins; ++Index)
+		{
+			ReleaseLater(Second, Order.Wand.Spread, Index, RPGWandBeltTuning::TwinDelay + RPGWandBeltTuning::CopyInterval * Index);
+		}
+	}
 	if (Row->Shape == ERPGSpellShape::Guard)
 	{
 		Melee->RaiseGuard(Spell, Order.Slot);
 		return;
+	}
+	if (const FName Cue = FindFamilyCue(Row->Family, Spell.Weight == ERPGBlowWeight::Finisher, Spell.BlowIndex == 2); !Cue.IsNone())
+	{
+		URPGEventSubsystem::PlayCue(this, Cue);
+	}
+	// The leap back is made for somebody who is close.
+	if (Row->Family == ERPGWeaponFamily::Bow && Row->Shape == ERPGSpellShape::Projectile && Row->Recoil <= 0.f)
+	{
+		const AActor* Aimed = RPGMeleeCombat::FindAimed(*GetMage(), RPGWandBeltTuning::BowRoom + GetMage()->GetSimpleCollisionRadius());
+		Spell.SpellPower *= Aimed ? RPGWandBeltTuning::BowTooClose : 1.f;
+		UE_CLOG(RPGCombatTrace::IsOn() && Aimed, LogRPG, Display, TEXT("Combat: too close for an arrow"));
+	}
+	if (Row->Family == ERPGWeaponFamily::Flask && Row->Shape == ERPGSpellShape::Projectile && Row->Path == ERPGSpellPath::Straight)
+	{
+		// Vials break where they were aimed at, and not behind it.
+		const float Wanted = static_cast<float>(FVector::Dist2D(GetMage()->GetAimPoint(), GetMage()->GetActorLocation()));
+		Spell.Row.Range = FMath::Clamp(Wanted, RPGWandBeltTuning::ShortestThrow, FMath::Max(RPGWandBeltTuning::ShortestThrow, Spell.Row.Range));
 	}
 	if (ARPGSpellFXManager* FX = Row->Family == ERPGWeaponFamily::Wand ? ARPGSpellFXManager::Get(this) : nullptr)
 	{
@@ -837,6 +988,12 @@ void URPGWandBeltComponent::ReleaseShape(const FRPGSpellCast& Spell, int32 Copie
 void URPGWandBeltComponent::OnDamageDealt(AActor* Victim, const FRPGDamageInfo& Info, float Applied)
 {
 	// Wounds that burn or bleed name the weapon as well, but they do not push.
+	const ARPGMageCharacter* Mage = GetMage();
+	const FRPGItemRow* Held = Info.bExecution && Info.Instigator == GetOwner() && Mage && Mage->GetStats()->HasPerk(ERPGPerk::Encore) ? GetBeltWand(0) : nullptr;
+	if (FWandState* Ready = Held ? WandStates.Find(Held->Id) : nullptr)
+	{
+		Ready->ReadyTime = FMath::Min(Ready->ReadyTime, GetWorld()->GetTimeSeconds());
+	}
 	FWandState* State = Info.SourceTeam == ERPGTeam::Player && !Info.Knockback.IsNearlyZero() ? WandStates.Find(Info.SourceId) : nullptr;
 	if (State && State->MomentumLeft > 0.f)
 	{
@@ -876,7 +1033,7 @@ void URPGWandBeltComponent::OnEnemyKilled(const FRPGEnemyKilledEvent& Event)
 	FCastOrder Order;
 	Order.SpellId = Row->Id;
 	Order.WandStats = Wand->Stats;
-	Order.Power = RPGWandBeltTuning::KillEchoPower;
+	Order.Power = RPGWandBeltTuning::KillEchoPower * Wand->Wand.Measure;
 	// Without a wand id, so that a kill by the echo cannot set off another one.
 	FRPGSpellCast Echo = MakeCast(Order, *Row);
 	Echo.Payloads.Reset();
@@ -937,7 +1094,7 @@ void URPGWandBeltComponent::ReleaseGroundArea(const FRPGSpellCast& Spell, int32 
 		const FVector Side = Mage->GetAimDirection().RotateAngleAxis(CopyIndex % 2 == 0 ? 90.f : -90.f, FVector::UpVector);
 		Target += Side * RPGWandBeltTuning::CopyOffset;
 	}
-	ARPGSpellGroundArea::Open(GetWorld(), Spell, FVector(Target.X, Target.Y, 0.0), CopyIndex > 0);
+	ARPGSpellGroundArea::Open(GetWorld(), Spell, RPGTerrain::Drop(this, FVector(Target.X, Target.Y, 0.0)), CopyIndex > 0);
 }
 
 void URPGWandBeltComponent::ReleaseChain(const FRPGSpellCast& Spell)

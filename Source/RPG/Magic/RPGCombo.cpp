@@ -66,7 +66,7 @@ FRPGSpellRow RPGCombo::MakeRow(const FRPGSpellRow& Strike, const FRPGBlowRow& Bl
 	Row.Speed = Blow.Speed > 0.f ? Blow.Speed : Row.Speed;
 	Row.Arc = Blow.Arc;
 	Row.Knockback = Blow.Knockback;
-	Row.Recoil = 0.f;
+	Row.Recoil = Blow.Recoil;
 	return Row;
 }
 
@@ -131,7 +131,9 @@ void RPGCombo::Dress(FRPGSpellCast& Spell)
 		break;
 	case ERPGSpellShape::Lunge:
 		Spell.Kind = Row.Family == ERPGWeaponFamily::SwordShield ? ERPGBlowKind::Bash : ERPGBlowKind::Stab;
-		Spell.Weight = Row.Family == ERPGWeaponFamily::SwordShield ? ERPGBlowWeight::Heavy : ERPGBlowWeight::Medium;
+		Spell.Weight = Row.Family == ERPGWeaponFamily::SwordShield || Row.Family == ERPGWeaponFamily::Scythe ? ERPGBlowWeight::Heavy : ERPGBlowWeight::Medium;
+		Spell.Kind = Row.Family == ERPGWeaponFamily::Scythe ? ERPGBlowKind::Cut : Spell.Kind;
+		Spell.Death = Row.Family == ERPGWeaponFamily::Scythe ? ERPGBlowDeath::Halves : Spell.Death;
 		break;
 	case ERPGSpellShape::Guard:
 		Spell.Kind = ERPGBlowKind::Bash;

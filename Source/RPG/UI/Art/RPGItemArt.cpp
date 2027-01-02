@@ -50,14 +50,6 @@ namespace RPGItemArtPrivate
 		}
 	}
 
-	/** Part is empty for a wand on its own, and A or B for the two halves of a merged one. */
-	void DrawPart(FRPGArtPainter& Painter, const TCHAR* Part, FName Design, ERPGElement Element, int32 X, int32 Y, int32 PictureSize, const FLinearColor& Tint)
-	{
-		const FString DesignName = Design.ToString();
-		const FString ElementName = StaticEnum<ERPGElement>()->GetNameStringByValue(static_cast<int64>(Element));
-		Painter.Sprite(FName(*FString::Printf(TEXT("wand%s_%s_%d"), Part, *DesignName, PictureSize)), X, Y, Tint);
-		Painter.Sprite(FName(*FString::Printf(TEXT("core%s_%s_%s_%d"), Part, *DesignName, *ElementName, PictureSize)), X, Y, Tint);
-	}
 }
 
 FRPGWandLook RPGItemArt::GetWandLook(const URPGDataSubsystem& Data, const FRPGItemRow& Wand, const FRPGSpellRow* Attack)
@@ -65,21 +57,7 @@ FRPGWandLook RPGItemArt::GetWandLook(const URPGDataSubsystem& Data, const FRPGIt
 	return RPGItemArtPrivate::FindLook<FRPGWandLook>(Data, Wand, Attack);
 }
 
-void RPGItemArt::DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, int32 X, int32 Y, int32 PictureSize, const FLinearColor& Tint)
+void RPGItemArt::DrawWand(FRPGArtPainter& Painter, const FRPGWandLook& Look, float X, float Y, float PictureSize, const FLinearColor& Tint)
 {
-	using namespace RPGItemArtPrivate;
-
-	if (!Look.IsMerged())
-	{
-		DrawPart(Painter, TEXT(""), Look.Design, Look.Element, X, Y, PictureSize, Tint);
-		return;
-	}
-	DrawPart(Painter, TEXT("B"), Look.SecondDesign, Look.SecondElement, X, Y, PictureSize, Tint);
-	DrawPart(Painter, TEXT("A"), Look.Design, Look.Element, X, Y, PictureSize, Tint);
-	Painter.Sprite(FName(*FString::Printf(TEXT("wire_%d"), PictureSize)), X, Y, Tint);
-}
-
-FName RPGItemArt::GetSpriteName(const FRPGItemRow& Item)
-{
-	return FName(*(TEXT("loot_") + Item.GetLookId().ToString()));
+	RPGWandArt::DrawWand(Painter, Look, X, Y, PictureSize, 0.f, Tint);
 }

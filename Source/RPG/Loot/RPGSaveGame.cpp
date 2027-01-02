@@ -122,6 +122,33 @@ namespace RPGSavePrivate
 			Save->LastZone = NAME_None;
 			Save->SaveVersion = 6;
 		}
+		if (Save->SaveVersion == 6)
+		{
+			// Every level stays, and what was on the way to the next one is blood. The nodes of the old tree mean something else now: their points
+			// come back, because they are only counted. The bag turns potions into gold.
+			Save->Blood = FMath::Max(0, Save->XP);
+			Save->XP = 0;
+			Save->Upgrades.Reset();
+			UE_LOG(LogRPG, Log, TEXT("The save becomes version 7: level %d, %d blood, all upgrade points back"), Save->Level, Save->Blood);
+			Save->SaveVersion = 7;
+		}
+		if (Save->WorldVersion != URPGSaveGame::CurrentWorld)
+		{
+			// The land has moved under the map and the grave. What lay in the grave comes back. Everybody wakes up at the last fire, wherever it
+			// burns now, or at the first camp.
+			const int64 Blood = static_cast<int64>(FMath::Max(0, Save->Blood)) + FMath::Max(0, Save->GraveBlood);
+			const int64 Gold = static_cast<int64>(FMath::Max(0, Save->Gold)) + FMath::Max(0, Save->GraveGold);
+			Save->Blood = static_cast<int32>(FMath::Min<int64>(Blood, MAX_int32));
+			Save->Gold = static_cast<int32>(FMath::Min<int64>(Gold, MAX_int32));
+			UE_LOG(LogRPG, Log, TEXT("The save comes into version %d of the land: the map is veiled again, and the grave gives back %d blood and %d gold"), URPGSaveGame::CurrentWorld, Save->GraveBlood, Save->GraveGold);
+			Save->SeenMap.Reset();
+			Save->bGrave = false;
+			Save->GraveAt = FVector2D::ZeroVector;
+			Save->GraveWeapon = NAME_None;
+			Save->GraveGold = 0;
+			Save->GraveBlood = 0;
+			Save->WorldVersion = URPGSaveGame::CurrentWorld;
+		}
 		return Save;
 	}
 
@@ -231,5 +258,6 @@ URPGSaveGame* URPGSaveGame::LoadFromDisk(FName ClassId)
 bool URPGSaveGame::SaveToDisk()
 {
 	SaveVersion = CurrentVersion;
+	WorldVersion = CurrentWorld;
 	return !ClassId.IsNone() && RPGSavePrivate::WriteSlot(RPGSavePrivate::MakeSlot(ClassId, RPGSavePrivate::Main), *this);
 }

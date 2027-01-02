@@ -100,6 +100,8 @@ private:
 
 	// Open world
 	bool BuildWorld(const TArray<FRPGPlaceRow>& Rows);
+	/** The ground that carries everyone, where the land has heights. */
+	bool BuildTerrain();
 	void TickWorld();
 	/** The light where the player is. At once, or only when it has changed enough to be seen. */
 	void UpdateLook(const FVector2D& Eye, bool bAtOnce);

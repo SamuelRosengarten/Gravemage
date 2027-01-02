@@ -34,7 +34,7 @@ EMBER = (1.0, 0.28, 0.07)
 DRAINS = (1950, 6350)
 TOWERS = ((650, 240, 940, None), (4150, 220, 860, None), (7450, 250, 980, 40))
 
-FIELD = wilds.Field("wildswall", others=[(gate, 5810, -720)], pits=[(-340, ("path", 300, DITCH))], level=[(1500, -900, 3600, 9000)])
+FIELD = wilds.Field("wildswall", pits=[(-340, ("path", 300, DITCH))], level=[(1500, -900, 3600, 9000)])
 edge, ground = FIELD.edge, FIELD.ground
 
 LOOK = {"Exposure": 0.8, "Fill": 1.75, "Moon": 5.8, "MoonPitch": -50, "MoonYaw": 128, "MoonColor": [0.56, 0.72, 1.0], "Sky": 5.6,
@@ -279,4 +279,5 @@ def build():
     wilds.thin_lights(s, FLOORS)
     wilds.kit_ground.hang(s)
     wilds.growth(s, FIELD, BOX, 47, worn)
+    openwood.lift(s, "wildswall")
     return s

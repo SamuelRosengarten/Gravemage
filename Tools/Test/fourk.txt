@@ -1,0 +1,24 @@
+# What the user sees: 4K. Run with -Width 3840 -Height 2160. A fight in the thicket, the frame, and where its time goes.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+2.5 r.ProfileGPU.ShowUI 0
+4 rpg.Teleport 2700 6900
+12 shot showui filename="@OUT@/1-thicket.png"
+14 rpg.Frames 1
+17 rpg.Frames 0
+17.5 ProfileGPU
+19 rpg.Spawn ThornWolf 3 330
+19.05 rpg.Spawn Oathbroken 3 420
+20.4 shot showui filename="@OUT@/2-fight.png"
+21 rpg.Kill Enemies
+22 rpg.Teleport 10840 46020
+30 rpg.Frames 1
+33 rpg.Frames 0
+33.5 ProfileGPU
+34.5 shot showui filename="@OUT@/3-siege.png"
+36 rpg.Class Warrior
+37 rpg.Forge open
+39.5 shot showui filename="@OUT@/4-forge.png"
+40.5 quit

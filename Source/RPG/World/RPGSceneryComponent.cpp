@@ -7,6 +7,7 @@
 #include "Core/RPGDataSubsystem.h"
 #include "Core/RPGEventSubsystem.h"
 #include "Core/RPGStatsComponent.h"
+#include "Core/RPGTerrain.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "FX/RPGFXEffects.h"
@@ -596,7 +597,7 @@ void URPGSceneryComponent::AnswerGrass(const FRPGWorldStrike& Strike)
 	}
 	if (Field && bHot && Shown > 0)
 	{
-		RPGFX::Aftermath(*Field, FVector(Strike.Location.X, Strike.Location.Y, 0.0), FMath::Min(520.f, Reach * 1.7f), FRPGFXLook(ERPGElement::Fire), 28.f);
+		RPGFX::Aftermath(*Field, RPGTerrain::Drop(this, FVector(Strike.Location.X, Strike.Location.Y, 0.0)), FMath::Min(520.f, Reach * 1.7f), FRPGFXLook(ERPGElement::Fire), 28.f);
 	}
 	if (bCuts && !bHot && Shown > 0)
 	{
@@ -944,7 +945,7 @@ void URPGSceneryComponent::EndFire(FOut& Out)
 	{
 		Field->ReleaseLight(Out.Body.Get());
 		const FVector Foot = Out.Body->GetComponentLocation();
-		RPGFX::Aftermath(*Field, FVector(Foot.X, Foot.Y, 0.0), FMath::Clamp(Thing.Girth * 3.f, 130.f, 360.f), FRPGFXLook(ERPGElement::Fire), 40.f);
+		RPGFX::Aftermath(*Field, RPGTerrain::Drop(this, FVector(Foot.X, Foot.Y, 0.0)), FMath::Clamp(Thing.Girth * 3.f, 130.f, 360.f), FRPGFXLook(ERPGElement::Fire), 40.f);
 	}
 	SetSkin(Out, RPGScenery::Soot, 0.97f, 1.f, 0.35f, 0.95f);
 	UE_LOG(LogRPG, Log, TEXT("Scenery: a %s has burnt down"), *Row.Id.ToString());
@@ -999,7 +1000,7 @@ void URPGSceneryComponent::Land(FOut& Out)
 
 	const FThing& Thing = Things[Out.Thing];
 	const FVector Foot = Thing.Place.GetLocation();
-	const FVector Ground(Foot.X, Foot.Y, 0.0);
+	const FVector Ground = RPGTerrain::Drop(this, FVector(Foot.X, Foot.Y, 0.0));
 	if (ARPGFXField* Field = GetField())
 	{
 		for (const float Along : { 0.35f, 0.65f, 0.95f })

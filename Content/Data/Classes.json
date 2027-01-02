@@ -95,10 +95,13 @@
 		"DisplayName": "Summoner",
 		"Description": "The dead of this fight win the next one.",
 		"Family": "Bell",
-		"StartWeapons": [],
+		"StartWeapons": [
+			"BellSupper",
+			"BellGoat"
+		],
 		"Stats": {
 			"MaxMana": 25,
-			"MaxHealth": -10
+			"MaxHealth": -5
 		},
 		"Color": {
 			"R": 0.45,
@@ -106,18 +109,20 @@
 			"B": 1.0,
 			"A": 1
 		},
-		"VisualId": "Mage",
-		"bPlayable": false
+		"VisualId": "Summoner",
+		"bPlayable": true
 	},
 	{
 		"Id": "Reaper",
 		"DisplayName": "Reaper",
-		"Description": "Every enemy hit gives a little life back.",
+		"Description": "Pays with its own life, and reaps it back.",
 		"Family": "Scythe",
-		"StartWeapons": [],
+		"StartWeapons": [
+			"ScytheBread",
+			"ScytheGrass"
+		],
 		"Stats": {
-			"MaxHealth": 15,
-			"LifeSteal": 0.02
+			"MaxHealth": 25
 		},
 		"Color": {
 			"R": 0.75,
@@ -126,15 +131,18 @@
 			"A": 1
 		},
 		"Resource": "Fury",
-		"VisualId": "Mage",
-		"bPlayable": false
+		"VisualId": "Reaper",
+		"bPlayable": true
 	},
 	{
 		"Id": "Ranger",
 		"DisplayName": "Ranger",
 		"Description": "Keeps its distance, aims well and leaves traps.",
 		"Family": "Bow",
-		"StartWeapons": [],
+		"StartWeapons": [
+			"BowBranch",
+			"BowFiddle"
+		],
 		"Stats": {
 			"MoveSpeed": 30,
 			"CritChance": 0.04
@@ -146,15 +154,18 @@
 			"A": 1
 		},
 		"Resource": "Energy",
-		"VisualId": "Mage",
-		"bPlayable": false
+		"VisualId": "Ranger",
+		"bPlayable": true
 	},
 	{
 		"Id": "Alchemist",
 		"DisplayName": "Alchemist",
 		"Description": "Whoever stands in the puddle loses.",
 		"Family": "Flask",
-		"StartWeapons": [],
+		"StartWeapons": [
+			"FlaskVinegar",
+			"FlaskOil"
+		],
 		"Stats": {
 			"AfflictionPower": 0.15,
 			"PotionPower": 0.25
@@ -165,7 +176,7 @@
 			"B": 0.2,
 			"A": 1
 		},
-		"VisualId": "Mage",
-		"bPlayable": false
+		"VisualId": "Alchemist",
+		"bPlayable": true
 	}
 ]

@@ -1,4 +1,6 @@
 #include "UI/Shell/RPGShellComponent.h"
+#include "UI/Fire/SRPGArtScreen.h"
+#include "UI/Fire/SRPGWatchfireScreen.h"
 #include "UI/Map/SRPGMapScreen.h"
 #include "UI/Map/SRPGWorldMapScreen.h"
 #include "UI/Tree/SRPGClassScreen.h"
@@ -13,6 +15,7 @@
 #include "Engine/Console.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Forge/SRPGForgePanel.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Pawn.h"
@@ -26,6 +29,7 @@
 #include "Loot/RPGInventoryComponent.h"
 #include "RPG.h"
 #include "Styling/CoreStyle.h"
+#include "UI/Art/RPGAltar.h"
 #include "UI/Art/SRPGMenuScreens.h"
 #include "UI/Art/SRPGSettingsScreen.h"
 #include "UI/RPGHUD.h"
@@ -185,6 +189,18 @@ namespace RPGShellCommands
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			Run(World, [](URPGShellComponent& Shell) { Shell.OpenMap(); });
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs FireCommand(TEXT("rpg.Watchfire"), TEXT("The same as Enter at a watchfire"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			Run(World, [](URPGShellComponent& Shell) { Shell.OpenFire(); });
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs ArtPathsCommand(TEXT("rpg.ArtPaths"), TEXT("The paths of the class's art, wherever the player is. They can only be chosen at a watchfire"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			Run(World, [](URPGShellComponent& Shell) { Shell.OpenArt(); });
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs TreeCommand(TEXT("rpg.Tree"), TEXT("The same as the upgrades key"),
@@ -496,6 +512,18 @@ bool URPGShellComponent::HandleActionKey(const FKey& Key)
 	{
 		return false;
 	}
+	// Tab and the shoulders turn the altarpiece.
+	const TOptional<ERPGWing> Wing = GetWing();
+	if (Wing.IsSet() && (Key == EKeys::Tab || Key == EKeys::Gamepad_LeftShoulder || Key == EKeys::Gamepad_RightShoulder))
+	{
+		const bool bBack = Key == EKeys::Gamepad_LeftShoulder || (Key == EKeys::Tab && FSlateApplication::Get().GetModifierKeys().IsShiftDown());
+		return TurnTo(RPGAltar::GetNext(Wing.GetValue(), bBack ? -1 : 1));
+	}
+	// Fixed, like Escape: both steer menus and do nothing while none is open.
+	if (!bWindow && (Key == EKeys::Enter || Key == EKeys::Gamepad_DPad_Up))
+	{
+		return OpenFire();
+	}
 	const bool bMap = RPGKeys::Matches(ERPGAction::Map, Key);
 	if (!bMap && !RPGKeys::Matches(ERPGAction::Upgrades, Key))
 	{
@@ -508,6 +536,84 @@ bool URPGShellComponent::HandleActionKey(const FKey& Key)
 		return HandleBack(true);
 	}
 	return bMap ? OpenMap() : OpenTree();
+}
+
+TOptional<ERPGWing> URPGShellComponent::GetWing() const
+{
+	if (Screens.Num() > 0)
+	{
+		const TSharedPtr<SRPGMenuScreen> Last = Screens.Last();
+		return Last == Map.Pin() ? TOptional<ERPGWing>(ERPGWing::Map) : Last == Tree.Pin() ? TOptional<ERPGWing>(ERPGWing::Tree) : TOptional<ERPGWing>();
+	}
+	const URPGInventoryComponent* Inventory = GetInventory();
+	return Inventory && Inventory->IsInventoryOpen() ? TOptional<ERPGWing>(ERPGWing::Character)
+		: Inventory && Inventory->IsCraftingOpen() ? TOptional<ERPGWing>(SRPGForgePanel::IsBookShown() ? ERPGWing::Book : ERPGWing::Forge) : TOptional<ERPGWing>();
+}
+
+bool URPGShellComponent::TurnTo(ERPGWing Wing)
+{
+	const TOptional<ERPGWing> Now = GetWing();
+	URPGInventoryComponent* Inventory = GetInventory();
+	if (!Now.IsSet() || AfterFade || !Inventory)
+	{
+		return false;
+	}
+	URPGEventSubsystem::PlayCue(this, TEXT("WingTurn"));
+	// The book lies in the smithy: both wings are one window.
+	const auto IsSmithy = [](ERPGWing Which) { return Which == ERPGWing::Forge || Which == ERPGWing::Book; };
+	if (Now.GetValue() == Wing || (IsSmithy(Wing) && !Inventory->CanChangeWands(true)))
+	{
+		return true;
+	}
+	if (IsSmithy(Wing) && IsSmithy(Now.GetValue()))
+	{
+		SRPGForgePanel::ShowBook(Wing == ERPGWing::Book);
+		return true;
+	}
+	const bool bScreen = Wing == ERPGWing::Map || Wing == ERPGWing::Tree;
+	if (Screens.Num() > 1 && bScreen)
+	{
+		// What lies below, as the pause menu, stays.
+		PopScreen();
+	}
+	else if (Screens.Num() > 0)
+	{
+		CloseScreens();
+	}
+	Inventory->CloseInventory();
+	switch (Wing)
+	{
+	case ERPGWing::Map: return OpenMap();
+	case ERPGWing::Tree: return OpenTree();
+	case ERPGWing::Forge:
+	case ERPGWing::Book:
+		Inventory->ToggleCrafting();
+		SRPGForgePanel::ShowBook(Wing == ERPGWing::Book && Inventory->IsCraftingOpen());
+		return true;
+	default: Inventory->ToggleInventory(); return true;
+	}
+}
+
+URPGShellComponent* URPGShellComponent::Find(const UObject* Context)
+{
+	const UWorld* World = Context ? Context->GetWorld() : nullptr;
+	const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+	const AHUD* Hud = Player ? Player->GetHUD() : nullptr;
+	return Hud ? Hud->FindComponentByClass<URPGShellComponent>() : nullptr;
+}
+
+void URPGShellComponent::Turn(const UObject* Context, ERPGWing Wing)
+{
+	if (URPGShellComponent* Shell = Find(Context))
+	{
+		Shell->TurnTo(Wing);
+	}
+}
+
+bool URPGShellComponent::UsesPad(const UObject* Context)
+{
+	const URPGShellComponent* Shell = Find(Context);
+	return Shell && Shell->IsUsingGamepad();
 }
 
 bool URPGShellComponent::HandleBack(bool bFromMenuButton)
@@ -627,6 +733,43 @@ bool URPGShellComponent::OpenMap()
 	}
 	Map = Screen;
 	PushScreen(Screen.ToSharedRef());
+	return true;
+}
+
+bool URPGShellComponent::OpenFire()
+{
+	URPGGraphicsComponent* Graphics = GetGraphics();
+	if (AfterFade || Screens.Num() > 0 || (Graphics && Graphics->IsPhotoMode()) || !SRPGWatchfireScreen::IsAtFire(GetWorld()))
+	{
+		return false;
+	}
+	if (URPGInventoryComponent* Inventory = GetInventory())
+	{
+		Inventory->CloseInventory();
+	}
+	Base = EScreen::Pause;
+	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
+	PushScreen(SNew(SRPGWatchfireScreen)
+		.World(GetWorld())
+		.OnTree(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenTree(); }))
+		.OnArt(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenArt(); }))
+		.OnTravel(FSimpleDelegate::CreateWeakLambda(this, [this]() { OpenMap(); }))
+		.OnBack(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); })));
+	return true;
+}
+
+bool URPGShellComponent::OpenArt()
+{
+	if (AfterFade || Screens.Num() > 1 || (Screens.Num() == 1 && Base != EScreen::Pause) || !SRPGArtScreen::FindSource(GetWorld()))
+	{
+		return false;
+	}
+	Base = EScreen::Pause;
+	URPGEventSubsystem::PlayCue(this, TEXT("MenuOpen"));
+	PushScreen(SNew(SRPGArtScreen)
+		.World(GetWorld())
+		.UsesPad(IsUsingGamepad())
+		.OnBack(FSimpleDelegate::CreateWeakLambda(this, [this]() { HandleBack(true); })));
 	return true;
 }
 

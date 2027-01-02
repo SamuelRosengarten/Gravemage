@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Core/RPGFocus.h"
 #include "Core/RPGDataSubsystem.h"
+#include "Crafting/RPGBond.h"
 #include "Crafting/RPGWeaponModel.h"
 #include "Engine/StaticMesh.h"
 #include "Dom/JsonObject.h"
@@ -172,6 +173,14 @@ namespace RPGForgeModelPrivate
 		return Own;
 	}
 
+	/** Its own model, or that of its stand-in until there is one. */
+	FName FindModel(const URPGDataSubsystem& Data, FName Look)
+	{
+		const FRPGItemRow* Row = Data.FindItem(Look);
+		const bool bBorrows = Row && !Row->StandIn.IsNone() && !FPackageName::DoesPackageExist(TEXT("/Game/Weapons/SM_Weapon_") + Look.ToString());
+		return bBorrows ? Row->StandIn : Look;
+	}
+
 	UStaticMeshComponent* AddHalf(AActor& Host, USceneComponent& Parent, const FString& Name, float X)
 	{
 		UStaticMeshComponent* Mesh = RPGForgeModel::AddMesh(Host, Parent, TEXT("/Game/Weapons/SM_Weapon_") + Name, FVector(X, 0.0, 0.0), FRotator::ZeroRotator);
@@ -181,6 +190,99 @@ namespace RPGForgeModelPrivate
 			RPGFocus::Mark(*Mesh);
 		}
 		return Mesh;
+	}
+
+	/** Something to hang a whole head on, so that it can be turned and made smaller with everything on it. */
+	USceneComponent& AddPivot(AActor& Host, USceneComponent& Parent, const FTransform& Place)
+	{
+		USceneComponent* Pivot = NewObject<USceneComponent>(&Host);
+		Pivot->SetMobility(EComponentMobility::Movable);
+		Pivot->SetupAttachment(&Parent);
+		Pivot->SetRelativeTransform(Place);
+		Pivot->RegisterComponent();
+		return *Pivot;
+	}
+
+	/** Where the head with this number sits, from 0, when the first one alone would begin at Joint and be Long cm long. */
+	FTransform PlaceHead(FName Bond, int32 Index, float Joint, float Back, float Long)
+	{
+		const FVector Collar(Joint, 0.0, 0.0);
+		if (Bond == RPGBond::Twinned)
+		{
+			const double Side = Index == 0 ? -1.0 : 1.0;
+			return FTransform(FRotator(0.0, 9.0 * Side, 0.0), Collar + FVector(0.0, 3.5 * Side, 0.0), FVector(0.9));
+		}
+		if (Index == 0)
+		{
+			return FTransform(Collar);
+		}
+		if (Bond == RPGBond::Chained)
+		{
+			// On a chain at the other end, looking away from the first. A third hangs beside it.
+			return FTransform(FRotator(0.0, Index == 1 ? 180.0 : 150.0, 0.0), FVector(Back - Long * (Index == 1 ? 0.2 : 0.1), Index == 1 ? 0.0 : Long * 0.12, 0.0), FVector(Index == 1 ? 0.55 : 0.42));
+		}
+		if (Bond == RPGBond::Grafted)
+		{
+			// Grown out of the side of the first, like a branch.
+			return FTransform(FRotator(0.0, 34.0, 20.0), Collar + FVector(Long * 0.36, Long * 0.03, 0.0), FVector(0.5));
+		}
+		// Through each other, every one turned against the one before.
+		return FTransform(FRotator(0.0, 0.0, Index == 1 ? 90.0 : 45.0), Collar, FVector(Index == 1 ? 0.92 : 0.84));
+	}
+
+	/** Links between two points. There is no model of a chain yet. */
+	void AddChain(AActor& Host, USceneComponent& Parent, const FVector& From, const FVector& To)
+	{
+		constexpr int32 Links = 5;
+		for (int32 Index = 0; Index < Links; ++Index)
+		{
+			const FVector At = FMath::Lerp(From, To, (Index + 0.5) / Links);
+			UStaticMeshComponent* Link = RPGForgeModel::AddMesh(Host, Parent, TEXT("/Engine/BasicShapes/Sphere"), At, FRotator(0.0, 0.0, Index % 2 == 0 ? 0.0 : 90.0));
+			if (!Link)
+			{
+				return;
+			}
+			const double Step = (To - From).Size() / Links;
+			Link->SetRelativeScale3D(FVector(FMath::Max(2.0, Step * 0.95), FMath::Clamp(Step * 0.6, 1.6, 4.5), FMath::Clamp(Step * 0.25, 0.8, 2.0)) / 100.0);
+			Link->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")));
+			if (UMaterialInstanceDynamic* Material = Link->CreateDynamicMaterialInstance(0))
+			{
+				Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.05f, 0.045f, 0.04f));
+			}
+			Link->SetCastShadow(false);
+		}
+	}
+
+	/** The heads after the first one. Whole weapons stand in for those that do not exist in halves. */
+	void AddOtherHeads(AActor& Host, USceneComponent& Parent, const FRPGItemRow& Weapon, float Joint, const FBox& Box, bool bOffHand)
+	{
+		const TArray<FName>& Heads = Weapon.Wand.Heads;
+		const float Back = static_cast<float>(Box.Min.X);
+		const float Long = static_cast<float>(Box.Max.X - Box.Min.X);
+		for (int32 Index = 1; Index < Heads.Num(); ++Index)
+		{
+			if (bOffHand)
+			{
+				// Shields lie on each other like scales, or hang side by side.
+				const double Size = FMath::Max(Box.GetSize().Y, Box.GetSize().Z);
+				const FVector Aside = Weapon.Wand.Bond == RPGBond::Fused ? FVector(2.5 * Index, 0.0, 0.0)
+					: Weapon.Wand.Bond == RPGBond::Twinned ? FVector(3.0, Size * 0.35, 0.0) : FVector(3.0, Size * 0.25 * (Index == 1 ? 1.0 : -1.0), -Size * 0.3);
+				const double Scale = Weapon.Wand.Bond == RPGBond::Twinned ? 0.9 : Weapon.Wand.Bond == RPGBond::Fused ? 0.8 : 0.55;
+				USceneComponent& Pivot = AddPivot(Host, Parent, FTransform(FRotator(0.0, 0.0, Weapon.Wand.Bond == RPGBond::Fused ? 30.0 * Index : 0.0), Aside, FVector(Scale)));
+				RPGWeaponModel::AddOff(Host, Pivot, Heads[Index]);
+				continue;
+			}
+			const FTransform Place = PlaceHead(Weapon.Wand.Bond, Index, Joint, Back, Long);
+			USceneComponent& Pivot = AddPivot(Host, Parent, Place);
+			if (!AddHalf(Host, Pivot, Heads[Index].ToString() + TEXT("_Head"), 0.f))
+			{
+				RPGWeaponModel::AddMain(Host, Pivot, Heads[Index]);
+			}
+			if (Weapon.Wand.Bond == RPGBond::Chained)
+			{
+				AddChain(Host, Parent, FVector(Back + 1.0, 0.0, 0.0), Place.GetLocation());
+			}
+		}
 	}
 
 	void AddPieces(AActor& Host, USceneComponent& Parent, const URPGDataSubsystem& Data, const FRPGItemRow& Weapon, const FHalf& Half, float X, float Large)
@@ -198,7 +300,8 @@ namespace RPGForgeModelPrivate
 
 FString RPGForgeModel::GetLook(const FRPGItemRow& Weapon)
 {
-	return FString::Printf(TEXT("%s %s %s %s %s %s"), *Weapon.GetLookId().ToString(), *Weapon.Wand.Grip.ToString(), *Weapon.Wand.Heart.ToString(),
+	const FString Heads = Weapon.Wand.Bond.ToString() + FString::JoinBy(Weapon.Wand.Heads, TEXT("+"), [](const FName& Head) { return Head.ToString(); });
+	return FString::Printf(TEXT("%s %s %s %s %s %s %s"), *Weapon.GetLookId().ToString(), *Heads, *Weapon.Wand.Grip.ToString(), *Weapon.Wand.Heart.ToString(),
 		*Weapon.Wand.GetPiece(1).ToString(), *Weapon.Wand.GetPiece(2).ToString(), *Weapon.Wand.GetPiece(3).ToString());
 }
 
@@ -213,12 +316,22 @@ RPGForgeModel::FPlaces RPGForgeModel::BuildMain(AActor& Host, USceneComponent& P
 	// The guardian's blade is the grip and hangs on nothing. The head is the shield in the other hand.
 	const bool bShield = Weapon.Wand.Family == ERPGWeaponFamily::SwordShield;
 	const float Joint = Handle && !bShield ? Handle->Joint : 0.f;
-	const bool bHalves = Top && Handle && AddHalf(Host, Parent, Source.ToString() + TEXT("_Grip"), Joint) && (bShield || AddHalf(Host, Parent, Look.ToString() + TEXT("_Head"), Joint));
+	const bool bMerged = Weapon.Wand.Heads.Num() > 1 && !bShield;
+	// Twins both lean away from the middle, every other first head sits where it always does.
+	USceneComponent& First = bMerged && Weapon.Wand.Bond == RPGBond::Twinned ? AddPivot(Host, Parent, PlaceHead(Weapon.Wand.Bond, 0, Joint, 0.f, 0.f)) : Parent;
+	const float Ahead = &First == &Parent ? Joint : 0.f;
+	const bool bHalves = Top && Handle && AddHalf(Host, Parent, Source.ToString() + TEXT("_Grip"), Joint) && (bShield || AddHalf(Host, First, Look.ToString() + TEXT("_Head"), Ahead));
 	if (!bHalves)
 	{
-		RPGWeaponModel::AddMain(Host, Parent, Look);
+		RPGWeaponModel::AddMain(Host, First, FindModel(Data, Look));
 	}
+	// The places are those of the first head, and the box that is looked at is that of all of them.
 	Places.Box = Measure(Parent);
+	const FBox Alone = Places.Box;
+	if (bMerged && Alone.IsValid)
+	{
+		AddOtherHeads(Host, Parent, Weapon, bHalves ? Joint : static_cast<float>(FMath::Lerp(Alone.Min.X, Alone.Max.X, 0.25)), Alone, false);
+	}
 	if (!Places.Box.IsValid)
 	{
 		return Places;
@@ -250,6 +363,10 @@ RPGForgeModel::FPlaces RPGForgeModel::BuildMain(AActor& Host, USceneComponent& P
 	Places.Points[Heart] = Core;
 	Places.Points[Grip] = FVector(FMath::Lerp(Back, Core.X, 0.35), 0.0, 0.0);
 	Places.Points[Head] = FVector(Back + Long * 0.96, 0.0, 0.0);
+	if (bMerged)
+	{
+		Places.Box = Measure(Parent);
+	}
 	return Places;
 }
 
@@ -269,5 +386,18 @@ void RPGForgeModel::BuildOff(AActor& Host, USceneComponent& Parent, const URPGDa
 			return;
 		}
 	}
+	if (Weapon.Wand.Family >= ERPGWeaponFamily::Bell)
+	{
+		// One weapon, whatever its stand-in has in the other hand. A bow may have its arrow there.
+		AddMesh(Host, Parent, FString::Printf(TEXT("/Game/Weapons/SM_Weapon_%s_Off"), *Look.ToString()), FVector::ZeroVector, FRotator::ZeroRotator);
+		return;
+	}
 	RPGWeaponModel::AddOff(Host, Parent, Look);
+	if (Weapon.Wand.Family == ERPGWeaponFamily::SwordShield && Weapon.Wand.Heads.Num() > 1)
+	{
+		if (const FBox Box = Measure(Parent); Box.IsValid)
+		{
+			AddOtherHeads(Host, Parent, Weapon, 0.f, Box, true);
+		}
+	}
 }

@@ -29,7 +29,8 @@ SUDDEN = re.compile(r"Hit[A-Z]|WandHit|FleshHit|BoneCrack|GoreBurst|ArmorHit|Cli
                     r"|MeteorImpact|HazardStrike|MergeSuccess|WandWeight|WandBlow|WandErupt|ArrowHit|ShieldHit|WandCast_NailSpray|BossVolley|ItemPlace"
                     r"|BarrierClose|BlowHeavy|BladeFlesh|Finisher|ForgeStrike|ForgeMiss|WoodBreak|StoneBreak|IceShatter|TreeLand|(Slime|ThornWolf|SporeShroom|Drowned|Broodling|BroodEgg|Hangman|CrowSwarm|SpoolPuppet|HuntHound|CarrionHound|OathKnightVeteran|OathKnightCaptain)(Step|Hurt|Attack|Shot)"
                     r"|BellringerToll|BellringerEcho|TaxCollectorSteals|(Bellringer|TaxCollector|Newlyweds|NewlywedGroom|Lamplighter|Choir|Huntsman)(Step|Hurt|Attack)"
-                    r"|LamplighterChokes|LamplighterBelches|ChoirSilenced|ChoirWrongNote|ChoirBreaks|HuntsmanCaught|HuntsmanTorn|TrapLands|TrapSnaps")
+                    r"|LamplighterChokes|LamplighterBelches|ChoirSilenced|ChoirWrongNote|ChoirBreaks|HuntsmanCaught|HuntsmanTorn|TrapLands|TrapSnaps"
+                    r"|Parry|Bell(Toll|SecondToll|Knell)|BowLoose|BowHeavyShot|FlaskBreaks|CorpseBurst|SlotSet|BonePoint|ArtReaction_(Firedamp|BlackIce|Fizz)")
 
 SOUNDS = {}
 
@@ -1210,3 +1211,293 @@ sound("QuietMushrooms", -30, space="Far", when="Near great mushrooms, looping", 
       a=["cb-enchanting-bells-4@2+18 p0.75 l4000 g-2 | cave-drip-design@0+1.8 d3 g-4 | cave-drip-design@0+1.8 d9 p1.35 g-6 | cave-drip p1.2 d12.5 g-5 | reeds-wind@150+18 h200 l2000 g-8"])
 sound("QuietGlade", -32, space=None, when="Where no tree stands close, looping", feel="Crickets in the grass and open air", **QUIET,
       a=["srangers-crickets@38+18 p1.04 h1200 | bw-wind-birches@60+18 h150 l5000 g-5"])
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# 0.9: the class arts, the four new weapon families, the forge, the altarpiece and the open land.
+# Which of these the code already asks for and which still wait for their line: PLANNED_CUES in check_sounds.py.
+
+# Short names for recordings that come back in many layers
+BELL = "prismo-bowl-strike-sustain-d-02"
+SWING_LONG = "soundholde-slow-long-swings-stereo-ortf-8040"
+BOW = "eiravaein-atbow-snap-buzz-airy-bright-alt"
+SIZZLE = "articulate-chemical-acid-sizzle-burn-short-02"
+IGNITE = "gregor-impacts-large-ignition-03"
+CHIMES = "cb-enchanting-bells-4"
+SHATTER = "chris-bottle-break-smash-messy"
+SPLAT = "mattia-liquid-splat-impact-slime-various-09"
+THUD = "shapeforms-impact-low-thud-10"
+DRUM = "baxter-03-hit-big-drum"
+
+# The arts of the classes
+
+ART = dict(group="Casts", space="Near", every=0.15)
+sound("SigilGathered", -24, when="The mage gathers a sigil in the hand", feel="A small clear chime that stays", **ART,
+      a=[f"{CHIMES}@5+0.5 p1.5 f0.3 | david-impact-creation-20@0+0.3 g-6 p1.3", f"{CHIMES}@22+0.5 p1.6 f0.3 | david-impact-creation-20@0+0.3 g-6 p1.45"])
+sound("SigilLoosed", -17, when="The mage looses the sigils as one spell", feel="Three held notes let go with a blow", **ART,
+      a=[f"david-cast-short-push-14@0+0.7 p0.85 f0.3 | {CHIMES}@12+0.9 p0.8 g-5 f0.6 | {THUD} g-4", f"david-cast-short-push-14@0+0.7 p0.75 f0.3 | {CHIMES}@34+0.9 p0.72 g-5 f0.6 | {THUD} g-4 p0.9"])
+sound("RageStage", -18, "Important", None, "Rage reaches its next stage", "A drum in the chest and a held breath that becomes a grunt", every=0.4,
+      a=["baxter-10-hit-deep-thud@0+0.5 f0.3 | soundbits-male-grunt-shout-317@0+0.6 p0.8 l3000 g-3 f0.2"])
+sound("RageFull", -15, "Important", None, "Rage is full", "A great drum, a war cry and fire that catches", every=1.0,
+      a=[f"{DRUM}@0+1.2 f0.7 | 344-scream-war-cry-fight-shout-3@0+1.1 p0.82 g-4 f0.4 | {IGNITE}@0+1.0 g-8 f0.6"])
+sound("Parry", -15, "Important", None, "A blow is parried at the last moment", "Two blades meet exactly: bright, hard, a ring that hangs", every=0.15,
+      a=["double-weapon-impact-parry-01 p1.15 | sword-ring@0+0.7 p1.4 g-6 f0.4", "double-weapon-impact-parry-01 p1.28 | sword-ring@0+0.7 p1.55 g-6 f0.4",
+         "smartsound-sword-hit-metal-02 p1.2 | double-weapon-impact-parry-01 g-3 | sword-ring@0+0.7 p1.32 g-7 f0.4"])
+sound("ShadowIn", -21, when="The assassin steps into the shadow", feel="The air is drawn in and the world goes dull", **ART,
+      a=["ghost-breath-f@1.2+0.8 rev p0.85 i0.15 l4500 f0.08 | fox-05@0.36+0.8 rev p0.7 g-5 i0.2"])
+sound("ShadowOut", -20, when="The assassin steps out of the shadow", feel="A sharp breath out and cloth that snaps", **ART,
+      a=["fox-03@0.05+0.6 p1.3 f0.3 | rock-ck-rope-whoosh-fast-light-01#2 g-4 p1.2", "fox-03@0.05+0.6 p1.45 f0.3 | rock-ck-rope-whoosh-fast-light-01#4 g-4 p1.3"])
+
+# The summoner, with the bell
+TOLL = dict(group="Casts", space="Far", every=0.2)
+sound("BellToll", -19, when="The first toll of the hand bell", feel="A small cracked bronze bell", **TOLL,
+      a=["bell@3.66+1.6 p1.15 f1.0 | the-stick-hit-07-defend#2 g-10"])
+sound("BellSecondToll", -18.5, when="The second toll of the chain", feel="The same bell, struck harder and lower", **TOLL,
+      a=["bell@10.69+1.8 p0.92 f1.1 | the-stick-hit-13-wild g-9 p0.8"])
+sound("BellKnell", -15, when="The knell that ends the chain and drives the servants on", feel="A funeral bell, deep, with the ground under it", **TOLL,
+      a=[f"bell@3.66+2.4 p0.6 f1.6 | pot-gong@0+2.6 p0.75 g-7 f1.6 | {DRUM}@0+1.0 g-8 f0.6"])
+sound("ServantRaise", -18, when="A corpse is raised as a servant", feel="Bones that find each other and one cold breath", **ART,
+      a=["mattia-bone-break-stick-creak-various-07@0+0.7 rev i0.1 | wood-rattle-10 p0.7 g-3 d0.15 | ghost-breath-f@2.6+1.2 p0.7 g-4 i0.2 f0.6",
+         "mattia-leeks-break-bone-crack-body-arm-13 rev i0.1 p0.85 | wood-rattle-27 p0.7 g-3 d0.2 | ghost-breath-f@4+1.2 p0.65 g-4 i0.2 f0.6"])
+sound("ServantSend", -21, when="The servants are sent at somebody", feel="A hissed order", **ART,
+      a=["articulate-male-whisper-breathe-language-short@0+0.8 p0.85 f0.2 | david-cast-short-push-14@0+0.5 g-6 f0.3"])
+sound("CorpseBurst", -14, "Explosions", "Far", "A corpse or a servant is made to burst", "A wet blast from inside, bone pieces", every=0.1,
+      a=[f"sound-smash-juicy-smash-07#1 p1.15 | timothy-flesh-bone-crunch-wet-hard-4@0+0.8 g-2 | {DRUM}@0+0.6 g-7 f0.3",
+         f"344-heavy-body-crunch-02@0+1.0 p1.15 f0.4 | timothy-impact-blood-squirt-wet-hard-49#2 | {DRUM}@0+0.6 g-7 p1.15 f0.3"])
+
+# The reaper, with the scythe
+CUT = dict(group="Casts", space="Near", every=0.1)
+sound("ScytheReap", -19.5, when="The first cut of the scythe", feel="A long curved blade that takes the air with it", **CUT,
+      a=[f"{SWING_LONG}#2 p0.72 | sword-ring@0+0.6 p0.7 g-9 f0.35"])
+sound("ScytheReapBack", -19.5, when="The second cut, back the other way", feel="The same blade, coming home", **CUT,
+      a=[f"{SWING_LONG}#11 p0.85 | sword-slide g-8 p0.7"])
+sound("ScytheGather", -16, when="The third cut, all the way round", feel="Two turns of air and a low tolling edge", **CUT,
+      a=[f"{SWING_LONG}#6 p0.6 | {SWING_LONG}#9 p0.68 d0.22 g-2 | sword-ring@0+1.4 p0.5 g-8 d0.1 f0.9"])
+sound("LifePaid", -18, "Important", None, "The reaper pays life for harder blows", "Blood drawn out and one slow heartbeat", every=0.3,
+      a=["timothy-impact-blood-squirt-wet-medium-104 p0.75 | airborne-pulse-throb-steady-accelerate-panic-f#6 l500 g2 d0.1 f0.1"])
+sound("ReapMark", -26, "Hits", "Near", "A blow marks somebody for the harvest", "A dry snip and a thin note", every=0.15,
+      a=[f"scissors-snip p0.6 | {BELL}@0.1+0.5 p2 g-8 f0.35", f"scissors-snip p0.72 | {BELL}@0.1+0.5 p2.24 g-8 f0.35"])
+sound("ReapHarvest", -14, "Important", None, "The reaper takes every mark at once", "All the threads cut together and life rushes back", every=0.3,
+      a=["david-slash-impact-v-2-assorted-18@0+0.9 p0.8 f0.4 | fox-05@0.5+1.2 rev g-6 i0.3 d0.15 | certified-church-choir-dm p0.7 g-8 d0.2"])
+
+# The ranger, with the bow. The trap already sounds: TrapLands and TrapSnaps.
+sound("RangerDraw", -24, when="The ranger draws the bow and holds it", feel="Wood and gut that take the strain", **ART,
+      a=["pulley-creak@3.05+0.57 p1.3 i0.03 f0.15 | double-leather-rustle-03@0+0.5 g-9", "pulley-creak@5.53+0.33 p1.15 i0.03 f0.1 | double-leather-rustle-03@0+0.5 g-9 p1.15"])
+sound("BowLoose", -20, "Casts", "Near", "An arrow leaves the string", "A deep snap and a short hiss", every=0.06,
+      a=[f"{BOW} p0.75 | gamemaster-bullet-flyby-fast-06 g-8 p0.9", f"{BOW} p0.82 | gamemaster-bullet-flyby-fast-06 g-8", f"{BOW} p0.68 | gamemaster-bullet-flyby-fast-06 g-8 p0.8"])
+sound("BowHeavyShot", -15, "Casts", "Near", "A fully drawn shot", "The string cracks like a whip and the arrow screams off", every=0.15,
+      a=[f"{BOW} p0.55 | 2496sounde-hawk-arrow-flies-bow-arrow-shoot-2@0.14+1.1 p0.75 g-3 f0.5 | {THUD} g-5",
+         f"{BOW} p0.6 | 2496sounde-hawk-arrow-flies-bow-arrow-shoot-2@0.14+1.1 p0.85 g-3 f0.5 | {THUD} g-5 p1.15"])
+sound("HawkDive", -20, "Casts", "Near", "The hawk stoops on somebody", "A harsh cry and wings that cut down", every=0.5,
+      a=["goshawk#2 f0.08 | airborne-whoosh-fabric-glove-airy-breathy-punc g-6 d0.15", "goshawk#5 f0.08 | airborne-whoosh-fabric-glove-airy-breathy-punc g-6 p1.1 d0.15",
+         "goshawk#7 f0.08 | airborne-whoosh-fabric-glove-airy-breathy-punc g-6 p0.9 d0.15"])
+
+# The alchemist, with vials
+sound("FlaskThrow", -23, "Casts", "Near", "A vial is thrown", "A short flick and liquid that sloshes", every=0.08,
+      a=["rock-ck-rope-whoosh-fast-light-01#4 p1.2 | eiravaein-liquid-remove-squeak-slosh-alt-4@0+0.45 g-8 f0.15",
+         "rock-ck-rope-whoosh-fast-light-01#6 p1.3 | eiravaein-liquid-remove-squeak-slosh-alt-4@0+0.45 g-8 p1.2 f0.15"])
+sound("FlaskBreaks", -18, "Impacts", "Near", "A vial bursts on the ground or on somebody", "Thin glass and a splash", every=0.06,
+      a=[f"{SHATTER}#1 | {SPLAT} g-6", "bluezoneco-0274-impact-break-small-014 | mic-plop#1 g-6 f0.2", f"{SHATTER}#2 p1.2 | {SPLAT} g-5 p1.2"])
+sound("PuddleHiss", -25, "Impacts", "Near", "A puddle spreads", "A wet hiss that settles, a few bubbles", every=0.2,
+      a=[f"{SIZZLE}@0+1.2 l7000 f0.7 | under-bubbles#1 g-5 d0.1", f"{SIZZLE}@0.5+1.2 l6000 f0.7 | under-bubbles#1 p1.25 g-5 d0.15"])
+REACTION = dict(group="Explosions", space="Far", every=0.3)
+sound("ArtReaction_Firedamp", -13, when="Acid and fire explode", feel="A gas blast with a sizzle in it", **REACTION,
+      a=[f"bluezone-0271-outdoors-large-005@0+1.4 p1.2 f0.8 | {SIZZLE}@0+1.0 g-4 | {IGNITE}@0+1.0 g-5 f0.5"])
+sound("ArtReaction_LiveWater", -15, when="Lightning runs through the cold water", feel="A long crackling surge in water", **REACTION,
+      a=["sound-arc-reverberant-shock-long-05@0+1.5 f0.7 | under-bubbles#3 g-4"])
+sound("ArtReaction_BlackIce", -15, when="Frozen acid holds their feet", feel="Ice that snaps shut with a hiss", **REACTION,
+      a=[f"bluezoneco-0278-crack-break-189@0+1.3 p0.8 f0.5 | maze-axe-ice g-3 | {SIZZLE}@0.6+0.6 p0.7 g-7 f0.3"])
+sound("ArtReaction_Steam", -17, when="Fire meets frost and steam stands up", feel="A great hiss that hangs", **REACTION,
+      a=["blacksmith-quench@0.1+1.7 p1.25 f0.9 | gregor-winds-binaural-swoosh-waves-02@3.4+1.2 g-8 i0.2 f0.6"])
+sound("ArtReaction_Harvest", -15, when="The hole drags them into what it was poured on", feel="Air sucked inward, then roots that break", **REACTION,
+      a=["gamemaster-dark-portal-effect-04@0+1.2 rev i0.4 p1.1 | bluezone-0254-crushing-branches-001-001@0+0.6 d0.95 g-3 f0.2"])
+sound("ArtReaction_Fizz", -16, when="Two things that should not meet burst", feel="A pop, a spray and angry bubbles", **REACTION,
+      a=[f"mic-plop#2 p0.8 | daviddumai-explreal-medium-realistic-15@0+0.8 p1.5 g-3 d0.08 f0.4 | under-bubbles#1 g-4 d0.3"])
+
+# The forge, second part. Heat, a perfect blow, what the blade is quenched in, and what wakes.
+FORGE = dict(group="Important", space=None)
+sound("ForgeHeat", -22, when="The steel goes into the fire", feel="Bellows and a fire that rises round the blade", every=1.5, **FORGE,
+      a=["bluezone-0261-texture-fire-whoosh-003@0+1.6 p0.7 i0.35 f0.7 | bw-woodstove@3+1.6 g-4 i0.3 f0.5"])
+sound("ForgeStrikeOnePerfect", -16, when="The first hammer blow, exactly in time", feel="The clear ring, and a glimmer over it", every=0.1, **FORGE,
+      a=[f"smithy-anvil#1 p0.94 | {CHIMES}@12+0.9 p1.2 g-10 f0.7 | {THUD} g-7"])
+sound("ForgeStrikeTwoPerfect", -15.5, when="The second hammer blow, exactly in time", feel="Brighter, with the glimmer higher", every=0.1, **FORGE,
+      a=[f"smithy-anvil#2 | {CHIMES}@22+0.9 p1.35 g-9 f0.7 | {THUD} g-7"])
+sound("ForgeStrikeThreePerfect", -15, when="The third hammer blow, exactly in time", feel="The steel sings and holds the note", every=0.1, **FORGE,
+      a=[f"smithy-anvil#2 p1.16 | sword-ring@0+1.6 p1.4 g-5 f1.0 | {CHIMES}@34+1.4 p1.5 g-9 f1.0 | {THUD} g-7"])
+sound("ForgeQuench_Water", -17, when="The blade is quenched in water", feel="A violent hiss and boiling", every=0.5, **FORGE,
+      a=["blacksmith-quench@0.1+1.7 d0.2 f0.8 | under-bubbles#3 g-6 d0.5 | river-gurgle@3+0.6 g-10 d0.2 f0.4"])
+sound("ForgeQuench_Blood", -17, when="The blade is quenched in blood", feel="A thick hiss, something wet, a heartbeat", every=0.5, **FORGE,
+      a=["blacksmith-quench@2.0+2.0 p0.78 l5000 d0.2 f0.9 | mattia-meat-blood-long-movement-various-19@0.1+1.4 g-3 d0.2 f0.6 | airborne-pulse-throb-steady-accelerate-panic-f#8 l400 g-2 d1.1"])
+sound("ForgeQuench_Oil", -17, when="The blade is quenched in oil", feel="A dull boil and a sheet of flame", every=0.5, **FORGE,
+      a=[f"blacksmith-quench@0.1+1.6 p0.62 l2600 d0.15 f0.8 | {IGNITE}@0+1.6 g-2 d0.35 f0.9"])
+sound("GraftWakes", -17, when="A sleeping grafted weapon wakes", feel="Something inhales inside the steel, then one bright note", every=1.0, **FORGE,
+      a=[f"ghost-breath-f@1.2+0.7 rev i0.25 p0.9 | {BELL}@0.06+1.6 p1.3 d0.6 g-2 f1.1"])
+sound("ForgeCurse", -15, when="A weapon comes out of the forge cursed", feel="A low wrong chord and a whisper", every=1.0, **FORGE,
+      a=["soundiron-6-stinger-elder-gods-04@0+2.2 f1.3 | articulate-male-whisper-breathe-language-short p0.6 g-6 d0.3"])
+sound("ForgeRank", -17, when="A weapon gains a rank", feel="One sure blow and a rising ring", every=0.5, **FORGE,
+      a=[f"smithy-anvil#2 p1.08 | cb-harp-glissando-10-b@0+1.6 g-7 d0.05 f0.9 | {BELL}@0.06+2 g-5 d0.05 f1.3"])
+
+# The altarpiece: quiet and wooden
+UI = dict(group="Interface", space=None)
+sound("WingsOpen", -24, when="The wings of the altarpiece open", feel="An old oak door on iron hinges, softly", every=0.3, **UI,
+      a=["wood-hinge@0.07+1.0 p1.15 l6000 f0.4 | plank-drop g-6 d0.7"])
+sound("WingTurn", -25, when="The altarpiece turns to another wing", feel="A short creak and a wooden stop", every=0.15, **UI,
+      a=["wood-hinge@1.9+0.3 p1.25 l6000 f0.08 | the-hit-11 p0.7 g-3 d0.2", "wood-hinge@1.9+0.3 p1.4 l6000 f0.08 | the-hit-11 p0.78 g-3 d0.17"])
+sound("ParchmentShow", -30, when="A slip of parchment appears", feel="Dry paper, barely there", every=0.12, **UI,
+      a=["pmsfx-ba-book-0-29-book-open-paper@0.25+0.35 f0.15 | navi-paper-dust g-9", "navi-paper-dust@0+0.3 f0.15 | pmsfx-ba-book-0-29-book-open-paper@0.94+0.07 g-6"])
+sound("WaxSealBreaks", -22, when="A seal on the interface breaks", feel="Old wax cracks and paper gives", every=0.3, **UI,
+      a=["inmotionau-woodbrk-snap-09-in-motion-audio#1 p1.2 l5000 | mattia-ice-sheet@0+0.35 l4000 g-7 f0.2 | navi-paper-dust g-6 d0.08"])
+sound("SlotSet", -25, when="Something is set into its slot", feel="Wood into wood, a small catch", every=0.08, **UI,
+      a=["wood-drops-20 p1.25 l6000 f0.12 | door-lock#1 g-10", "plank-drop p1.3 l6000 | door-lock#2 g-10", "wood-drops-20 p1.4 l6000 f0.12 | door-lock#3 g-11"])
+sound("BonePoint", -22, when="A point is spent in the tree of bone", feel="A knuckle clicks and a low note answers", every=0.1, **UI,
+      a=[f"mattia-bone-break-stick-creak-various-07@0+0.3 p1.35 f0.12 | {BELL}@0.1+0.9 p1.5 g-8 f0.6", f"mattia-leeks-break-bone-crack-body-arm-13@0+0.3 p1.25 f0.12 | {BELL}@0.1+0.9 p1.68 g-8 f0.6"])
+
+# The open land. No area names these yet.
+LAND = dict(group="Loops", sound_class="Ambience")
+sound("BrookNear", -26, when="Beside a brook, looping", feel="Small water between stones", space="Near", loop=10.0, **LAND,
+      a=["river-gurgle@6+12 h120"])
+sound("BrookFar", -30, when="A brook some way off, looping", feel="A soft unbroken murmur", space="Far", loop=12.0, **LAND,
+      a=["river-calm@6+14.5 h150 l3000"])
+sound("WindMoor", -29, when="The wind on the open moor, looping", feel="Wide, low and restless", space=None, loop=14.0, stereo=True, **LAND,
+      a=["reeds-wind@30+17 p0.75 h70 l6000 | hzandbits-howl-tonal-mumble@10+17 g-9 h100 l2500"])
+sound("WindHeath", -30, when="The wind over the heath, looping", feel="Dry, light, through low scrub", space=None, loop=14.0, stereo=True, **LAND,
+      a=["bw-wind-birches@40+17 h250 l9000 | reeds-wind@120+17 h500 g-7"])
+sound("AmbMeadowNight", -29, when="A meadow at night, looping", feel="Crickets, grass that moves, an owl once", space=None, loop=16.0, stereo=True, **LAND,
+      a=["srangers-crickets@10+19 | bw-wind-birches@75+19 h150 l3000 g-9 | bw-owls-forest@7.25+2.4 h250 l3000 i0.1 f0.6 d9 g-9"])
+sound("StepGravel", -28, "Steps", "Near", "The hero walks on gravel", "Small stones under a boot",
+      a=[f"studio-23-footsteps-gravel-loafers-loops-walk#{take} h80 l9000 f0.08 | levan-fs-concrete-crouch-n-05 l500 g-8 f0.15" for take in (3, 5, 7, 9, 11)])
+sound("StepWet", -28, "Steps", "Near", "The hero walks through wet ground", "A soft splash and suck", every=0.1,
+      a=[f"puddle-steps#{take} l8000 f0.15 | levan-fs-concrete-crouch-n-02 l600 g-9 f0.15" for take in (1, 3, 4, 5, 7)])
+
+# Windups that played nothing
+WARN = dict(group="Warnings", space="Far", every=0.2)
+sound("LamplighterFadeWindup", -20, when="The Lamplighter gathers the dark before he is gone", feel="His flame gutters backwards and a breath", **WARN,
+      a=["bluezone-0261-texture-fire-whoosh-003@0+1.0 rev i0.35 p0.8 | ghost-breath-f@1.2+1.0 p0.7 g-5 i0.2 f0.4"])
+sound("NewlywedsThrowWindup", -20, when="One of the couple winds up to throw the other", feel="A rope pulled tight and the bride laughing", **WARN,
+      a=["bw-rope-hang@1.73+0.9 p1.3 f0.2 | emma-laugh@0+0.8 p0.85 g-5 f0.3"])
+
+# What the attacks of the bell, the scythe, the bow and the vials say.
+# id: (what it does, what is heard as it starts, two takes of what is heard when it hits)
+VOICES = {
+    # Bell: every cast is a bell of its own, every hit what the bell calls up
+    "SupperTime": ("one clear stroke", f"bell@2.49+1.4 p1.5 f0.8 | {CHIMES}@8+0.8 g-8 f0.5",
+                   f"david-impact-creation-20@0+0.4 p0.8 f0.2 | {BELL}@0.1+0.6 p2.5 g-5 f0.4", f"david-impact-creation-20@0+0.4 p0.9 f0.2 | {BELL}@0.1+0.6 p2.8 g-5 f0.4"),
+    "HerdingCall": ("the whole herd is called", "hunting-horn@0.6+1.1 p0.7 i0.05 f0.5 | bell@10.69+1.2 p0.8 g-8 f0.8",
+                    "shapeforms-impact-low-thud-10 p0.8 | bluezone-0217-impact-014@0+0.5 p0.8 g-3 f0.2 | horse-snort@0+0.5 p0.6 g-6", "shapeforms-impact-low-thud-10 p0.7 | bluezone-0217-impact-014@0+0.5 p0.7 g-3 f0.2 | horse-snort@0+0.5 p0.5 g-6"),
+    "ManOverboard": ("a cold wave", f"bell@2.49+1.4 p0.9 f0.9 | river-gurgle@12+1.0 p0.6 g-3 i0.1 f0.4",
+                     "stuart-smash-light-02@0+0.4 f0.2 | mic-plop#1 p0.7 g-3", "gamemaster-bullet-impact-ice-06@0+0.4 f0.2 | mic-plop#2 p0.7 g-3"),
+    "NobodyAnswers": ("ringing from head to head", f"{CHIMES}@30+1.2 p0.7 f0.6 | thelibrary-libraryby-mtc-glass-ticks-25 g-4 p0.6",
+                      "raconteur-glass-tall-narrow-tone-rubbing-music@1+0.5 p1.5 i0.01 f0.3 | the-stick-hit-07-defend#2 p0.7 g-3", "raconteur-glass-tall-narrow-tone-rubbing-music@3+0.5 p1.7 i0.01 f0.3 | the-stick-hit-07-defend#2 p0.8 g-3"),
+    "SilentTreatment": ("a dome without a sound", f"bell@10.69+0.5 p0.7 f0.35 l1500 | david-ambience-19@0.5+1.1 p0.6 g-4 i0.3 f0.6",
+                        f"{THUD} p0.6 l900 | {BELL}@0.1+0.5 p0.6 g-6 f0.3", f"{THUD} p0.5 l700 | {BELL}@0.1+0.5 p0.5 g-6 f0.3"),
+    "GossipingHeads": ("three skulls set off", "bell@2.49+1.0 p1.25 f0.6 | articulate-male-whisper-breathe-language-short@0+0.9 p1.5 g-2 | wood-rattle-10 p1.3 g-6",
+                       "mattia-bone-break-stick-creak-various-07@0+0.4 p1.2 f0.15 | articulate-male-whisper-breathe-language-short@0.3+0.35 p1.8 g-5 f0.1",
+                       "mattia-leeks-break-bone-crack-body-arm-13@0+0.4 p1.2 f0.15 | articulate-male-whisper-breathe-language-short@0.5+0.35 p2 g-5 f0.1"),
+    "SixFeetDown": ("the bell comes down", f"bell@2.49+2.0 p0.45 f1.2 | soundrange-boulder-impact-on-stones-14 p0.7 g-2 | {DRUM}@0+1.0 g-5 f0.5",
+                    "alexander-soil-dirt-debris-heavy-13@0+0.6 f0.2 | timothy-flesh-bone-crunch-hard-5@0+0.4 g-3 f0.1", "alexander-soil-dirt-debris-heavy-13@0+0.6 p0.8 f0.2 | timothy-bone-break-wet-juicy-hard-2@0+0.4 g-3 f0.1"),
+    "RedVigil": ("somebody is marked", "bell@10.69+1.3 p0.65 f0.9 | airborne-pulse-throb-steady-accelerate-panic-f#6 l500 g2 d0.35",
+                 f"timothy-impact-blood-squirt-wet-hard-49#1 | bell@2.49+0.6 p1.6 g-7 f0.4", f"timothy-impact-blood-squirt-wet-hard-49#2 | bell@2.49+0.6 p1.8 g-7 f0.4"),
+    "OldCongregation": ("they come up through the floor", "certified-church-choir-dm p0.6 f0.4 | alexander-soil-dirt-debris-heavy-13@0+0.9 p0.7 g-3 | bell@2.49+1.4 p0.55 g-7 f0.9",
+                        "mattia-bone-break-stick-creak-various-07@0+0.5 p0.7 f0.15 | alexander-soil-dirt-debris-heavy-13@0+0.4 g-3", "mattia-leeks-break-bone-crack-body-arm-13@0+0.5 p0.7 f0.15 | alexander-soil-dirt-debris-heavy-13@0+0.4 p1.2 g-3"),
+    "HatchingHour": ("the bell opens and they are hungry", "bell@10.69+0.9 p1.0 f0.6 | egg-break@0+1.0 g-1 | audionym-insect-31-buzzing-around-pass-by-land@3+1.0 g-6 i0.2 f0.4",
+                     "mic-skitter#1 | soundbits-splatter-splat-153#1 g-5", "mic-skitter#2 | soundbits-splatter-splat-153#1 p1.3 g-5"),
+    "DropHour": ("beams fall on the stroke", "bell@2.49+1.2 p1.1 f0.8 | bw-wood-creaking@0+0.9 p0.65 g-2 f0.3",
+                 f"fence-thud#1 p0.6 | {THUD} g-3", f"fence-thud#2 p0.6 | {THUD} p0.8 g-3"),
+    # Scythe: long air and a thin edge, each in its own weather
+    "FirstFruits": ("one wide stroke", f"{SWING_LONG}#4 p0.65 | shears#1 p0.6 g-6",
+                    "timothy-slash-remove-from-flesh-hard-1#1 p0.8 | bw-step-needles-14@0+0.4 g-4 f0.1", "timothy-slash-remove-from-flesh-hard-1#2 p0.8 | bw-step-needles-113@0+0.4 g-4 f0.1"),
+    "LawnCare": ("the scythe goes on alone", f"{SWING_LONG}#5 p0.8 | {SWING_LONG}#8 p0.9 d0.2 g-3 | shears#2 g-7 d0.35",
+                 "timothy-slash-remove-from-flesh-medium-14@0+0.35 p1.25 f0.1 | shears#3 g-3", "timothy-slash-remove-from-flesh-hard-4#1 p1.3 f0.1 | shears#4 g-3"),
+    "EarlyFrost": ("a long cold stroke", f"{SWING_LONG}#10 p0.7 | maze-burn-ice@0+0.8 p1.3 g-4 f0.4",
+                   "axe-flesh#2 l3000 p1.15 | stuart-impact-lite-02 g1", "axe-flesh#4 l3000 p1.15 | maze-axe-ice g1 f0.2"),
+    "ShortLeash": ("the chain brings them back", "chain-scrape@0.49+0.8 p1.2 f0.2 | rock-ck-rope-whoosh-fast-light-01#5 p0.7 g-2",
+                   "chain-hit#1 f0.2 | dagger-flesh#3 g-3", "mechanical-chain-metal-drop-on-floor-vs-02 p1.3 f0.2 | dagger-flesh#5 g-3"),
+    "ThreshingDay": ("you turn and the floor gets wet", "swing-high p0.8 | swing-high p0.9 d0.18 | swing-high p1 d0.34 g-2 | shears#3 p0.6 g-6",
+                     "timothy-flesh-wet-blood-splat-medium-11#1 | sword-ring@0+0.35 p1.2 g-9 f0.2", "timothy-flesh-wet-blood-splat-soft-4@0+0.45 f0.2 | sword-ring@0+0.35 p1.35 g-9 f0.2"),
+    "WaningMoon": ("comes down with the curve first", f"{SWING_LONG}#12 p0.65 | {CHIMES}@40+1.0 p0.55 g-6 f0.6",
+                   f"bluezone-0212-impact-007@0+0.5 p1.3 f0.2 | {CHIMES}@12+0.6 p1.3 g-6 f0.4", f"bluezone-0212-impact-007@0+0.5 p1.45 f0.2 | {CHIMES}@22+0.6 p1.45 g-6 f0.4"),
+    "LightsOut": ("slow, narrow and polite", f"{SWING_LONG}#14 p0.55 l3000 | ghost-breath-f@3+0.7 p0.55 g-6 i0.2 f0.3",
+                  "bluezone-0217-impact-014@0+0.5 p0.65 f0.2 | match-ignite@0+0.3 rev p0.7 g-6", "bluezone-0217-impact-014@0+0.5 p0.55 f0.2 | match-ignite@0+0.3 rev p0.6 g-6"),
+    "OathHarvest": ("broken oaths grow from the ground", "rogue-spell-dark-energy-attack-rogue-waves@0+1.0 p0.8 f0.4 | double-plate-impact-hard-02 p0.7 g-5",
+                    "timothy-impact-in-to-flesh-removed-6 p0.75 | double-chainmail-impact-hard-03 g-4", "timothy-slash-remove-from-flesh-hard-4#2 p0.75 | double-chainmail-impact-hard-03 p0.85 g-4"),
+    "Pruning": ("cut back what grows too much", "bw-branch-texture@0+0.8 p0.8 f0.3 | shears#1 p0.45 g-2 d0.15 | swing-low@0+0.8 g-4 f0.3",
+                "inmotionau-woodbrk-snap-09-in-motion-audio#1 p0.9 | timothy-flesh-bone-crunch-wet-hard-4@0+0.35 g-4 f0.1", "bluezone-0254-crushing-branches-001-001@0+0.4 f0.15 | shears#2 p0.6"),
+    "WrapAndReap": ("threads first, then the blade", "cotton-rip-13@0+0.5 p0.75 | guitar-muted-strings@0+0.4 p0.6 g-6 f0.2 | swing-high p0.65 g-2 d0.25",
+                    "cotton-rip-74@0+0.4 p0.8 f0.1 | timothy-metal-knife-swing-17 g-4 p0.8", "cotton-rip-92@0+0.4 p0.8 h90 f0.1 | timothy-metal-knife-swing-17 g-4 p0.9 h90"),
+    "LongDrop": ("you go through them", "rock-ck-rope-whoosh-fast-light-01#1 p0.55 | sword-slide p0.6 g-2 | bw-rope-hang@6.1+0.4 g-6",
+                 "bodyfall p1.3 | timothy-slash-remove-from-flesh-medium-14 g-2", "bodyfall p1.5 | timothy-slash-remove-from-flesh-hard-4#1 g-2"),
+    # Bow: the string, and what the arrow carries
+    "LuckyShot": ("one arrow", f"{BOW} p0.45 | pulley-creak@0.81+0.3 p1.5 g-6 | sword-ring@0+0.5 p1.8 g-14 f0.35",
+                  "smartsound-bow-arrow-hit-05 | timothy-bone-break-wet-juicy-hard-2@0+0.35 g-5 f0.1", "soundmorph-3-crossbow-arrow-hit-2 | timothy-flesh-bone-crunch-hard-5@0+0.35 g-5 f0.1"),
+    "OpeningChord": ("five strings, nobody in tune", f"guitar-muted-strings@0+0.7 p1.3 f0.3 | {BOW} p0.9 g-2 | {BOW} p1.15 g-4 d0.03 | {BOW} p1.35 g-5 d0.05",
+                     "smartsound-bow-arrow-hit-05 p1.25 | guitar-headstock@0+0.35 p1.4 g-6 f0.15", "soundmorph-3-crossbow-arrow-hit-2 p1.25 | guitar-headstock@0+0.35 p1.6 g-6 f0.15"),
+    "CatchOfTheDay": ("the hook goes in", f"{BOW} p0.7 g-2 | bw-rope-hang@2.34+0.6 p1.5 g-3 f0.2 | chain-scrape@0+0.35 p1.4 g-6 d0.1",
+                      "dagger-flesh#4 p0.9 | chain-hit#1 g-6 p1.3 f0.2", "dagger-flesh#7 p0.9 | chain-hit#1 g-6 p1.5 f0.2"),
+    "StraightThrough": ("through the first and the fourth", f"{BOW} p0.6 | 2496sounde-hawk-arrow-flies-bow-arrow-shoot-2@0.5+0.8 p1.15 g-1 f0.3",
+                        "soundmorph-3-crossbow-arrow-hit-2 p0.75 | timothy-impact-blood-squirt-wet-medium-104 g-5", "smartsound-bow-arrow-hit-05 p0.75 | timothy-impact-in-to-flesh-removed-6 g-5"),
+    "AllWeather": ("arrows into the clouds", f"{BOW} p1.1 | {BOW} p0.95 d0.09 g-2 | gregor-winds-binaural-swoosh-waves-02@5.6+0.9 p1.3 g-5 i0.2 f0.4",
+                   "smartsound-bow-arrow-hit-05 p1.1 l4000 | mattia-ice-sheet@0+0.35 g-3 f0.15", "smartsound-bow-arrow-hit-05 p0.95 l4000 | maze-debris-ice@0+0.4 g-3 f0.15"),
+    "SlowMatch": ("a jar tied to the arrow", f"match-ignite@0+0.6 f0.15 | {BOW} p0.65 d0.2 | eiravaein-liquid-remove-squeak-slosh-alt-4@0+0.4 g-7 d0.2",
+                  f"{SHATTER}#1 p0.85 g-3 | {IGNITE}@0+0.7 f0.35", f"{SHATTER}#2 p0.85 g-3 | {IGNITE}@0+0.7 p1.25 f0.35"),
+    "Scavengers": ("four of them set off", f"{BOW} p0.7 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p0.8 g-1 d0.08",
+                   "gamemaster-bird-crow-call-caw-squawk-close-01#2 p1.3 f0.15 | dagger-flesh#2 g-3", "bluezone-0217-effect-004@0+0.35 p1.5 f0.15 | dagger-flesh#8 g-2 | gamemaster-bird-crow-call-caw-squawk-close-01#1 p1.5 g-7"),
+    "OneForTheRoad": ("a string as thick as a wrist", f"{BOW} p0.35 | pulley-creak@3.05+0.5 p0.7 g-4 | jake-hit-boom-trailer-sub-1-60@0+1.2 g-5 f0.8",
+                      f"{THUD} p0.75 | soundmorph-3-crossbow-arrow-hit-2 p0.55 | 344-heavy-body-crunch-02@0+0.5 g-6 f0.2", f"{THUD} p0.65 | smartsound-bow-arrow-hit-05 p0.55 | 344-heavy-body-crunch-02@0.8+0.5 g-6 f0.2"),
+    "OldGrowth": ("the forest remembers", f"{BOW} p0.75 | bluezone-0254-creaking-tree-005@0.13+0.8 p1.35 g-3 f0.3",
+                  "rock-wood-break-small#1 p1.15 f0.2 | bw-leaf-impact g-4", "bluezone-0254-crushing-branches-001-001@0+0.45 p1.2 f0.15 | bw-leaf-impact g-4 p1.2"),
+    "TieThemDown": ("one thread through all of them", f"guitar-headstock@0+0.55 p0.5 f0.2 | {BOW} p0.8 g-2 | cotton-rip-74@0+0.4 rev p1.2 g-7",
+                    "guitar-muted-strings@0+0.4 p0.9 f0.2 | dagger-flesh#6 g-2", "guitar-muted-strings@0+0.4 p1.05 f0.2 | dagger-flesh#9 g-2"),
+    "ExitStageLeft": ("you are gone, the trapdoor is not", f"{BOW} p0.85 | pmsfx-fn-spawns-portals-teleports-1 p1.3 g-3 f0.2 | wood-hinge@1.9+0.3 p0.7 g-5 d0.12",
+                      "fence-panel@0+0.5 p1.2 f0.15 | dagger-flesh#3 p0.75 g-2", "fence-woodpile@0+0.5 p1.2 f0.15 | dagger-flesh#5 p0.75 g-2"),
+    # Vials: the throw is FlaskThrow's air, plus what is in this one; the hit is the glass and what comes out
+    "SourGrapes": ("spoiled wine", f"swing-high p1.2 g-4 | mic-plop#1 p1.4 | under-bubbles#1 g-6",
+                   f"{SHATTER}#1 p1.4 g-2 | {SIZZLE}@0+0.6 f0.3", f"{SHATTER}#2 p1.4 g-2 | {SIZZLE}@0.5+0.6 f0.3"),
+    "LampOil": ("lamp oil that burns", "swing-high p0.8 g-5 | theworkroo-pour-0203@1+0.5 p1.5 g-2 f0.15 | match-ignite@0+0.5 g-4 f0.2",
+                f"bluezoneco-0274-impact-break-002 p0.9 g-4 | {IGNITE}@0+0.8 p0.85 f0.4", f"bluezoneco-0274-impact-break-small-014 g-4 | {IGNITE}@0+0.8 p0.75 f0.4"),
+    "ColdBath": ("well water without light", "swing-high p0.9 g-5 | river-gurgle@20+0.6 p1.1 f0.25 | mattia-ice-creak@0+0.5 g-6",
+                 "bluezoneco-0274-impact-break-small-014 p0.8 g-5 | stuart-smash-light-02@0+0.5 g1 | mic-plop#1 g-4", "bluezoneco-0274-impact-break-002 p0.8 g-5 | mattia-ice-sheet@0+0.45 g1 | mic-plop#2 g-4"),
+    "JarredWeather": ("weather in a jar", "swing-high g-5 | soundrange-clap-04@0.06+0.6 p1.8 f0.35 g-3 | hear-arc-weld-electrical-sparks-3#1",
+                      f"{SHATTER}#1 g-5 | bluezoneco-discharge-electrical-arc-crackling@0+0.5 g2 f0.2", f"{SHATTER}#2 g-5 | bluezoneco-discharge-electrical-arc-crackling@1.2+0.5 g2 f0.2"),
+    "WidowsPerfume": ("a scent that hangs", f"{CHIMES}@48+0.7 p1.4 g-5 f0.4 | airborne-whoosh-fabric-glove-airy-breathy-punc p0.7",
+                      "bluezoneco-0274-impact-break-small-014 p1.35 g-4 | rdgsfx002-hisses-16@0.52+0.6 p1.2 f0.3", "bluezoneco-0274-impact-break-small-014 p1.6 g-4 | rdgsfx002-hisses-11@0+0.6 p1.2 f0.3"),
+    "Quicksilver": ("five drops that want to be one", "swing-high p1.4 g-5 | cave-drip-design@0+0.5 p1.6 f0.2 | raconteur-glass-tall-narrow-tone-rubbing-music@5+0.4 p1.9 g-7 f0.25",
+                    "bluezoneco-0277-cartridge-case-handling-018 p1.3 f0.2 | cave-drip p1.4 g-2", "bluezoneco-0277-cartridge-case-handling-018 p1.55 f0.2 | cave-drip p1.7 g-2"),
+    "BottledNothing": ("an empty bottle", "airborne-whoosh-fabric-glove-airy-breathy-punc rev p0.75 | gamemaster-dark-portal-effect-04@0+0.6 rev p1.3 i0.3 g-2",
+                       f"bluezoneco-0274-impact-break-002 p0.65 g-4 | bluezone-0217-impact-014@0+0.6 p0.9 f0.25", f"bluezoneco-0274-impact-break-small-014 p0.6 g-4 | bluezone-0217-effect-004@0+0.6 p0.9 f0.25"),
+    "OathVintage": ("the night it happened", f"eiravaein-liquid-remove-squeak-slosh-alt-4@0+0.7 p0.8 f0.2 | sound-dark-spell-life-tap-03#1 p1.2 g-7 f0.4",
+                    f"{SHATTER}#1 p0.65 g-3 | timothy-flesh-wet-blood-splat-medium-11#1", f"{SHATTER}#2 p0.65 g-3 | timothy-flesh-wet-blood-splat-soft-14@0+0.5 f0.2"),
+    "SporeRain": ("a sneeze that lasts a week", "cough-f@0+0.6 p0.6 l3500 f0.2 | mic-plop#2 p0.6 g-3 | swing-high p0.7 g-7",
+                  "bluezoneco-0274-impact-break-small-014 p1.1 g-8 | soundbits-splatter-splat-153#1 p0.7 | bw-leaf-impact g-5", f"{SPLAT} p0.65 | bw-branch-texture@0+0.5 p1.4 g-5 f0.2"),
+    "EggNog": ("shake well, then throw", "adding-crank@0+0.35 p1.8 g-6 | eiravaein-liquid-remove-squeak-slosh-alt-4@0.2+0.5 p1.2 | swing-high g-5 d0.2",
+               "egg-break@0+0.6 p1.1 f0.2 | mic-skitter#1 g-7", "egg-break@0.5+0.6 p1.25 f0.2 | mic-skitter#2 g-7"),
+    "HotTar": ("tar from the top of the gate", "theworkroo-pour-0203@2+0.8 p0.65 i0.05 f0.25 | under-bubbles#3 p0.6 g-4",
+               f"{SPLAT} p0.6 | {SIZZLE}@0+0.7 p0.65 g-3 f0.3", f"mattia-impact-slime-various-22@0+0.5 p0.85 f0.2 | {THUD} p0.65 g-3 | {SIZZLE}@0.6+0.7 p0.65 g-8 f0.3"),
+}
+
+# What sets apart the voices that came out too much alike (check_sounds.py): pitch times this, and these words on every layer.
+APART = {
+    "WandCast_OathHarvest": (1, "h300"), "WandCast_AllWeather": (1, "l4000"), "WandCast_ColdBath": (1.2, ""),
+    "WandHit_StraightThrough": (1, "l4000"), "WandHit_WrapAndReap": (1, "l4000"), "WandHit_OneForTheRoad": (0.84, ""),
+    "WandHit_SupperTime": (1, "l4000"), "WandHit_OldCongregation": (1, "l4000"), "WandHit_EarlyFrost": (0.84, ""),
+    "WandHit_LuckyShot": (1, "l4000"), "WandHit_AllWeather": (1, "l4000"), "WandHit_SlowMatch": (1.2, ""),
+    "WandHit_OldGrowth": (1, "l4000"), "WandHit_FirstFruits": (1, "h300"), "WandHit_SixFeetDown": (1.2, ""),
+    "WandHit_LongDrop": (1, "h300"), "WandHit_CatchOfTheDay": (1, "l4000"), "WandHit_ColdBath": (1, "l4000"),
+    "WandHit_Pruning": (1, "l4000"), "WandHit_OathHarvest": (1.2, ""), "WandHit_ExitStageLeft": (1.2, ""),
+    "WandHit_SporeRain": (1.2, ""),
+}
+
+
+def apart(name, take):
+    pitch, words = APART.get(name, (1, ""))
+    layers = []
+    for layer in take.split("|"):
+        found = re.search(r" p([\d.]+)", layer)
+        # A later word wins over an earlier one of the same kind.
+        again = f"p{round((float(found[1]) if found else 1) * pitch, 2):g}" if pitch != 1 else ""
+        layers.append(" ".join(filter(None, [layer.strip(), again, words])))
+    return " | ".join(layers)
+
+
+for attack, (what, cast, first, second) in VOICES.items():
+    voice, blow = f"WandCast_{attack}", f"WandHit_{attack}"
+    sound(voice, -19, "Casts", "Near", f"An attack of the new weapons starts: {what}", "Short and its own", a=[apart(voice, cast)])
+    sound(blow, -19, "Hits", "Near", f"It hits an enemy: {what}", "Into the body, with what the attack carries", a=[apart(blow, first), apart(blow, second)])

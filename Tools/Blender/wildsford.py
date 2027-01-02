@@ -21,7 +21,7 @@ from courtyard import Stage
 from kit_wilds import CRIMSON, FIRE, FLAME, LAMP, MOON, WATER_Z, blood, fire, moon
 
 CAMERA = dict(wilds.CAMERA)
-MATERIALS = {}  # All of its surfaces are those of the Blackwood, the Red Ford and the Gallows Gate
+MATERIALS = {"steps": ["BoulderOld"]}  # All of its surfaces are those of the Blackwood, the Red Ford and the Gallows Gate
 ENCOUNTER = {}
 BOX = (2900, -100, 13600, 6300)
 
@@ -312,7 +312,7 @@ def trees(s, planter):
         return tree, radius + 20, tall, half, low
 
     openwood.islands(s, "wildsford", planter, 82, inner, paved)
-    openwood.plant(s, "wildsford", planter, 72, inner, landmarks=[(wonders.lantern_willow, 2300, 900, 620), (wonders.burning_beacon, 14600, 5800, 420)])
+    openwood.plant(s, "wildsford", planter, 72, inner, landmarks=[(wonders.lantern_willow, 2900, 900, 620), (wonders.burning_beacon, 14600, 5800, 420)])
     wilds.woods(s, planter, BOX, thick, kind, 9000)
 
 
@@ -333,7 +333,8 @@ def build():
     wilds.hedges(s, planter, BOX, 9000)
     for x, y in ((2600, 600), (2500, 2600), (3000, 5600), (9000, -100), (13000, 1200)):
         s.effect("mist", (x, y, ground(x, y) + 120), 700, (0.3, 0.38, 0.6))
-    wilds.thin_lights(s, CLEARINGS + openwood.floors("wildsford"), (9, 10))
+    wilds.thin_lights(s, CLEARINGS + openwood.floors("wildsford"))
     wilds.kit_ground.hang(s)
     wilds.growth(s, FIELD, BOX, 41, paved)
+    openwood.lift(s, "wildsford")
     return s

@@ -121,6 +121,19 @@ namespace RPGWeaponModelParts
 		{
 			return *Known;
 		}
+		// These have models of their own. Only how long they are is asked for, when they lie on the ground.
+		static const FDesign Others[] =
+		{
+			{ TEXT("Scythe"), EHead::Blade, EOff::None, 130.f, 20.f, Steel, Wood, Blood }, { TEXT("Bell"), EHead::Blade, EOff::None, 55.f, 24.f, Brass, Wood, Bone },
+			{ TEXT("Bow"), EHead::Blade, EOff::None, 110.f, 12.f, Wood, Leather, Bone }, { TEXT("Flask"), EHead::Blade, EOff::None, 38.f, 18.f, Steel, Leather, Venom }
+		};
+		for (const FDesign& Other : Others)
+		{
+			if (Id.StartsWith(Other.Id))
+			{
+				return Other;
+			}
+		}
 		const FString Kind = Id.StartsWith(TEXT("Shield")) ? TEXT("Shield") : Id.StartsWith(TEXT("Dagger")) ? TEXT("Dagger") : TEXT("Sword");
 		return *Designs.FindByPredicate([&Kind](const FDesign& Design) { return FString(Design.Id).StartsWith(Kind); });
 	}

@@ -1,6 +1,6 @@
 # The forge
 
-Decided by the user on 2027-01-01 after playing 0.6: the anvil with its tabs was bad. Crafting is now the heart of the game. Weapons are put together from parts, and each blow of the chain gets a piece of a monster. Merging stays. Oaths, honours, shames, heirs' temper strikes and the family page are gone. Built on 2027-01-01.
+Decided by the user on 2027-01-01 after playing 0.6: the anvil with its tabs was bad. Crafting is now the heart of the game. Weapons are put together from parts, and each blow of the chain gets a piece of a monster. Merging stays, and since 0.9 it is a craft of its own: see "The deep merge". Oaths, honours, shames, heirs' temper strikes and the family page are gone. Built on 2027-01-01.
 
 **In one sentence:** build the weapon with your hands, give each of its three blows a life, and try it at once.
 
@@ -67,8 +67,52 @@ One scene, no tabs. K opens it, and it works anywhere outside of a fight.
 - Click a socket, and below it lies only what fits there, as large pictures. Hover shows it on the weapon at once, before anything is decided. Drag or click presses it in: the hammer falls, sparks, a sound, the piece sits in the blade.
 - On the right stand three lines, one for each blow, in plain words and with a picture of what it does. If two react and the player knows it, the line between them burns.
 - **Try it (T):** the window folds away, a straw man on a stake stands in front of you with two more behind it, and you fight with the weapon as long as you like. They show the damage of each chain. K goes back.
-- **Merge:** two weapons on the anvil, three hammer blows, and one remains that has the attacks of both heads and any parts and pieces of the two.
+- **Merge:** see "The deep merge" below.
 - At most one sentence for each thing. Numbers only as more or less, with an arrow.
+
+## The deep merge
+Asked for by the user after 0.8: a merge has to feel like making something, and no weapon may beat the game because much was fed to it. `docs/POWER.md` is binding, and this is how it is kept.
+
+**A weapon is its choices.** It keeps what was decided (`Heads`, `Rank`, `Bond`, `Graft`, `Traits`, parts, `Catalyst`, `Finish`, `Skill` in `FRPGWandProps`), and `RPGBond::WorkOut` makes every number from that, at the merge, at every change and whenever a save is loaded. No number ever comes from a parent, so nothing adds up. To change a weapon, change its choices through `EditWand`.
+
+### What the player decides
+1. **How the two are bound** (`Bonds.json`). The right button plays differently with each.
+
+| Bond | What it does | What it costs |
+| --- | --- | --- |
+| Fused | One attack that is both (`RPGSpellFusion`), up to three heads, named recipes | Dearer, and it waits as long as the slower one |
+| Chained | The attacks take turns, up to three, each sooner than alone | Breath for each, and after a pause it begins with the first |
+| Grafted | The second sleeps. The third blow, a perfect dodge or a kill wakes it for 6 seconds, and the next own attack is the second one, free and at once | Only the fight wakes it, and the first waits a tenth longer |
+| Twinned | Both at the same moment | Half as dear again, the longer wait, most strain. What moves the player has to lead |
+
+2. **Which head leads.** It gives the look, the handling and the critical hits, and goes first. Of merged weapons any of the heads can be taken, at least one of each side.
+3. **Which traits come along**, three at most, **which heart and grip**, and **which pieces** go into the three blows.
+4. **Two hearts become one** with a name and an effect of its own: 21 rows with `MadeOf` in `Parts.json`, one for each pair. Only merged weapons hold one, and whoever has found both hearts can change to it later at the heart socket. Effects are `Burst`, `Wound`, `Hold`, `Jump`, `Pull`, `Echo`, `Pool`, `Ward`, `Cower`, `Drink` in `URPGForgeComponent::AnswerMixed`.
+5. **A catalyst** (`Catalysts.json`: the souls of bosses and three rare materials) gives one chosen trait that neither has. The materials fall about every 65 kills, the first after about 24, and never more than two of a kind are carried; the rest is gold.
+
+On the right the new weapon stands between its parents: harm against one and many, price, wait, strain, what is gained and what is **lost**, in red.
+
+### Strain and curses
+A weapon bears 4 and one more for each rank. The bond takes 1 to 3, a third head 2, each trait 0 to 3, a mixed heart and a catalyst 1. Over that it is cursed (`Curses.json`), by whatever weighs most, and twice as badly from 3 over. More than 4 over cannot be forged. The window says all of it before the first blow.
+
+### Measure
+`RPGBond` estimates what an own attack does in a second against one and against five, with payloads, traits and recipes. `Measure` is the share of its harm that is left to a merged weapon, so that it keeps to 1.15 and 1.35 times the best of its heads alone, and one press to 1.5 times. The same sums are in `Tools/Balance/merge_budget.py`, which also plays every attack out without them. **Run it after every change to attacks, fusions, bonds or traits, and for every new family.** Change an estimate in both places.
+
+### The work of the hands
+Into the fire: hold the mouse and let go when it glows. Three rings close around the three blows: strike when they meet. Then water (ready sooner), blood (harder) or oil (cheaper). All of it is worth 5% at most, and nothing can fail. `FRPGForgeAnvil` is the work, `FRPGMergeBoard` the decisions, `SRPGForgePanel` the window around both.
+
+### Ranks and marrow
+- A rank is worth 25% harm, and nothing else is worth any. The highest is 1 and one more for each of the four mini bosses that was ever killed, not for the seals of tonight. What bosses leave has the highest rank, everything else one less.
+- **Marrow** pays for ranks: 12, 20, 30, 42. It comes from melted weapons (right click twice in the tray) and from what a merge leaves over. Parts are never used up, so they leave none.
+- **Taking apart** gives back both parents as they were, the catalyst and the marrow that went into ranks, and takes back what the merge melted. When that has been spent, it says how much is missing.
+
+### Old saves
+A weapon with `Rank` 0 is from before. `RPGBond::BringUnderRules` finds its heads in the weapons that are tied into it, binds them as fused, gives it the rank that its power was worth, up to the highest, and as many traits as it bears without a curse. The rest is paid in marrow, and the player is told once. No weapon is lost. Marrow is `URPGSaveGame::Marrow`; the first saves that had any kept it in `FRPGWandProps::Marrow` of a weapon, which is still read.
+
+### New families
+Nothing to do: a family merges as soon as its weapons are in `Items.json` and its attacks in `Spells.json`. A new `ERPGSpellShape` needs a line in `GetUse` (both places), in `RPGMergePrivate::CanFollow` when it moves the player, and a rank in `GetCarrierRank`.
+
+Scripts: `rpg.Forge bond|graft|lead|trait|heart|catalyst|heat|strike|quench|rank|melt|apart|say`, `rpg.Marrow`, and the test `deepmerge`.
 
 ## The world feeds it
 - The first kill of a monster kind always leaves its piece, shown large when it is picked up ("Fang: bites a second time"). After that about one in twelve, for ranks.
@@ -77,7 +121,7 @@ One scene, no tabs. K opens it, and it works anywhere outside of a fight.
 
 ## Limits
 - Data first: `Parts.json` holds grips, hearts and pieces. An effect is one of a list in code that later lands can add to.
-- No numbers to grind, no gold sink, no crafting materials in the bag.
+- No numbers to grind, no gold sink, no crafting materials in the bag. Marrow is one number, and it only pays for ranks.
 - Readable from 20 m above: each piece has one picture that is seen when the blow lands.
 - Balance: a weapon with three ordinary pieces and a heart is about 40% stronger than a bare one of its level, reactions included. `Tools/Balance/simulate.py` has to know it.
 

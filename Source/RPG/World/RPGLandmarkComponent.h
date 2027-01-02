@@ -79,6 +79,8 @@ private:
 	FName Near;
 	float Stayed = 0.f;
 	bool bRested = false;
+	/** Asked for in the window. Resting again at the same fire is allowed then. */
+	bool bWantsRest = false;
 	/** The player has died, and has not reached a fire since. */
 	bool bWoke = false;
 };

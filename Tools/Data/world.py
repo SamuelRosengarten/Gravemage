@@ -15,8 +15,13 @@ import sys
 from collections import deque
 from pathlib import Path
 
+import numpy as np
+
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "Content" / "Data"
+
+sys.path.insert(0, str(REPO / "Tools" / "Blender"))
+import terrain
 
 CELL, BODY = 40, 42
 # Same as in Source/RPG/World/RPGOpenWorldComponent.cpp
@@ -24,7 +29,12 @@ MOST_PLACES, IN_SIGHT = 3, 2700
 # Same as in RPGCampEncounterComponent.cpp: from a camp to a watchfire, to the next camp, and to a sleeping boss
 FROM_FIRE, FROM_CAMP, FROM_BOSS = 1700, 1700, 1500
 MOST_SPOTS, SPOT_APART = 24, 1150
-MAP_SHAPE = 832 / 468
+MAP_SHAPE = 16 / 9
+# From one place to the next, in cm, and the ways that are narrow because a gatehouse, a bridge or the sealed door stands there
+MOUTH = 1200
+GATES = {("GallowsGate", "WildsHeath"), ("WildsCastle", "BloodAltar")}
+# Rise over run: down the screen's far side, at a fire or a chest, and where a camp is
+DOWNHILL, FLAT, LEVEL = 0.6, 0.2, 0.34
 
 # Floors of the stand-ins, in the numbers of the world: lowest X and Y, highest X and Y. Everything around them is walled up.
 STAND_INS = {}  # All of the biome is composed now
@@ -155,6 +165,111 @@ def ring(ground, court):
     return barriers
 
 
+def round_land(places, ground, seen, zone):
+    """What a land that can be walked in circles must not have: a place whose loss cuts it in two, or a mouth that is narrow."""
+    problems, size = [], ground.size
+    reach = np.array([np.frombuffer(row, np.uint8) for row in seen], bool)
+    own = {}
+    for p in places:
+        mask = [bytearray(size[0]) for _ in range(size[1])]
+        for f in p.floors:
+            ground.fill(mask, f)
+        own[p.id] = np.array([np.frombuffer(row, np.uint8) for row in mask], bool)
+    # Trees and carts stand in a mouth, and do not make it narrow: only the walls around the land count
+    solid = [bytearray(size[0]) for _ in range(size[1])]
+    for p in places:
+        for w in p.walls[:p.stage.get("forestwalls", 0)]:
+            ground.fill(solid, w)
+    wide = np.any(list(own.values()), axis=0) & ~np.array([np.frombuffer(row, np.uint8) for row in solid], bool)
+    half, line = MOUTH // 2 // CELL - 1, np.pad(wide, 1).astype(np.int32)
+    for axis in (0, 1):  # Squares of the width of a mouth that are free
+        total = np.cumsum(line, axis)
+        line = (np.take(total, np.clip(np.arange(line.shape[axis]) + half, 0, line.shape[axis] - 1), axis) - np.take(total, np.clip(np.arange(line.shape[axis]) - half - 1, 0, None), axis) == 2 * half + 1).astype(np.int32)
+    wide = line[1:-1, 1:-1].astype(bool)
+    beside = lambda mask: mask | np.roll(mask, 2, 0) | np.roll(mask, -2, 0) | np.roll(mask, 2, 1) | np.roll(mask, -2, 1)
+    touch = {p.id: set() for p in places}
+    for i, a in enumerate(places):
+        for b in places[i + 1:]:
+            meet = beside(own[a.id] & reach) & own[b.id] & reach
+            if not meet.any():
+                continue
+            touch[a.id].add(b.id)
+            touch[b.id].add(a.id)
+            if not (beside(own[a.id] & wide) & own[b.id] & wide).any() and not {(a.id, b.id), (b.id, a.id)} & GATES:
+                j, k = np.argwhere(meet)[0]
+                problems.append(f"the mouth between {a.id} and {b.id} at {[round(v) for v in ground.point((k, j))]} is narrower than {MOUTH} cm")
+    # Strongholds with a single way in are ends, and no way leads through them
+    ends = {p.id for p in places if p.row.get("Boss") and len(touch[p.id]) < 2}
+    for lost in places:
+        rest = reach & ~own[lost.id]
+        others = [p for p in places if p is not lost and p.id not in ends]
+        # Filled from the fires of one place along whole runs of cells, row by row, until nothing changes
+        seeds = [ground.cell(*others[0].point(f["At"])) for f in others[0].row["Watchfires"]]
+        got = np.zeros_like(rest)
+        for i, j in seeds:
+            got[j - 3:j + 4, i - 3:i + 4] = True
+        got &= rest
+        labels = (np.cumsum(np.diff(np.pad(rest, ((0, 0), (1, 0))).astype(np.int8), axis=1) == 1, axis=1) + np.arange(size[1])[:, None] * size[0]) * rest
+        while True:
+            before = got.sum()
+            for order in (range(size[1]), range(size[1] - 1, -1, -1)):
+                last = np.zeros(size[0], bool)
+                for j in order:
+                    row = (got[j] | last) & rest[j]
+                    if row.any():
+                        got[j] = np.isin(labels[j], np.unique(labels[j][row])) & rest[j]
+                    last = got[j]
+            if got.sum() == before:
+                break
+        for p in others[1:]:
+            if not any(got[j - 3:j + 4, i - 3:i + 4].any() for i, j in (ground.cell(*p.point(f["At"])) for f in p.row["Watchfires"])):
+                problems.append(f"without {lost.id} nobody gets from {others[0].id} to {p.id}")
+    return problems, [f"{name} leads to {', '.join(sorted(others)) or 'nowhere'}" for name, others in touch.items()]
+
+
+def heights(places, ground, seen):
+    """What the land may not do with its heights."""
+    problems, far_side = [], np.gradient(terrain.grid().astype(float), terrain.CELL, axis=0)
+    for i, j in np.argwhere(far_side < -DOWNHILL):
+        x, y = terrain.LOW[0] + i * terrain.CELL, terrain.LOW[1] + j * terrain.CELL
+        if min(p.distance(x, y) for p in places) < 600:
+            problems.append(f"at X {x} Y {y} the land falls with {-far_side[i, j]:.2f} away from the camera")
+            break
+    # Clearings are ways even where the land is rock: none of them may lead over it
+    steep, found = terrain._steepness(), {}
+    for i, j in np.argwhere(steep > terrain.STEEPEST + 0.12):
+        x, y = terrain.LOW[0] + int(i) * terrain.CELL, terrain.LOW[1] + int(j) * terrain.CELL
+        a, b = ground.cell(x, y)
+        if 0 <= a < ground.size[0] and 0 <= b < ground.size[1] and seen[b][a]:
+            found.setdefault((x // 1500, y // 1500), (x, y, float(steep[i, j])))
+    problems += [f"at X {x} Y {y} a way leads over rock, {slope:.2f} steep" for x, y, slope in found.values()]
+    for p in places:
+        named = [(e["Id"], e["At"], FLAT) for key in ("Watchfires", "Chests", "Shrines") for e in p.row.get(key, [])] + [(f"the spot {at}", at, LEVEL) for at in pairs(p.row.get("Spots", []))]
+        for name, at, most in named:
+            slope = terrain.steep(*p.point(at))
+            if slope > most:
+                problems.append(f"{name} in {p.id} lies on a slope of {slope:.2f}")
+        boss = p.boss()
+        if boss and p.row.get("Boss"):
+            x0, y0, x1, y1 = boss[1]
+            levels = [terrain.height(x0 + (x1 - x0) * a / 8, y0 + (y1 - y0) * b / 8) for a in range(9) for b in range(9)]
+            if max(levels) - min(levels) > 60:
+                problems.append(f"the ring of {p.id} is not level: {min(levels):.0f} to {max(levels):.0f} cm")
+    for points, _, _ in terrain.BROOKS:
+        lowest = None
+        for (a, b), (c, d) in zip(points, points[1:]):
+            for k in range(10):
+                x, y = (a + (c - a) * k / 10) * 100, (b + (d - b) * k / 10) * 100
+                if any(((x / 100 - p) / r) ** 2 + ((y / 100 - q) / s) ** 2 < 2.3 for p, q, r, s in terrain.LAKES):
+                    continue
+                z = terrain.height(x, y)
+                if lowest is not None and z > lowest + 45:
+                    problems.append(f"the brook runs uphill at X {x:.0f} Y {y:.0f}, by {z - lowest:.0f} cm")
+                    lowest = z
+                lowest = z if lowest is None else min(lowest, z)
+    return problems
+
+
 def check(zone, rows):
     problems, notes = [], []
     say = problems.append
@@ -249,16 +364,23 @@ def check(zone, rows):
                 x, y = ground.point((i, j))
                 if min(p.distance(x, y) for p in places) > 250:
                     lost = (x, y)
-            if seen[j][i] and i % 8 == 0 and j % 8 == 0:
-                x, y = ground.point((i, j))
-                near = sorted((p.distance(x, y), p.id) for p in places)
-                if len(near) > MOST_PLACES and near[MOST_PLACES][0] < IN_SIGHT and (crowd is None or near[MOST_PLACES][0] < crowd[0]):
-                    crowd = (near[MOST_PLACES][0], x, y, [n for _, n in near[:MOST_PLACES + 1]])
+    reach = np.array([np.frombuffer(row, np.uint8) for row in seen], bool)
+    xs, ys = (ground.low[k] + (np.arange(ground.size[k]) + 0.5) * CELL for k in (0, 1))
+    away = np.full((len(places), *reach.shape), 1e9, np.float32)
+    for k, p in enumerate(places):
+        for f in p.floors:
+            np.minimum(away[k], np.hypot(np.maximum(np.maximum(f[0] - xs, xs - f[2]), 0)[None], np.maximum(np.maximum(f[1] - ys, ys - f[3]), 0)[:, None]), out=away[k])
+    order = np.argsort(away, 0)[:MOST_PLACES + 1]
+    fourth = np.where(reach, np.take_along_axis(away, order[MOST_PLACES:], 0)[0], 1e9)
+    if fourth.min() < IN_SIGHT - 20:
+        j, i = np.unravel_index(fourth.argmin(), fourth.shape)
+        crowd = (fourth[j, i], *ground.point((i, j)), [places[k].id for k in order[:, j, i]])
     if lost:
         say(f"the player can get out of the world at X {lost[0]:.0f} Y {lost[1]:.0f}")
     if crowd:
         say(f"at X {crowd[1]:.0f} Y {crowd[2]:.0f} four places are in sight, the last {crowd[0]:.0f} cm away: {', '.join(crowd[3])}")
-    return problems, notes
+    more, ways = round_land(places, ground, seen, zone)
+    return problems + more + heights(places, ground, seen), notes + ways
 
 
 def far(a, b):
@@ -275,11 +397,19 @@ def find_spots(places, ground, seen):
             continue
         cells = {(i, j) for f in p.floors for (a, b) in [ground.span(f)] for i in range(a[0], b[0] + 1, 4) for j in range(a[1], b[1] + 1, 4) if seen[j][i]}
         good = []
+        # Where much lies about, nobody camps, even if none of it is a wall
+        things = [p.point(t["at"]) for t in p.stage.get("instances", []) if not t.get("many")]
+        squares = {}
+        for x, y in things:
+            squares.setdefault((x // 200, y // 200), []).append((x, y))
+        crowd = lambda at: sum(far(at, q) < 190 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in squares.get((at[0] // 200 + a, at[1] // 200 + b), ()))
         for i, j in sorted(cells):
             at = ground.point((i, j))
+            if crowd(at) > 2:
+                continue
             around = [(i + x * 5, j + y * 5) for x in (-1, 0, 1) for y in (-1, 0, 1)]
             room = sum(seen[b][a] for a, b in around)
-            if room >= 7 and min(far(at, f) for f in fires) >= FROM_FIRE + 50 and all(far(at, b) >= FROM_BOSS for b, _ in lairs):
+            if room >= 7 and terrain.steep(*at) < LEVEL * 0.8 and min(far(at, f) for f in fires) >= FROM_FIRE + 50 and all(far(at, b) >= FROM_BOSS for b, _ in lairs):
                 good.append((room, at))
         spots = []
         while good and len(spots) < MOST_SPOTS:

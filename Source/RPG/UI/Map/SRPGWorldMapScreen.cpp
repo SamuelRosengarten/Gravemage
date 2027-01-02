@@ -7,27 +7,27 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
-#include "Misc/Paths.h"
-#include "UI/Map/RPGMapPicture.h"
+#include "UI/Art/RPGAltar.h"
+#include "UI/Map/RPGMapSheet.h"
+#include "UI/Shell/RPGShellComponent.h"
 
 #define LOCTEXT_NAMESPACE "RPGWorldMap"
 
 namespace RPGWorldMapPrivate
 {
-	constexpr int32 SheetWidth = 832;
-	constexpr int32 SheetHeight = 468;
-	constexpr int32 PanelWidth = 236;
-	constexpr int32 PanelHeight = 148;
-	constexpr int32 ButtonWidth = 102;
-	constexpr int32 ButtonHeight = 22;
+	/** Where the panel lies in the field: a little larger than what the frame leaves free, so that it runs on behind the wood. */
+	const FVector2f SheetCorner(48.f, 39.f);
+	const FVector2f SheetSize(864.f, 486.f);
+	constexpr int32 SlipWidth = 250;
+	constexpr int32 SlipHeight = 182;
+	constexpr int32 ButtonWidth = 98;
+	constexpr int32 ButtonHeight = 26;
 	/** Half the side of the square around a fire that answers the mouse. */
-	constexpr int32 FireReach = 13;
-	/** One cell of the veil. The grid and the sheet have the same shape. */
-	constexpr int32 CellSize = SheetWidth / FRPGMapGrid::Columns;
-	static_assert(CellSize * FRPGMapGrid::Columns == SheetWidth && CellSize * FRPGMapGrid::Rows == SheetHeight, "The veil does not fit the sheet");
+	constexpr float FireReach = 14.f;
+	constexpr float HoldReach = 22.f;
 
-	const FLinearColor Veil(FColor(9, 6, 9));
-	const FLinearColor Land(FColor(222, 190, 146));
+	const FLinearColor FireLight(FColor(255, 130, 40));
+	const FLinearColor GraveLight(FColor(110, 170, 230));
 }
 
 UActorComponent* SRPGWorldMapScreen::FindProgress(const UWorld* InWorld)
@@ -68,7 +68,27 @@ void SRPGWorldMapScreen::Construct(const FArguments& InArgs)
 	if (const IRPGWorldProgress* Source = GetProgress())
 	{
 		Source->GetWorldMap(View);
-		TearVeil();
+		Sheet = MakeUnique<FRPGMapSheet>(View.ZoneId);
+		for (const FRPGMapStronghold& Hold : View.Strongholds)
+		{
+			Faces.Add(FRPGMapSheet::FindFace(InArgs._World, View.ZoneId, Hold.Name));
+		}
+		// Of what can be walked on, so that the deep wood does not count.
+		int32 Cells = 0;
+		int32 Seen = 0;
+		for (int32 Index = 0; View.Grid.IsValid() && Index < FRPGMapGrid::Columns * FRPGMapGrid::Rows; ++Index)
+		{
+			const int32 Column = Index % FRPGMapGrid::Columns;
+			const int32 Row = Index / FRPGMapGrid::Columns;
+			const FVector2D Size = View.Grid.Area.GetSize();
+			const FVector2D Place(View.Grid.Area.Max.X - (Row + 0.5) / FRPGMapGrid::Rows * Size.X, View.Grid.Area.Min.Y + (Column + 0.5) / FRPGMapGrid::Columns * Size.Y);
+			if (View.Floors.ContainsByPredicate([&Place](const FBox2D& Floor) { return Floor.IsInside(Place); }))
+			{
+				++Cells;
+				Seen += FRPGMapGrid::IsSeen(View.Seen, Column, Row) ? 1 : 0;
+			}
+		}
+		Known = Cells > 0 ? static_cast<float>(Seen) / Cells : 0.f;
 	}
 	for (int32 Index = 0; Index < View.Fires.Num(); ++Index)
 	{
@@ -78,16 +98,11 @@ void SRPGWorldMapScreen::Construct(const FArguments& InArgs)
 		}
 	}
 
-	FString SheetFile = FString::Printf(TEXT("map_%s.png"), *View.ZoneId.ToString().ToLower());
-	if (!FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("UI") / SheetFile))
-	{
-		SheetFile = TEXT("map_biome1.png");
-	}
 	TArray<FRPGMenuEntry> Menu;
 	Menu.Add({ LOCTEXT("Travel", "Travel"), FSimpleDelegate::CreateSP(this, &SRPGWorldMapScreen::Travel),
 		TAttribute<bool>::CreateLambda([this]() { return CanTravelToChosen(); }) });
 	Menu.Add({ LOCTEXT("Close", "Close"), OnBack, true });
-	SetupMenu(MoveTemp(Menu), 0, { SheetFile, TEXT("map_markers.png") });
+	SetupMenu(MoveTemp(Menu), 0);
 }
 
 // --- State -----------------------------------------------------------------------------------------------------------
@@ -136,7 +151,7 @@ void SRPGWorldMapScreen::Step(const FVector2D& Direction)
 	double BestScore = TNumericLimits<double>::Max();
 	for (int32 Index = 0; Index < View.Fires.Num(); ++Index)
 	{
-		const FVector2D Way = (View.Grid.ToMap(View.Fires[Index].At) - From) * FVector2D(RPGWorldMapPrivate::SheetWidth, RPGWorldMapPrivate::SheetHeight);
+		const FVector2D Way = (View.Grid.ToMap(View.Fires[Index].At) - From) * FVector2D(RPGWorldMapPrivate::SheetSize);
 		const double Along = FVector2D::DotProduct(Way, Direction);
 		// What lies aside counts twice.
 		const double Score = Along + 2.0 * FMath::Abs(FVector2D::CrossProduct(Way, Direction));
@@ -157,79 +172,107 @@ bool SRPGWorldMapScreen::IsSeen(const FVector2D& Point) const
 
 // --- Layout ----------------------------------------------------------------------------------------------------------
 
-FIntPoint SRPGWorldMapScreen::GetSheet(const FIntPoint& Screen) const
+FVector2f SRPGWorldMapScreen::ToSheet(const FVector2D& Point) const
 {
-	using namespace RPGWorldMapPrivate;
-	FIntPoint Sheet((Screen.X - SheetWidth) / 2, (Screen.Y - SheetHeight) / 2);
-	const FVector2D Place = View.Grid.IsValid() ? View.Grid.ToMap(View.Fires.IsValidIndex(Chosen) ? View.Fires[Chosen].At : View.Player) : FVector2D(0.5, 0.5);
-	if (Screen.X < SheetWidth)
-	{
-		Sheet.X = FMath::Clamp(Screen.X / 2 - FMath::RoundToInt32(Place.X * SheetWidth), Screen.X - SheetWidth, 0);
-	}
-	if (Screen.Y < SheetHeight)
-	{
-		Sheet.Y = FMath::Clamp(Screen.Y / 2 - FMath::RoundToInt32(Place.Y * SheetHeight), Screen.Y - SheetHeight, 0);
-	}
-	return Sheet;
+	return RPGWorldMapPrivate::SheetCorner + FVector2f(View.Grid.ToMap(Point)) * RPGWorldMapPrivate::SheetSize;
 }
 
-FIntPoint SRPGWorldMapScreen::ToSheet(const FIntPoint& Sheet, const FVector2D& Point) const
-{
-	const FVector2D Place = View.Grid.ToMap(Point);
-	return Sheet + FIntPoint(FMath::RoundToInt32(Place.X * RPGWorldMapPrivate::SheetWidth), FMath::RoundToInt32(Place.Y * RPGWorldMapPrivate::SheetHeight));
-}
-
-FRPGArtRect SRPGWorldMapScreen::GetPanel(const FIntPoint& Screen) const
+FRPGArtRect SRPGWorldMapScreen::GetSlip() const
 {
 	using namespace RPGWorldMapPrivate;
-	const FIntPoint Sheet = GetSheet(Screen);
-	// The camp is at the bottom left and the castle at the top right, which leaves the bottom right.
-	return { FMath::Min(Sheet.X + SheetWidth, Screen.X) - PanelWidth - 14, FMath::Min(Sheet.Y + SheetHeight, Screen.Y) - PanelHeight - 12, PanelWidth, PanelHeight };
+	const FVector2f At = View.Grid.IsValid() && View.Fires.IsValidIndex(Chosen) ? ToSheet(View.Fires[Chosen].At) : FVector2f::ZeroVector;
+	const bool bLeft = At.X > RPGAltar::Width * 0.5f + 60.f && At.Y > RPGAltar::Height * 0.5f;
+	return { bLeft ? 46 : RPGAltar::Width - 46 - SlipWidth, 322, SlipWidth, SlipHeight };
 }
 
 TArray<FRPGArtRect> SRPGWorldMapScreen::GetButtonAreas(const FIntPoint& Screen) const
 {
 	using namespace RPGWorldMapPrivate;
-	const FRPGArtRect Panel = GetPanel(Screen);
-	const int32 Y = Panel.Y + PanelHeight - ButtonHeight - 10;
-	return { { Panel.X + 12, Y, ButtonWidth, ButtonHeight }, { Panel.X + PanelWidth - 12 - ButtonWidth, Y, ButtonWidth, ButtonHeight } };
+	const FRPGArtRect Slip = GetSlip();
+	const int32 Y = Slip.Y + 128;
+	return { RPGAltar::ToScreen({ Slip.X + 24, Y, ButtonWidth, ButtonHeight }, Screen), RPGAltar::ToScreen({ Slip.Right() - 24 - ButtonWidth, Y, ButtonWidth, ButtonHeight }, Screen) };
 }
 
 // --- Input -----------------------------------------------------------------------------------------------------------
 
 int32 SRPGWorldMapScreen::FindFireAt(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) const
 {
-	const FIntPoint Mouse = FRPGArtPainter::ToArt(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
-	const FIntPoint Screen = FRPGArtPainter::GetArtSize(MyGeometry);
-	if (GetPanel(Screen).Contains(Mouse) || !View.Grid.IsValid())
+	const FVector2f Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+	if (!View.Grid.IsValid() || GetSlip().Contains(FIntPoint(FMath::FloorToInt32(Mouse.X), FMath::FloorToInt32(Mouse.Y))))
 	{
 		return INDEX_NONE;
 	}
-	const FIntPoint Sheet = GetSheet(Screen);
-	for (int32 Index = 0; Index < View.Fires.Num(); ++Index)
+	return View.Fires.IndexOfByPredicate([&](const FRPGMapFire& Fire)
 	{
-		const FIntPoint Away = ToSheet(Sheet, View.Fires[Index].At) - Mouse;
-		if (FMath::Max(FMath::Abs(Away.X), FMath::Abs(Away.Y)) <= RPGWorldMapPrivate::FireReach && (View.Fires[Index].bLit || IsSeen(View.Fires[Index].At)))
+		return (Fire.bLit || IsSeen(Fire.At)) && (ToSheet(Fire.At) - Mouse).GetAbsMax() <= RPGWorldMapPrivate::FireReach;
+	});
+}
+
+int32 SRPGWorldMapScreen::FindHoldAt(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) const
+{
+	const FVector2f Mouse = RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition()));
+	if (!View.Grid.IsValid() || GetSlip().Contains(FIntPoint(FMath::FloorToInt32(Mouse.X), FMath::FloorToInt32(Mouse.Y))))
+	{
+		return INDEX_NONE;
+	}
+	return View.Strongholds.IndexOfByPredicate([&](const FRPGMapStronghold& Hold)
+	{
+		return !Hold.bFreed && (ToSheet(Hold.At) - Mouse).GetAbsMax() <= RPGWorldMapPrivate::HoldReach;
+	});
+}
+
+IRPGGoalSource* SRPGWorldMapScreen::GetGoals() const
+{
+	const APlayerController* PC = World.IsValid() ? World->GetFirstPlayerController() : nullptr;
+	for (UActorComponent* Component : PC && PC->GetPawn() ? PC->GetPawn()->GetComponents() : TSet<UActorComponent*>())
+	{
+		if (IRPGGoalSource* Source = Cast<IRPGGoalSource>(Component))
 		{
-			return Index;
+			return Source;
 		}
 	}
-	return INDEX_NONE;
+	return nullptr;
+}
+
+void SRPGWorldMapScreen::Follow(const FVector2D& At, const FString& Name)
+{
+	if (IRPGGoalSource* Goals = GetGoals())
+	{
+		Goals->FollowGoal(At, Name);
+		Followed = At;
+		URPGEventSubsystem::PlayCue(World.Get(), TEXT("Click"));
+	}
 }
 
 FReply SRPGWorldMapScreen::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	const FReply Reply = SRPGMenuScreen::OnMouseMove(MyGeometry, MouseEvent);
 	Hovered = FindFireAt(MyGeometry, MouseEvent);
+	HoveredHold = Hovered == INDEX_NONE ? FindHoldAt(MyGeometry, MouseEvent) : INDEX_NONE;
+	const TOptional<ERPGWing> Wing = RPGAltar::FindGable(RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition())));
+	HoveredGable = Wing.IsSet() ? static_cast<int32>(Wing.GetValue()) : INDEX_NONE;
 	return Reply;
 }
 
 FReply SRPGWorldMapScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
+	const TOptional<ERPGWing> Wing = RPGAltar::FindGable(RPGAltar::ToField(MyGeometry, FVector2f(MouseEvent.GetScreenSpacePosition())));
+	if (Wing.IsSet())
+	{
+		// Last, because it removes this widget.
+		URPGShellComponent::Turn(World.Get(), Wing.GetValue());
+		return FReply::Handled();
+	}
 	const int32 Index = MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton ? FindFireAt(MyGeometry, MouseEvent) : INDEX_NONE;
 	if (Index != INDEX_NONE)
 	{
 		SetChosen(Index);
+		Follow(View.Fires[Index].At, View.Fires[Index].Name);
+		return FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
+	}
+	if (const int32 Hold = MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton ? FindHoldAt(MyGeometry, MouseEvent) : INDEX_NONE; Hold != INDEX_NONE)
+	{
+		Follow(View.Strongholds[Hold].At, View.Strongholds[Hold].Name);
 		return FReply::Handled().SetUserFocus(AsShared(), EFocusCause::Mouse);
 	}
 	return SRPGMenuScreen::OnMouseButtonDown(MyGeometry, MouseEvent);
@@ -284,170 +327,9 @@ FReply SRPGWorldMapScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEven
 
 // --- Picture ---------------------------------------------------------------------------------------------------------
 
-void SRPGWorldMapScreen::DrawLand(FRPGArtPainter& Painter, const FIntPoint& Sheet) const
-{
-	// Until the sheet is painted for this world, the ground itself says where one can walk.
-	for (const FBox2D& Floor : View.Floors)
-	{
-		const FIntPoint A = ToSheet(Sheet, FVector2D(Floor.Max.X, Floor.Min.Y));
-		const FIntPoint B = ToSheet(Sheet, FVector2D(Floor.Min.X, Floor.Max.Y));
-		Painter.Rect(A.X, A.Y, FMath::Max(2, B.X - A.X), FMath::Max(2, B.Y - A.Y), RPGWorldMapPrivate::Land.CopyWithNewOpacity(0.34f));
-	}
-}
-
-void SRPGWorldMapScreen::DrawVeil(FRPGArtPainter& Painter, const FIntPoint& Sheet) const
+void SRPGWorldMapScreen::DrawFires(FRPGArtPainter& Painter) const
 {
 	using namespace RPGWorldMapPrivate;
-	constexpr float Opacities[] = { 0.f, 0.5f, 0.78f, 0.93f };
-	for (const FVeilRun& Run : VeilRuns)
-	{
-		Painter.Rect(Sheet.X + Run.X, Sheet.Y + Run.Y, Run.Width, Run.Height, Veil.CopyWithNewOpacity(Opacities[Run.Depth]));
-	}
-}
-
-void SRPGWorldMapScreen::TearVeil()
-{
-	using namespace RPGWorldMapPrivate;
-	VeilRuns.Reset();
-	const auto IsOpen = [this](int32 Column, int32 Row)
-	{
-		// Beyond the sheet it goes on like its last cell.
-		return FRPGMapGrid::IsSeen(View.Seen, FMath::Clamp(Column, 0, FRPGMapGrid::Columns - 1), FMath::Clamp(Row, 0, FRPGMapGrid::Rows - 1)) ? 1.f : 0.f;
-	};
-	/** Uneven like torn cloth, and the same whenever the map is opened. */
-	const auto GetFray = [](double X, double Y)
-	{
-		return 0.30 * FMath::PerlinNoise2D(FVector2D(X, Y) / 9.0) + 0.16 * FMath::PerlinNoise2D(FVector2D(X + 300.0, Y) / 3.7);
-	};
-	for (int32 Row = 0; Row < FRPGMapGrid::Rows; ++Row)
-	{
-		// Most of the sheet is either seen or not, and only the edge is worth a look at every pixel.
-		for (int32 Line = 0; Line < CellSize; ++Line)
-		{
-			const int32 Y = Row * CellSize + Line;
-			const float V = (Y + 0.5f) / CellSize - 0.5f;
-			const int32 Low = FMath::FloorToInt32(V);
-			FVeilRun Run;
-			Run.Y = Y;
-			Run.Depth = INDEX_NONE;
-			for (int32 Column = 0; Column < FRPGMapGrid::Columns; ++Column)
-			{
-				float Near[3][2];
-				float Sum = 0.f;
-				for (int32 Side = 0; Side < 3; ++Side)
-				{
-					for (int32 Step = 0; Step < 2; ++Step)
-					{
-						Near[Side][Step] = IsOpen(Column + Side - 1, Low + Step);
-						Sum += Near[Side][Step];
-					}
-				}
-				for (int32 X = Column * CellSize; X < (Column + 1) * CellSize; ++X)
-				{
-					int32 Depth = Sum <= 0.f ? 3 : 0;
-					if (Sum > 0.f && Sum < 6.f)
-					{
-						const float U = (X + 0.5f) / CellSize - 0.5f - (Column - 1);
-						const int32 Left = FMath::Clamp(FMath::FloorToInt32(U), 0, 1);
-						const float Upper = FMath::Lerp(Near[Left][0], Near[Left + 1][0], U - Left);
-						const float Lower = FMath::Lerp(Near[Left][1], Near[Left + 1][1], U - Left);
-						const double Open = FMath::Lerp(Upper, Lower, V - Low) + GetFray(X, Y);
-						Depth = Open > 0.5 ? 0 : Open > 0.36 ? 1 : Open > 0.2 ? 2 : 3;
-					}
-					if (Depth != Run.Depth)
-					{
-						if (Run.Depth > 0)
-						{
-							Run.Width = X - Run.X;
-							VeilRuns.Add(Run);
-						}
-						Run.X = X;
-						Run.Depth = Depth;
-					}
-				}
-			}
-			if (Run.Depth > 0)
-			{
-				Run.Width = FRPGMapGrid::Columns * CellSize - Run.X;
-				VeilRuns.Add(Run);
-			}
-		}
-	}
-	// Equal runs below each other are one rectangle.
-	TArray<FVeilRun> Joined;
-	TMap<FIntVector, int32> Last;
-	for (const FVeilRun& Run : VeilRuns)
-	{
-		const FIntVector Key(Run.X, Run.Width, Run.Depth);
-		const int32* const Above = Last.Find(Key);
-		if (Above && Joined[*Above].Y + Joined[*Above].Height == Run.Y)
-		{
-			++Joined[*Above].Height;
-			continue;
-		}
-		Last.Add(Key, Joined.Add(Run));
-	}
-	VeilRuns = MoveTemp(Joined);
-}
-
-namespace RPGWorldMapPrivate
-{
-	/** A fire bowl on three legs, 13 by 15. The flame is only there when it burns. */
-	void DrawBowl(FRPGArtPainter& Painter, int32 X, int32 Y, bool bLit, float Pulse)
-	{
-		static const TCHAR* const Flame[] = {
-			TEXT("      #      "), TEXT("     #o#     "), TEXT("    #oo#  #  "), TEXT("  # #oyo##o# "), TEXT(" #o#oyyo#oo# "), TEXT(" #oooywyooo# ") };
-		static const TCHAR* const Cold[] = {
-			TEXT("             "), TEXT("             "), TEXT("             "), TEXT("    ##  ##   "), TEXT("   #kk##kk#  "), TEXT("  #kkgkkgkk# ") };
-		static const TCHAR* const Bowl[] = {
-			TEXT("#############"), TEXT("#ilimmmmmddi#"), TEXT(" #ilmmmmddi# "), TEXT("  #immmddi#  "), TEXT("   ##idi##   "), TEXT("   #i#i#i#   "), TEXT("  #i##i##i#  "),
-			TEXT("  #i# # #i#  "), TEXT("  ##     ##  ") };
-		const auto DrawRow = [&](const TCHAR* Row, int32 Line)
-		{
-			for (int32 First = 0; Row[First];)
-			{
-				int32 Last = First;
-				while (Row[Last + 1] == Row[First])
-				{
-					++Last;
-				}
-				FLinearColor Color = FLinearColor::Transparent;
-				switch (Row[First])
-				{
-				case TEXT('#'): Color = FLinearColor(FColor(16, 10, 10)); break;
-				case TEXT('o'): Color = FLinearColor(FColor(232, 84, 24)) * FLinearColor(Pulse, Pulse, Pulse, 1.f); break;
-				case TEXT('y'): Color = FLinearColor(FColor(255, 172, 56)); break;
-				case TEXT('w'): Color = FLinearColor(FColor(255, 240, 180)); break;
-				case TEXT('k'): Color = FLinearColor(FColor(58, 42, 36)); break;
-				case TEXT('g'): Color = FLinearColor(FColor(104, 92, 86)); break;
-				case TEXT('l'): Color = FLinearColor(FColor(196, 176, 148)); break;
-				case TEXT('m'): Color = FLinearColor(FColor(118, 104, 98)); break;
-				case TEXT('d'): Color = FLinearColor(FColor(70, 60, 62)); break;
-				case TEXT('i'): Color = FLinearColor(FColor(92, 80, 78)); break;
-				default: break;
-				}
-				if (Color.A > 0.f)
-				{
-					Painter.Rect(X - 6 + First, Y - 8 + Line, Last - First + 1, 1, Color);
-				}
-				First = Last + 1;
-			}
-		};
-		for (int32 Line = 0; Line < 6; ++Line)
-		{
-			DrawRow(bLit ? Flame[Line] : Cold[Line], Line);
-		}
-		for (int32 Line = 0; Line < 9; ++Line)
-		{
-			DrawRow(Bowl[Line], 6 + Line);
-		}
-	}
-}
-
-void SRPGWorldMapScreen::DrawFires(FRPGArtPainter& Painter, const FIntPoint& Sheet) const
-{
-	using namespace RPGWorldMapPrivate;
-	const float Pulse = 0.75f + 0.25f * FMath::Sin(GetAge() * 5.f);
 	for (int32 Index = 0; Index < View.Fires.Num(); ++Index)
 	{
 		const FRPGMapFire& Fire = View.Fires[Index];
@@ -455,24 +337,62 @@ void SRPGWorldMapScreen::DrawFires(FRPGArtPainter& Painter, const FIntPoint& She
 		{
 			continue;
 		}
-		const FIntPoint At = ToSheet(Sheet, Fire.At);
-		if (Index == Chosen || Index == Hovered)
+		const FVector2f At = ToSheet(Fire.At);
+		const bool bHere = Index == Chosen || Index == Hovered;
+		if (Fire.bLit)
 		{
-			Painter.Rect(At.X - 8, At.Y - 10, 17, 19, (Index == Chosen ? RPGArtColor::Gold : RPGArtColor::Cream).CopyWithNewOpacity(0.55f));
+			Painter.Light(At.X, At.Y, 20.f, FireLight, 0.5f + 0.1f * FMath::Sin(GetAge() * 6.f + Index * 1.9f));
 		}
-		DrawBowl(Painter, At.X, At.Y, Fire.bLit, Pulse);
+		Painter.CarvedCentered(Fire.bLit ? TEXT("mark_fire") : TEXT("mark_ash"), At.X, At.Y - 2.f, bHere ? 0.8f : 0.68f);
+		if (bHere)
+		{
+			RPGAltar::Claws(Painter, At.X, At.Y - 1.f, 8.f, Index == Chosen ? RPGAltar::EClaws::Chosen : RPGAltar::EClaws::Hover);
+		}
 	}
 	if (View.Grave.bDug && IsSeen(View.Grave.At))
 	{
-		// A small cross.
-		const FIntPoint At = ToSheet(Sheet, View.Grave.At);
-		Painter.Rect(At.X - 4, At.Y - 6, 9, 12, FLinearColor(FColor(16, 14, 18)));
-		Painter.Rect(At.X, At.Y - 5, 1, 10, FLinearColor(FColor(160, 210, 240)));
-		Painter.Rect(At.X - 2, At.Y - 2, 5, 1, FLinearColor(FColor(160, 210, 240)));
+		const FVector2f At = ToSheet(View.Grave.At);
+		Painter.Light(At.X, At.Y, 16.f, GraveLight, 0.4f);
+		Painter.CarvedCentered(TEXT("mark_grave"), At.X, At.Y, 0.66f);
 	}
 }
 
-void SRPGWorldMapScreen::DrawEvent(FRPGArtPainter& Painter, const FIntPoint& Sheet) const
+void SRPGWorldMapScreen::DrawHolds(FRPGArtPainter& Painter) const
+{
+	const IRPGGoalSource* Goals = GetGoals();
+	const FRPGGoalView Goal = Goals ? Goals->GetGoal() : FRPGGoalView();
+	const FVector2D Led = Followed.X < 1.0e8 ? Followed : Goal.bThere ? Goal.At : FVector2D(1.0e9);
+	// Everybody in this land knows where the strongholds are. What lies between stays bare wood.
+	for (int32 Index = 0; Index < View.Strongholds.Num(); ++Index)
+	{
+		const FRPGMapStronghold& Hold = View.Strongholds[Index];
+		const FVector2f At = ToSheet(Hold.At);
+		const bool bLed = Hold.At.Equals(Led, 1.0);
+		const RPGAltar::EMedal Kind = Hold.bFreed ? RPGAltar::EMedal::Freed : Hold.bBig && View.BrokenSeals < View.Seals ? RPGAltar::EMedal::Locked : RPGAltar::EMedal::Open;
+		const float Scale = bLed ? 1.25f : Index == HoveredHold ? 1.05f : 0.95f;
+		if (bLed)
+		{
+			Painter.Light(At.X, At.Y, 42.f, RPGArtColor::Gold, 0.30f + 0.08f * FMath::Sin(GetAge() * 3.f));
+		}
+		RPGAltar::Shade(Painter, At.X - 26.f * Scale, At.Y - 23.f * Scale, 52.f * Scale, 52.f * Scale, 0.8f);
+		RPGAltar::Medal(Painter, At.X, At.Y, Faces.IsValidIndex(Index) ? Faces[Index] : NAME_None, Kind, Scale);
+		const float Below = At.Y + 27.f * Scale + 3.f;
+		const ERPGPixelFont Font = bLed ? ERPGPixelFont::Name : ERPGPixelFont::Bold;
+		RPGAltar::Soot(Painter, At.X, Below + 1.f, FRPGArtPainter::MeasureText(Hold.Name, Font) + 50.f, 0.9f);
+		Painter.Text(Hold.Name, At.X, Below, Font, Hold.bFreed ? RPGArtColor::Muted : RPGArtColor::Cream, ERPGTextAlign::Center);
+		if (bLed)
+		{
+			Painter.Text(LOCTEXT("Led", "Your goal").ToString(), At.X, Below + 15.f, ERPGPixelFont::Text, RPGArtColor::Gold, ERPGTextAlign::Center);
+		}
+	}
+	if (Goal.bThere && !View.Strongholds.ContainsByPredicate([&Led](const FRPGMapStronghold& Hold) { return Hold.At.Equals(Led, 1.0); }) && Led.X < 1.0e8)
+	{
+		const FVector2f At = ToSheet(Led);
+		Painter.CarvedCentered(TEXT("mark_goal"), At.X + 9.f, At.Y - 12.f, 0.7f);
+	}
+}
+
+void SRPGWorldMapScreen::DrawEvent(FRPGArtPainter& Painter) const
 {
 	const URPGEventSubsystem* Events = URPGEventSubsystem::Get(World.Get());
 	if (!Events || !Events->NightEvent.IsSet())
@@ -481,60 +401,75 @@ void SRPGWorldMapScreen::DrawEvent(FRPGArtPainter& Painter, const FIntPoint& She
 	}
 	const FRPGNightEventView& Event = Events->NightEvent.GetValue();
 	const FString Words = FString::Printf(TEXT("%s  %d"), *Event.Name, FMath::CeilToInt32(Event.SecondsLeft));
-	FIntPoint At(Sheet.X + RPGWorldMapPrivate::SheetWidth / 2, Sheet.Y + 44);
+	FVector2f At(RPGAltar::Width * 0.5f, 66.f);
 	if (!Event.bEverywhere)
 	{
-		// Seen through the veil: it wants to be found.
-		At = ToSheet(Sheet, Event.At);
-		const float Pulse = 0.6f + 0.4f * FMath::Sin(GetAge() * 6.f);
-		for (int32 Ring = 0; Ring < 6; ++Ring)
-		{
-			// A diamond, row by row.
-			const int32 Half = 6 - Ring;
-			Painter.Rect(At.X - Half, At.Y + Ring, Half * 2 + 1, 1, Event.Color.CopyWithNewOpacity(Pulse));
-			Painter.Rect(At.X - Half, At.Y - Ring, Half * 2 + 1, 1, Event.Color.CopyWithNewOpacity(Pulse));
-		}
+		// Seen on bare wood as well: it wants to be found.
+		At = ToSheet(Event.At);
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(GetAge() * 6.f);
+		Painter.Light(At.X, At.Y, 22.f, Event.Color, 0.3f + 0.25f * Pulse);
+		Painter.CarvedCentered(TEXT("mark_event"), At.X, At.Y, 0.72f + 0.05f * Pulse);
+		At.Y += 17.f;
 	}
-	const int32 Width = FRPGArtPainter::MeasureText(Words, ERPGPixelFont::Bold) + 16;
-	const FRPGArtRect Label = { At.X - Width / 2, At.Y + 10, Width, 20 };
-	Painter.Tooltip(Label);
-	Painter.Text(Words, Label.CenterX(), Label.Y + 5, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Center);
+	RPGAltar::Soot(Painter, At.X, At.Y, FRPGArtPainter::MeasureText(Words, ERPGPixelFont::Bold) + 50.f);
+	Painter.Text(Words, At.X, At.Y, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Center);
 }
 
-void SRPGWorldMapScreen::DrawPanel(FRPGArtPainter& Painter, const FIntPoint& Screen) const
+void SRPGWorldMapScreen::DrawSlip(FRPGArtPainter& Painter) const
 {
-	using namespace RPGWorldMapPrivate;
-	const FRPGArtRect Panel = GetPanel(Screen);
-	Painter.Panel(Panel);
+	const FRPGArtRect Area = GetSlip();
+	const float Middle = static_cast<float>(Area.CenterX());
+	RPGAltar::Slip(Painter, Area.X, Area.Y, Area.W, Area.H);
 	const bool bFire = View.Fires.IsValidIndex(Chosen);
-	Painter.Text(bFire ? View.Fires[Chosen].Name : LOCTEXT("NoFire", "No fire burns yet").ToString(), Panel.CenterX(), Panel.Y + 14, ERPGPixelFont::Bold, RPGArtColor::Gold,
-		ERPGTextAlign::Center);
-	if (bFire)
-	{
-		Painter.Text(View.Fires[Chosen].Place, Panel.CenterX(), Panel.Y + 28, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Center);
-	}
-	Painter.Divider(Panel.CenterX(), Panel.Y + 41);
+	const FString Name = bFire ? View.Fires[Chosen].Name : LOCTEXT("NoFire", "No fire burns yet").ToString();
+	const bool bLong = FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Title) > Area.W - 44;
+	Painter.Ink(Name, Middle, Area.Y + (bLong ? 26.f : 22.f), bLong ? ERPGPixelFont::Name : ERPGPixelFont::Title, RPGInk::Black, ERPGTextAlign::Center);
+	const IRPGWorldProgress* Source = GetProgress();
+	const bool bNotNow = bRefused || (bFire && Source && !Source->CanTravel());
+	const FString Status = bNotNow ? LOCTEXT("NotNow", "You cannot travel now.").ToString() : bFire ? View.Fires[Chosen].Place
+		: LOCTEXT("LightOne", "Walk up to a watchfire to light it.").ToString();
+	Painter.Ink(Status, Middle, Area.Y + 45.f, ERPGPixelFont::Text, bNotNow ? RPGInk::Bad : RPGInk::Pale, ERPGTextAlign::Center);
+	RPGAltar::InkLine(Painter, Area.X + 30.f, Area.Y + 60.f, Area.W - 60.f);
 
-	// The seals on the door of the castle
-	const int32 Left = Panel.CenterX() - View.Seals * 9;
+	// The seals on the door of the castle. A broken one has lost its colour and its shape.
+	constexpr float Apart = 31.f;
 	for (int32 Index = 0; Index < View.Seals; ++Index)
 	{
 		const bool bBroken = Index < View.BrokenSeals;
-		Painter.Rect(Left + Index * 18 + 3, Panel.Y + 55, 12, 12, FLinearColor(FColor(20, 11, 9)));
-		Painter.Rect(Left + Index * 18 + 5, Panel.Y + 57, 8, 8, FLinearColor(bBroken ? FColor(66, 52, 46) : FColor(190, 30, 26)));
-		if (bBroken)
-		{
-			Painter.Rect(Left + Index * 18 + 8, Panel.Y + 55, 2, 12, FLinearColor(FColor(20, 11, 9)));
-		}
+		RPGAltar::Seal(Painter, Middle + (Index - 0.5f * (View.Seals - 1)) * Apart, Area.Y + 81.f, bBroken ? ERPGRarity::Common : ERPGRarity::Legendary, bBroken ? 0.72f : 0.85f,
+			bBroken ? FLinearColor(0.35f, 0.32f, 0.32f, 0.75f) : FLinearColor(FColor(255, 70, 90)));
 	}
 	const FText Seals = View.BrokenSeals < View.Seals
 		? FText::Format(LOCTEXT("Seals", "{0} of {1} seals are broken"), View.BrokenSeals, View.Seals) : LOCTEXT("DoorOpen", "The door of the castle stands open");
-	Painter.Text(Seals.ToString(), Panel.CenterX(), Panel.Y + 74, ERPGPixelFont::Text, RPGArtColor::Cream, ERPGTextAlign::Center);
+	Painter.Ink(Seals.ToString(), Middle, Area.Y + 102.f, ERPGPixelFont::Bold, RPGInk::Black, ERPGTextAlign::Center);
+}
 
-	const IRPGWorldProgress* Source = GetProgress();
-	const FText Status = bRefused || (bFire && Source && !Source->CanTravel()) ? LOCTEXT("NotNow", "You cannot travel now.")
-		: bFire ? FText::GetEmpty() : LOCTEXT("LightOne", "Walk up to a watchfire to light it.");
-	Painter.Text(Status.ToString(), Panel.CenterX(), Panel.Y + 92, ERPGPixelFont::Text, RPGArtColor::Frost, ERPGTextAlign::Center);
+void SRPGWorldMapScreen::DrawLegend(FRPGArtPainter& Painter) const
+{
+	struct FSign
+	{
+		const TCHAR* Name;
+		FText Words;
+	};
+	const FSign Signs[] =
+	{
+		{ TEXT("mark_fire"), LOCTEXT("FireSign", "Watchfire") }, { TEXT("mark_grave"), LOCTEXT("GraveSign", "Your blood") }, { TEXT("mark_event"), LOCTEXT("EventSign", "Tonight") }
+	};
+	float Whole = 0.f;
+	for (const FSign& Sign : Signs)
+	{
+		Whole += 32.f + FRPGArtPainter::MeasureText(Sign.Words.ToString());
+	}
+	// In the corner that the slip leaves free.
+	float X = GetSlip().X > RPGAltar::Width / 2 ? 48.f : RPGAltar::Width - 48.f - Whole;
+	RPGAltar::Soot(Painter, X + Whole * 0.5f, 491.f, Whole * 1.5f, 0.9f);
+	for (const FSign& Sign : Signs)
+	{
+		const FString Words = Sign.Words.ToString();
+		Painter.CarvedCentered(Sign.Name, X + 10.f, 494.f, 0.62f);
+		Painter.Text(Words, X + 22.f, 490.f, ERPGPixelFont::Text, RPGArtColor::Cream);
+		X += 32.f + FRPGArtPainter::MeasureText(Words);
+	}
 }
 
 int32 SRPGWorldMapScreen::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
@@ -542,65 +477,60 @@ int32 SRPGWorldMapScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Allot
 {
 	using namespace RPGWorldMapPrivate;
 
-	const float Appear = FMath::Clamp(GetAge() * 7.f, 0.f, 1.f);
-	FRPGArtPainter Back(OutDrawElements, AllottedGeometry, LayerId);
-	const FIntPoint Size = Back.GetSize();
-	Back.Rect(0, 0, Size.X, Size.Y, RPGArtColor::Shadow.CopyWithNewOpacity(0.88f * Appear));
-	const FIntPoint Sheet = GetSheet(Size);
+	RPGLetters::FKeepScale KeepScale;
+	RPGAltar::FView Frame;
+	Frame.Wing = ERPGWing::Map;
+	Frame.Age = RPGAltar::Touch();
+	Frame.Hovered = HoveredGable;
+	Frame.bPad = URPGShellComponent::UsesPad(World.Get());
+	Frame.Hints = Frame.bPad
+		? TArray<RPGAltar::FHint>({ { TEXT("PadA"), TEXT("Travel") }, { TEXT("PadB"), TEXT("Close") } })
+		: TArray<RPGAltar::FHint>({ { TEXT("LMB"), TEXT("Choose, and make it your goal") }, { TEXT("Enter"), TEXT("Travel") }, { RPGKeys::GetCapLabel(ERPGAction::Map), TEXT("Close") } });
 
-	// The sheet and the markers are pictures of their own, so each change of picture needs a new layer and painter.
-	const int32 SheetLayer = Back.GetLayer() + 1;
-	RPGMapPicture::DrawPart(OutDrawElements, AllottedGeometry, SheetLayer, GetPicture(0), FIntRect(0, 0, SheetWidth, SheetHeight), Sheet, FLinearColor(1.f, 1.f, 1.f, Appear));
-	if (!View.Grid.IsValid())
+	FRPGArtPainter Painter(OutDrawElements, AllottedGeometry, LayerId);
+	const float Open = RPGAltar::GetOpening(Frame.Age);
+	RPGAltar::Back(Painter, Open);
+	Painter.Center(RPGAltar::Width, RPGAltar::Height);
+	Painter.SetOpacity(Open);
+	RPGAltar::Boards(Painter, 0.f, 0.f, RPGAltar::Width, RPGAltar::Height);
+	if (View.Grid.IsValid() && Sheet.IsValid() && Sheet->IsReady())
 	{
-		return SheetLayer;
-	}
-	FRPGArtPainter Cover(OutDrawElements, AllottedGeometry, SheetLayer + 1);
-	Cover.SetOpacity(Appear);
-	DrawLand(Cover, Sheet);
-	FRPGArtPainter Cloth(OutDrawElements, AllottedGeometry, Cover.GetLayer() + 1);
-	Cloth.SetOpacity(Appear);
-	DrawVeil(Cloth, Sheet);
-
-	const int32 MarkerLayer = Cloth.GetLayer() + 1;
-	const FRPGUIPicture* const Markers = GetPicture(1);
-	const FLinearColor Tint(1.f, 1.f, 1.f, Appear);
-	for (const FRPGMapStronghold& Stronghold : View.Strongholds)
-	{
-		if (IsSeen(Stronghold.At) || Stronghold.bFreed)
+		// The edge of the paint is uneven, and the same whenever the map is opened.
+		Sheet->Draw(Painter, SheetCorner, SheetSize, [this](const FVector2f& Share)
 		{
-			const RPGMapPicture::EMarker Marker = Stronghold.bFreed ? RPGMapPicture::EMarker::Cleared
-				: Stronghold.bBig && View.BrokenSeals < View.Seals ? RPGMapPicture::EMarker::Locked : RPGMapPicture::EMarker::Open;
-			RPGMapPicture::DrawMarker(OutDrawElements, AllottedGeometry, MarkerLayer, Markers, Marker, ToSheet(Sheet, Stronghold.At), Tint);
-		}
-	}
-	// The player breathes.
-	RPGMapPicture::DrawMarker(OutDrawElements, AllottedGeometry, MarkerLayer + 1, Markers, RPGMapPicture::EMarker::Here,
-		ToSheet(Sheet, View.Player) - FIntPoint(0, 12 + FMath::RoundToInt32(FMath::Sin(GetAge() * 2.5f))), Tint);
+			const float Seen = FRPGMapSheet::GetSeen(View, Share);
+			const float Fray = 0.35f * FMath::PerlinNoise2D(FVector2D(Share.X * 46.0, Share.Y * 26.0)) + 0.2f * FMath::PerlinNoise2D(FVector2D(Share.X * 130.0 + 7.0, Share.Y * 74.0));
+			return Seen <= 0.02f ? 0.f : FMath::SmoothStep(0.22f, 0.62f, Seen + Fray);
+		});
+		RPGAltar::Shade(Painter, 20.f, 40.f, 40.f, 490.f, 0.6f);
+		RPGAltar::Shade(Painter, 900.f, 40.f, 40.f, 490.f, 0.6f);
+		DrawFires(Painter);
+		DrawHolds(Painter);
+		DrawEvent(Painter);
 
-	FRPGArtPainter Top(OutDrawElements, AllottedGeometry, MarkerLayer + 2);
-	Top.SetOpacity(Appear);
-	DrawFires(Top, Sheet);
-	for (const FRPGMapStronghold& Stronghold : View.Strongholds)
-	{
-		if (IsSeen(Stronghold.At) || Stronghold.bFreed)
+		// The player looks where the arrow points, and breathes.
+		const FVector2f Me = ToSheet(View.Player);
+		const APlayerController* Player = World.IsValid() ? World->GetFirstPlayerController() : nullptr;
+		const FVector Ahead = Player && Player->GetPawn() ? Player->GetPawn()->GetActorForwardVector() : FVector::ForwardVector;
+		Painter.Light(Me.X, Me.Y, 26.f, RPGArtColor::Cream, 0.34f + 0.1f * FMath::Sin(GetAge() * 2.5f));
+		Painter.CarvedTurned(TEXT("mark_here"), Me.X, Me.Y, FMath::Atan2(static_cast<float>(Ahead.Y), static_cast<float>(Ahead.X)), 1.05f);
+
+		if (View.Fires.IsValidIndex(Hovered) && Hovered != Chosen)
 		{
-			const FIntPoint At = ToSheet(Sheet, Stronghold.At);
-			Top.Text(Stronghold.Name, At.X, At.Y + 20, ERPGPixelFont::Bold, Stronghold.bFreed ? RPGArtColor::Muted : RPGArtColor::Cream, ERPGTextAlign::Center);
+			const FVector2f At = ToSheet(View.Fires[Hovered].At);
+			const FString& Name = View.Fires[Hovered].Name;
+			RPGAltar::Soot(Painter, At.X, At.Y - 24.f, FRPGArtPainter::MeasureText(Name, ERPGPixelFont::Bold) + 50.f);
+			Painter.Text(Name, At.X, At.Y - 24.f, ERPGPixelFont::Bold, RPGArtColor::Cream, ERPGTextAlign::Center);
 		}
+		Painter.Text(View.Name, 52.f, 72.f, ERPGPixelFont::Title, RPGArtColor::Title);
+		Painter.Text(FText::Format(LOCTEXT("Known", "You have seen {0} of it"), FText::AsPercent(Known)).ToString(), 52.f, 94.f, ERPGPixelFont::Text, RPGArtColor::Muted);
 	}
-	DrawEvent(Top, Sheet);
-	if (View.Fires.IsValidIndex(Hovered) && Hovered != Chosen)
-	{
-		const FIntPoint At = ToSheet(Sheet, View.Fires[Hovered].At);
-		const int32 Width = FRPGArtPainter::MeasureText(View.Fires[Hovered].Name, ERPGPixelFont::Text) + 14;
-		Top.Tooltip({ At.X - Width / 2, At.Y - 30, Width, 18 });
-		Top.Text(View.Fires[Hovered].Name, At.X, At.Y - 26, ERPGPixelFont::Text, RPGArtColor::Cream, ERPGTextAlign::Center);
-	}
-	Top.TitlePlate(Size.X / 2, FMath::Max(Sheet.Y - 4, 2), View.Name);
-	DrawPanel(Top, Size);
-	DrawButtons(Top);
-	return Top.GetLayer();
+	DrawLegend(Painter);
+	DrawSlip(Painter);
+	DrawButtons(Painter);
+	Painter.SetOpacity(1.f);
+	RPGAltar::Frame(Painter, Frame);
+	return Painter.GetLayer();
 }
 
 #undef LOCTEXT_NAMESPACE

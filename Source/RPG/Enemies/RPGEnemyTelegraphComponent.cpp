@@ -52,6 +52,25 @@ void URPGEnemyTelegraphComponent::ShowLane(const FVector& Start, const FVector& 
 	Show(ERPGEnemyShape::Cube, Duration, Color);
 }
 
+void URPGEnemyTelegraphComponent::ShowNothing(float Duration)
+{
+	HideTelegraph();
+	bQuiet = true;
+	Elapsed = 0.f;
+	FillDuration = FMath::Max(0.05f, Duration);
+	SetComponentTickEnabled(true);
+}
+
+void URPGEnemyTelegraphComponent::SetEarthen()
+{
+	ARPGFXField* Field = ARPGFXField::Get(this);
+	if (FRPGFXSprite* Sprite = Field && Mark.Index != INDEX_NONE ? Field->Find(Mark) : nullptr)
+	{
+		Sprite->SetRamps(ERPGFXRamp::Bark, ERPGFXRamp::Bark);
+		Sprite->Glow = 0.75f;
+	}
+}
+
 void URPGEnemyTelegraphComponent::Place(const FVector& Location, const FVector& Direction)
 {
 	SetWorldLocationAndRotation(Location, FRotator(0.0, Direction.Rotation().Yaw, 0.0));
@@ -164,6 +183,7 @@ void URPGEnemyTelegraphComponent::PlayStrike(ARPGFXField& Field) const
 
 void URPGEnemyTelegraphComponent::Show(ERPGEnemyShape Shape, float Duration, const FLinearColor& Color)
 {
+	bQuiet = false;
 	ARPGFXField* Field = ARPGFXField::Get(this);
 	if (Field && Field->HasArt())
 	{
@@ -274,7 +294,10 @@ void URPGEnemyTelegraphComponent::TickComponent(float DeltaTime, ELevelTick Tick
 		WatchSwing();
 		return;
 	}
-	UpdateFill();
+	if (!bQuiet)
+	{
+		UpdateFill();
+	}
 }
 
 void URPGEnemyTelegraphComponent::WatchSwing()

@@ -1,0 +1,247 @@
+# The art of the Guardian and its three paths. Written by arts.py. The log must say:
+#   Combat: art, <attack> is caught after 0.NN s, N debts      at least a few times: the key is pressed all the time
+#   Combat: art, N debts are collected                       after GuardianLedger
+0.00 fresh
+0.50 rpg.Zone Courtyard
+3.50 rpg.Class Guardian
+4.00 rpg.CombatTrace 1
+4.10 rpg.XP 3000
+4.30 Input.+key Gamepad_RightY 1
+4.60 rpg.Upgrade all
+4.90 rpg.God
+4.95 rpg.Kill Enemies
+5.05 rpg.Teleport 30 1300
+5.15 rpg.Health 100
+5.20 rpg.Spawn Oathbroken 3 170
+5.80 rpg.Attack All
+5.85 Input.+key Q 1
+6.10 Input.-key Q
+7.02 Input.+key Q 1
+7.27 Input.-key Q
+8.19 Input.+key Q 1
+8.44 Input.-key Q
+8.54 shot showui filename="@OUT@/01-answer-2.png"
+9.36 Input.+key Q 1
+9.61 Input.-key Q
+10.53 Input.+key Q 1
+10.78 Input.-key Q
+11.70 rpg.Attack All
+11.75 Input.+key Q 1
+12.00 Input.-key Q
+12.92 Input.+key Q 1
+13.17 Input.-key Q
+13.27 shot showui filename="@OUT@/02-answer-6.png"
+14.09 Input.+key Q 1
+14.34 Input.-key Q
+15.26 Input.+key Q 1
+15.51 Input.-key Q
+16.43 Input.+key Q 1
+16.68 Input.-key Q
+17.60 rpg.Attack All
+17.65 Input.+key Q 1
+17.90 Input.-key Q
+18.00 shot showui filename="@OUT@/03-answer-10.png"
+18.82 Input.+key Q 1
+19.07 Input.-key Q
+19.99 Input.+key Q 1
+20.24 Input.-key Q
+21.16 Input.+key Q 1
+21.41 Input.-key Q
+22.33 Input.+key Q 1
+22.58 Input.-key Q
+22.68 shot showui filename="@OUT@/04-answer-14.png"
+23.50 rpg.Attack All
+23.55 Input.+key Q 1
+23.80 Input.-key Q
+24.72 Input.+key Q 1
+24.97 Input.-key Q
+25.89 Input.+key Q 1
+26.14 Input.-key Q
+27.06 Input.+key Q 1
+27.31 Input.-key Q
+27.41 shot showui filename="@OUT@/05-answer-18.png"
+28.23 Input.+key Q 1
+28.48 Input.-key Q
+29.40 rpg.Attack All
+# GuardianLedger
+29.45 rpg.Art path GuardianLedger
+29.65 rpg.Kill Enemies
+29.75 rpg.Teleport 30 1300
+29.85 rpg.Health 100
+29.90 rpg.Spawn Oathbroken 3 170
+30.50 rpg.Attack All
+30.55 Input.+key Q 1
+30.80 Input.-key Q
+31.72 Input.+key Q 1
+31.97 Input.-key Q
+32.89 Input.+key Q 1
+33.14 Input.-key Q
+33.24 shot showui filename="@OUT@/06-ledger-2.png"
+34.06 Input.+key Q 1
+34.31 Input.-key Q
+35.23 Input.+key Q 1
+35.48 Input.-key Q
+36.40 rpg.Attack All
+36.45 Input.+key Q 1
+36.70 Input.-key Q
+37.62 Input.+key Q 1
+37.87 Input.-key Q
+37.97 shot showui filename="@OUT@/07-ledger-6.png"
+38.79 Input.+key Q 1
+39.04 Input.-key Q
+39.96 Input.+key Q 1
+40.21 Input.-key Q
+41.13 Input.+key Q 1
+41.38 Input.-key Q
+42.30 rpg.Attack All
+42.35 Input.+key Q 1
+42.60 Input.-key Q
+42.70 shot showui filename="@OUT@/08-ledger-10.png"
+43.52 Input.+key Q 1
+43.77 Input.-key Q
+44.69 Input.+key Q 1
+44.94 Input.-key Q
+45.86 Input.+key Q 1
+46.11 Input.-key Q
+47.03 Input.+key Q 1
+47.28 Input.-key Q
+47.38 shot showui filename="@OUT@/09-ledger-14.png"
+48.20 rpg.Attack All
+48.25 Input.+key Q 1
+48.50 Input.-key Q
+49.42 Input.+key Q 1
+49.67 Input.-key Q
+50.59 Input.+key Q 1
+50.84 Input.-key Q
+51.76 Input.+key Q 1
+52.01 Input.-key Q
+52.11 shot showui filename="@OUT@/10-ledger-18.png"
+52.93 Input.+key Q 1
+53.18 Input.-key Q
+54.10 rpg.Attack All
+54.15 Input.+key Q 1
+55.30 shot showui filename="@OUT@/11-collect.png"
+55.40 shot showui filename="@OUT@/12-collect-after.png"
+55.70 Input.-key Q
+# GuardianMirror
+56.20 rpg.Art path GuardianMirror
+56.40 rpg.Kill Enemies
+56.50 rpg.Teleport 30 1300
+56.60 rpg.Health 100
+56.65 rpg.Spawn Oathbroken 3 170
+57.25 rpg.Attack All
+57.30 Input.+key Q 1
+57.55 Input.-key Q
+58.47 Input.+key Q 1
+58.72 Input.-key Q
+59.64 Input.+key Q 1
+59.89 Input.-key Q
+59.99 shot showui filename="@OUT@/13-mirror-2.png"
+60.81 Input.+key Q 1
+61.06 Input.-key Q
+61.98 Input.+key Q 1
+62.23 Input.-key Q
+63.15 rpg.Attack All
+63.20 Input.+key Q 1
+63.45 Input.-key Q
+64.37 Input.+key Q 1
+64.62 Input.-key Q
+64.72 shot showui filename="@OUT@/14-mirror-6.png"
+65.54 Input.+key Q 1
+65.79 Input.-key Q
+66.71 Input.+key Q 1
+66.96 Input.-key Q
+67.88 Input.+key Q 1
+68.13 Input.-key Q
+69.05 rpg.Attack All
+69.10 Input.+key Q 1
+69.35 Input.-key Q
+69.45 shot showui filename="@OUT@/15-mirror-10.png"
+70.27 Input.+key Q 1
+70.52 Input.-key Q
+71.44 Input.+key Q 1
+71.69 Input.-key Q
+72.61 Input.+key Q 1
+72.86 Input.-key Q
+73.78 Input.+key Q 1
+74.03 Input.-key Q
+74.13 shot showui filename="@OUT@/16-mirror-14.png"
+74.95 rpg.Attack All
+75.00 Input.+key Q 1
+75.25 Input.-key Q
+76.17 Input.+key Q 1
+76.42 Input.-key Q
+77.34 Input.+key Q 1
+77.59 Input.-key Q
+78.51 Input.+key Q 1
+78.76 Input.-key Q
+78.86 shot showui filename="@OUT@/17-mirror-18.png"
+79.68 Input.+key Q 1
+79.93 Input.-key Q
+80.85 rpg.Attack All
+# GuardianHallow
+80.90 rpg.Art path GuardianHallow
+81.10 rpg.Kill Enemies
+81.20 rpg.Teleport 30 1300
+81.30 rpg.Health 100
+81.35 rpg.Spawn Oathbroken 3 170
+81.95 rpg.Attack All
+82.00 Input.+key Q 1
+82.25 Input.-key Q
+83.17 Input.+key Q 1
+83.42 Input.-key Q
+84.34 Input.+key Q 1
+84.59 Input.-key Q
+84.69 shot showui filename="@OUT@/18-hallow-2.png"
+85.51 Input.+key Q 1
+85.76 Input.-key Q
+86.68 Input.+key Q 1
+86.93 Input.-key Q
+87.85 rpg.Attack All
+87.90 Input.+key Q 1
+88.15 Input.-key Q
+89.07 Input.+key Q 1
+89.32 Input.-key Q
+89.42 shot showui filename="@OUT@/19-hallow-6.png"
+90.24 Input.+key Q 1
+90.49 Input.-key Q
+91.41 Input.+key Q 1
+91.66 Input.-key Q
+92.58 Input.+key Q 1
+92.83 Input.-key Q
+93.75 rpg.Attack All
+93.80 Input.+key Q 1
+94.05 Input.-key Q
+94.15 shot showui filename="@OUT@/20-hallow-10.png"
+94.97 Input.+key Q 1
+95.22 Input.-key Q
+96.14 Input.+key Q 1
+96.39 Input.-key Q
+97.31 Input.+key Q 1
+97.56 Input.-key Q
+98.48 Input.+key Q 1
+98.73 Input.-key Q
+98.83 shot showui filename="@OUT@/21-hallow-14.png"
+99.65 rpg.Attack All
+99.70 Input.+key Q 1
+99.95 Input.-key Q
+100.87 Input.+key Q 1
+101.12 Input.-key Q
+102.04 Input.+key Q 1
+102.29 Input.-key Q
+103.21 Input.+key Q 1
+103.46 Input.-key Q
+103.56 shot showui filename="@OUT@/22-hallow-18.png"
+104.38 Input.+key Q 1
+104.63 Input.-key Q
+105.55 rpg.Attack All
+# The screen of the paths, and that a path is kept: after the other class the log names it again
+105.60 rpg.Kill Enemies
+105.90 rpg.ArtPaths
+106.70 shot showui filename="@OUT@/23-paths.png"
+107.00 rpg.Key Escape
+107.50 rpg.Class Mage
+108.50 rpg.Class Guardian
+109.50 rpg.Art show
+110.00 rpg.Class Mage
+111.00 quit
