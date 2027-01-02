@@ -45,7 +45,7 @@ namespace RPGSettingsPrivate
 	constexpr int32 DefaultPreset = 1;
 
 	/** How large the inner picture is, in percent of the screen. */
-	float GetScreenPercentage(const FPreset& Preset)
+	float GetScreenPercentage(const FPreset& Preset, float Share)
 	{
 		const FViewport* Viewport = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
 		const float Rows = Viewport ? static_cast<float>(Viewport->GetSizeXY().Y) : 0.f;
@@ -58,11 +58,13 @@ namespace RPGSettingsPrivate
 		{
 			Wanted = Rows > ScreenRows[Index - 1] ? FMath::GetMappedRangeValueClamped(FVector2f(ScreenRows[Index - 1], ScreenRows[Index]), FVector2f(Preset.Rows[Index - 1], Preset.Rows[Index]), Rows) : Wanted;
 		}
-		return FMath::Clamp(Wanted / Rows * 100.f, 33.f, 100.f);
+		return FMath::Clamp(Wanted * Share / Rows * 100.f, 33.f, 100.f);
 	}
 
 	/** Settings from before the inner picture followed the screen. Their Ultra was far too slow on large screens. */
-	constexpr int32 CurrentVersion = 2;
+	constexpr int32 CurrentVersion = 3;
+	/** DLSS makes the same picture out of fewer rows. Measured and compared with the test speed_sizes. */
+	constexpr float DlssShare = 0.85f;
 
 	struct FUpscaler
 	{
@@ -182,6 +184,11 @@ bool URPGSettings::IsUpscalerAvailable(int32 Index)
 	return !Variable || IConsoleManager::Get().FindConsoleVariable(Variable) != nullptr;
 }
 
+bool URPGSettings::HasDlss()
+{
+	return IsUpscalerAvailable(RPGSettingsPrivate::Dlss);
+}
+
 int32 URPGSettings::GetUpscaler() const
 {
 	using namespace RPGSettingsPrivate;
@@ -198,8 +205,9 @@ void URPGSettings::ApplyAll(UWorld* World)
 
 	if (Version < CurrentVersion)
 	{
+		// Until version 2 the inner picture did not follow the screen. Since version 3 there may be DLSS.
+		Preset = Version < 2 ? DefaultPreset : Preset;
 		Version = CurrentVersion;
-		Preset = DefaultPreset;
 		// The fastest one that there is, see docs/UPSCALERS.md
 		Upscaler = INDEX_NONE;
 	}
@@ -221,7 +229,6 @@ void URPGSettings::ApplyAll(UWorld* World)
 	DamageNumbers = FMath::Clamp(DamageNumbers, 0, DamageNumberCount - 1);
 
 	ApplySound();
-	ApplyPreset();
 	ApplyUpscaler();
 	ApplyGame(World);
 }
@@ -242,7 +249,8 @@ void URPGSettings::ApplyPreset() const
 		Engine->SetOverallScalabilityLevel(Chosen.Scalability);
 		Engine->ApplyNonResolutionSettings();
 	}
-	const float Percentage = GetScreenPercentage(Chosen);
+	const bool bWhole = Preset == PresetCount - 1;
+	const float Percentage = GetScreenPercentage(Chosen, GetUpscaler() == Dlss && !bWhole ? DlssShare : 1.f);
 	SetVariable(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Percentage));
 	SetVariable(TEXT("r.Lumen.HardwareRayTracing"), FString::FromInt(Chosen.HardwareRayTracing));
 	// What nobody sees from so far above, measured at 4K with the test "costs"
@@ -268,6 +276,8 @@ void URPGSettings::ApplyUpscaler() const
 		}
 	}
 	UE_LOG(LogRPG, Log, TEXT("Upscaler: %s"), Upscalers[Chosen].Name);
+	// The size of the inner picture depends on it
+	ApplyPreset();
 }
 
 void URPGSettings::ApplyGame(UWorld* World) const

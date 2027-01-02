@@ -14,6 +14,8 @@ It is rendered from 3D, which gives real light, animation and dismemberment:
 
 The first area at this level is the castle courtyard. The older lands stay as they are until it is approved.
 
+- **Weather** (`World/RPGWeather`): clear, fog, or rain that is snow above 15 m. It writes `Weather` (how wet, how much snow, snow line) into `MPC_Stage`. A new outdoor surface in `import_stage.py` passes its colour and roughness through `out_of_doors()`. Try it with `rpg.Weather Clear|Fog|Fall`.
+
 ## Ownership
 
 | Folder | Feature | Content/Data files |

@@ -41,7 +41,7 @@ def __getattr__(name):
 FIELD = wilds.Field(NAME)
 edge, ground = FIELD.edge, FIELD.ground
 
-LOOK = {**openwood.CALM, "Haze": 0.008, "Motes": 1.2, "MoteColor": [0.8, 0.88, 1.0],
+LOOK = {**openwood.CALM, "CanopySize": 1100.0, "CanopyOpen": 0.17, "Moon": 28.0, "Haze": 0.008, "Motes": 1.2, "MoteColor": [0.8, 0.88, 1.0],
         "Lamps": 1.9, "Crows": 2.0, "Wind": [30.0, 88.0, 0.0], "Life": [{"Kind": "Mist", "Count": 10}, {"Kind": "Ash", "Count": 12}, {"Kind": "Leaves", "Count": 18}]}
 
 

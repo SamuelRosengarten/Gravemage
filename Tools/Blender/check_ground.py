@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 import openwood
 import terrain
 
-EARTH = {"clearing_ground", "forest_floor", "forest_road", "cliff_rock", "swamp_mud", "rutted_mud", "ground_grass", "floor_flagstone", "blood_water", "brook_water"}
+EARTH = {"clearing_ground", "forest_floor", "forest_road", "cliff_rock", "grove_rock", "swamp_mud", "rutted_mud", "ground_grass", "floor_flagstone", "blood_water", "brook_water"}
 OVER, INSIDE = 3.0, -25.0  # cm over the floor, and how far inside of its edge
 CELL = 80  # Of the search for holes
 

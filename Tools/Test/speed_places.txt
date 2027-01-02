@@ -1,0 +1,30 @@
+# Written by speed.py, in this order: clearing watchfire ford siege heath ridge
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+8 rpg.Teleport 2700 6900
+16 ProfileGPU
+17.5 rpg.Frames 1
+19.5 rpg.Frames 0
+19.6 rpg.Teleport 3760 8300
+27.6 ProfileGPU
+29.1 rpg.Frames 1
+31.1 rpg.Frames 0
+31.2 rpg.Teleport 9140 33260
+39.2 ProfileGPU
+40.7 rpg.Frames 1
+42.7 rpg.Frames 0
+42.8 rpg.Teleport 11690 50820
+50.8 ProfileGPU
+52.3 rpg.Frames 1
+54.3 rpg.Frames 0
+54.4 rpg.Teleport 17300 45700
+62.4 ProfileGPU
+63.9 rpg.Frames 1
+65.9 rpg.Frames 0
+66 rpg.Teleport 31700 7900
+74 ProfileGPU
+75.5 rpg.Frames 1
+77.5 rpg.Frames 0
+78.6 quit

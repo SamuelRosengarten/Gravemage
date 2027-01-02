@@ -29,46 +29,14 @@ CRIMSON, BROOD = (1.0, 0.16, 0.1), (1.0, 0.3, 0.16)
 
 def willow(seed, height=620):
     """A short, thick trunk, limbs that arch out of it, and curtains of hanging twigs almost to the ground."""
-    p, rng = Part(f"Willow{seed}"), random.Random(seed * 37 + 11)
-    wood, thick = (0.6, 0.52, 0.5), height * 0.058
-    fork = height * 0.42
-    lean = rng.choice((-1, 1)) * height * 0.05
-    feet = [math.tau * (i + rng.uniform(-0.25, 0.25)) / 6 for i in range(6)]
-    growth.bole(p, growth.path([(0, 0, -14), (4, lean * 0.5, fork * 0.5), (0, lean, fork)], 5), [thick, thick * 0.8, thick * 0.72, thick * 0.8], 14, 0.16, rng, tint=wood, flare=(height * 0.1, 0.8, feet), moss=0.5)
-    for a in feet:
-        growth.root(p, (math.cos(a) * thick * 0.8, math.sin(a) * thick * 0.8, 0), a, height * rng.uniform(0.12, 0.2), thick * 0.4, rng, wood, thick * 0.8, 7, 3, False)
-    anchors = []
-    for i in range(7):
-        a = math.tau * (i + rng.uniform(-0.25, 0.25)) / 7
-        out, top = height * rng.uniform(0.3, 0.42), height * rng.uniform(0.86, 1.0)
-        line = growth.path([(0, lean, fork - 12), (math.cos(a) * out * 0.35, lean + math.sin(a) * out * 0.35, fork + (top - fork) * 0.7), (math.cos(a) * out * 0.75, lean + math.sin(a) * out * 0.75, top),
-                            (math.cos(a) * out * 1.1, lean + math.sin(a) * out * 1.1, top - height * 0.1)], 4)
-        growth.bole(p, line, [thick * 0.46, thick * 0.34, thick * 0.2, 2.5], 8, 0.12, rng, tint=wood)
-        anchors += line[3:]
-    # The dark heart of the crown, so that no sky shows through it
-    growth.solid(p, shapes.ball(height * 0.3, height * 0.34, height * 0.13, 12, 7), "bark_leaves", (0, lean, height * 0.84), tint=(0.16, 0.22, 0.24), sharp=None, rng=rng)
-    for ring, (count, reach, high, long, light) in enumerate(((11, 0.13, 1.03, 0.34, 1.0), (19, 0.27, 0.99, 0.5, 0.95), (27, 0.39, 0.91, 0.66, 0.85), (23, 0.33, 0.82, 0.62, 0.45))):
-        for i in range(count):
-            a = math.tau * (i + rng.uniform(-0.35, 0.35)) / count
-            r, top = height * reach * rng.uniform(0.86, 1.14), height * high * rng.uniform(0.95, 1.04)
-            drop = min(height * long * rng.uniform(0.75, 1.15), top - rng.uniform(26, 80))
-            at = (math.cos(a) * r, lean + math.sin(a) * r, top)
-            # First over the crown and out, then straight down in two lengths
-            growth.bough(p, (at[0] * 0.55, lean + (at[1] - lean) * 0.55, top + height * 0.02), a, r * 0.75, height * 0.13, height * 0.06, light, rng, 2, 0.25, 0.1)
-            for k in range(2):
-                growth.bough(p, (at[0] + math.cos(a) * 10 * k, at[1] + math.sin(a) * 10 * k, top - drop * 0.46 * k), a, height * 0.045, height * rng.uniform(0.11, 0.15), drop * 0.56, light * (1.0 - 0.2 * k) * rng.uniform(0.85, 1.05), rng, 3, 0.05, 0.04)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.willow(seed, height)
 
 
 def juniper(seed, height=85):
     """A low green bush of the same needles as the pines."""
-    p, rng = Part(f"Juniper{seed}"), random.Random(seed * 53 + 9)
-    growth.solid(p, shapes.ball(height * 0.52, height * 0.6, height * 0.3, 10, 6), "bark_leaves", (0, 0, height * 0.24), tint=(0.3, 0.34, 0.34), sharp=None, rng=rng)
-    for ring, (count, lift, long, light) in enumerate(((8, 0.3, 0.95, 0.6), (7, 0.52, 0.78, 0.85), (5, 0.72, 0.52, 1.0))):
-        for i in range(count):
-            a = math.tau * (i + 0.5 * (ring % 2) + rng.uniform(-0.2, 0.2)) / count
-            growth.bough(p, (math.cos(a) * 4, math.sin(a) * 4, height * lift), a, height * long * rng.uniform(0.85, 1.15), height * 0.5, height * lift * 0.7, light, rng, 3, 0.25, 0.3)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.juniper(seed, height)
 
 
 def causeway(seed):

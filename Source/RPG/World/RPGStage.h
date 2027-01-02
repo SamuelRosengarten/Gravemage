@@ -115,6 +115,13 @@ struct FRPGStageLook
 	/** Light without shadows that keeps the dark parts blue and readable. */
 	UPROPERTY() float Fill = 1.3f;
 	UPROPERTY() float Sky = 6.f;
+	/** What the shadows are made of. Blue in both makes everything blue: the goal picture has shadows without a colour. */
+	UPROPERTY() TArray<double> FillColor = { 0.6, 0.7, 1.0 };
+	UPROPERTY() TArray<double> SkyColor = { 0.7, 0.8, 1.0 };
+	/** The great light falls in patches, as through leaves and clouds: 0 even, 1 dark between them. Their size in cm, and the share of the ground that is lit. */
+	UPROPERTY() float Canopy = 0.f;
+	UPROPERTY() float CanopySize = 1500.f;
+	UPROPERTY() float CanopyOpen = 0.4f;
 	UPROPERTY() float Exposure = 0.4f;
 	/** How thick the air is, and how much of the moon and of each flame it catches. */
 	UPROPERTY() float Haze = 0.016f;

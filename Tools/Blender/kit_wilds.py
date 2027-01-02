@@ -432,7 +432,7 @@ def woods(s, planter, box, density, kinds, tries, seed_gap=105):
         if field.water(x, y) < 130 or (field.pools and field.pool(x, y) < 130):
             continue
         prop, radius, tall, half, low = kinds(x, y, rng.random())
-        yaw = rng.uniform(-22, 22) if "leaf_spray" in prop.materials else rng.uniform(0, 360)
+        yaw = rng.uniform(-22, 22) if prop.name.startswith(("RedTree", "Bush", "Shrub")) else rng.uniform(0, 360)
         planter.put(prop, x, y, radius, yaw, rng.uniform(0.82, 1.18), tall=tall, half=half, low=low)
 
 

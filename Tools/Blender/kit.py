@@ -38,6 +38,12 @@ class Part:
         size = TILE.get(material, 200)
         if shift is None:
             shift = (random.random(), random.random())
+        if isinstance(shape, Hewn) and material == "wall_trim":
+            import built_parts  # It builds on this module
+
+            tint = tuple(a * b for a, b in zip(tint, built_parts.CASTLE))
+            built_parts.block(self, shape.size, at, rot, None, tint, 1 + (shape.wear > 0.1), shade=(lambda q: shade(q[2])) if shade else None, wear=1 + 4 * shape.wear)
+            return
         placed = [tuple(a + b for a, b in zip(shapes.rotate(v, rot), at)) for v in verts]
         for face in faces:
             local = [verts[i] for i in face]
@@ -71,11 +77,17 @@ def _main_axis(points):
     return max(range(3), key=lambda k: abs(n[k]))
 
 
+class Hewn(tuple):
+    """The corners and faces of a block, and its size. Part.add() lays a better one where it is made of stone: see built_parts.py."""
+
+
 def stone(sx, sy, sz, wear=0.05):
     """A block whose corners have been knocked about."""
     verts, faces = shapes.box(sx, sy, sz, 0.09)
     amount = min(sx, sy, sz) * wear
-    return [tuple(c + random.uniform(-amount, amount) for c in v) for v in verts], faces
+    block = Hewn(([tuple(c + random.uniform(-amount, amount) for c in v) for v in verts], faces))
+    block.size, block.wear = (sx, sy, sz), wear
+    return block
 
 
 def grid(width, depth, step, height=lambda x, y: 0.0, keep=lambda x, y: True):
@@ -102,94 +114,54 @@ def _place(start, along, across, up, yaw):
     return (start[0] + offset[0], start[1] + offset[1], start[2] + up)
 
 
-def wall(part, start, end, height, thick=60, base=0.0, crenels=False, ruin=0.0, material="wall_brick"):
-    """Masonry between two points: a painted face, and where the outline is, real stones: a course under the crown, loose cap stones,
-    quoins at the ends and a few blocks that stand proud.
+def wall(part, start, end, height, thick=60, base=0.0, crenels=False, ruin=0.0, material="wall_brick", **more):
+    """Masonry between two points, laid stone by stone by built_parts.wall(), which takes what is in `more`.
 
     ruin from 0 to 1 eats away the top towards the end of the wall.
     """
-    import growth  # It builds on this module
+    import built_parts  # It builds on this module
 
     length = math.dist(start, end)
-    yaw = math.degrees(math.atan2(end[1] - start[1], end[0] - start[0]))
-    origin, own = (start[0], start[1], base), growth.own_rng((*start, base), (*end, height))
-    dark = lambda z: 0.62 + 0.38 * min(1.0, max(0.0, (z + height / 2) / 110))
     columns = max(1, round(length / 130))
-    width = length / columns
-
-    def lay(size, at, rot, rough=1, crown=False):
-        """The crown makes the outline, so its stones are the finer ones."""
-        if crown:
-            growth.hewn(part, size, at, rot, own, wear=1.2, cell=60, chips=rough)
-        else:
-            growth.ashlar(part, size, at, rot, own, chips=rough + 1)
-
+    tops = []
     for i in range(columns):
+        # What is drawn here from the shared generator and not used was drawn by the older wall. What a stage places afterwards depends on it.
         lost = ruin * height * (i / columns) ** 1.5 * random.uniform(0.6, 1.1)
-        h = max(height * 0.25, height - lost)
-        x = width * (i + 0.5)
-        body = shapes.box(width + 1, thick, h, 0.0)
-        part.add(body, material, _place(origin, x, 0, h / 2, yaw), (0, 0, yaw), shift=((x / TILE[material]) % 1, 0.0), shade=dark)
-        broken = lost > 20
-        stones = max(1, round(width / 62))
-        for k in range(stones):
-            if random.random() < 0.08 + ruin * 0.5:
-                continue
-            size = (width / stones - 1.5, thick + random.uniform(8, 18), random.uniform(20, 27))
-            at = _place(origin, width * i + width * (k + 0.5) / stones, 0, h + size[2] / 2 - 3, yaw)
-            lay(size, at, (random.uniform(-2, 2), random.uniform(-2, 2), yaw + random.uniform(-3, 3)), 3 if broken else 1, True)
-        # The course under them, in the bond of the wall
-        if h > 90:
-            for k in range(stones):
-                size = (width / stones - 2, thick + own.uniform(3, 9), 31)
-                lay(size, _place(origin, width * i + width * (k + (0.5 if stones > 1 and i % 2 else 0.45)) / stones, 0, h - 18, yaw), (0, 0, yaw + own.uniform(-0.8, 0.8)), 1)
+        tops.append(max(height * 0.25, height - lost))
+        for _ in range(max(1, round(length / columns / 62))):
+            if random.random() >= 0.08 + ruin * 0.5:
+                for _ in range(5):
+                    random.random()
         if crenels and i % 2 == 0 and lost < height * 0.2:
-            for level in range(2):
-                size = (width * 0.62 - level * 5, thick + 10, 34)
-                lay(size, _place(origin, x, 0, h + 36 + level * 33, yaw), (0, 0, yaw + random.uniform(-2, 2)), 1, True)
+            random.random(), random.random()
         for _ in range(2):
             if random.random() < 0.65:
-                side = random.choice((-1, 1))
-                at = _place(origin, x + random.uniform(-0.4, 0.4) * width, side * thick / 2, random.uniform(0.1, 0.9) * h, yaw)
-                lay((random.uniform(34, 56), 14, random.uniform(20, 28)), at, (0, 0, yaw))
-    for x in (0, length):
-        top = height * (1 - ruin * 0.8 * (x > 0))
-        z, flip = 0.0, False
-        while z < top - 15:
-            size = (62 if flip else 46, thick + (10 if flip else 22), 35)
-            lay(size, _place(origin, x, 0, z + 18, yaw), (0, 0, yaw), 1)
-            z, flip = z + 36, not flip
+                random.choice((-1, 1))
+                for _ in range(4):
+                    random.random()
+    built_parts.wall(part, start, end, height, thick, base, crenels, ruin, tops, **more)
 
 
 def stairs(part, at, width, steps, rise=25, run=34):
     """Climbs towards +X from `at`, which is the middle of the first edge."""
-    import growth  # It builds on this module
+    import built_parts  # It builds on this module
 
-    own = growth.own_rng(at, (width, steps))
-    for i in range(steps):
-        height = rise * (i + 1)
+    for _ in range(steps):
+        random.random(), random.random()
         y = -width / 2
-        part.add(shapes.box(run, width, height, 0.0), "wall_brick", (at[0] + run * (i + 0.5), at[1], at[2] + height / 2 - 4))
         while y < width / 2 - 10:
-            w = min(random.uniform(60, 105), width / 2 - y)
-            growth.hewn(part, (run + 6, w - 1.5, 15), (at[0] + run * (i + 0.5) - 2, at[1] + y + w / 2, at[2] + height - 6.5), (0, own.uniform(-0.8, 0.8), 0), own, wear=1.4, cell=50, chips=1)
-            y += w
+            y += min(random.uniform(60, 105), width / 2 - y)
+    # What one walks on is measured by its material: see check_ground.py
+    for i in range(steps):
+        part.add(shapes.box(run, width - 8, 4, 0.0), "wall_brick", (at[0] + run * (i + 0.5), at[1], at[2] + rise * (i + 1) - 13), shift=(0, 0), tint=(0.3, 0.3, 0.3))
+    built_parts.steps(part, at, width, steps, rise, run)
 
 
 def arch(part, at, radius, thick, yaw=0.0, stones=13, block=44):
     """A half ring of wedge stones standing on `at`, spanning along its local X."""
-    import growth  # It builds on this module
+    import built_parts  # It builds on this module
 
-    own = growth.own_rng(at, (radius, thick, stones))
-    for i in range(stones):
-        angle = math.pi * (i + 0.5) / stones
-        middle = radius + block / 2
-        width, deep = math.pi * middle / stones, block * own.uniform(0.95, 1.08)
-        taper = lambda q, w=width, a=angle: shapes.rotate((q[0] * (1 + q[2] / middle), q[1], q[2]), (0, 90 - math.degrees(a), 0))
-        local = (math.cos(angle) * middle, 0, math.sin(angle) * middle)
-        set_ = lambda q, taper=taper, local=local: tuple(a + b for a, b in zip(at, shapes.rotate(tuple(a + b for a, b in zip(taper(q), local)), (0, 0, yaw))))
-        # Wedges: wider outside than inside, and the keystone stands out
-        growth.hewn(part, (width - 1.5, thick * own.uniform(1.0, 1.06) * (1.12 if i == stones // 2 else 1), deep), (0, 0, 0), (0, 0, 0), own, wear=1.2, cell=40, chips=1, place=set_)
+    built_parts.arch(part, at, radius, thick, yaw, stones, block)
 
 
 def gable_roof(part, at, length, span, rise, yaw=0.0, over=35):
@@ -260,106 +232,30 @@ def cliff(part, points, height, depth, base=0.0, seed=1, material="cliff_rock"):
 
 def barrel():
     """Sixteen staves with joints between them, and hoops with rivets."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p, rng = Part("Barrel"), random.Random(213)
-    staves, across = 16, (0.06, 0.5, 0.94)
-    tone, lift = [rng.uniform(0.78, 1.0) for _ in range(staves)], [rng.uniform(-1.3, 1.3) for _ in range(staves)]
-    rows = ((29, 0), (34.5, 13), (39, 28), (41, 48), (39, 68), (34.5, 83), (30, 97))
-    verts, colours, faces, n = [], [], [], staves * 4
-    for k, (r, z) in enumerate(rows):
-        for i in range(staves):
-            for t, deep, shade in ((0.0, 1.6, 0.25), (across[0], 0, 0.9), (across[1], -0.3, 1.0), (across[2], 0, 0.9)):
-                a = math.tau * (i + t) / staves
-                verts.append((math.cos(a) * (r - deep), math.sin(a) * (r - deep), z + lift[i] * (k == 6)))
-                colours.append(shade * tone[i] * (0.62 + 0.38 * min(1, z / 30)))
-    faces = [(k * n + i, k * n + (i + 1) % n, k * n + n + (i + 1) % n, k * n + n + i) for k in range(len(rows) - 1) for i in range(n)]
-    growth.put(p, verts, faces, "wood_planks", None, colours, 40, rng=rng)
-    verts, faces = shapes.lathe([(0, 91), (27, 91), (27.5, 97), (30, 97)], 24)
-    growth.solid(p, (verts, [f[::-1] for f in faces[:-1]]), "wood_planks", tint=(0.72, 0.66, 0.64), rng=rng)
-    for z in (9, 25, 71, 87):
-        r = 41.6 - ((z - 48) / 48) ** 2 * 11.2
-        growth.solid(p, shapes.lathe([(r - 3, z - 3.4), (r + 0.9, z - 3.2), (r + 1.3, z), (r + 0.9, z + 3.2), (r - 3, z + 3.4)], 28), "iron", tint=(0.12, 0.11, 0.13), sharp=50, rng=rng)
-        a = 2.6 + z * 0.03
-        growth.nails(p, [(math.cos(a) * (r + 1), math.sin(a) * (r + 1), z)], rng, 2, (0.2, 0.19, 0.22), (0, 90, math.degrees(a)))
-    return p
+    return built_small.barrel()
 
 
 def crate():
     """Boards on a frame with a brace across every side, held by nails and iron corners."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p, rng = Part("Crate"), random.Random(222)
-    p.add(shapes.box(70, 70, 66, 0.0), "wood_planks", (0, 0, 38), shift=(0, 0), tint=(0.1, 0.09, 0.09))
-    for yaw in (0, 90, 180, 270):
-        turn = lambda q, yaw=yaw: shapes.rotate(q, (0, 0, yaw))
-        for i in range(4):
-            tone = rng.uniform(0.8, 1.0)
-            growth.plank(p, (5, 74, 16.6), (37 + rng.uniform(-0.6, 0.6), 0, 12.5 + i * 17.6), rng=rng, tint=(tone, tone * 0.96, tone * 0.94), place=turn)
-        for side in (-1, 1):
-            growth.plank(p, (5, 11, 80), (41, side * 35.5, 40), rng=rng, tint=(0.75, 0.7, 0.7), place=turn)
-        for z in (6, 74):
-            growth.plank(p, (5, 62, 11), (41, 0, z), rng=rng, tint=(0.8, 0.74, 0.72), place=turn)
-        growth.plank(p, (4, 82, 10), (41, 0, 40), (41 if yaw % 180 else -41, 0, 0), rng, (0.72, 0.66, 0.65), place=turn)
-        spots = [turn((43.4, y, z)) for y in (-35.5, 35.5) for z in (7, 24, 56, 73)]
-        growth.nails(p, spots, rng, 1.8, way=(0, 90, yaw))
-    for i in range(4):
-        tone = rng.uniform(0.84, 1.0)
-        growth.plank(p, (76, 18, 5), (0, -28.5 + i * 19, 76 + rng.uniform(-0.5, 0.5)), rng=rng, tint=(tone, tone * 0.96, tone * 0.94))
-    for x in (-34, 34):
-        growth.plank(p, (11, 82, 5), (x, 0, 80), rng=rng, tint=(0.78, 0.72, 0.71))
-        growth.nails(p, [(x, y, 82.4) for y in (-28, -9, 10, 29)], rng, 1.8)
-    return p
+    return built_small.crate()
 
 
 def brazier():
     """A basket of iron on three bent legs, full of coals."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p, rng = Part("Brazier"), random.Random(267)
-    dark = (0.1, 0.09, 0.12)
-    iron = lambda shape, at=(0, 0, 0), rot=(0, 0, 0), sharp=40: growth.solid(p, shape, "iron", at, rot, dark, None, sharp, rng)
-    for i in range(3):
-        a = math.radians(120 * i + 30)
-        c, s = math.cos(a), math.sin(a)
-        leg = growth.path([(c * r, s * r, z) for r, z in ((45, 3), (37, 5), (24, 24), (15, 42), (24, 60), (31, 72))], 3)
-        iron(shapes.tube(leg, [3.2] + [3.8] * 12 + [3.4, 3.0, 2.8], 7), sharp=None)
-        growth.hewn(p, (15, 13, 5), (c * 43, s * 43, 2.5), (0, 0, math.degrees(a)), rng, "iron", dark, 0.5, 30, 0)
-        iron(shapes.ball(5.2, 5.2, 5.2, 9, 6), (c * 15, s * 15, 42), sharp=None)
-    iron(shapes.lathe([(0, 33), (4, 34), (6, 40), (4, 45), (9, 48), (20, 51), (31, 60), (33, 66), (30, 66), (19, 55), (0, 52)], 20))
-    for i in range(12):
-        a = math.radians(30 * i)
-        c, s = math.cos(a), math.sin(a)
-        bar = growth.path([(c * r, s * r, z) for r, z in ((27, 57), (37, 70), (41, 88), (45, 100), (50, 107))], 1)
-        iron(shapes.tube(bar, [2.6, 2.6, 2.5, 2.2, 0], 6), sharp=None)
-    for r, z, high in ((38.5, 71, 4), (43.5, 92, 5)):
-        # Hollow: one looks into the basket
-        growth.hoop(p, (0, 0, z), r - 1.6, 4.8, 2 * high, rng, tint=dark)
-        for i in range(12):
-            a = math.radians(30 * i)
-            growth.nails(p, [(math.cos(a) * (r + 3), math.sin(a) * (r + 3), z)], rng, 1.9, (0.17, 0.16, 0.2), (0, 90, math.degrees(a)))
-    growth.solid(p, shapes.dome(36, 36, 14, 14, 3), "iron", (0, 0, 64), tint=(0.05, 0.035, 0.04), sharp=None, rng=rng)
-    for i in range(21):
-        a, r = i * 2.4, 32 * math.sqrt((i + 0.5) / 21)
-        s = rng.uniform(7, 11)
-        growth.solid(p, shapes.rock(s * 1.15, s, s * 0.8, i, 0.24, 6, 4), "ember" if i % 4 else "iron", (math.cos(a) * r, math.sin(a) * r, 76 - r * 0.16 + rng.uniform(-2, 5)), (rng.uniform(-30, 30), 0, rng.uniform(0, 360)), (1, 1, 1) if i % 4 else (0.05, 0.04, 0.045), sharp=25, rng=rng)
-    return p
+    return built_small.brazier()
 
 
 def lantern():
     """Hangs from a bracket that points towards -X, away from a wall behind it. Origin at the wall."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p, rng = Part("Lantern"), random.Random(285)
-    dark = (0.09, 0.08, 0.1)
-    growth.hewn(p, (4, 11, 46), (0, 0, -8), (0, 0, 0), rng, "iron", dark, 0.4, 20, 0)
-    growth.nails(p, [(-2.2, 0, z) for z in (9, -25)], rng, 2.4, (0.2, 0.19, 0.22), (0, -90, 0))
-    bar = lambda points, radii, steps=3: growth.solid(p, shapes.tube(growth.path(points, steps), [growth.along(radii, i / (steps * (len(points) - 1))) for i in range(steps * (len(points) - 1) + 1)], 7), "iron", tint=dark, sharp=None, rng=rng)
-    bar([(0, 0, 4), (-16, 0, 11), (-34, 0, 12), (-45, 0, 8), (-47, 0, 1), (-43, 0, -1)], [2.8, 2.6, 2.4, 2, 1.5, 1.2])
-    bar([(0, 0, -24), (-10, 0, -16), (-15, 0, -4), (-22, 0, 4), (-27, 0, 11)], [2.4, 2.2, 1.9, 1.7, 1.4])
-    bar([(-15, 0, -4), (-19, 0, -7), (-17, 0, -11), (-13, 0, -9)], [1.6, 1.5, 1.3, 0.8], 2)
-    growth.lantern(p, (-40, 0, -21), rng, 0.86, dark)
-    return p
+    return built_small.lantern()
 
 
 def crystals():
@@ -377,32 +273,15 @@ def crystals():
 
 def rubble(seed):
     """Broken blocks of a wall, the big ones below, with splinters around them."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p = Part(f"Rubble{seed}")
-    rng, own = random.Random(seed), random.Random(seed + 3130)
-    for i in range(15):
-        a, r = rng.uniform(0, 6.28), rng.uniform(0, 75) * rng.uniform(0.4, 1)
-        s = rng.uniform(0.5, 1.25) * (1.3 - r / 90)
-        at = (math.cos(a) * r, math.sin(a) * r, 9 * s + max(0, 20 - r * 0.5) * rng.random())
-        size, rot = (40 * s, 30 * s, 22 * s), (rng.uniform(-25, 25), rng.uniform(-25, 25), rng.uniform(0, 360))
-        if s > 0.75 and i % 2:
-            growth.hewn(p, size, at, rot, own, tint=(0.92, 0.9, 0.92), wear=1.3, cell=14, chips=4)
-        else:
-            growth.broken_stone(p, tuple(c * 1.1 for c in size), at, rot, own)
-    for i in range(12):
-        a, r, s = own.uniform(0, 6.28), own.uniform(30, 92), own.uniform(4, 8)
-        growth.solid(p, shapes.rock(s, s * 0.8, s * 0.6, seed * 20 + i, 0.25, 6, 4), "wall_trim", (math.cos(a) * r, math.sin(a) * r, s * 0.2), (0, 0, a * 90), (0.8, 0.78, 0.82), sharp=25, rng=own)
-    return p
+    return built_small.rubble(seed)
 
 
 def pine(seed, height=620):
     """Layers of drooping boughs made of needle sprays, around a trunk with flaring roots. See growth.py."""
-    import growth  # It builds on this module
-
-    p = Part(f"Pine{seed}")
-    growth.pine(p, random.Random(seed), height)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.pine(seed, height)
 
 
 # The castle's cruelty. Note that cylinders and cones stand on their origin, while boxes, balls and rocks are centred on it.
@@ -469,104 +348,23 @@ def bone_stick(part, at, length, rot):
 
 def gibbet():
     """A post with an arm, and a cage in which somebody was forgotten."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p, rng = Part("Gibbet"), random.Random(360)
-    beam = lambda a, b, size, **more: growth.timber(p, a, b, size, rng, OLD_WOOD, **more)
-    beam((-4, 0, -6), (4, 0, 336), 24, steps=7)
-    beam((6, -20, 318), (6, 138, 318), 19, steps=5)
-    beam((5, 6, 250), (5, 74, 311), 14)
-    beam((5, 1, 268), (5, -14, 310), 11)
-    for a in range(0, 360, 90):
-        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        beam((c * 52, s * 52, 1), (c * 8, s * 8, 40), 14)
-        growth.small_stone(p, (c * 24 - s * 22, s * 24 + c * 22, 2), (14, 12, 9), rng, "wall_trim", (0.9, 0.88, 0.92), sides=9, rings=6)
-    for z, tilt in ((52, 0), (246, 0), (300, 0)):
-        growth.strap(p, (24, 24), (-4 + 8 * z / 340, 0, z), rng)
-    growth.strap(p, (19, 19), (6, 102, 318), rng, (90, 0, 0))
-    for y, z in ((10, 253), (68, 306)):  # Pegs of the brace
-        growth.solid(p, shapes.cylinder(2.3, 20, 2.0, 8), "wood_planks", (-7, y, z), (0, 90, 0), (0.9, 0.78, 0.72), rng=rng)
-    x, y, top = 6, 116, 268
-    iron = lambda shape, at=(0, 0, 0), sharp=40: growth.solid(p, shape, "iron", at, (0, 0, 0), IRON, None, sharp, rng)
-    growth.links(p, (x, y, 312), (x, y, top + 6), rng, 13)
-    profile = ((3, top + 6), (9, top + 1), (21, top - 9), (28, top - 24), (30, top - 66), (29, top - 104), (25, top - 120), (16, top - 129))
-    for r, z, high in ((9, top + 1, 2.4), (28, top - 24, 3.4), (30.4, top - 66, 3.4), (28.6, top - 106, 3.4)):
-        growth.hoop(p, (x, y, z), r - 0.8, 3, 2 * high, rng, tint=IRON, sides=20)
-    iron(shapes.lathe([(0, -3), (17, -3), (18, 0), (17, 2), (0, 2)], 18), (x, y, top - 129))
-    for i in range(10):
-        a = math.tau * i / 10
-        bar = growth.path([(x + math.cos(a) * r, y + math.sin(a) * r, z) for r, z in profile], 2)
-        iron(shapes.tube(bar, [1.7] * len(bar), 5), sharp=None)
-        growth.nails(p, [(x + math.cos(a) * (r + 2.2), y + math.sin(a) * (r + 2.2), z) for r, z in ((28, top - 24), (30.4, top - 66))], rng, 1.6, (0.17, 0.16, 0.19), (0, 90, math.degrees(a)))
-    # His legs went through the bars, and then he went
-    at = lambda a, b, c: (x + a, y + b, top - 126 + c)
-    deadkit.lay(p, {"head": at(-13, 8, 80), "neck": at(-4, 2, 66), "hip": at(6, 0, 10), "elbowL": at(-10, -23, 40), "elbowR": at(-2, 24, 40), "handL": at(-34, -20, 30), "handR": at(-18, 20, 12),
-                    "kneeL": at(-34, -12, 15), "kneeR": at(-33, 13, 20), "footL": at(-38, -13, -24), "footR": at(-41, 15, -18)}, 2, deadkit.HEAP, (0.5, 0.42, 0.42), yaw=12, droop=40)
-    return p
+    return built_small.gibbet()
 
 
 def spike(seed):
     """A sharpened stake with a head on it, and what dripped down."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p = Part(f"Spike{seed}")
-    rng, own = random.Random(seed), random.Random(seed + 3850)
-    height = rng.uniform(120, 175)
-    bend = own.uniform(-3, 3)
-    centre = lambda z: (bend * math.sin(z / height * 3), 0)
-    radius = lambda z: 7.2 - 3.2 * z / height
-    line = [(*centre(z), z) for z in (height * k / 10 for k in range(11))]
-    growth.bole(p, [(0, 0, -6)] + line, [7.4, 6.6, 5.6, 4.6, 4.0], 11, 0.14, own, "wood_planks", (0.55, 0.42, 0.4), knots=((0.3, own.uniform(2, 4), 4), (0.56, own.uniform(2, 4), 3.4)))
-    deadkit.head(p, seed, (0, 0, height - 12), rng.uniform(-25, 25), rng.uniform(-6, 14), 1.05)
-    growth.drip(p, centre, radius, height - 9, height * 0.36, own, tint=(0.24, 0.1, 0.1), sides=14)
-    for i in range(7):
-        a = math.tau * i / 7 + own.uniform(-0.3, 0.3)
-        growth.broken_stone(p, (own.uniform(18, 25), own.uniform(14, 20), own.uniform(11, 16)), (math.cos(a) * 15, math.sin(a) * 15, 4), (own.uniform(-15, 15), own.uniform(-15, 15), math.degrees(a)), own, tint=(0.9, 0.88, 0.92), sides=9, rings=6)
-    return p
+    return built_small.spike(seed)
 
 
 def wheel():
     """A breaking wheel on its post, tilted towards the camera."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p, rng = Part("Wheel"), random.Random(398)
-    growth.timber(p, (0, 0, -6), (0, 0, 212), 25, rng, OLD_WOOD, steps=5)
-    for z in (46, 190):
-        growth.strap(p, (25, 25), (0, 0, z), rng)
-    for a in (0, 90, 180, 270):
-        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        growth.timber(p, (c * 62, s * 62, 1), (c * 8, s * 8, 46), 15, rng, OLD_WOOD)
-        growth.small_stone(p, (c * 28 - s * 24, s * 28 + c * 24, 2), (15, 13, 9), rng, "wall_trim", (0.9, 0.88, 0.92), sides=9, rings=6)
-    centre, tilt = (-16, 0, 218), (0, -58, 0)
-    place = lambda q: tuple(a + b for a, b in zip(shapes.rotate(q, tilt), centre))
-
-    def ring(inner, outer, half, n, material, color, wear, sharp=40):
-        """A hoop that lies flat before it is tilted. The seams of the felloes are dark."""
-        verts, light = [], []
-        for i in range(n):
-            a, r0, r1 = math.tau * i / n, inner + rng.uniform(-wear, wear), outer + rng.uniform(-wear, wear)
-            b = (r1 - r0) * 0.16 if wear else 0.4
-            verts += [place((math.cos(a) * r, math.sin(a) * r, z)) for r, z in ((r0, half - b), (r0, -half + b), (r0 + b, -half), (r1 - b, -half), (r1, -half + b), (r1, half - b), (r1 - b, half), (r0 + b, half))]
-            light += [0.5 if wear and i % 5 == 0 else 1.0] * 8
-        growth.put(p, verts, [(8 * i + k, 8 * ((i + 1) % n) + k, 8 * ((i + 1) % n) + (k + 1) % 8, 8 * i + (k + 1) % 8) for i in range(n) for k in range(8)], material, None, light, sharp, color, rng=rng)
-
-    ring(79, 94, 8.5, 40, "wood_planks", OLD_WOOD, 0.5)
-    ring(93.4, 96.4, 6.5, 40, "iron", IRON, 0.0)
-    for i in range(8):
-        a = math.tau * (i + 0.5) / 8
-        growth.nails(p, [place((math.cos(a) * 86.5, math.sin(a) * 86.5, 8.4))], rng, 2.6, (0.18, 0.17, 0.2), tilt)
-        a = math.tau * i / 8
-        spoke = shapes.tube([(math.cos(a) * r, math.sin(a) * r, 0) for r in (9, 22, 50, 82)], [6.4, 5.4, 4.2, 5.4], 8)
-        growth.put(p, [place(v) for v in spoke[0]], spoke[1], "wood_planks", None, None, 50, tuple(c * rng.uniform(0.85, 1) for c in OLD_WOOD), rng=rng)
-    hub = shapes.lathe([(0, -15), (11, -15), (13, -12), (17, -9), (17, 8), (13, 11), (11, 15), (6, 17), (0, 17)], 16)
-    growth.put(p, [place(v) for v in hub[0]], hub[1], "iron", None, None, 40, IRON, rng=rng)
-    # Every limb was broken first, and then braided through the spokes
-    at = lambda *q: tuple(a + b for a, b in zip(shapes.rotate(q, tilt), centre))
-    deadkit.lay(p, {"head": at(56, 9, 22), "neck": at(42, 0, 21), "hip": at(-16, 0, 20), "elbowL": at(44, -46, 13), "elbowR": at(22, 47, 14), "handL": at(70, -62, -8), "handR": at(46, 74, -6),
-                    "kneeL": at(-38, -34, 20), "kneeR": at(-50, 26, 19), "footL": at(-66, -62, -4), "footR": at(-88, 40, -2)}, 1, tint=(0.56, 0.4, 0.38), lost=("handL",), yaw=-15, lean=-10)
-    for q in ((30, 33, 9), (-44, -49, 7), (-62, 32, 7)):
-        growth.lashing(p, at(*q), 6.5, rng, (0, tilt[1] + 90, 0), 3, 1.4, (0.7, 0.58, 0.44))
-    return p
+    return built_small.wheel()
 
 
 def banner(seed):
@@ -594,25 +392,9 @@ def banner(seed):
 
 def candles(seed):
     """Candles of many nights in one puddle of wax."""
-    import growth  # It builds on this module
+    import built_small  # It builds on this module
 
-    p = Part(f"Candles{seed}")
-    rng, own = random.Random(seed + 40), random.Random(seed + 4490)
-    spots = []
-    for i in range(rng.randint(5, 8)):
-        a, r, h = rng.uniform(0, math.tau), rng.uniform(3, 24), rng.uniform(9, 30)
-        x, y = math.cos(a) * r, math.sin(a) * r
-        spots.append((x, y))
-        growth.candle(p, (x, y, 0), h, 3.6, own)
-    # Where two burned next to each other, their wax ran together
-    n, verts = 22, []
-    for r, z in ((1.0, -0.4), (0.9, 1.1), (0.6, 1.7)):
-        for i in range(n):
-            a = math.tau * i / n
-            far = max(max(0.0, x * math.cos(a) + y * math.sin(a)) * math.exp(-((x * math.sin(a) - y * math.cos(a)) / 9) ** 2) for x, y in spots) + 8
-            verts.append((math.cos(a) * far * r, math.sin(a) * far * r, z))
-    growth.put(p, verts, [(k * n + i, k * n + (i + 1) % n, k * n + n + (i + 1) % n, k * n + n + i) for k in range(2) for i in range(n)] + [tuple(range(2 * n, 3 * n))], "wax", None, [0.7] * n + [0.9] * 2 * n, None, rng=own)
-    return p
+    return built_small.candles(seed)
 
 
 def dead_tree(seed, height=430):

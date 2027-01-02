@@ -43,6 +43,7 @@ def reground(s, name, own):
     @functools.lru_cache(maxsize=None)
     def paint(x, y):
         X, Y, mine = x + ax, y + ay, own(x, y)
+        mine = *openwood.settle(X, Y, *mine[:3]), mine[3]
         here = openwood.near(name, X, Y) - openwood.LEAN.get(name, 0)
         inner = smooth(40, 900, min(openwood.near(other, X, Y) - openwood.LEAN.get(other, 0) for other in openwood.AT if other != name) - here)
         if inner >= 1:
@@ -56,7 +57,7 @@ def reground(s, name, own):
             continue
         part.sway, known = {}, {}
         for i, material in enumerate(part.materials):
-            if material == "cliff_rock":
+            if material in ("cliff_rock", "grove_rock"):
                 continue
             corners = [part.verts[k] for k in part.faces[i]]
             looks = [paint(round(q[0]), round(q[1])) for q in corners]
@@ -120,7 +121,7 @@ def feet(s, field, rng, kinds):
             known[name] = low if low and max(v[2] for v in verts) > 50 else []
         c, w = math.cos(math.radians(thing["yaw"])), math.sin(math.radians(thing["yaw"]))
         spots = known[name]
-        for a, b in rng.sample(spots, min(len(spots), 5 + min(len(spots) // 60, 9))):
+        for a, b in rng.sample(spots, min(len(spots), 3 + min(len(spots) // 200, 4))):
             far = math.hypot(a, b) or 1.0
             u, v = a * size * (1 + 16 / far), b * size * (1 + 16 / far)
             p, q = x + u * c - v * w, y + u * w + v * c
@@ -479,19 +480,8 @@ def last_guard():
 @functools.lru_cache(maxsize=None)
 def wind_thorn(seed, height=330):
     """A thorn tree that the wind has combed towards +Y. Low and wide, so that it hides little."""
-    p, rng = Part(f"WindThorn{seed}"), random.Random(seed + 6190)
-    line = carve.path([(0, 0, -12), (6, 12, height * 0.22), (0, 50, height * 0.44), (-6, 120, height * 0.62)], 5)
-    thick = height * 0.06
-    old.bark(p, [(0, 0, -12), (6, 12, height * 0.22), (0, 50, height * 0.44), (-6, 120, height * 0.62)], [thick * 1.5, thick, thick * 0.8, thick * 0.5], rng, 14, 0.16, 4)
-    for i in range(7):
-        q = line[6 + i % 8]
-        a = math.radians(rng.uniform(40, 140))
-        far = height * rng.uniform(0.34, 0.66)
-        end = (q[0] + math.cos(a) * far * 0.9, q[1] + math.sin(a) * far, q[2] + height * rng.uniform(0.06, 0.24))
-        old.bark(p, [q, tuple((c + d) / 2 + rng.uniform(-14, 14) for c, d in zip(q, end)), end], [thick * 0.5, thick * 0.32, thick * 0.12], rng, 8, 0.14, 3)
-        for k in range(2):
-            old.mass(p, (end[0], end[1] - far * 0.3 * k, end[2] + 14), height * rng.uniform(0.15, 0.21), rng, 0.8 - 0.14 * k, 0.5, 14, 1.1, (0.86, 0.6, 0.6))
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.wind_thorn(seed, height)
 
 
 # The foot of the mountain
@@ -952,3 +942,6 @@ def scythes(seed):
             for way in (-1, 1):
                 holy.facing(p, quad, [(q[1] / 100, q[2] / 100) for q in quad], "iron", (way, 0, 0), [(0.72, 0.72, 0.82)] * 2 + [(1.0, 1.0, 1.1)] * 2)
     return p
+
+
+from built_camp import hewn_step  # noqa: E402,F401  the new model under the old name

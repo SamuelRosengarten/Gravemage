@@ -76,154 +76,43 @@ def flat_roots(part, count, reach, thick, rng, tint=(1, 1, 1), at=(0, 0, 0), ris
 
 def red_tree(seed, height=560):
     """A twisted trunk under a crown of blood-red cushions, with sky between them."""
-    p, rng = Part(f"RedTree{seed}"), random.Random(seed + 100)
-    trunk, _ = curve((0, 0, -20), (0.02, 0.05, 1), height * 0.62, 6, rng, 0.16, (0, 0, 0.12))
-    feet = [math.tau * (i + rng.uniform(-0.3, 0.3)) / 7 for i in range(7)]
-    knots = [(rng.uniform(0.22, 0.6), rng.uniform(0, math.tau), height * rng.uniform(0.02, 0.03)) for _ in range(3)]
-    dim = lambda q: 1.0 - 0.5 * max(0.0, q[2] / height)
-    growth.bole(p, growth.path(trunk, 4), [height * r for r in (0.058, 0.05, 0.043, 0.04, 0.036, 0.03, 0.022)], 18, 0.17, rng, shade=dim, flare=(height * 0.17, 0.7, feet), knots=knots, moss=0.42)
-    for i, a in enumerate(feet):
-        growth.root(p, (math.cos(a) * height * 0.05, math.sin(a) * height * 0.05, 0), a, height * rng.uniform(0.13, 0.27), height * rng.uniform(0.017, 0.028), rng, rise=height * 0.05, fork=i % 2 == 0)
-    for k in (1, 2):
-        a = rng.uniform(2.2, 4.1)
-        growth.stub(p, trunk[k], (math.cos(a), math.sin(a), 0.35), height * 0.075, height * 0.016, rng)
-    for i in range(3):
-        a, t = rng.uniform(2.4, 3.9), 0.9 + i * 0.5
-        q = tuple(u + (v - u) * (t % 1) for u, v in zip(trunk[int(t)], trunk[int(t) + 1]))
-        growth.shelf(p, (q[0] + math.cos(a) * height * 0.046, q[1] + math.sin(a) * height * 0.046, q[2]), (math.cos(a), math.sin(a)), height * rng.uniform(0.022, 0.034), (0.27, 0.17, 0.13))
-    clumps = []
-    for i in range(6):
-        a = math.tau * (i + rng.uniform(-0.2, 0.2)) / 6
-        start = trunk[4 - i % 2]
-        points, end = curve(start, (math.cos(a) * 0.8, math.sin(a), 0.75), height * rng.uniform(0.28, 0.36), 4, rng, 0.22)
-        growth.bole(p, growth.path(points, 2), [height * r for r in (0.026, 0.018, 0.013, 0.009, 0.005)], 8, 0.14, rng, tint=(0.62, 0.6, 0.6), cap=False)
-        clumps.append((points[-1], height * rng.uniform(0.11, 0.135)))
-        # Every branch forks once, and carries a smaller cushion lower down
-        side = rng.choice((-1, 1))
-        fork, _ = curve(points[2], (end[0] - side * end[1] * 0.9, end[1] + side * end[0] * 0.9, 0.35), height * 0.17, 3, rng, 0.2)
-        growth.bole(p, growth.path(fork, 2), [height * 0.011, height * 0.007, height * 0.004], 6, 0.1, rng, tint=(0.55, 0.53, 0.53), cap=False)
-        clumps.append((fork[-1], height * rng.uniform(0.075, 0.1)))
-    for off, r in (((0, 0, 0.2), 0.145), ((-0.07, 0.1, 0.08), 0.12), ((0.02, -0.11, 0.1), 0.115)):
-        at = tuple(a + b * height for a, b in zip(trunk[-1], off))
-        growth.bole(p, growth.path([trunk[-1], tuple((a + b) / 2 + rng.uniform(-9, 9) for a, b in zip(trunk[-1], at)), at], 3), [height * 0.018, height * 0.011, height * 0.005], 7, 0.1, rng, tint=(0.55, 0.53, 0.53), cap=False)
-        clumps.append((at, height * r))
-    for at, r in clumps:
-        light = 0.5 + 0.5 * growth.smooth((at[2] - height * 0.58) / (height * 0.36))
-        growth.clump(p, at, r, rng, light, 0.64, 16 if r > height * 0.105 else 12)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.red_tree(seed, height)
 
 
 def bush(seed, height=95):
-    p, rng = Part(f"Bush{seed}"), random.Random(seed + 200)
-    for i in range(4):
-        y = (i - 1.5) * height * 0.42 + rng.uniform(-8, 8)
-        r = height * rng.uniform(0.34, 0.5) * (1.1 - abs(i - 1.5) * 0.18)
-        growth.clump(p, (rng.uniform(-12, 14), y, r * 0.7), r, rng, 0.95, 0.95, 15, 1.0)
-    # Low sprays hide where the cushions touch the ground
-    for i in range(7):
-        y = (i - 3) * height * 0.27
-        growth.bent_card(p, "leaf_spray", (-height * rng.uniform(0.28, 0.42), y, 2), height * rng.uniform(0.34, 0.46), (i - 3) * 9 + rng.uniform(-14, 14), rng.uniform(0, 16), rng.uniform(-20, 20), 0.3, 0.66, 0.2)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.bush(seed, height)
 
 
 def shrub(seed, height=60):
     """Arching twigs of leaves close to the ground."""
-    p, rng = Part(f"Shrub{seed}"), random.Random(seed + 230)
-    for i in range(13):
-        # The back row stands, the front row hangs over
-        row, k = (0, i) if i < 5 else (1, i - 5) if i < 9 else (2, i - 9)
-        y = (k - (2 if row == 0 else 1.5)) * height * 0.3 + rng.uniform(-6, 6)
-        light = (0.72, 0.9, 1.0)[row]
-        growth.bent_card(p, "leaf_spray", ((14, -4, -20)[row], y, 0), height * (1.05, 0.88, 0.62)[row] * rng.uniform(0.88, 1.15), y / height * 62 + rng.uniform(-10, 10), (28, 14, 2)[row] + rng.uniform(-8, 8), rng.uniform(-20, 20), 0.4 * light, light, 0.24, rows=3)
-    for i in range(4):
-        twig, _ = curve((rng.uniform(-8, 8), rng.uniform(-14, 14), -3), (rng.uniform(-0.5, 0.2), (i - 1.5) * 0.45, 1), height * 0.85, 3, rng, 0.2)
-        growth.bole(p, growth.path(twig, 2), [2.2, 1.5, 0.7], 5, 0.0, rng, tint=(0.6, 0.5, 0.5), cap=False)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.shrub(seed, height)
 
 
 def bare_tree(seed, height=560, burnt=False, spread=1.0):
     """Clawing branches without a leaf. Branches fork twice and end in twigs, the lower ones are broken off."""
-    p, rng = Part(f"{'Burnt' if burnt else 'Bare'}Tree{seed}"), random.Random(seed + 300)
-    tint = CHARRED if burnt else PALE
-    lean = rng.uniform(-0.12, 0.12)
-    trunk, _ = curve((0, 0, -20), (0, lean, 1), height * 0.7, 7, rng, 0.17, (0, 0, 0.1))
-    radii = [height * r for r in (0.055, 0.047, 0.041, 0.036, 0.03, 0.024, 0.017, 0.01)]
-    feet = [math.tau * (i + rng.uniform(-0.3, 0.3)) / 7 for i in range(7)]
-    knots = [(rng.uniform(0.2, 0.7), rng.uniform(1.5, 4.5), height * rng.uniform(0.02, 0.032)) for _ in range(4)]
-    growth.bole(p, growth.path(trunk, 4), radii, 18, 0.2, rng, tint=tint, flare=(height * 0.17, 0.75, feet), knots=knots, moss=0.0 if burnt else 0.3)
-    for i, a in enumerate(feet):
-        growth.root(p, (math.cos(a) * height * 0.048, math.sin(a) * height * 0.048, 0), a, height * rng.uniform(0.14, 0.29), height * rng.uniform(0.017, 0.028), rng, tint, height * 0.05, fork=i % 2 == 0)
-
-    def fork(at, direction, length, radius, depth):
-        points, end = curve(at, direction, length, 4, rng, 0.3, (0, 0, 0.1))
-        growth.bole(p, growth.path(points, (1, 1, 2)[depth]), [radius * (1 - 0.2 * k) for k in range(4)] + [max(0.5, radius * 0.1)], (4, 6, 9)[depth], (0, 0.1, 0.16)[depth], rng, tint=tint, cap=False)
-        if depth:
-            for i in range(3 if depth == 2 else 4):
-                k = rng.choice((2, 3, 4)) if depth == 2 else 1 + i
-                fork(points[k], (end[0] + rng.uniform(-0.9, 0.9), end[1] + rng.uniform(-0.9, 0.9) * spread, end[2] + rng.uniform(-0.25, 0.55)), length * rng.uniform(0.5, 0.75) * (1 if depth == 2 else 0.8), radius * (1 - 0.2 * k) * 0.8 + 0.4, depth - 1)
-
-    for i in range(6):
-        a, k = i * 2.4 + rng.uniform(-0.4, 0.4), min(7, 3 + (i * 5) // 6)
-        fork(trunk[k], (math.cos(a) * 0.7, math.sin(a) * spread, rng.uniform(0.35, 0.9)), height * rng.uniform(0.26, 0.4) * (1.15 - k * 0.07), radii[k] * 0.62, 2)
-    for _ in range(3):
-        k, a = rng.choice((1, 2)), rng.uniform(0, math.tau)
-        growth.stub(p, trunk[k], (math.cos(a), math.sin(a), 0.3), height * rng.uniform(0.07, 0.1), height * 0.016, rng, tint)
-    if not burnt:
-        for i in range(3):
-            a, t = rng.uniform(2.4, 3.9), 1.0 + i * 0.45
-            q = tuple(u + (v - u) * (t % 1) for u, v in zip(trunk[int(t)], trunk[int(t) + 1]))
-            growth.shelf(p, (q[0] + math.cos(a) * height * 0.046, q[1] + math.sin(a) * height * 0.046, q[2]), (math.cos(a), math.sin(a)), height * rng.uniform(0.022, 0.036), (0.27, 0.2, 0.16))
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.bare_tree(seed, height, burnt, spread)
 
 
 def stump(seed):
     """Felled by wind: one side of the trunk still stands in long splinters."""
-    p, rng = Part(f"Stump{seed}"), random.Random(seed + 400)
-    feet = [math.tau * (i + rng.uniform(-0.3, 0.3)) / 7 for i in range(7)]
-    line = growth.path([(0, 0, -12), (0, 0, 12), (2, 1, 40)], 4)
-    rings = growth.bole(p, line, [34, 31, 28], 20, 0.16, rng, flare=(40, 0.45, feet), knots=((0.7, 3.4, 8),), moss=0.5, cap=False)
-    high = rng.uniform(-0.6, 0.6)
-    growth.splinter(p, rings[-1], (0, 0, 1), 28, rng, 0.85, 0.35, lean=lambda i: max(0.0, math.cos(math.tau * i / 20 - high)) ** 2)
-    for i, a in enumerate(feet):
-        growth.root(p, (math.cos(a) * 28, math.sin(a) * 28, 0), a, rng.uniform(55, 100), rng.uniform(7, 11), rng, rise=13, fork=i % 2 == 0)
-    for a, z, size in ((2.7, 20, 13), (3.1, 31, 10), (2.9, 9, 9)):
-        growth.shelf(p, (math.cos(a) * 31, math.sin(a) * 31, z), (math.cos(a), math.sin(a)), size, (0.13, 0.42, 0.46), glow="fungus")
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.stump(seed)
 
 
 def fallen_log(seed, length=300):
     """Lies along Y, hollow at its ends, with moss on its back and mushrooms at its side."""
-    p, rng = Part(f"Log{seed}"), random.Random(seed + 420)
-    points = growth.path([(rng.uniform(-7, 7), length * (k / 5 - 0.5), 25 + rng.uniform(-3, 3)) for k in range(6)], 4)
-    knots = [(rng.uniform(0.15, 0.85), rng.uniform(0, math.tau), rng.uniform(8, 12)) for _ in range(4)]
-    rings = growth.bole(p, points, [29, 28, 27, 25, 24, 21], 18, 0.15, rng, knots=knots, moss=0.3, moss_way=(-0.25, 0, 1), cap=False)
-    ahead, back = growth.log_end(points)
-    growth.splinter(p, rings[-1], ahead, 21, rng, 1.3, 1.6)
-    growth.splinter(p, rings[0][::-1], back, 29, rng, 0.9, 1.6)
-    for side, y in ((-1, 0.1), (1, 0.28), (-1, -0.24)):
-        branch, _ = curve((side * 12, length * y, 34), (side * 0.5, 0.4, 0.8), 70, 3, rng, 0.25)
-        growth.bole(p, growth.path(branch, 3), [9, 7, 5, 1], 8, 0.14, rng, cap=False)
-    growth.stub(p, (-14, -length * 0.06, 30), (-0.8, 0.2, 0.5), 30, 6.5, rng)
-    for i in range(4):
-        growth.shelf(p, (-25, length * (-0.34 + i * 0.07) + rng.uniform(-5, 5), 24 + rng.uniform(-8, 10)), (-1, 0), rng.uniform(8, 13), (0.13, 0.42, 0.46), glow="fungus")
-    fungus_cluster(p, (-24, length * 0.08, 20), 4, 15, rng, 0.8)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.fallen_log(seed, length)
 
 
 def roots(seed, length=320):
     """A web of roots over the paving, along Y. Low enough to run across."""
-    p, rng = Part(f"Roots{seed}"), random.Random(seed + 440)
-    for i in range(4):
-        x, y, points = rng.uniform(-60, 60), -length / 2 + rng.uniform(0, 40), []
-        for k in range(9):
-            points.append((x, y, 3 + 7 * abs(math.sin(k * 1.3 + i)) - 9 * (k in (0, 8))))
-            x, y = x + rng.uniform(-34, 34), y + length / 8 * rng.uniform(0.8, 1.15)
-        growth.bole(p, growth.path(points, 3), [(5 + 8 * math.sin(math.pi * (k + 0.7) / 9.4)) for k in range(9)], 9, 0.18, rng, tint=PALE, moss=-0.12, moss_way=(0, 0, 1), cap=False)
-        for k in (2, 3, 5, 6):
-            a = rng.choice((-1, 1))
-            twig, _ = curve(points[k], (a, 0.3, -0.02), rng.uniform(50, 85), 4, rng, 0.25)
-            growth.bole(p, growth.path([(q[0], q[1], max(-3, 6 - 2.2 * j)) for j, q in enumerate(twig)], 2), [5.5, 4.4, 3.2, 2, 0.6], 6, 0.12, rng, tint=PALE, cap=False)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.roots(seed, length)
 
 
 def thorn_limb(p, points, radius, rng, tint=(0.75, 0.62, 0.68), every=2, size=1.0):
@@ -243,31 +132,14 @@ def thorn_limb(p, points, radius, rng, tint=(0.75, 0.62, 0.68), every=2, size=1.
 
 def giant_thorn(seed, height=620, lean=0.7):
     """A claw out of the earth that bends towards -X. Placed around a circle, it bends inwards when yaw points out."""
-    p, rng = Part(f"Thorn{seed}"), random.Random(seed + 500)
-    points = []
-    for k in range(9):
-        t = k / 8
-        points.append((height * lean * (0.28 * math.sin(math.pi * min(1, t * 1.15)) - 0.75 * t ** 2.6) + rng.uniform(-9, 9), rng.uniform(-14, 14) * (k > 0) + 40 * math.sin(t * 3 + seed), height * (t ** 0.82) - 20))
-    thorn_limb(p, points, height * 0.085, rng, every=3)
-    for i in range(3):
-        a = math.tau * i / 3 + rng.uniform(0, 1)
-        side = [(math.cos(a) * 60 + math.cos(a) * 60 * math.sin(k * 0.6), math.sin(a) * 70 + math.sin(a) * 70 * math.sin(k * 0.6), height * 0.36 * (k / 6) - 14) for k in range(7)]
-        thorn_limb(p, side, height * 0.036, rng, every=2)
-    for i in range(6):
-        a = math.tau * (i + rng.uniform(-0.3, 0.3)) / 6
-        growth.root(p, (points[0][0] + math.cos(a) * height * 0.06, points[0][1] + math.sin(a) * height * 0.06, 0), a, height * rng.uniform(0.18, 0.32), height * rng.uniform(0.018, 0.03), rng, (0.75, 0.62, 0.68), height * 0.045, fork=i % 2 == 0)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.thorn(seed, height, lean)
 
 
 def brambles(seed, width=240, height=100):
     """A hedge of loops along Y that nobody walks through."""
-    p, rng = Part(f"Brambles{seed}"), random.Random(seed + 540)
-    for i in range(7):
-        y = -width / 2 + width * (i + rng.random()) / 7
-        reach, top, side = rng.uniform(70, 150) * rng.choice((-1, 1)), height * rng.uniform(0.6, 1.15), rng.uniform(-40, 40)
-        points = [(side + 26 * math.sin(k * 0.9 + i), y + reach * (k / 8 - 0.5), top * math.sin(math.pi * k / 8) - 6) for k in range(9)]
-        thorn_limb(p, points, rng.uniform(6, 10), rng, every=2, size=0.75)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.hedge(seed, width, height)
 
 
 # Mushrooms. The caps carry no light of their own in the game: the stage puts a lamp above them.
@@ -719,11 +591,8 @@ def kerb(seed, length=240):
 
 def boulder(seed, size=80):
     """A split stone with moss on its shoulders, and two smaller ones that lean on it."""
-    p, rng = Part(f"Boulder{seed}"), random.Random(seed + 790)
-    for i, (x, y, s) in enumerate(((0, 0, 1.0), (-0.5, 0.9, 0.55), (0.3, -0.95, 0.45))):
-        big = i == 0
-        growth.boulder(p, rng, (x * size, y * size, size * s * 0.36), (size * s, size * s * 1.1, size * s * 0.84), 0.2 if big else 0.08, crack=big, sides=24 if big else 16, rings=14 if big else 10)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.boulder(seed, size)
 
 
 # The dead. corpses.py made them and deadkit.py bends them into the poses that are given here.
@@ -994,3 +863,6 @@ def great_oak():
     for i, at in enumerate(hooks):
         merge(p, hanged(20 + i, 50 + 38 * (i * 2 % 5)), at, rng.uniform(-30, 30))
     return p
+
+
+from built_camp import tent, palisade, barricade, wagon_wheel, cart, campfire, well, lantern_post, signpost  # noqa: E402,F401  the new models under the old names

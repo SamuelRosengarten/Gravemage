@@ -37,7 +37,7 @@ FIELD = wilds.Field("wildsheath", pools=[("round", 9800, 5400, 1250)])
 edge, ground = FIELD.edge, FIELD.ground
 smooth, wave = openwood.smooth, openwood._wave
 
-LOOK = {**openwood.CALM, "HazeColor": [0.034, 0.022, 0.04], "MoteColor": [1.0, 0.7, 0.45],
+LOOK = {**openwood.CALM, "MoonColor": [1.0, 0.6, 0.3], "Sky": 2.5, "Fill": 0.33, "Exposure": 0.36, "CanopyOpen": 0.3, "MoteColor": [1.0, 0.7, 0.45],
         "Life": [{"Kind": "Mist", "Count": 14}, {"Kind": "Leaves", "Count": 40, "Color": [0.9, 0.5, 0.36]}, {"Kind": "Ash", "Count": 18}]}
 
 MILL, TABLE = (7950, 5400), (6250, 2550)

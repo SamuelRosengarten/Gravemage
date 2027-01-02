@@ -132,11 +132,11 @@ FRPGStageLook FRPGStageLook::Mix(const FRPGStageLook& A, const FRPGStageLook& B,
 		return Result;
 	}
 	for (float FRPGStageLook::* const Value : { &FRPGStageLook::MoonPitch, &FRPGStageLook::MoonYaw, &FRPGStageLook::Moon, &FRPGStageLook::Fill, &FRPGStageLook::Sky,
-		&FRPGStageLook::Exposure, &FRPGStageLook::Haze, &FRPGStageLook::MoonShafts, &FRPGStageLook::Bloom, &FRPGStageLook::LensFlare, &FRPGStageLook::Vignette, &FRPGStageLook::Blur, &FRPGStageLook::Saturation, &FRPGStageLook::Contrast })
+		&FRPGStageLook::Exposure, &FRPGStageLook::Haze, &FRPGStageLook::MoonShafts, &FRPGStageLook::Bloom, &FRPGStageLook::LensFlare, &FRPGStageLook::Vignette, &FRPGStageLook::Blur, &FRPGStageLook::Saturation, &FRPGStageLook::Contrast, &FRPGStageLook::Canopy, &FRPGStageLook::CanopySize, &FRPGStageLook::CanopyOpen })
 	{
 		Result.*Value = FMath::Lerp(A.*Value, B.*Value, Share);
 	}
-	for (TArray<double> FRPGStageLook::* const Color : { &FRPGStageLook::MoonColor, &FRPGStageLook::HazeColor, &FRPGStageLook::ShadowTint, &FRPGStageLook::LightTint })
+	for (TArray<double> FRPGStageLook::* const Color : { &FRPGStageLook::MoonColor, &FRPGStageLook::HazeColor, &FRPGStageLook::ShadowTint, &FRPGStageLook::LightTint, &FRPGStageLook::FillColor, &FRPGStageLook::SkyColor })
 	{
 		const TArray<double>& From = A.*Color;
 		const TArray<double>& To = B.*Color;

@@ -65,6 +65,8 @@ public:
 	/** Fills an area with drifting embers, fog or dust until ClearAmbient. Returns an id for RemoveAmbient. */
 	int32 AddAmbient(const FRPGFXAmbientArea& Area);
 	void RemoveAmbient(int32 Id);
+	/** False once a new place has cleared the air. */
+	bool HasAmbient(int32 Id) const;
 	void ClearAmbient();
 	/** Every crow that sits in this area flies up. */
 	void Startle(const FBox2D& Where);
