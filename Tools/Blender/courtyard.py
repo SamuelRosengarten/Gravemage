@@ -8,6 +8,7 @@ stands down the screen stays low, so that nothing hides the fight.
 import math
 import random
 
+import built_parts as built
 import kit
 import kit_ground
 import rpg_mesh as shapes
@@ -22,7 +23,11 @@ RITUAL = (30, 1900)
 CAMERA = {"pitch": 33, "fov": 48, "arm": 2050, "ahead": 110}
 
 # FRPGStageLook in Source/RPG/World/RPGStage.h explains the values.
-LOOK = {"Life": [{"Kind": "Mist", "Count": 14}, {"Kind": "Ash", "Count": 26, "Opacity": 0.8}, {"Kind": "Leaves", "Count": 11}, {"Kind": "Drips", "Count": 3},
+# As CALM in openwood.py, which builds on this module and cannot be imported here
+LOOK = {"Exposure": 0.4, "Fill": 0.3, "Sky": 2.4, "SkyColor": [0.6, 0.78, 1.0], "FillColor": [0.6, 0.78, 1.0], "Moon": 32.0, "MoonPitch": -33, "MoonColor": [1.0, 0.58, 0.3],
+        "Canopy": 0.95, "CanopySize": 1200.0, "CanopyOpen": 0.36, "Haze": 0.013, "HazeColor": [0.036, 0.03, 0.028], "LightShafts": 7.0, "Bloom": 1.7, "LensFlare": 0.0, "Vignette": 0.55,
+        "Saturation": 0.88, "Contrast": 1.18, "ShadowTint": [0.97, 1.0, 1.1], "LightTint": [1.05, 1.0, 0.92],
+        "Life": [{"Kind": "Mist", "Count": 14}, {"Kind": "Ash", "Count": 26, "Opacity": 0.8}, {"Kind": "Leaves", "Count": 11}, {"Kind": "Drips", "Count": 3},
                  {"Kind": "Fireflies", "Count": 12, "Area": [-700, -1600, 700, -380]}]}
 
 
@@ -92,7 +97,8 @@ def floors(s):
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         size = kit.TILE[material]
         for f in faces:
-            points = [(verts[i][0] + cx, verts[i][1] + cy, 0.0) for i in f]
+            # The stones are real ones: this is what lies below them
+            points = [(verts[i][0] + cx, verts[i][1] + cy, -5.0 if material == "floor_flagstone" else 0.0) for i in f]
             # Grime gathers along the walls. World-aligned painting, so that sheets join without a seam.
             colors = []
             for q in points:
@@ -100,12 +106,23 @@ def floors(s):
                 v = 0.6 + 0.4 * min(1.0, max(0.0, edge) / 260)
                 wave = math.sin(q[0] * 0.0061 + 1.3) * math.sin(q[1] * 0.0047 + 0.4) + 0.6 * math.sin(q[0] * 0.013 + q[1] * 0.011)
                 v *= 0.88 + 0.12 * wave
+                v *= 0.3 if material == "floor_flagstone" else 1.0
                 colors.append((v * (1.0 + 0.05 * wave), v, v * (1.0 - 0.05 * wave)))
             p.face(points, [(q[1] / size, -q[0] / size) for q in points], material, colors)
 
     sheet(COURT_SOUTH - 40, COURT_NORTH + 60, COURT_WEST - 40, COURT_EAST + 60, "floor_flagstone")
     sheet(-BRIDGE_HALF, BRIDGE_HALF, RIVER_WEST - 40, COURT_WEST - 40, "floor_flagstone")
     sheet(-620, 620, -1500, RIVER_WEST - 40, "ground_grass")
+    own = random.Random(311)
+
+    def worn(x, y):
+        """Grime along the walls, and the way from the bridge to the stairs, where everybody walked."""
+        edge = min(x - COURT_SOUTH, COURT_NORTH - x, y - COURT_WEST, COURT_EAST - y)
+        wave = math.sin(x * 0.0061 + 1.3) * math.sin(y * 0.0047 + 0.4) + 0.6 * math.sin(x * 0.013 + y * 0.011)
+        return (0.66 + 0.34 * min(1.0, max(0.0, edge) / 260)) * (0.94 + 0.09 * wave) * 1.05
+
+    built.paving(p, COURT_SOUTH - 40, COURT_NORTH + 60, COURT_WEST - 40, COURT_EAST + 60, own, worn)
+    built.paving(p, -BRIDGE_HALF, BRIDGE_HALF, RIVER_WEST - 40, COURT_WEST - 40, own, lambda x, y: 1.0 - 0.3 * (abs(x) / BRIDGE_HALF) ** 4, size=(54, 120))
     # Loose, tilted slabs break the flat surface where nobody fights.
     for _ in range(34):
         along = rng.choice((0, 1))
@@ -195,7 +212,8 @@ def court_walls(s):
     for y in (800, 1090, 1960, 2190, 2460):
         for level, (depth, height) in enumerate(((88, 80), (62, 60))):
             z = sum((80, 60)[:level])
-            p.add(kit.stone(depth, 88 - level * 8, height, 0.03), "wall_trim", (COURT_NORTH + 15 - depth / 2, y, z + height / 2))
+            kit.stone(depth, 88 - level * 8, height, 0.03), random.random(), random.random()  # As many numbers as before
+            built.buttress(p, (COURT_NORTH + 15, y, z), [(depth, 88 - level * 8, height)])
     # East side: masonry against the rock
     kit.wall(p, (COURT_NORTH + 50, COURT_EAST + 40), (330, COURT_EAST + 40), 420, 80)
     kit.wall(p, (-90, COURT_EAST + 40), (COURT_SOUTH, COURT_EAST + 40), 300, 80, ruin=0.55)
@@ -246,7 +264,8 @@ def castle(s):
         window(c, (front - 34, y + dy, z + 78), 104, 170)
         s.light((front - 95, y + dy, z + 150), WARM, 5, 420)
     for dy in (-110, 110, 325, -325):
-        c.add(kit.stone(52, 46, 225, 0.03), "wall_trim", (front - 44, y + dy, z + 112))
+        kit.stone(52, 46, 225, 0.03), random.random(), random.random()  # As many numbers as before
+        built.buttress(c, (front - 18, y + dy, z), [(52, 50, 150), (36, 46, 58)])
     # Porch
     px, py = front - 60, y + 500
     kit.wall(c, (px, py - 150), (px, py + 150), 250, 60, z)

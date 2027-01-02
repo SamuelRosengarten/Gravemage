@@ -88,6 +88,22 @@ float3 Color = AT(float2(0, 0), 14).rgb;
 static const float2 Around[8] = { float2(1, 0), float2(0.707, 0.707), float2(0, 1), float2(-0.707, 0.707), float2(-1, 0), float2(-0.707, -0.707), float2(0, -1), float2(0.707, -0.707) };
 
 float Mark = MARK(float2(0, 0));
+
+// Towards the rim of the screen the picture grows soft, and the eye stays in the middle. Who stands there stays clearer than the rest.
+// Asked for by the user. Depth of field did this before for ten times the price.
+float2 Out = (Here - 0.5) * float2(1.9, 2.0);
+float Soft = smoothstep(0.58, 1.25, length(Out)) * (Mark > 0.5 ? 0.3 : 1.0) * Blur;
+[branch] if (Soft > 0.02)
+{
+	float3 Sum = Color;
+	[unroll] for (int R = 0; R < 12; ++R)
+	{
+		// A spiral fills the disc evenly
+		float Turn = R * 2.39996;
+		Sum += AT(float2(cos(Turn), sin(Turn)) * sqrt((R + 0.7) / 12.0) * 7.5 * Soft, 14).rgb;
+	}
+	Color = Sum / 13.0;
+}
 float Kind = Mark;
 // Shares of marked samples close by, a little further, and in the reach of the halo
 float Close = Mark > 0.5 ? 2.0 : 0.0;
@@ -127,7 +143,7 @@ Behind *= 1.0 - Halo * 1.25 * Focus * (1.0 - 0.6 * smoothstep(0.75, 1.0, Light))
 
 // Figures: what is dark is lifted, and light falls on their upper edge in the colour of their kind.
 float3 Figure = Color * (1.0 + (Kind < 1.5 ? 0.34 : 0.5) * Focus * saturate(1.25 - 1.5 * Light));
-Figure = max(0.0, lerp(dot(Figure, float3(0.3, 0.55, 0.15)).xxx, Figure, 1.0 + 0.18 * Focus));
+Figure = max(0.0, lerp(dot(Figure, float3(0.3, 0.55, 0.15)).xxx, Figure, 1.0 + 0.34 * Focus));
 bool Struck = Kind > 3.5;
 float3 Tone = Struck ? float3(1.0, 0.94, 0.82) : Kind < 1.5 ? float3(0.80, 0.86, 1.0) : Kind < 2.5 ? float3(1.0, 0.45, 0.28) : float3(1.0, 0.80, 0.34);
 float Edge = saturate((1.0 - Rim / 8.0) * 2.2);
@@ -167,6 +183,7 @@ def pixelate():
         "Marked": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_DEPTH),
         "Marks": g.node("SceneTexture", scene_texture_id=unreal.SceneTextureId.PPI_CUSTOM_STENCIL),
         "Focus": g.scalar("Focus", 1.0),
+        "Blur": g.scalar("Blur", 1.0),
     }
     pins = []
     for name in inputs:
@@ -207,10 +224,66 @@ def touch():
     })
 
 
+CANOPY = """
+// The ground is seen along the light: what stands higher gets the same patch as the ground that its shadow falls on.
+float2 At = Place.xy - Along.xy / min(Along.z, -0.05) * Place.z;
+float Glade = 0.0;
+float4 Glades[3] = { Glade0, Glade1, Glade2 };
+[unroll] for (int G = 0; G < 3; ++G)
+{
+    Glade = max(Glade, Glades[G].w * (1.0 - smoothstep(0.35, 1.25, length(At - Glades[G].xy) / max(Glades[G].z, 1.0))));
+}
+At += float2(View.GameTime * 14.0, View.GameTime * 9.0);
+struct FCells
+{
+    float Hash(float2 P) { float3 Q = frac(P.xyx * float3(0.1031, 0.1030, 0.0973)); Q += dot(Q, Q.yzx + 33.33); return frac((Q.x + Q.y) * Q.z); }
+    float Soft(float2 P)
+    {
+        float2 I = floor(P), F = frac(P);
+        F = F * F * F * (F * (F * 6.0 - 15.0) + 10.0);
+        return lerp(lerp(Hash(I), Hash(I + float2(1, 0)), F.x), lerp(Hash(I + float2(0, 1)), Hash(I + float2(1, 1)), F.x), F.y);
+    }
+} Cells;
+// Openings in the crowns: long along the light, so that they lead somewhere. Their edges are made of leaves.
+float2 Way = normalize(Along.xy + 0.0001);
+float2 P = float2(dot(At, Way) * 0.55, dot(At, float2(-Way.y, Way.x))) / Size;
+float Large = 0.62 * Cells.Soft(P) + 0.38 * Cells.Soft(P * 2.3 + 17.0);
+float Leaves = 0.6 * Cells.Soft(P * 11.0 + 5.0) + 0.4 * Cells.Soft(P * 23.0 + 9.0);
+float Edge = 0.66 - 0.42 * Open - 0.34 * Glade;
+float Lit = smoothstep(Edge - 0.04, Edge + 0.06, Large + (Leaves - 0.5) * 0.34);
+// Small flecks of light that find a way through in the shade close to an opening
+float Fleck = smoothstep(0.66, 0.78, Cells.Soft(P * 15.0 + 31.0)) * smoothstep(Edge - 0.22, Edge - 0.05, Large) * 0.55;
+Lit = max(Lit, Fleck);
+return lerp(1.0, Lit, Strength);
+"""
 
-surface("M_RPG_Surface", ragged=False)
-touch()
-surface("M_RPG_SurfacePatch", ragged=True)
-blood()
-stain()
-pixelate()
+
+def canopy():
+    """Lets the great light of the land fall in patches, as through leaves. RPGZoneGenerator puts it on the sun and turns Along with it."""
+    g = Graph("M_RPG_Canopy")
+    g.material.set_editor_property("material_domain", unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+    code = g.node("Custom", code=CANOPY, output_type=unreal.CustomMaterialOutputType.CMOT_FLOAT1, description="Canopy")
+    inputs = {
+        "Place": g.node("WorldPosition"),
+        "Along": g.node("VectorParameter", parameter_name="Along", default_value=unreal.LinearColor(0.5, 0.5, -0.7, 0.0)),
+        **{f"Glade{i}": (g.node("VectorParameter", parameter_name=f"Glade{i}", default_value=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)), "RGBA") for i in range(3)},
+        "Size": g.scalar("Size", 1500.0), "Open": g.scalar("Open", 0.4), "Strength": g.scalar("Strength", 1.0),
+    }
+    pins = []
+    for name in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    code.set_editor_property("inputs", pins)
+    for name, source in inputs.items():
+        source, output = source if isinstance(source, tuple) else (source, "")
+        if not editing.connect_material_expressions(source, output, code, name):
+            raise RuntimeError(f"No pin {name} on the canopy code")
+    g.finish({Output.MP_EMISSIVE_COLOR: code}, meshes=False)
+
+
+MAKERS = {"surface": lambda: surface("M_RPG_Surface", ragged=False), "touch": touch, "patch": lambda: surface("M_RPG_SurfacePatch", ragged=True),
+          "blood": blood, "stain": stain, "pixelate": pixelate, "canopy": canopy}
+only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else list(MAKERS)
+for name in only:
+    MAKERS[name]()

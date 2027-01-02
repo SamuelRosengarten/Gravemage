@@ -167,12 +167,8 @@ def _blob(p, rng, radius, high, material, bright, tint=(1, 1, 1), rough=0.2, sid
 @functools.lru_cache(maxsize=None)
 def leaf_drift(seed):
     """What has fallen from a red tree: one carpet, thick in its middle, with loose leaves only around its rim. About 190 wide."""
-    p, rng = kit.Part(f"LeafDrift{seed}"), random.Random(seed + 410)
-    _blob(p, rng, 165, 7, "leaves_red", 0.62)
-    for i in range(8):
-        a = math.tau * (i + rng.uniform(-0.3, 0.3)) / 8
-        forest.merge(p, plant(rng.choice(("litter1", "litter2", "litter4"))), (math.cos(a) * 158, math.sin(a) * 176, 2.0 + 0.2 * i), rng.uniform(0, 360))
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.leaf_drift(seed)
 
 
 @functools.lru_cache(maxsize=None)
@@ -183,29 +179,25 @@ def moss_cushions(seed):
         size, a = (52, 38, 34, 26, 22, 17)[i], i * 2.4 + rng.uniform(-0.3, 0.3)
         far = 0 if i == 0 else 40 + 8 * i
         lumps = growth.noise(rng, size * 0.7)
-        verts, faces = shapes.ball(size, size * 1.1, size * 0.34, 14, 8)
+        verts, faces = shapes.ball(size, size * 1.1, size * 0.24, 14, 8)
         verts = [tuple(c * (1 + 0.12 * lumps(v)) for c in v) for v in verts]
         light = [0.3 + 0.7 * growth.clamp(0.4 + v[2] / (size * 0.5)) for v in verts]
-        growth.put(p, [(v[0] + math.cos(a) * far, v[1] + math.sin(a) * far, v[2] + 1) for v in verts], faces, "bark_leaves", None, light, None, (1.9, 2.0, 1.5), 130, rng=rng)
+        growth.put(p, [(v[0] + math.cos(a) * far, v[1] + math.sin(a) * far, v[2] + 1) for v in verts], faces, "grove_moss", None, light, None, (0.5, 0.54, 0.47), 190, rng=rng)
     return p
 
 
 @functools.lru_cache(maxsize=None)
 def flat_stone(seed):
     """A stone of an old path, flush with the ground."""
-    p, rng = kit.Part(f"FlatStone{seed}"), random.Random(seed + 450)
-    _blob(p, rng, 46 + 4 * (seed % 3), 6, "cliff_rock", 0.95, (0.84, 0.86, 0.96), 0.12, 14)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.flat_stone(seed)
 
 
 @functools.lru_cache(maxsize=None)
 def fallen_branch(seed):
     """A whole limb that the wind took, with its twigs. Lies along Y."""
-    p, rng = kit.Part(f"FallenBranch{seed}"), random.Random(seed + 470)
-    forest.claw(p, (0, -110, 11), (0.05, 1, 0.02), 230, 9, rng, (0.66, 0.58, 0.58), 1)
-    low = [min(v[2], 46) for v in p.verts]
-    p.verts = [(v[0], v[1], max(-3.0, z * 0.55)) for v, z in zip(p.verts, low)]
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.fallen_branch(seed)
 
 
 # Fields
@@ -380,8 +372,9 @@ class Drifts:
 
 
 # What stands in open land, by its one hue: at the feet of things, and in drifts of its own. The names are those of kit_clearing.CLUMPS
-CLUMPS = {"murk": (("blue", "fern", "moss", "clover"), ("blue", "blue", "moss", "clover", "fern")), "ash": (("gold", "moss", "fern"), ("gold", "gold", "moss", "stalk")),
-          "wine": (("red", "fern", "moss"), ("red", "red", "red", "stalk", "moss"))}
+CLUMPS = {"murk": (("blue", "fern", "moss", "clover"), ("blue", "fern", "clover", "bracken", "moss")), "ash": (("gold", "moss", "fern"), ("gold", "stalk", "bracken", "moss")),
+          "wine": (("red", "fern", "moss"), ("red", "bracken", "stalk", "red", "moss"))}
+TUFTS = {"murk": "tuft", "ash": "pale tuft", "wine": "red tuft"}
 CLUMP_ROOM = 46.0  # One clump in a square of this size, where they stand thickest
 KINDS = {name: [k for k in PICTURES if k.rstrip("0123456789") == name] for name in {k.rstrip("0123456789") for k in PICTURES}}
 # How far up the screen something hides the ground, per centimetre of height
@@ -487,13 +480,14 @@ def gather(s, seed, area, edge, ground, mood, bed, things, tops, camps, finds):
             elif low:
                 continue
             elif kind < 0.72:
-                for k in range(rng.randint(7, 10)):
-                    r, a = 30 * math.sqrt(k) * 1.15, k * 2.4
-                    bed.put(plant("fern1" if k < 4 else "fern2"), x + math.cos(a) * r, y + math.sin(a) * r, z, rng.uniform(-24, 24), (1.3 - 0.06 * k) * rng.uniform(0.9, 1.1), m.tone * 0.95)
+                import kit_clearing as clearing_kit
+                for k in range(rng.randint(3, 5)):
+                    r, a = 52 * math.sqrt(k), k * 2.4
+                    bed.put(clearing_kit.clump("fern", 1 + k % 3), x + math.cos(a) * r, y + math.sin(a) * r, z, rng.uniform(0, 360), (1.45 - 0.14 * k) * rng.uniform(0.9, 1.1), 0.9)
                 lay(x, y, 110, 0.8)
             elif m.accents:
                 names = [n for n in PICTURES if (n in m.accents or n.rstrip("0123456789") in m.accents) and height_of(n) < 64]
-                for k in range(rng.randint(12, 18) if names else 0):
+                for k in range(rng.randint(6, 10) if names else 0):
                     r, a = 27 * math.sqrt(k), k * 2.4 + rng.uniform(-0.2, 0.2)
                     bed.put(plant(rng.choice(names)), x + math.cos(a) * r, y + math.sin(a) * r, z, rng.uniform(-24, 24), rng.uniform(0.8, 1.05), min(1.0, m.tone * 1.25))
                 lay(x, y, 105, 0.7)
@@ -505,7 +499,8 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0,
 
     camps makes it open land: [(x, y)] where monsters may stand, so that all stays low and dark there. finds are [(x, y)] worth a path.
     """
-    import kit_clearing as clearing_kit  # here, because only open land needs it
+    import kit_clearing as clearing_kit  # here, because only open land needs them
+    import kit_nature
     edge, ground = Lattice(edge, 50.0), Lattice(ground, grid)
     rng, bed = random.Random(seed), Bed()
     patches, tones, drifts = Noise(seed), Noise(seed + 1), Drifts(seed, mood)
@@ -537,16 +532,21 @@ def strew(s, seed, area, edge, ground, mood, step=24.0, reach=900.0, grid=115.0,
                 camp, worn_here = near_camp(x, y), 1 - 0.95 * worn(x, y)
                 patch, drift = patches(x, y, 120), tones(x, y, 330)
                 wild = (1 - m.trodden) * (1 - 0.8 * camp) * worn_here * (1 - 0.6 * smooth(380, reach, d))
-                foot = 0.8 * close * smooth(0.22, 0.5, patch + 0.1) * (1 - 0.7 * m.trodden) * worn_here
-                inside_drift = 0.62 * wild * smooth(0.47, 0.62, drift * 0.75 + patch * 0.3) * (0.3 + 0.7 * m.lush)
+                foot = 0.42 * close * smooth(0.3, 0.55, patch + 0.1) * (1 - 0.7 * m.trodden) * worn_here
+                inside_drift = 0.42 * wild * smooth(0.54, 0.68, drift * 0.7 + patch * 0.36) * (0.3 + 0.7 * m.lush)
                 hue, dice = drifts(x, y)[0], rng.random()
                 if dice < max(foot, inside_drift) * (step / CLUMP_ROOM) ** 2:
                     kind = rng.choice(CLUMPS[hue][0 if foot > inside_drift else 1])
-                    size = rng.uniform(0.72, 1.12) * (0.75 if camp > 0.4 else 1.08 - 0.3 * (1 - close) if foot > inside_drift else 1.0)
+                    size = rng.uniform(0.8, 1.35) * (0.75 if camp > 0.4 else 1.08 - 0.3 * (1 - close) if foot > inside_drift else 1.0)
                     bed.put(clearing_kit.clump(kind, rng.randint(1, 3)), x, y, z, rng.uniform(-28, 28), size, (0.72 + 0.5 * patch + rng.uniform(-0.1, 0.1)) * (1 - 0.15 * camp))
-                elif dice > 1 - 0.16 * wild * m.lush:
-                    # Between them a little low grass, which keeps the earth from looking swept
-                    bed.put(plant(rng.choice(KINDS[f"{hue}_low"])), x, y, z, rng.uniform(-24, 24), rng.uniform(0.8, 1.1), tone_at(x, y, m))
+                elif dice > 1 - 0.035 * wild * (0.3 + 0.7 * m.lush):
+                    # Between them single tufts, which keep the earth from looking swept
+                    bed.put(clearing_kit.clump(TUFTS[hue], rng.randint(1, 3)), x, y, z, rng.uniform(-60, 60), rng.uniform(0.8, 1.3), 0.7 + 0.4 * patch)
+                elif dice > 1 - 0.035 * wild * (0.3 + 0.7 * m.lush) - 0.016 * (1 - m.trodden) * smooth(0.5, 0.66, patches(x + 5000, y, 420)):
+                    # Stones gather in drifts of their own, and so does what has fallen from the trees
+                    bed.put(kit_nature.field_stones(rng.randint(1, 4)), x, y, z - 1.3, rng.uniform(0, 360), rng.uniform(0.7, 1.5), 1)
+                elif dice < max(foot, inside_drift) * (step / CLUMP_ROOM) ** 2 + 0.014 * (1 - 0.5 * camp) * smooth(0.5, 0.64, tones(x - 3000, y, 380)):
+                    bed.put(clearing_kit.clump(rng.choice(("leaves", "leaves", "twigs")), rng.randint(1, 3)), x, y, z + 0.3, rng.uniform(0, 360), rng.uniform(0.8, 1.2), 0.7 + 0.4 * patch)
                 continue
             if d < 0:
                 free = 0.95 - (0.8 - 0.5 * m.lush) * smooth(35, 300, -d)

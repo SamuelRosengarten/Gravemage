@@ -50,7 +50,7 @@ LOOK = {"Exposure": 0.72, "Fill": 1.5, "Moon": 5.0, "MoonPitch": -51, "MoonYaw":
         "Haze": 0.009, "HazeColor": [0.018, 0.022, 0.042], "MoonShafts": 2.8, "LightShafts": 5.0, "Lamps": 1.9,
         "Bloom": 1.7, "LensFlare": 0.2, "Vignette": 0.55, "Halos": 1.5, "Motes": 1.4, "MoteColor": [0.6, 1.0, 0.55],
         "Life": [{"Kind": "Mist", "Count": 26}, {"Kind": "Fireflies", "Count": 56, "Color": [0.5, 1.0, 0.65]}, {"Kind": "Leaves", "Count": 10}, {"Kind": "Ash", "Count": 10, "Opacity": 0.7}],
-        **openwood.CALM}
+        **openwood.CALM, "MoonColor": [1.0, 0.68, 0.4]}
 
 
 def paved(x, y):

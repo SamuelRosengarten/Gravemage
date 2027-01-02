@@ -1,0 +1,22 @@
+# The pictures of the README, without the interface.
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 3760 8300
+13 shot filename="@OUT@/blackwood.png"
+13.5 rpg.Teleport 11430 50820
+19 shot filename="@OUT@/gallows.png"
+19.5 rpg.Teleport 37000 13300
+25 shot filename="@OUT@/courtyard.png"
+25.5 rpg.Teleport 120 200
+31 shot filename="@OUT@/land.png"
+31.5 rpg.Teleport 25920 28600
+36 rpg.Weather Fall
+41 shot filename="@OUT@/castle.png"
+41.5 rpg.Teleport 31440 7900
+47 shot filename="@OUT@/ridge.png"
+47.5 rpg.Weather Fog
+48 rpg.Teleport 5100 9250
+54 shot filename="@OUT@/boss.png"
+55 quit

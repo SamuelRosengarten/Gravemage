@@ -334,16 +334,8 @@ def split_post(seed):
 
 def bog_oak(seed, length=520):
     """A black trunk that the peat gave back, half sunk, along Y."""
-    p, rng = Part(f"BogOak{seed}"), random.Random(seed + 2720)
-    line = growth.path([(0, -length / 2, 22), (14, -length * 0.2, 34), (-10, length * 0.2, 26), (4, length / 2, 6)], 5)
-    growth.bole(p, line, [46, 38, 30, 15], 13, 0.17, rng, tint=BOG, moss=0.25)
-    for i in range(7):
-        a = math.tau * i / 7
-        tip = (math.cos(a) * rng.uniform(90, 130), -length / 2 - rng.uniform(20, 60), 26 + math.sin(a) * rng.uniform(80, 125))
-        growth.bole(p, growth.path([(0, -length / 2 + 14, 24), (tip[0] * 0.5, -length / 2 - 12, 26 + (tip[2] - 26) * 0.5), tip], 3), [22, 12, 1.5], 7, 0.12, rng, tint=BOG, cap=False)
-    for k, side in ((6, 1), (9, -1), (11, 1)):
-        forest.claw(p, line[k], (side * 0.5, 0.6, 0.75), rng.uniform(90, 170), 10, rng, BOG, 1)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.bog_oak(seed, length)
 
 
 def chimney(seed, high=150):
@@ -535,53 +527,28 @@ def dry_at_last():
 @functools.lru_cache(maxsize=None)
 def cotton_grass(seed):
     """White tufts on thin stalks. They nod over the wet places."""
-    p, rng = Part(f"CottonGrass{seed}"), random.Random(seed + 2830)
-    for _ in range(9):
-        a, r, h = rng.uniform(0, math.tau), 34 * math.sqrt(rng.random()), rng.uniform(26, 48)
-        x, y = math.cos(a) * r, math.sin(a) * r
-        tip, k = (x + rng.uniform(-5, 2), y + rng.uniform(3, 10), h), rng.uniform(0.85, 1.0)
-        p.add(shapes.tube([(x, y, 0), tip], [0.9, 0.6], 3), "wood_planks", tint=(0.5, 0.56, 0.36))
-        p.add(shapes.ball(4.4, 5.4, 5, 6, 4), "bone", tip, tint=(k, k, k), smooth=True)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.cotton_grass(seed)
 
 
 # The ridge
 
 def bent_tree(seed, height=430):
     """A pine that has never known a day without wind. It grows to +Y."""
-    p, rng = Part(f"BentTree{seed}"), random.Random(seed + 2840)
-    wood, far = (0.62, 0.54, 0.52), height * rng.uniform(0.62, 0.82)
-    line = growth.path([(0, 0, -16), (4, height * 0.03, height * 0.3), (-6, far * 0.34, height * 0.66), (0, far * 0.8, height * 0.86), (6, far * 1.25, height * 0.9)], 5)
-    feet = [math.tau * (i + rng.uniform(-0.25, 0.25)) / 5 for i in range(5)]
-    growth.bole(p, line, [height * 0.052, height * 0.04, height * 0.032, height * 0.02, 2], 12, 0.15, rng, tint=wood, flare=(height * 0.1, 0.8, feet))
-    for a in feet:
-        growth.root(p, (math.cos(a) * 14, math.sin(a) * 14, 0), a, height * rng.uniform(0.16, 0.28), height * 0.02, rng, wood, 10, 6, 3, False)
-    for k in range(7, len(line)):
-        # Only the side away from the wind has needles
-        for side in (-1, 1):
-            q, a = line[k], math.pi / 2 + side * rng.uniform(0.25, 1.0)
-            growth.bough(p, (q[0], q[1], q[2] + 4), a, height * rng.uniform(0.3, 0.46), height * 0.26, height * 0.07, rng.uniform(0.7, 1.0), rng, 4, 0.25, 0.14)
-    for k in (5, 8, 11):
-        growth.stub(p, line[k], (rng.uniform(-0.5, 0.5), -1, 0.35), rng.uniform(24, 60), 6, rng, wood, 6)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.bent_tree(seed, height)
 
 
 def rib(seed):
     """The bare rock of the ridge comes through the ground, in low slabs that all lean the same way."""
-    p, rng = Part(f"RockRib{seed}"), random.Random(seed + 2850)
-    for i in range(4):
-        growth.small_stone(p, (-90 + i * 58 + rng.uniform(-14, 14), rng.uniform(-60, 60), 2), (rng.uniform(44, 74), rng.uniform(90, 160), rng.uniform(16, 34)), rng, yaw=rng.uniform(-12, 12), tilt=(rng.uniform(-13, -5), rng.uniform(-4, 4)),
-                           sides=14, rings=8, moss=0.12 if i == 1 else 0, tint=(0.92, 0.93, 1.0))
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.rib(seed)
 
 
 def stone_man(seed):
     """Flat stones piled up to somebody who waits. Travellers left them, to have company."""
-    p, rng, z = Part(f"StoneMan{seed}"), random.Random(seed + 2860), 0
-    for k, (wide, high) in enumerate(((40, 34), (34, 30), (36, 24), (30, 26), (56 if seed % 2 else 30, 15), (20, 12), (18, 28))):
-        growth.small_stone(p, (rng.uniform(-4, 4), rng.uniform(-4, 4) + 5 * (seed % 3 - 1) * (k > 3), z + high * 0.42), (wide * 0.8, wide, high * 0.62), rng, yaw=rng.uniform(-15, 15), sides=12, rings=8, tint=(0.95, 0.94, 1.0))
-        z += high * 0.94
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.stone_man(seed)
 
 
 def kite(kind):

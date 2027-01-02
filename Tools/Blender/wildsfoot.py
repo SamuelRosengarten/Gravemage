@@ -38,7 +38,7 @@ edge, ground = FIELD.edge, FIELD.ground
 smooth, wave = openwood.smooth, openwood._wave
 AT = openwood.AT["wildsfoot"]
 
-LOOK = {**openwood.CALM, "HazeColor": [0.022, 0.028, 0.055], "Life": [{"Kind": "Mist", "Count": 16}, {"Kind": "Ash", "Count": 24}, {"Kind": "Drips", "Count": 3}]}
+LOOK = {**openwood.CALM, "CanopySize": 1100.0, "CanopyOpen": 0.33, "Exposure": 0.45, "Fill": 0.36, "Sky": 2.6, "Life": [{"Kind": "Mist", "Count": 16}, {"Kind": "Ash", "Count": 24}, {"Kind": "Drips", "Count": 3}]}
 
 SAINT = (5680, 9600)
 # (x from, x to, y): the stairs, which lie on the ramps of the terraces

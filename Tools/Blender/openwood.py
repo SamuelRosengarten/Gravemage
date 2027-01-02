@@ -22,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import growth
 import kit
 import kit_forest as forest
 import kit_ground
@@ -72,10 +73,13 @@ SUN = (1.0, 0.52, 0.15)
 MOON, SPORE, LAMP, FIRE = (0.42, 0.58, 1.0), (0.12, 1.0, 0.66), (1.0, 0.62, 0.28), (1.0, 0.42, 0.1)
 
 
-# The air over the open land, set beside docs/art/target.jpg in the Blackwood: deep blue shadow beside warm light. For LOOK of its stages.
-CALM = {"Exposure": 0.3, "Fill": 1.6, "Sky": 5.2, "Moon": 12.0, "MoonPitch": -48, "MoonColor": [0.42, 0.56, 1.0], "MoonShafts": 4.0, "Haze": 0.013, "HazeColor": [0.018, 0.026, 0.065],
-        "LightShafts": 9.0, "Bloom": 1.9, "LensFlare": 0.0, "Vignette": 0.55, "Halos": 2.0, "Motes": 3.0, "MoteColor": [1.0, 0.86, 0.5], "Saturation": 1.14, "Contrast": 1.2,
-        "ShadowTint": [0.92, 0.94, 1.26], "LightTint": [1.1, 1.0, 0.85]}
+# The light of the open land. Found on 2027-01-02 by measuring docs/art/target.jpg (Tools/Test/picture.py) and trying looks in the game
+# (Tools/Test/looks.py): one warm and low sun that falls in patches through leaves, shadows that are dark and have no colour of their own,
+# and quiet colours. Before, everything was lit by a strong blue moon and a blue light without shadows, and nothing stood out.
+CALM = {"Exposure": 0.3, "Fill": 0.27, "Sky": 2.0, "SkyColor": [0.6, 0.78, 1.0], "FillColor": [0.6, 0.78, 1.0], "Moon": 42.0, "MoonPitch": -33, "MoonColor": [1.0, 0.64, 0.34], "MoonShafts": 4.0,
+        "Canopy": 0.95, "CanopySize": 900.0, "CanopyOpen": 0.25, "Haze": 0.013, "HazeColor": [0.036, 0.03, 0.028],
+        "LightShafts": 9.0, "Bloom": 1.9, "LensFlare": 0.0, "Vignette": 0.55, "Halos": 2.0, "Motes": 3.0, "MoteColor": [1.0, 0.86, 0.5], "Saturation": 0.84, "Contrast": 1.18,
+        "ShadowTint": [0.97, 1.0, 1.1], "LightTint": [1.05, 1.0, 0.92]}
 
 
 def _wave(x, y, size, turn=0.0):
@@ -340,7 +344,7 @@ def _part_from_neighbours(s, name):
     for p in s.parts:
         earth = p.name.startswith("Ground")
         middles = [(sum(p.verts[k][0] for k in f) / len(f), sum(p.verts[k][1] for k in f) / len(f)) for f in p.faces]
-        keep = [i for i, (x, y) in enumerate(middles) if not away(x, y) and not (earth and next_door(round(x / 20) * 20, round(y / 20) * 20, p.materials[i] == "cliff_rock"))]
+        keep = [i for i, (x, y) in enumerate(middles) if not away(x, y) and not (earth and next_door(round(x / 20) * 20, round(y / 20) * 20, p.materials[i] in ("cliff_rock", "grove_rock")))]
         if len(keep) < len(p.faces):
             if hasattr(p, "sway"):
                 p.sway = {n: p.sway[i] for n, i in enumerate(keep) if i in p.sway}
@@ -463,8 +467,8 @@ def brooks(s, name, planter=None):
 
 
 def crag(part, quad, lie, tone, name=None, normals=None):
-    """A steep piece of ground as broken rock: sixteen faces with ledges and clefts instead of one flat one. They only stand out of it,
-    and the flat one stays behind them, so that no gap opens towards a neighbour that is not rock."""
+    """A steep piece of ground as rock that broke along its beds: blocks with open joints, as kit_nature.ledge() has them for every place of the land.
+    They only stand out of the slope, and the flat piece stays behind them, so that no gap opens towards a neighbour that is not rock."""
     # With a name it is the rock of a terrace: shaped as it will stand, and given to the stage without the height that lift() adds
     drop = (lambda q: (q[0], q[1], q[2] - high(name, q[0], q[1]))) if name else (lambda q: q)
     part.face([drop(q) for q in quad], [lie(q) for q in quad], "cliff_rock", [tone(q[0], q[1]) for q in quad], False)
@@ -473,31 +477,48 @@ def crag(part, quad, lie, tone, name=None, normals=None):
     size = math.copysign(math.sqrt(sum(c * c for c in normal)) or 1.0, normal[2] or 1.0)
     # normals are those of the land at the four corners. Neighbours share them, so that no cleft opens between two pieces
     normals = normals or [[c / size for c in normal]] * 4
-    n = 4
-    corners = quad
-    points = {}
+    import kit_nature  # here, because it builds on the kits below this one
+    n, corners, points, lights = 8, quad, {}, {}
     for i in range(n + 1):
         for j in range(n + 1):
             u, v = i / n, j / n
             a = [corners[0][k] + (corners[1][k] - corners[0][k]) * u for k in range(3)]
             b = [corners[3][k] + (corners[2][k] - corners[3][k]) * u for k in range(3)]
             x, y, z = (a[k] + (b[k] - a[k]) * v for k in range(3))
-            # The same on both sides of a border, because it depends on the place alone
-            rough = math.sin(x * 0.071 + z * 0.043) * math.sin(y * 0.083 - z * 0.051) + 0.6 * math.sin(x * 0.19 + 1.1 * y * 0.17 + z * 0.13)
-            ledge = math.sin(z * 0.062 + 0.8 * math.sin(x * 0.011 + y * 0.013)) ** 3
-            out = 15 * (rough + 1.6) + 24 * (ledge + 1)
+            # The same on both sides of a border, because it depends on the place in the land alone
+            ax, ay = place(name) if name else (0, 0)
+            out, lights[i, j] = kit_nature.ledge(round(x + ax, 1), round(y + ay, 1), round(z, 1))
             lean = [(normals[0][k] * (1 - u) + normals[1][k] * u) * (1 - v) + (normals[3][k] * (1 - u) + normals[2][k] * u) * v for k in range(3)]
             points[i, j] = tuple(c + n_ * out for c, n_ in zip((x, y, z), lean))
-    for i in range(n):
-        for j in range(n):
-            face = [points[i, j], points[i + 1, j], points[i + 1, j + 1], points[i, j + 1]]
-            part.face([drop(q) for q in face], [lie(q) for q in face], "cliff_rock", [tone(q[0], q[1]) for q in face], False)
+    size, order = kit.TILE["grove_rock"], {q: k for k, q in enumerate(points)}
+    faces = [tuple(order[q] for q in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))) for i in range(n) for j in range(n)]
+    spots = list(points.values())
+
+    def lie_on(f):
+        # The painting comes from the side that a piece looks to, or it would be drawn out into hair on a gentle slope
+        u, v = ((1, 2), (0, 2), (0, 1))[kit._main_axis([spots[k] for k in f])]
+        return [(spots[k][u] / size, spots[k][v] / size) for k in f]
+
+    growth.put(part, [drop(q) for q in spots], faces, "grove_rock", [lie_on(f) for f in faces], [tuple(0.95 * c * lights[w] for c in tone(q[0], q[1])) for w, q in points.items()], 30)
 
 
 # Earth
 
 GROUND = "clearing_ground"  # Earth, litter and moss blended by their heights. clearing.py says what its corners carry, blackwood.py declares it
 _rough, _fine, _drift = (kit_ground.Noise(seed) for seed in (4101, 4102, 4103))  # Those of clearing.py, so that the two meet without a seam
+
+
+_break, _wide = kit_ground.Noise(4104), kit_ground.Noise(4105)
+
+
+def settle(X, Y, litter, moss, light):
+    """No part of the land is one even carpet: moss and fallen leaves lie in patches with bare earth between them, and the ground stays darker than
+    what stands on it, also where the low sun falls. For every place, in the numbers of the world."""
+    patch, drift = _break(X, Y, 150), _wide(X, Y, 520)
+    hold = lambda amount, place: amount * (0.1 + 0.9 * smooth(0.44, 0.6, place + 0.2 * (amount - 0.5)))
+    moss = hold(moss, 0.55 * patch + 0.45 * drift)
+    litter = hold(litter, 0.55 * (1 - patch) + 0.45 * _break(X + 4000, Y, 260)) * (1 - 0.5 * moss)
+    return litter, moss, light * (0.68 - 0.18 * moss + 0.14 * (_wide(X + 900, Y - 2100, 340) - 0.5))
 
 
 @functools.lru_cache(maxsize=None)
@@ -511,7 +532,7 @@ def soil(X, Y):
     moss = max(0.66 * smooth(0.58, 0.78, _drift(X + 3000, Y, 250)), 0.85 * shore, 0.7 * foot, 0.5 * smooth(0.7, 1.0, green)) * (0.6 + 0.6 * _fine(X - 700, Y + 100, 80))
     light = (0.86 + 0.24 * _rough(X + 50, Y, 380)) * (1 - 0.3 * foot)
     water = max(0.9 * (1 - smooth(-40, 130, brook)), 0.8 * smooth(0.76, 0.84, _rough(X, Y + 5000, 430)) * smooth(0.3, 0.6, glade(X, Y)))
-    return (min(1.0, litter * (1 - 0.6 * shore)), min(1.0, moss), light), 0.5 + 0.5 * water
+    return settle(X, Y, min(1.0, litter * (1 - 0.6 * shore)), min(1.0, moss), light), 0.5 + 0.5 * water
 
 
 def earth(part, name, quad, tone):
@@ -865,7 +886,7 @@ def islands(s, name, planter, seed, kinds, paved, apart=1050, red=never):
         if dice < 0.5:
             tree, *_ = kinds(x, y, rng.random())
             size = rng.uniform(0.95, 1.35)
-            scene.put(tree, 0, 0, rng.uniform(-22, 22) if "leaf_spray" in tree.materials else rng.uniform(0, 360), size, 26 * size)
+            scene.put(tree, 0, 0, rng.uniform(-22, 22) if "RedTree" in tree.name else rng.uniform(0, 360), size, 26 * size)
             scene.put(rng.choice(greens), -70, rng.uniform(-90, 90), rng.uniform(-20, 20), rng.uniform(0.8, 1.2))
             if rng.random() < 0.5:
                 rock, half = rng.choice(rocks)
@@ -984,7 +1005,7 @@ def plant(s, name, planter, seed, kinds, keep=(), scenes=None, landmarks=(), red
             continue
         tree, radius, tall, half, low = kinds(x, y, rng.random())
         scale = rng.uniform(0.8, 1.3)
-        if planter.put(tree, x, y, radius * (1.0 + 1.1 * light), rng.uniform(-22, 22) if "leaf_spray" in tree.materials else rng.uniform(0, 360), scale, tall=tall, half=half, low=low):
+        if planter.put(tree, x, y, radius * (1.0 + 1.1 * light), rng.uniform(-22, 22) if "RedTree" in tree.name else rng.uniform(0, 360), scale, tall=tall, half=half, low=low):
             side = 24 * scale
             s.block(x - side, x + side, y - side, y + side)
             counts["trees"] += 1

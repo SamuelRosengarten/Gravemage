@@ -411,6 +411,10 @@ def cut_stone(rng, sx, sy, sz, planes=9, sides=22, rings=13, rough=0.05, extra=(
 
 def boulder(part, rng, at, size, moss=0.5, tint=(1, 1, 1), crack=True, sides=22, rings=13, material="cliff_rock"):
     """One stone, or two halves of one that has split, with moss on its shoulders."""
+    if material == "cliff_rock":
+        import grove_kit  # It builds on this module
+        grove_kit.stone(part, at, size, rng, moss * 0.55, tuple(0.88 * t for t in tint), None, (0, 0), 0.72, 0.0, 0.34, 2 if crack else 1)
+        return
     sx, sy, sz = size
     turn = rng.uniform(0, math.tau)
     if crack:
@@ -571,6 +575,10 @@ def lashing(part, at, radius, rng, rot=(0, 0, 0), turns=3, thick=1.5, tint=(0.62
 
 
 def small_stone(part, at, size, rng, material="cliff_rock", tint=(1, 1, 1), yaw=None, tilt=(0, 0), moss=0.0, sides=10, rings=7):
+    if material == "cliff_rock":
+        import grove_kit  # It builds on this module
+        grove_kit.stone(part, at, size, rng, moss * 1.6, tuple(0.9 * t for t in tint), yaw, tilt, max(0.24, sides / 36), 0.35, 0.25, 0)
+        return
     verts, faces = cut_stone(rng, *size, planes=7, sides=sides, rings=rings, rough=0.03)
     colours = [0.5 + 0.5 * smooth(v[2] / size[2] + 0.5) for v in verts]
     verts = moved((verts, faces), at, (*tilt, rng.uniform(0, 360) if yaw is None else yaw))[0]
@@ -879,6 +887,9 @@ def torn_sheet(part, make, rows, columns, material="tent_cloth", tint=(1, 1, 1))
 
 def standing(part, rng, height, width, thick, lean=0.0, sides=28, rings=18, material="cliff_rock"):
     """A raised stone: weathered planes, one corner lost, moss at its foot and on its head. Returns front(y, z), the X of its face."""
+    if material == "cliff_rock":
+        import kit_nature  # It builds on this module
+        return kit_nature.standing(part, rng, height, width, thick, lean)
     lumps, fine = noise(rng, width * 0.8), noise(rng, width * 0.17)
     rows = ((1.12, -40), (1.07, height * 0.1), (1.0, height * 0.4), (0.95, height * 0.68), (0.82, height * 0.9), (0.56, height * 1.0))
     slant = rng.choice((-1, 1)) * rng.uniform(0.08, 0.13) * height

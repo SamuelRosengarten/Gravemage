@@ -416,10 +416,8 @@ def lay(s, height, step=17.0):
     near = Near(c.feet)
     shadow = Near([f for f in c.feet if f[2] >= 12])
 
-    @functools.lru_cache(maxsize=None)
-    def corner(i, j):
+    def corner_at(x, y):
         """((x, y, z), colour, wetness)."""
-        x, y = MIDDLE[0] + i * step, MIDDLE[1] + j * step
         d = inside(x, y)
         water, blood = pools(x, y)
         far, who = shadow(x, y)
@@ -439,6 +437,8 @@ def lay(s, height, step=17.0):
         wet = 0.5 + 0.5 * water if water > blood else 0.5 - 0.5 * blood
         return (x, y, z), (min(1.0, max(0.0, litter)), min(1.0, max(0.0, moss)), min(1.0, light)), wet
 
+    corner = functools.lru_cache(maxsize=None)(lambda i, j: corner_at(MIDDLE[0] + i * step, MIDDLE[1] + j * step))
+    c.corner_at = corner_at  # grove.py goes on where this ground ends
     size = kit.TILE["clearing_earth"]
     across, along = int(WIDE[0] * 1.25 / step), int(WIDE[1] * 1.25 / step)
     parts = {}

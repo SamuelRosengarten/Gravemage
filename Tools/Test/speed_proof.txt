@@ -1,0 +1,20 @@
+# Written by speed.py, in this order: watchfire clearing on foot
+0 fresh
+1 rpg.Peace 1
+1.5 rpg.God
+2 rpg.Seed 7
+8 rpg.Teleport 3760 8300
+16 shot filename="@OUT@/watchfire.png"
+16.6 ProfileGPU
+17.5 rpg.Frames 1
+19.5 rpg.Frames 0
+19.6 rpg.Teleport 2700 6900
+27.6 shot filename="@OUT@/clearing.png"
+28.2 ProfileGPU
+29.1 rpg.Frames 1
+31.1 rpg.Frames 0
+31.2 rpg.Teleport 3760 8300
+34.2 rpg.Walk 2700 6900
+34.4 rpg.Frames 1
+39.2 rpg.Frames 0
+40.2 quit

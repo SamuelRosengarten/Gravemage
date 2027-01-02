@@ -1,0 +1,35 @@
+# Do monsters stand out in the light of the land? Five around the player in five places, in the dark and in the sun. Look at it at 4K.
+0 fresh
+1.5 rpg.God
+2 rpg.Seed 7
+7 rpg.Teleport 12540 32560
+11 rpg.Kill Enemies
+11.5 rpg.Spawn Oathbroken 3 420
+11.6 rpg.Spawn ThornWolf 3 560
+12.6 shot showui filename="@OUT@/road.png"
+12.8 rpg.Kill Enemies
+13.5 rpg.Teleport 11430 50000
+17.5 rpg.Kill Enemies
+18.0 rpg.Spawn Oathbroken 3 420
+18.1 rpg.Spawn ThornWolf 3 560
+19.1 shot showui filename="@OUT@/siege.png"
+19.3 rpg.Kill Enemies
+20.0 rpg.Teleport 17040 45700
+24.0 rpg.Kill Enemies
+24.5 rpg.Spawn Oathbroken 3 420
+24.6 rpg.Spawn ThornWolf 3 560
+25.6 shot showui filename="@OUT@/heath.png"
+25.8 rpg.Kill Enemies
+26.5 rpg.Teleport 3760 8300
+30.5 rpg.Kill Enemies
+31.0 rpg.Spawn Oathbroken 3 420
+31.1 rpg.Spawn ThornWolf 3 560
+32.1 shot showui filename="@OUT@/watchfire.png"
+32.3 rpg.Kill Enemies
+33.0 rpg.Teleport 25920 28600
+37.0 rpg.Kill Enemies
+37.5 rpg.Spawn Oathbroken 3 420
+37.6 rpg.Spawn ThornWolf 3 560
+38.6 shot showui filename="@OUT@/castle.png"
+38.8 rpg.Kill Enemies
+40.5 quit

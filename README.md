@@ -2,7 +2,7 @@
 
 A dark gothic action RPG made with Unreal Engine 5.9: painted pixel art rendered from 3D, weapons built from monsters in a forge, and very bloody combat. **For adults: the game is very gory.**
 
-The blood forest is one open land around a mountain, with the castle on top: fifteen places, five bosses, six wandering mini bosses and a creek that runs from the ridge into the red river. There is always more than one way on. The fights are hard: stamina, few flasks, and the blood you lose stays where you died.
+The blood forest is one open land around a mountain, with the castle on top: fifteen places, five bosses, six wandering mini bosses and a creek that runs from the ridge into the red river. There is always more than one way on. Now and then fog or rain comes up, and snow falls on the mountain. The fights are hard: stamina, few flasks, and the blood you lose stays where you died.
 
 There are eight classes: Mage, Warrior, Guardian, Assassin, Summoner, Reaper, Ranger and Alchemist. Each has its own weapons and an art of its own. You fight with one weapon. In the forge each of its three blows takes a piece of a monster you killed, and two weapons can be merged into one. How that works is in [docs/FORGE.md](docs/FORGE.md).
 
@@ -16,11 +16,13 @@ The game was called Gravemage until version 0.8. The C++ module and the project 
 
 ![The Blackwood](docs/pictures/blackwood.jpg)
 
+![A watchfire at the old gate](docs/pictures/land.jpg)
+
 ![The siege camp at the Gallows Gate](docs/pictures/gallows.jpg)
 
-![The ridge above the red river](docs/pictures/ridge.jpg)
+![Snow on the ridge above the red river](docs/pictures/ridge.jpg)
 
-![Before the castle](docs/pictures/castle.jpg)
+![Snow before the castle](docs/pictures/castle.jpg)
 
 ![The Blood Altar](docs/pictures/altar.jpg)
 

@@ -11,6 +11,8 @@ import math
 import random
 
 import clearing
+import grove as grove_place
+import grove_kit
 import kit
 import kit_forest as forest
 import kit_ground
@@ -24,14 +26,14 @@ from courtyard import Stage
 MATERIALS = {
     "painted": {"bark_dead": (1.0, 1.3, 0.0), "leaves_red": (1.0, 1.0, 0.0), "forest_floor": (1.0, 1.0, 0.0), "forest_road": (0.9, 1.2, 0.0), "tent_cloth": (1.0, 1.0, 0.0),
                 # The clearing, see kit_clearing.py and Tools/Textures/clearing.py
-                "hewn_stone": (1.0, 1.0, 0.0), "old_bark": (1.0, 1.0, 0.0), "old_timber": (1.0, 1.0, 0.0), "cap_skin": (1.0, 0.8, 1.3)},
+                "hewn_stone": (1.0, 1.0, 0.0), "old_bark": (1.0, 1.0, 0.0), "old_timber": (1.0, 1.0, 0.0), "cap_skin": (1.0, 0.8, 1.3), **grove_kit.MATERIALS["painted"]},
     "cutout": {"leaf_spray": 0.0, "decal_blood": 0.0},
     # Grounds of three paintings each, which are blended by their heights: (size in cm of the first, second and third)
     "ground": {"clearing_ground": {"E": "clearing_earth", "L": "clearing_litter", "S": "clearing_moss", "Sizes": (720, 340, 340)}},
     # Leaves that keep the light and dark of their painting
-    "foliage": {"leaf_mass": 0.0, "undergrowth": 0.0},
+    "foliage": {"leaf_mass": 0.0, "undergrowth": 0.0, **grove_kit.MATERIALS["foliage"]},
     # Models that get two simpler steps for the distance, by the beginning of their name
-    "steps": ["RedTreeOld", "GreatMushroomOld", "MushroomsOld", "RootsOld", "RootsClaw", "FenceOld", "LogOld", "StumpOld", "BoulderOld", "GreatArchOld", "RuinWallOld", "BrokenPillarOld"],
+    "steps": ["RedTreeOld", "GreatMushroomOld", "MushroomsOld", "RootsOld", "RootsClaw", "FenceOld", "LogOld", "StumpOld", "BoulderOld", "GreatArchOld", "RuinWallOld", "BrokenPillarOld", *grove_kit.STEPS],
     "plain": {"fungus": ((0.06, 0.42, 0.34), 0.35, 0.0, (0.06, 1.0, 0.68), 1.1), "glow_cap": ((1.0, 1.0, 1.0), 0.42, 0.0, (1.0, 1.0, 1.0), 0.85)},
 }
 
@@ -167,7 +169,7 @@ LOOK = {"Exposure": 0.72, "Fill": 1.55, "Moon": 5.2, "MoonPitch": -52, "MoonYaw"
                  {"Kind": "Leaves", "Count": 12, "Color": [0.95, 0.62, 0.42], "Area": [-1500, -1500, 9000, 4300]}, {"Kind": "Leaves", "Count": 34, "Area": [0, 4300, 9000, 8300]}, {"Kind": "Leaves", "Count": 16, "Area": [2500, 8300, 9000, 12500]},
                  {"Kind": "Fireflies", "Count": 60, "Color": [0.55, 1.0, 0.8], "Area": [-4000, 3000, 6000, 13000]}, {"Kind": "Fireflies", "Count": 26, "Area": [-4000, -4000, 9000, 4000]},
                  {"Kind": "Drips", "Count": 4, "Area": [-1500, -1500, 9000, 8300]}, {"Kind": "Drips", "Count": 4, "Blood": True, "Area": [3800, 8300, 7000, 10200]}],
-        **openwood.CALM}
+        **openwood.CALM, "Exposure": 0.38, "Fill": 0.33, "Sky": 2.4}
 
 ENCOUNTER = {
     "start": [0, -120],
@@ -714,6 +716,7 @@ def build():
     kit_ground.hang(s)
     growth(s)
     clearing.lay(s, lambda x, y: ground(x, y))
+    grove_place.build(s, lambda x, y: ground(x, y))
     import kit_wilds  # here, because it reads this file too
     kit_wilds.give_way(s, "blackwood")
     openwood.lift(s, "blackwood")

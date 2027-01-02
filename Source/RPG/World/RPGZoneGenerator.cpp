@@ -148,6 +148,9 @@ namespace RPGZoneBuild
 		UE_LOG(LogRPG, Display, TEXT("Usage: rpg.Zone <Id>. Zones: %s"), *Known);
 	}
 
+	/** The sun falls where it matters: this wide around a watchfire and in the ring of a boss, in cm. */
+	constexpr double FireGlade = 560.0;
+	constexpr double BossGlade = 1250.0;
 	TAutoConsoleVariable<FString> CVarLook(TEXT("rpg.Look"), TEXT(""), TEXT("Other values for the look of the land, for trying them out: Bloom=2;HazeColor=0.1,0.1,0.2. See FRPGStageLook."));
 
 	FAutoConsoleCommandWithWorldAndArgs ZoneCommand(
@@ -338,6 +341,7 @@ void ARPGZoneGenerator::ClearZone()
 		Director = nullptr;
 	}
 	RedMoon = 0.f;
+	Weather.Reset(GetWorld());
 	if (Landmarks)
 	{
 		Landmarks->DestroyComponent();
@@ -729,7 +733,7 @@ void ARPGZoneGenerator::UpdateLook(const FVector2D& Eye, bool bAtOnce)
 	bSame &= Trying == Tried;
 	Tried = Trying;
 #endif
-	if (!bAtOnce && bSame && FMath::IsNearlyEqual(Mix.Share, LookShare, 0.005f))
+	if (!bAtOnce && bSame && !Weather.IsMoving() && FMath::IsNearlyEqual(Mix.Share, LookShare, 0.005f))
 	{
 		return;
 	}
@@ -748,16 +752,69 @@ void ARPGZoneGenerator::UpdateLook(const FVector2D& Eye, bool bAtOnce)
 	LookOther = Other;
 	LookShare = Mix.Share;
 	FRPGStageLook Look = FRPGStageLook::Mix(Mix.Main->Stage->Look, Mix.Other ? Mix.Other->Stage->Look : Mix.Main->Stage->Look, Mix.Share);
+	// Without leaves above there is a roof
+	bOpenSky = Look.Canopy > 0.f;
+	if (bOpenSky)
+	{
+		Weather.Change(Look);
+	}
 	if (RedMoon > 0.f)
 	{
 		FRPGStageLook Red = Look;
 		Red.MoonColor = { 1.0, 0.1, 0.06 };
-		Red.Moon = Look.Moon * 1.5f;
+		Red.Moon = Look.Moon * 1.2f;
 		Red.HazeColor = { 0.085, 0.008, 0.008 };
 		Red.ShadowTint = { 1.12, 0.92, 0.95 };
 		Look = FRPGStageLook::Mix(Look, Red, RedMoon);
 	}
 	ApplyLook(Look, bTurnMoon);
+}
+
+void ARPGZoneGenerator::UpdateGlades(const FVector2D& Eye)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Canopy || Now < NextGlades)
+	{
+		return;
+	}
+	NextGlades = Now + 0.2;
+	struct FGlade
+	{
+		FVector2D At;
+		double Radius;
+		double Distance;
+	};
+	TArray<FGlade> Found;
+	const auto Add = [&Found, &Eye](const FVector2D& At, double Radius) { Found.Add({ At, Radius, FVector2D::Distance(At, Eye) }); };
+	for (const FRPGPlace& Place : OpenWorld->GetPlaces())
+	{
+		for (const FRPGPlaceSpot& Fire : Place.Row.Watchfires)
+		{
+			Add(Place.ToWorld(Fire.At), RPGZoneBuild::FireGlade);
+		}
+		if (!Place.Row.Boss.IsNone())
+		{
+			const FRPGStageData& Stage = *Place.Stage;
+			Add(Stage.Ritual.Num() == 2 ? Place.ToWorld(Stage.Ritual) : Place.ToWorld(Stage.Encounter.Boss.At), RPGZoneBuild::BossGlade);
+		}
+	}
+	Found.Sort([](const FGlade& A, const FGlade& B) { return A.Distance < B.Distance; });
+	const FVector Along = Sun->GetForwardVector();
+	static const FName Names[] = { TEXT("Glade0"), TEXT("Glade1"), TEXT("Glade2") };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Names); ++Index)
+	{
+		FLinearColor Glade(0.f, 0.f, 1.f, 0.f);
+		if (Found.IsValidIndex(Index))
+		{
+			// On the plane that the pattern is made on: along the light down to a height of 0.
+			const double Z = RPGTerrain::GetZ(this, Found[Index].At, 0.0);
+			const FVector2D Flat = Found[Index].At - FVector2D(Along) / FMath::Min(Along.Z, -0.05) * Z;
+			// It opens and closes far out of sight
+			const float Share = static_cast<float>(1.0 - FMath::SmoothStep(4500.0, 6500.0, Found[Index].Distance));
+			Glade = FLinearColor(static_cast<float>(Flat.X), static_cast<float>(Flat.Y), static_cast<float>(Found[Index].Radius), Share);
+		}
+		Canopy->SetVectorParameterValue(Names[Index], Glade);
+	}
 }
 
 void ARPGZoneGenerator::SetRedMoon(float Share)
@@ -795,7 +852,9 @@ void ARPGZoneGenerator::TickWorld()
 		EncounterComponent->GetCheckpoint(Checkpoint);
 	}
 	OpenWorld->Stream(Eye, bPlayerDead ? &Checkpoint : nullptr);
+	Weather.Tick(*GetWorld(), Eye, bOpenSky, GetWorld()->GetDeltaSeconds());
 	UpdateLook(Eye, false);
+	UpdateGlades(Eye);
 	// Nobody has heard of the zone itself before EnterZone.
 	if (!PlaceId.IsNone())
 	{
@@ -1055,8 +1114,6 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 	// Moonlight from behind the castle on the left. It draws edges and long shadows, the fires do the rest.
 	const FRPGStageLook& Look = Stage.Look;
 	Sun->SetForwardShadingPriority(1);
-	SkyLight->SetLightColor(FLinearColor(0.7f, 0.8f, 1.f));
-
 	// Skylight that reaches every corner, without shadows: what is dark stays blue and readable instead of black.
 	if (!FillLight)
 	{
@@ -1064,7 +1121,6 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 		FillLight->SetMobility(EComponentMobility::Movable);
 		FillLight->SetupAttachment(SceneRoot);
 		FillLight->SetWorldRotation(FRotator(-58.f, 25.f, 0.f));
-		FillLight->SetLightColor(FLinearColor(0.6f, 0.7f, 1.f));
 		FillLight->SetCastShadows(false);
 		FillLight->bAtmosphereSunLight = false;
 		FillLight->SetSpecularScale(0.25f);
@@ -1090,14 +1146,7 @@ void ARPGZoneGenerator::ApplyStageLook(const FRPGStageData& Stage)
 		Settings.bOverride_BloomMethod = true;
 		Settings.BloomMethod = BM_FFT;
 	}
-	if (Look.Blur > 0.f)
-	{
-		Settings.bOverride_DepthOfFieldFocalDistance = true;
-		Settings.DepthOfFieldFocalDistance = Stage.Camera.Arm;
-		Settings.bOverride_DepthOfFieldFstop = true;
-		Settings.bOverride_DepthOfFieldSensorWidth = true;
-		Settings.DepthOfFieldSensorWidth = 60.f;
-	}
+	// No depth of field while playing: 0.7 ms at 4K for what hardly shows. The bag and the forge bring their own.
 	Settings.bOverride_ColorGainShadows = true;
 	Settings.bOverride_ColorGainHighlights = true;
 	Settings.ColorGain = FVector4(1.0, 1.0, 1.0, 1.0);
@@ -1139,8 +1188,25 @@ void ARPGZoneGenerator::ApplyLook(const FRPGStageLook& Wanted, bool bTurnMoon)
 	Sun->SetIntensity(Look.Moon);
 	Sun->SetVolumetricScatteringIntensity(Look.MoonShafts);
 	SkyLight->SetIntensity(Look.Sky);
+	SkyLight->SetLightColor(ToColor(Look.SkyColor));
+	if (Look.Canopy > 0.f && !Canopy)
+	{
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/M_RPG_Canopy.M_RPG_Canopy"), nullptr, LOAD_Quiet | LOAD_NoWarn))
+		{
+			Canopy = UMaterialInstanceDynamic::Create(Base, this);
+			Sun->SetLightFunctionMaterial(Canopy);
+		}
+	}
+	if (Canopy)
+	{
+		Canopy->SetScalarParameterValue(TEXT("Strength"), Look.Canopy);
+		Canopy->SetScalarParameterValue(TEXT("Size"), Look.CanopySize);
+		Canopy->SetScalarParameterValue(TEXT("Open"), Look.CanopyOpen);
+		Canopy->SetVectorParameterValue(TEXT("Along"), FLinearColor(Sun->GetForwardVector()));
+	}
 	if (FillLight)
 	{
+		FillLight->SetLightColor(ToColor(Look.FillColor));
 		FillLight->SetIntensity(Look.Fill);
 	}
 	Fog->SetFogDensity(Look.Haze);
@@ -1151,10 +1217,6 @@ void ARPGZoneGenerator::ApplyLook(const FRPGStageLook& Wanted, bool bTurnMoon)
 	Settings.BloomIntensity = Look.Bloom;
 	Settings.VignetteIntensity = Look.Vignette;
 	Settings.LensFlareIntensity = Look.LensFlare;
-	if (Look.Blur > 0.f)
-	{
-		Settings.DepthOfFieldFstop = 1.4f / Look.Blur;
-	}
 	const FLinearColor Dark = ToColor(Look.ShadowTint);
 	const FLinearColor Bright = ToColor(Look.LightTint);
 	Settings.ColorSaturation = FVector4(1.0, 1.0, 1.0, Look.Saturation);

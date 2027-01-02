@@ -331,12 +331,8 @@ def broken_pillar(seed, height=250):
 @functools.lru_cache(maxsize=None)
 def boulders(seed, size=60):
     """A large stone with its children, the largest overgrown."""
-    p, rng = Part(f"BoulderOld{seed}"), random.Random(seed * 19 + 11)
-    rock(p, (0, 0, size * 0.26), (size, size * 1.15, size * 0.78), rng, 0.7, sides=20, rings=12)
-    for k in range(4):
-        a, s = rng.uniform(1.6, 5.2), size * rng.uniform(0.2, 0.48)
-        rock(p, (math.cos(a) * size * 1.1, math.sin(a) * size * 1.25, s * 0.2), (s, s * 1.2, s * 0.8), rng, rng.choice((0.2, 0.5)), sides=11, rings=7)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.boulders(seed, size)
 
 
 # Wood
@@ -418,35 +414,23 @@ def splinters(p, ring, way, radius, rng, long=1.0, tint=(1, 1, 1)):
 @functools.lru_cache(maxsize=None)
 def log(seed, length=330, thick=32):
     """A fallen trunk along Y, broken at both ends, moss on its back, mushrooms at its side."""
-    p, rng = Part(f"LogOld{seed}"), random.Random(seed + 2420)
-    points = [(rng.uniform(-8, 8), length * (k / 5 - 0.5), thick * 0.82 + rng.uniform(-3, 3)) for k in range(6)]
-    shade = lambda q: 0.3 + 0.7 * growth.smooth(q[2] / (thick * 1.3))
-    knots = [(rng.uniform(0.1, 0.9), rng.uniform(0, math.tau), thick * 0.36) for _ in range(4)]
-    rings = bark(p, points, [thick, thick * 0.97, thick * 0.92, thick * 0.86, thick * 0.8], rng, 22, 0.13, 4, shade, knots=knots)
-    splinters(p, rings[-1], (0, 1, 0), thick * 0.8, rng, 1.1)
-    splinters(p, rings[0][::-1], (0, -1, 0), thick, rng, 0.8)
-    for k in range(5):
-        y = length * (-0.38 + 0.19 * k + rng.uniform(-0.05, 0.05))
-        moss_pad(p, (rng.uniform(-9, 3), y, thick * 1.66), thick * rng.uniform(0.5, 0.74), rng.uniform(22, 44), thick * 0.24, rng)
-    for side, y in ((-1, 0.16), (1, -0.2)):
-        bark(p, [(side * thick * 0.5, length * y, thick), (side * thick * 1.5, length * (y + 0.05), thick * 1.6), (side * thick * 2.1, length * (y + 0.14), thick * 1.5)], [thick * 0.3, thick * 0.2, thick * 0.07], rng, 8, 0.14, 3, shade)
+    import kit_nature  # It builds on the modules below this one
+    p = kit_nature.grove_kit.log(seed, length, thick)
+    if seed != 1:
+        return kit_nature.named(p, f"LogOld{seed}")
+    # The one below the gate has small lights at its side
+    lit, rng = Part("LogOld1"), random.Random(2421)
+    for key in ("verts", "faces", "uvs", "colors", "materials", "smooth"):
+        setattr(lit, key, list(getattr(p, key)))
     for i in range(5):
-        small_cap(p, (-thick * rng.uniform(0.9, 1.1), length * (-0.3 + 0.045 * i), rng.uniform(4, 34)), rng.uniform(7, 13), rng, 0.7)
-    return p
+        small_cap(lit, (-thick * rng.uniform(0.9, 1.1), length * (-0.3 + 0.045 * i), rng.uniform(4, 34)), rng.uniform(7, 13), rng, 0.7)
+    return lit
 
 
 @functools.lru_cache(maxsize=None)
 def stump(seed, thick=40):
-    p, rng = Part(f"StumpOld{seed}"), random.Random(seed + 2460)
-    feet = [math.tau * (i + rng.uniform(-0.3, 0.3)) / 6 for i in range(6)]
-    shade = lambda q: 0.34 + 0.66 * growth.smooth(q[2] / 60)
-    rings = bark(p, [(0, 0, -14), (2, 1, 20), (-2, 3, 46), (3, 0, 74)], [thick * 1.05, thick, thick * 0.92, thick * 0.88], rng, 24, 0.14, 4, shade, flare=(52, 0.8, feet))
-    splinters(p, rings[-1], (0, 0, 1), thick * 0.9, rng, 1.0)
-    for i, a in enumerate(feet):
-        bark(p, [(math.cos(a) * thick * 0.7, math.sin(a) * thick * 0.7, 20), (math.cos(a) * thick * 1.7, math.sin(a) * thick * 1.7, 8), (math.cos(a + 0.2) * thick * 2.8, math.sin(a + 0.2) * thick * 2.8, 2), (math.cos(a + 0.3) * thick * 3.6, math.sin(a + 0.3) * thick * 3.6, -8)],
-             [thick * 0.36, thick * 0.26, thick * 0.16, thick * 0.06], rng, 9, 0.16, 3, shade)
-    moss_pad(p, (-thick * 0.5, thick * 0.4, 66), 22, 20, 7, rng)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.named(kit_nature.grove_kit.stump(seed, thick), f"StumpOld{seed}")
 
 
 def mass(p, at, radius, rng, light=1.0, squash=0.74, cards=24, size=1.05, tint=(1, 1, 1)):
@@ -490,63 +474,15 @@ def card(p, material, at, size, roll, lean, yaw, low, high, cell, columns, sag=0
 @functools.lru_cache(maxsize=None)
 def old_tree(seed, height=720, thick=54, masses=24, detail=1.0, tint=(1, 1, 1)):
     """A tree that was old when the abbey was built: a trunk that runs out into its roots, arms like trees, and a crown of full cushions."""
-    p, rng = Part(f"RedTreeOld{seed}"), random.Random(seed + 2100)
-    h, sides = height, round(34 * detail)
-    lean = rng.uniform(-0.05, 0.08)
-    trunk = [(0, 0, -24), (3, -4, h * 0.1), (-6, 5 + lean * 90, h * 0.22), (4, -5 + lean * 190, h * 0.33), (0, lean * 300, h * 0.44)]
-    feet = [math.tau * (i + rng.uniform(-0.26, 0.26)) / 8 for i in range(8)]
-    knots = [(rng.uniform(0.25, 0.8), rng.uniform(0, math.tau), thick * rng.uniform(0.24, 0.38)) for _ in range(5)]
-    shade = lambda q: (0.42 + 0.58 * growth.smooth(q[2] / 120)) * (1 - 0.5 * growth.smooth((q[2] - h * 0.3) / (h * 0.4)))
-    bark(p, trunk, [thick * 1.08, thick * 0.96, thick * 0.86, thick * 0.82, thick * 0.74], rng, sides, 0.15, 6 if detail > 0.7 else 3, shade, flare=(h * 0.22, 0.95, feet), knots=knots)
-    for i, a in enumerate(feet):
-        far = thick * rng.uniform(2.6, 5.0)
-        points = [(math.cos(a) * thick * 0.75, math.sin(a) * thick * 0.75, thick * 0.66)]
-        for t in (0.25, 0.5, 0.75, 1.0):
-            a += rng.uniform(-0.22, 0.22)
-            points.append((math.cos(a) * (thick + far * t), math.sin(a) * (thick + far * t), thick * (0.34 - 0.5 * t) + rng.uniform(0, 5)))
-        bark(p, points, [thick * 0.46, thick * 0.32, thick * 0.23, thick * 0.15, thick * 0.05], rng, round(13 * detail), 0.17, 3, shade)
-    tips, dim = [], (0.62, 0.58, 0.58)
-    arms = 7
-    for i in range(arms):
-        a = math.tau * (i + rng.uniform(-0.25, 0.25)) / arms
-        at, r = trunk[3 + i % 2], thick * rng.uniform(0.36, 0.5)
-        far, up = h * rng.uniform(0.34, 0.47), h * rng.uniform(0.16, 0.34)
-        sway = rng.uniform(-0.5, 0.5)
-        points = [tuple(c * 0.94 for c in at)]
-        for t in (0.3, 0.6, 1.0):
-            b = a + sway * t
-            points.append((at[0] + math.cos(b) * far * t, at[1] + math.sin(b) * far * t, at[2] + up * (t ** 0.8) + h * 0.05 * math.sin(t * 5 + i)))
-        bark(p, points, [r, r * 0.74, r * 0.5, r * 0.26], rng, round(12 * detail), 0.16, 4, None, dim)
-        tips.append(points[-1])
-        for k, out in ((2, 0.9), (2, -0.8), (1, rng.choice((-1, 1)))):
-            b = a + sway * 0.5 + out
-            q = points[k]
-            end = (q[0] + math.cos(b) * h * 0.17, q[1] + math.sin(b) * h * 0.17, q[2] + h * rng.uniform(0.03, 0.13))
-            bark(p, [q, tuple((c + d) / 2 + rng.uniform(-9, 9) for c, d in zip(q, end)), end], [r * 0.42, r * 0.28, r * 0.12], rng, round(8 * detail), 0.12, 3, None, dim)
-            tips.append(end)
-    top = trunk[-1]
-    bark(p, [top, (top[0] - 8, top[1] + 10, h * 0.6), (top[0] + 6, top[1] - 6, h * 0.76)], [thick * 0.5, thick * 0.3, thick * 0.1], rng, round(12 * detail), 0.14, 4, None, dim)
-    tips += [(top[0], top[1], h * 0.84), (top[0] - 30, top[1] + 90, h * 0.74), (top[0] - 20, top[1] - 90, h * 0.76)]
-    # Cushions sit on the ends of the arms, the farthest from the camera first
-    spots, rooms = [], sorted(tips, key=lambda q: -q[2])
-    for q in rooms:
-        if q[2] < h * 0.5:
-            q = (q[0], q[1], h * 0.5)
-        if len(spots) < masses and all(math.dist(q, o) > h * 0.085 for o in spots):
-            spots.append(q)
-    for q in spots:
-        light = 0.6 + 0.4 * growth.smooth((q[2] - h * 0.46) / (h * 0.36))
-        mass(p, (q[0], q[1], q[2] + h * 0.02), h * rng.uniform(0.125, 0.165), rng, light, 0.74, round(30 * detail), 1.12, tint)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.old_tree(seed, height, thick, detail)
 
 
 @functools.lru_cache(maxsize=None)
 def bush(seed, size=70, light=0.95):
     """A low cushion of red leaves that grows out of the ground."""
-    p, rng = Part(f"BushOld{seed}"), random.Random(seed + 2200)
-    for i in range(3):
-        mass(p, (rng.uniform(-10, 14), (i - 1) * size * 0.72, size * (0.24 if i != 1 else 0.36)), size * rng.uniform(0.5, 0.66), rng, light, 0.8, 11, 1.1, WINE)
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.named(kit_nature.grove_kit.bush(seed, size), f"BushOld{seed}")
 
 
 def worked(p, size, at, rot, rng, tint=(1, 1, 1), steps=5):
@@ -723,13 +659,8 @@ CLUMPS = {
 @functools.lru_cache(maxsize=None)
 def clump(kind, seed):
     """One growth with a middle. Seen from the camera it has depth, because its cards stand behind each other."""
-    cells, width, aspect, count, apart, lean = CLUMPS[kind]
-    p, rng = Part(f"Plant{kind.title()}{seed}"), random.Random(seed * 7 + len(kind) * 131)
-    for i in range(count):
-        back = (count / 2 - i - 0.5) * apart * 0.55
-        size = width * rng.uniform(0.82, 1.15) * (1 - 0.1 * i)
-        card(p, PLANTS, (back, rng.uniform(-1, 1) * apart, -1), size, rng.uniform(-9, 9), lean + rng.uniform(-6, 8), rng.uniform(-30, 30), 0.34 + 0.1 * i, 0.8 + 0.2 * i / max(1, count - 1), cells[(i + seed) % 2], 4, 0.14, aspect, 2, 0.015, rng.random() < 0.5, tint=WINE if kind == "red" else (1, 1, 1))
-    return p
+    import kit_nature  # It builds on the modules below this one
+    return kit_nature.named(kit_nature.grove_kit.clump(kind, seed), f"PlantClump{kind.title().replace(' ', '')}{seed}")
 
 
 @functools.lru_cache(maxsize=None)
@@ -741,3 +672,6 @@ def hanging(kind, seed=1):
     for i in range(2):
         card(p, PLANTS, (-3 - 4 * i, (i - 0.5) * size * 0.3, 2), size * rng.uniform(0.85, 1.1), rng.uniform(-5, 5), 0, rng.uniform(-10, 10), 0.6 + 0.2 * i, 0.8 + 0.2 * i, cell, 4, -0.04, 1.0, 2, 0, rng.random() < 0.5, True)
     return p
+
+
+from built_camp import fence  # noqa: E402,F401  the new model under the old name

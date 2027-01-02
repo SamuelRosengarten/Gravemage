@@ -53,8 +53,14 @@ def encounter(data):
     return data
 
 
+def is_false_moon(light):
+    """Blue light without shadows that was hung over the land to brighten it. It is what made everything one blue: see CALM in openwood.py."""
+    r, g, b = light["color"]
+    return b > r * 1.5 and g > r * 1.2 and g < b * 0.8 and not light["tag"] and not light["flicker"] and not light["shadows"]
+
+
 def layout(module, stage):
-    return {"parts": [p.name for p in stage.parts], "instances": stage.instances, "lights": stage.lights, "effects": stage.fx,
+    return {"parts": [p.name for p in stage.parts], "instances": stage.instances, "lights": [light for light in stage.lights if not is_false_moon(light)], "effects": stage.fx,
             "blockers": stage.blockers, "camera": module.CAMERA, "look": getattr(module, "LOOK", {}), "encounter": encounter(module.ENCOUNTER), "ritual": list(getattr(module, "RITUAL", ())),
             "floors": floors(module), **({"open": True, "forestWalls": stage.forest_walls} if hasattr(module, "CLEARINGS") else {})}
 

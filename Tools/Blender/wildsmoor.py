@@ -42,7 +42,7 @@ def __getattr__(name):
 FIELD = wilds.Field(NAME, pools=[("round", *p) for group in POOLS for p in group])
 edge, ground = FIELD.edge, FIELD.ground
 
-LOOK = {**openwood.CALM, "HazeColor": [0.02, 0.036, 0.066], "Motes": 1.4, "MoteColor": [0.7, 0.9, 1.0], "Lamps": 1.9, "Wind": [34.0, 20.0, 0.0],
+LOOK = {**openwood.CALM, "MoonColor": [1.0, 0.7, 0.42], "CanopyOpen": 0.17, "CanopySize": 1000.0, "Moon": 29.0, "Motes": 1.4, "MoteColor": [0.7, 0.9, 1.0], "Lamps": 1.9, "Wind": [34.0, 20.0, 0.0],
         "Life": [{"Kind": "Mist", "Count": 24}, {"Kind": "Leaves", "Count": 4}]}
 
 

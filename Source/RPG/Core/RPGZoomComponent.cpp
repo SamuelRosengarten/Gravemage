@@ -82,7 +82,4 @@ void URPGZoomComponent::Apply()
 	}
 	Boom->TargetArmLength = BaseArm * Current;
 	Boom->SetRelativeRotation(FRotator(-BasePitch - FMath::Max(0.f, Current - 1.f) * RPGZoomTuning::Steeper, 0.f, 0.f));
-	// The area sets how strong the blur is, here it only follows the player.
-	Camera->PostProcessSettings.bOverride_DepthOfFieldFocalDistance = true;
-	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Boom->TargetArmLength;
 }

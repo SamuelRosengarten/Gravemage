@@ -155,6 +155,7 @@ def ground():
 
 
 def painting(name, kind):
+    name = "plants" if name == "plants_glow" else name
     if name == deadkit.MATERIAL:
         return BAKED / f"T_{deadkit.NAME}_{kind}.png"
     if name.startswith(sleepers.PREFIX):
@@ -259,6 +260,27 @@ def lamp(kind, energy, color, at, toward=None, **more):
     bpy.context.collection.objects.link(item)
 
 
+def evening(points):
+    """The light of CALM in openwood.py: a low, warm sun from the upper left, and leaves far above that let it through in patches."""
+    lamp("SUN", 7.0, (1.0, 0.64, 0.34), (516, -661, 545), (0, 0, 0), angle=0.02)
+    n = Nodes("Canopy")
+    place, grain = n.new("TexCoord"), n.new("TexNoise")
+    grain.inputs["Scale"].default_value, grain.inputs["Detail"].default_value, grain.inputs["Roughness"].default_value = 0.16, 5.0, 0.62
+    n.link(place.outputs["Object"], grain.inputs["Vector"])
+    shade, clear, mix_, out = n.new("BsdfDiffuse"), n.new("BsdfTransparent"), n.new("MixShader"), next(x for x in n.tree.nodes if x.type == "OUTPUT_MATERIAL")
+    shade.inputs["Color"].default_value = (0, 0, 0, 1)
+    n.link(n.smooth(0.47, 0.55, grain.outputs[0]), mix_.inputs[0])
+    n.link(shade.outputs[0], mix_.inputs[1])
+    n.link(clear.outputs[0], mix_.inputs[2])
+    n.link(mix_.outputs[0], out.inputs["Surface"])
+    for k, (x, y) in enumerate(points):
+        bpy.ops.mesh.primitive_plane_add(size=120, location=(x * METRE + 47.4, -y * METRE + 60.6, 50))
+        leaves = bpy.context.object
+        leaves.data.materials.append(n.material)
+        # Only the light of the sun knows it
+        leaves.visible_camera = leaves.visible_diffuse = leaves.visible_glossy = leaves.visible_transmission = False
+
+
 def crop(s, points, back=900, ahead=6200, side=3900):
     """Leaves only what a picture from one of the points can show, or the shadow of."""
     here = lambda x, y: any(a - back < x < a + ahead and abs(y - b) < side for a, b in points)
@@ -345,12 +367,12 @@ def main():
             lamp("SPOT", 620000, (1.0, 0.60, 0.25), l["at"], l["toward"], spot_size=math.radians(2 * l["cone"]), spot_blend=0.35, shadow_soft_size=0.35)
         else:
             lamp("POINT", l["candelas"] * 6, l["color"], l["at"], shadow_soft_size=0.25)
-    lamp("SUN", 0.55, (0.42, 0.58, 1.0), (0, 0, 3000), (1100, 1500, 0), angle=0.09)
+    evening(points)
     scene = bpy.context.scene
     scene.world = bpy.data.worlds.new("World")
     scene.world.use_nodes = True
     sky = next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND")
-    sky.inputs["Color"].default_value, sky.inputs["Strength"].default_value = (0.10, 0.14, 0.32, 1), 2.4
+    sky.inputs["Color"].default_value, sky.inputs["Strength"].default_value = (0.6, 0.78, 1.0, 1), 0.34
 
     camera = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
     bpy.context.collection.objects.link(camera)
@@ -380,4 +402,5 @@ def main():
     print(f"in all {time.time() - begin:.0f} s")
 
 
-main()
+if __name__ == "__main__":
+    main()

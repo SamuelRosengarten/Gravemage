@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "World/RPGZoneLayout.h"
 #include "World/RPGStage.h"
+#include "World/RPGWeather.h"
 #include "World/RPGZoneTheme.h"
 #include "RPGZoneGenerator.generated.h"
 
@@ -105,6 +106,11 @@ private:
 	void TickWorld();
 	/** The light where the player is. At once, or only when it has changed enough to be seen. */
 	void UpdateLook(const FVector2D& Eye, bool bAtOnce);
+	/** Opens the crowns over watchfires and bosses, so that the light leads there. */
+	void UpdateGlades(const FVector2D& Eye);
+	double NextGlades = 0.0;
+	FRPGWeather Weather;
+	bool bOpenSky = true;
 	/** Tells everyone when the player has walked into another place. */
 	void UpdatePlace(const FVector2D& Eye);
 	/** For a black screen: the player is there, and so is everything around them. */
@@ -171,6 +177,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<URPGBarrierComponent>> Barriers;
 
 	UPROPERTY(Transient) TObjectPtr<UDirectionalLightComponent> FillLight;
+	/** What lets the great light fall in patches. */
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Canopy;
 	UPROPERTY(Transient) TObjectPtr<URPGOpenWorldComponent> OpenWorld;
 	UPROPERTY(Transient) TObjectPtr<URPGLandmarkComponent> Landmarks;
 	UPROPERTY(Transient) TObjectPtr<URPGNightDirector> Director;

@@ -2,6 +2,7 @@
 
 #include "Core/RPGEventSubsystem.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Graphics/RPGSettings.h"
 #include "InputCoreTypes.h"
 #include "Math/RandomStream.h"
 #include "Misc/FileHelper.h"
@@ -38,7 +39,7 @@ namespace RPGMenuPrivate
 
 	// Credits.
 	constexpr int32 CreditsWidth = 660;
-	constexpr int32 CreditsHeight = 380;
+	constexpr int32 CreditsHeight = 470;
 
 	// End screen, from the top of the heading.
 	constexpr int32 MessageOffset = 88;
@@ -486,6 +487,10 @@ int32 SRPGTitleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Allotted
 	Painter.SetOpacity((Age - 1.4f) * 2.f);
 	DrawButtons(Painter);
 	Painter.Text(Version, Size.X - 8, Size.Y - 15, ERPGPixelFont::Text, RPGArtColor::Muted, ERPGTextAlign::Right);
+	if (URPGSettings::HasDlss())
+	{
+		Painter.Text(LOCTEXT("Nvidia", "NVIDIA RTX").ToString(), 8, Size.Y - 15, ERPGPixelFont::Text, RPGArtColor::Muted);
+	}
 	Painter.SetOpacity(1.f);
 	return Painter.GetLayer();
 }
@@ -567,6 +572,13 @@ int32 SRPGConfirmMenu::OnPaint(const FPaintArgs& Args, const FGeometry& Allotted
 void SRPGCreditsScreen::Construct(const FArguments& InArgs)
 {
 	FFileHelper::LoadFileToStringArray(Lines, *(FPaths::ProjectContentDir() / TEXT("Data/Credits.txt")));
+	if (URPGSettings::HasDlss())
+	{
+		Lines.Insert({
+			LOCTEXT("NvidiaPart", "This copy includes NVIDIA DLSS. \u00A9 2026 NVIDIA Corporation. All rights reserved.").ToString(),
+			LOCTEXT("NvidiaMarks", "NVIDIA, NVIDIA RTX and DLSS are trademarks of NVIDIA Corporation, which does not sponsor or endorse this game.").ToString(),
+			FString() }, 0);
+	}
 	TArray<FRPGMenuEntry> Menu;
 	Menu.Add({ LOCTEXT("CreditsBack", "Back"), InArgs._OnBack, true });
 	SetupMenu(MoveTemp(Menu), 0);
